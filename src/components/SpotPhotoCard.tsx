@@ -1,0 +1,152 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { THEME } from '@/constants/theme';
+
+interface SpotPhotoCardProps {
+  imageUrl: string;
+  caption: string;
+  height?: number;
+  onPress?: () => void;
+}
+
+export function SpotPhotoCard({
+  imageUrl,
+  caption,
+  height = 190,
+  onPress,
+}: SpotPhotoCardProps) {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [timedOutUrl, setTimedOutUrl] = useState<string | null>(null);
+
+  const isFailed = failedUrl === imageUrl;
+  const isLoaded = loadedUrl === imageUrl;
+  const isLoading = !isLoaded && !isFailed && timedOutUrl !== imageUrl;
+
+  // Never allow the loading spinner to stay stuck indefinitely
+  useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => {
+      setTimedOutUrl(imageUrl);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [imageUrl, isLoading]);
+
+  const source =
+    Platform.OS === 'web'
+      ? { uri: imageUrl }
+      : {
+          uri: imageUrl,
+          headers: {
+            'User-Agent': 'DocentMobileApp/1.0 (https://commons.wikimedia.org)',
+          },
+        };
+
+  const content = (
+    <View style={[styles.container, { height }]}>
+      {!isFailed ? (
+        <Image
+          source={source}
+          style={styles.image}
+          resizeMode="cover"
+          onLoad={() => setLoadedUrl(imageUrl)}
+          onLoadEnd={() => setLoadedUrl(imageUrl)}
+          onError={() => {
+            setLoadedUrl(imageUrl);
+            setFailedUrl(imageUrl);
+          }}
+        />
+      ) : (
+        <View style={styles.fallback}>
+          <Ionicons name="image-outline" size={28} color={THEME.inkLight} />
+          <Text style={styles.fallbackText}>사진을 불러올 수 없습니다</Text>
+        </View>
+      )}
+
+      {isLoading ? (
+        <View pointerEvents="none" style={styles.loadingOverlay}>
+          <ActivityIndicator size="small" color={THEME.primary} />
+        </View>
+      ) : null}
+
+      <View style={styles.captionBar}>
+        <Ionicons name="camera-outline" size={12} color="#FFFFFF" />
+        <Text style={styles.captionText} numberOfLines={1}>
+          {caption}
+        </Text>
+      </View>
+    </View>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button">
+        {content}
+      </Pressable>
+    );
+  }
+
+  return content;
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: THEME.cardWarm,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    position: 'relative',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(247, 243, 235, 0.55)',
+  },
+  fallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  fallbackText: {
+    fontSize: 12,
+    color: THEME.inkMuted,
+  },
+  captionBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(31, 36, 33, 0.62)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  captionText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+});

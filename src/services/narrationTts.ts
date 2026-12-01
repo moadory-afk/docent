@@ -1,0 +1,407 @@
+import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import {
+  DocentPersona,
+  HeritageCourseBundle,
+  HeritagePoint,
+} from '@/types/heritage';
+
+export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
+
+export type GeminiTtsErrorCode =
+  | 'NO_API_KEY'
+  | 'QUOTA_EXCEEDED'
+  | 'AUTH_ERROR'
+  | 'OTHER';
+
+export class GeminiTtsError extends Error {
+  code: GeminiTtsErrorCode;
+  status?: number;
+
+  constructor(code: GeminiTtsErrorCode, message: string, status?: number) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const BASE64_CHARS =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const clean = base64.replace(/^data:[^;]+;base64,/, '').replace(/\s/g, '');
+  const len = clean.length;
+  let padding = 0;
+  if (clean.endsWith('==')) padding = 2;
+  else if (clean.endsWith('=')) padding = 1;
+
+  const byteLength = (len * 3) / 4 - padding;
+  const bytes = new Uint8Array(byteLength);
+
+  let p = 0;
+  for (let i = 0; i < len; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(clean[i]);
+    const c2 = BASE64_CHARS.indexOf(clean[i + 1]);
+    const c3 = clean[i + 2] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 2]);
+    const c4 = clean[i + 3] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 3]);
+
+    const triplet = (c1 << 18) | (c2 << 12) | (c3 << 6) | c4;
+    if (p < byteLength) bytes[p++] = (triplet >> 16) & 0xff;
+    if (p < byteLength) bytes[p++] = (triplet >> 8) & 0xff;
+    if (p < byteLength) bytes[p++] = triplet & 0xff;
+  }
+
+  return bytes;
+}
+
+function wrapPcmWithWavHeader(pcmBytes: Uint8Array, sampleRate: number): Uint8Array {
+  const channels = 1;
+  const bitDepth = 16;
+  const blockAlign = channels * (bitDepth / 8);
+  const byteRate = sampleRate * blockAlign;
+  const dataLen = pcmBytes.byteLength;
+
+  const wav = new Uint8Array(44 + dataLen);
+  const view = new DataView(wav.buffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      wav[offset + i] = str.charCodeAt(i);
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataLen, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitDepth, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataLen, true);
+
+  wav.set(pcmBytes, 44);
+  return wav;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b1 = bytes[i];
+    const b2 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b3 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+
+    const triplet = (b1 << 16) | (b2 << 8) | b3;
+    out += BASE64_CHARS[(triplet >> 18) & 0x3f];
+    out += BASE64_CHARS[(triplet >> 12) & 0x3f];
+    out += i + 1 < bytes.length ? BASE64_CHARS[(triplet >> 6) & 0x3f] : '=';
+    out += i + 2 < bytes.length ? BASE64_CHARS[triplet & 0x3f] : '=';
+  }
+  return out;
+}
+
+function getPersonaVoiceAndStyle(persona: DocentPersona): {
+  voiceName: GeminiVoiceName;
+  styleDirection: string;
+} {
+  switch (persona) {
+    case 'travelogue':
+      return {
+        voiceName: 'Charon',
+        styleDirection:
+          '차분하고 깊이 있는 한국 문화다큐멘터리 해설가처럼, 산사를 거닐며 말하듯 자연스러운 호흡과 감정을 담아 낭독하세요.',
+      };
+    case 'kids':
+      return {
+        voiceName: 'Puck',
+        styleDirection:
+          '아이에게 옛날 이야기를 들려주는 다정하고 생동감 있는 선생님처럼 따뜻하게 낭독하세요.',
+      };
+    case 'architecture':
+      return {
+        voiceName: 'Orus',
+        styleDirection:
+          '박물관 전문 큐레이터처럼 또렷하고 신뢰감 있으며 차분한 톤으로 낭독하세요.',
+      };
+    case 'story':
+    default:
+      return {
+        voiceName: 'Kore',
+        styleDirection:
+          '현장에서 여행자에게 곁에서 들려주는 다정한 한국어 오디오 도슨트처럼 자연스럽고 편안하게 낭독하세요.',
+      };
+  }
+}
+
+const webAudioCache = new Map<string, string>();
+
+export function getSpeechCacheKey(cacheId: string, persona: DocentPersona): string {
+  const { voiceName } = getPersonaVoiceAndStyle(persona);
+  return `docent_tts_v1_${cacheId}_${persona}_${voiceName}.wav`;
+}
+
+export function isGeminiSpeechCached(
+  cacheId: string,
+  persona: DocentPersona
+): boolean {
+  const cacheKey = getSpeechCacheKey(cacheId, persona);
+  if (Platform.OS === 'web') {
+    return webAudioCache.has(cacheKey);
+  }
+  const cachedFile = new File(Paths.cache, cacheKey);
+  return cachedFile.exists && (cachedFile.size ?? 0) > 44;
+}
+
+export interface CourseAudioTask {
+  cacheId: string;
+  title: string;
+  body: string;
+}
+
+export function getCourseAudioTasks(
+  bundle: HeritageCourseBundle,
+  persona: DocentPersona
+): CourseAudioTask[] {
+  const points = [bundle.intro, ...bundle.stops];
+  const mainTasks: CourseAudioTask[] = [];
+  const walkTasks: CourseAudioTask[] = [];
+
+  // Prioritize main spot narrations before walking interludes so Free Tier limits cover all spots first
+  for (const point of points) {
+    const script = point.scripts[persona];
+    mainTasks.push({
+      cacheId: point.id,
+      title: `${point.name}. ${script.title}`,
+      body: script.body,
+    });
+    if (point.walkingInterlude) {
+      walkTasks.push({
+        cacheId: `${point.id}_walk`,
+        title: point.walkingInterlude.title,
+        body: point.walkingInterlude.body,
+      });
+    }
+  }
+  return [...mainTasks, ...walkTasks];
+}
+
+export function getCourseCachedStats(
+  bundle: HeritageCourseBundle,
+  persona: DocentPersona
+): { cachedCount: number; totalCount: number } {
+  const tasks = getCourseAudioTasks(bundle, persona);
+  let cachedCount = 0;
+  for (const t of tasks) {
+    if (isGeminiSpeechCached(t.cacheId, persona)) {
+      cachedCount += 1;
+    }
+  }
+  return { cachedCount, totalCount: tasks.length };
+}
+
+export async function downloadCourseNarration(params: {
+  bundle: HeritageCourseBundle;
+  persona: DocentPersona;
+  apiKey: string;
+  onProgress?: (progress: {
+    completed: number;
+    succeeded: number;
+    failed: number;
+    total: number;
+  }) => void;
+  shouldCancel?: () => boolean;
+}): Promise<{
+  completed: number;
+  succeeded: number;
+  total: number;
+  failed: number;
+  quotaExhausted: boolean;
+}> {
+  const { bundle, persona, apiKey, onProgress, shouldCancel } = params;
+  const tasks = getCourseAudioTasks(bundle, persona);
+  let completed = 0;
+  let succeeded = 0;
+  let failed = 0;
+  let quotaExhausted = false;
+
+  for (const task of tasks) {
+    if (shouldCancel?.()) break;
+
+    if (isGeminiSpeechCached(task.cacheId, persona)) {
+      succeeded += 1;
+      completed += 1;
+      onProgress?.({ completed, succeeded, failed, total: tasks.length });
+      continue;
+    }
+
+    try {
+      await getOrCreateGeminiSpeechUri({
+        cacheId: task.cacheId,
+        title: task.title,
+        body: task.body,
+        persona,
+        apiKey,
+      });
+      succeeded += 1;
+      completed += 1;
+      onProgress?.({ completed, succeeded, failed, total: tasks.length });
+
+      // Gentle pacing to avoid tripping per-minute rate limits
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    } catch (err) {
+      failed += 1;
+      completed += 1;
+      onProgress?.({ completed, succeeded, failed, total: tasks.length });
+      if (err instanceof GeminiTtsError && err.code === 'QUOTA_EXCEEDED') {
+        quotaExhausted = true;
+        break;
+      }
+      if (err instanceof GeminiTtsError && err.code === 'AUTH_ERROR') {
+        break;
+      }
+    }
+  }
+
+  return { completed, succeeded, total: tasks.length, failed, quotaExhausted };
+}
+
+export async function getOrCreateGeminiSpeechUri(params: {
+  cacheId: string;
+  title: string;
+  body: string;
+  persona: DocentPersona;
+  apiKey: string;
+}): Promise<string> {
+  const { cacheId, title, body, persona, apiKey } = params;
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    throw new GeminiTtsError('NO_API_KEY', 'API 키가 없습니다.');
+  }
+
+  const { voiceName, styleDirection } = getPersonaVoiceAndStyle(persona);
+  const cacheKey = getSpeechCacheKey(cacheId, persona);
+
+  // Return cached audio immediately if available
+  if (Platform.OS === 'web') {
+    const cached = webAudioCache.get(cacheKey);
+    if (cached) return cached;
+  } else {
+    const cachedFile = new File(Paths.cache, cacheKey);
+    if (cachedFile.exists && (cachedFile.size ?? 0) > 44) {
+      return cachedFile.uri;
+    }
+  }
+
+  const promptText =
+    `${styleDirection}\n` +
+    `지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n` +
+    `${title}.\n\n${body}`;
+
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [{ text: promptText }],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName,
+            },
+          },
+        },
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    if (response.status === 429) {
+      throw new GeminiTtsError(
+        'QUOTA_EXCEEDED',
+        'Gemini TTS 무료 티어 일일/분당 한도를 초과했습니다.',
+        429
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new GeminiTtsError(
+        'AUTH_ERROR',
+        'Gemini API 키 인증에 실패했습니다.',
+        response.status
+      );
+    }
+    throw new GeminiTtsError(
+      'OTHER',
+      `Gemini TTS 오류 (${response.status}): ${errText.slice(0, 100)}`,
+      response.status
+    );
+  }
+
+  const json = (await response.json()) as {
+    candidates?: {
+      content?: {
+        parts?: {
+          inlineData?: { mimeType?: string; data?: string };
+        }[];
+      };
+    }[];
+  };
+
+  const inline = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)
+    ?.inlineData;
+
+  if (!inline?.data) {
+    throw new GeminiTtsError('OTHER', 'Gemini TTS 응답에 오디오 데이터가 없습니다.');
+  }
+
+  const mime = (inline.mimeType ?? '').toLowerCase();
+  const rawBytes = base64ToUint8Array(inline.data);
+
+  let wavBytes: Uint8Array;
+  if (mime.includes('wav')) {
+    wavBytes = rawBytes;
+  } else {
+    const rateMatch = mime.match(/rate=(\d+)/);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    wavBytes = wrapPcmWithWavHeader(rawBytes, sampleRate);
+  }
+
+  if (Platform.OS === 'web') {
+    const dataUri = `data:audio/wav;base64,${uint8ArrayToBase64(wavBytes)}`;
+    webAudioCache.set(cacheKey, dataUri);
+    return dataUri;
+  }
+
+  const targetFile = new File(Paths.cache, cacheKey);
+  targetFile.create({ overwrite: true });
+  await targetFile.write(wavBytes);
+  return targetFile.uri;
+}
+
+export async function getOrCreateGeminiNarrationUri(params: {
+  heritage: HeritagePoint;
+  persona: DocentPersona;
+  apiKey: string;
+}): Promise<string> {
+  const { heritage, persona, apiKey } = params;
+  const script = heritage.scripts[persona];
+  return getOrCreateGeminiSpeechUri({
+    cacheId: heritage.id,
+    title: `${heritage.name}. ${script.title}`,
+    body: script.body,
+    persona,
+    apiKey,
+  });
+}

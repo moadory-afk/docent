@@ -1,0 +1,972 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Image, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import * as Location from 'expo-location';
+import * as Speech from 'expo-speech';
+import { BUILTIN_COURSES } from '@/data/courses';
+import {
+  downloadCourseNarration,
+  GeminiTtsError,
+  getCourseCachedStats,
+  getOrCreateGeminiSpeechUri,
+  isGeminiSpeechCached,
+} from '@/services/narrationTts';
+import {
+  Coordinates,
+  DocentPersona,
+  HeritageCourseBundle,
+  HeritagePoint,
+} from '@/types/heritage';
+import { getDistanceMeters } from '@/utils/geo';
+
+function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
+  const sentences = text
+    .split(/(?<=[.!?。\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let buffer = '';
+
+  for (const s of sentences) {
+    if ((buffer + ' ' + s).trim().length <= maxLen) {
+      buffer = (buffer ? buffer + ' ' : '') + s;
+    } else {
+      if (buffer) chunks.push(buffer);
+      buffer = s;
+    }
+  }
+  if (buffer) chunks.push(buffer);
+  return chunks.length > 0 ? chunks : [text];
+}
+
+export type LocationMode = 'sim' | 'gps';
+export type GpsStatus = 'idle' | 'requesting' | 'active' | 'denied' | 'error';
+
+const STORAGE_KEY = 'docent_app_state_v1';
+
+interface PersistedState {
+  activeCourseId: string;
+  customCourses: HeritageCourseBundle[];
+  stamps: Record<string, string>;
+  checkedItems: Record<string, boolean>;
+  notes: Record<string, string>;
+  persona: DocentPersona;
+  speechRate: number;
+  notifyRadiusMeters: number;
+  autoPlayOnApproach: boolean;
+  geminiApiKey: string;
+}
+
+const ENV_GEMINI_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
+
+const DEFAULT_PERSISTED: PersistedState = {
+  activeCourseId: BUILTIN_COURSES[0].course.id,
+  customCourses: [],
+  stamps: {},
+  checkedItems: {},
+  notes: {},
+  persona: 'story',
+  speechRate: 1.0,
+  notifyRadiusMeters: 45,
+  autoPlayOnApproach: true,
+  geminiApiKey: ENV_GEMINI_KEY,
+};
+
+interface DocentContextValue {
+  allCourses: HeritageCourseBundle[];
+  activeBundle: HeritageCourseBundle;
+  selectCourse: (courseId: string) => void;
+  addCustomCourse: (bundle: HeritageCourseBundle) => void;
+  deleteCustomCourse: (courseId: string) => void;
+
+  locationMode: LocationMode;
+  setLocationMode: (mode: LocationMode) => void;
+  gpsStatus: GpsStatus;
+  gpsError: string | null;
+  simStopIndex: number; // -1 = trailhead, 0..N-1 = heritage stop
+  setSimStopIndex: (index: number) => void;
+  setCustomSimCoords: (coords: Coordinates) => void;
+  moveToNextSimStop: () => void;
+  currentCoords: Coordinates;
+  distancesById: Record<string, number>;
+  nearestHeritage: HeritagePoint;
+  nearestDistance: number;
+  activeZoneHeritage: HeritagePoint | null;
+
+  persona: DocentPersona;
+  setPersona: (p: DocentPersona) => void;
+  speechRate: number;
+  setSpeechRate: (rate: number) => void;
+  notifyRadiusMeters: number;
+  setNotifyRadiusMeters: (meters: number) => void;
+  autoPlayOnApproach: boolean;
+  setAutoPlayOnApproach: (enabled: boolean) => void;
+  geminiApiKey: string;
+  setGeminiApiKey: (key: string) => void;
+
+  stamps: Record<string, string>;
+  claimStamp: (heritageId: string) => void;
+  checkedItems: Record<string, boolean>;
+  toggleChecklistItem: (heritageId: string, itemId: string) => void;
+  notes: Record<string, string>;
+  saveNote: (heritageId: string, text: string) => void;
+
+  speakingId: string | null;
+  audioLoadingId: string | null;
+  narrationSource: 'ai' | 'device' | null;
+  speechError: string | null;
+  courseAudioStats: { cachedCount: number; totalCount: number };
+  audioDownload: {
+    downloading: boolean;
+    completed: number;
+    succeeded: number;
+    failed: number;
+    total: number;
+    quotaExhausted: boolean;
+    error: string | null;
+  };
+  downloadActiveCourseAudio: () => Promise<void>;
+  cancelCourseAudioDownload: () => void;
+  speakHeritage: (heritage: HeritagePoint, personaOverride?: DocentPersona) => void;
+  speakWalkingInterlude: (heritage: HeritagePoint) => void;
+  stopSpeech: () => void;
+  resetAllProgress: () => Promise<void>;
+}
+
+const DocentContext = createContext<DocentContextValue | null>(null);
+
+export function DocentProvider({ children }: { children: React.ReactNode }) {
+  const [persisted, setPersisted] = useState<PersistedState>(DEFAULT_PERSISTED);
+  const [hydrated, setHydrated] = useState(false);
+
+  const [locationMode, setLocationModeState] = useState<LocationMode>('sim');
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsCoords, setGpsCoords] = useState<Coordinates | null>(null);
+
+  const [simStopIndex, setSimStopIndexState] = useState<number>(-1);
+  const [customSimCoords, setCustomSimCoordsState] = useState<Coordinates | null>(null);
+
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
+  const [narrationSource, setNarrationSource] = useState<'ai' | 'device' | null>(null);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [cacheVersion, setCacheVersion] = useState(0);
+  const [audioDownload, setAudioDownload] = useState<{
+    downloading: boolean;
+    completed: number;
+    succeeded: number;
+    failed: number;
+    total: number;
+    quotaExhausted: boolean;
+    error: string | null;
+  }>({
+    downloading: false,
+    completed: 0,
+    succeeded: 0,
+    failed: 0,
+    total: 0,
+    quotaExhausted: false,
+    error: null,
+  });
+  const cancelDownloadRef = useRef<boolean>(false);
+  const ttsCooldownUntilRef = useRef<number>(0);
+  const speechSessionRef = useRef<number>(0);
+  const koreanVoiceIdRef = useRef<string | undefined>(undefined);
+  const audioModeReadyRef = useRef<boolean>(false);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const playerSubRef = useRef<{ remove: () => void } | null>(null);
+  const watchSubRef = useRef<Location.LocationSubscription | null>(null);
+  const autoPlayedZoneIdRef = useRef<string | null>(null);
+
+  // Configure iOS/Android audio mode so TTS can play even when silent switch is on
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    setAudioModeAsync({ playsInSilentMode: true })
+      .then(() => {
+        audioModeReadyRef.current = true;
+      })
+      .catch(() => {
+        audioModeReadyRef.current = false;
+      });
+  }, []);
+
+  // Hydrate persisted state
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((raw) => {
+        if (!mounted || !raw) return;
+        try {
+          const parsed = JSON.parse(raw) as Partial<PersistedState>;
+          setPersisted((prev) => ({
+            ...prev,
+            ...parsed,
+            activeCourseId: parsed.activeCourseId ?? prev.activeCourseId,
+            customCourses: Array.isArray(parsed.customCourses)
+              ? parsed.customCourses
+              : prev.customCourses,
+            geminiApiKey: (parsed.geminiApiKey ?? '').trim() || ENV_GEMINI_KEY,
+            stamps: parsed.stamps ?? prev.stamps,
+            checkedItems: parsed.checkedItems ?? prev.checkedItems,
+            notes: parsed.notes ?? prev.notes,
+          }));
+        } catch {
+          // Ignore corrupted state
+        }
+      })
+      .finally(() => {
+        if (mounted) setHydrated(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Save persisted state on change
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(persisted)).catch(() => {
+      // Non-fatal storage error
+    });
+  }, [persisted, hydrated]);
+
+  // Manage real GPS watcher when locationMode === 'gps'
+  useEffect(() => {
+    if (locationMode !== 'gps') {
+      if (watchSubRef.current) {
+        watchSubRef.current.remove();
+        watchSubRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    async function startWatching() {
+      setGpsStatus('requesting');
+      setGpsError(null);
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (cancelled) return;
+        if (status !== 'granted') {
+          setGpsStatus('denied');
+          setGpsError('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.');
+          return;
+        }
+
+        const initial = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (!cancelled) {
+          setGpsCoords({
+            latitude: initial.coords.latitude,
+            longitude: initial.coords.longitude,
+          });
+          setGpsStatus('active');
+        }
+
+        const sub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.High,
+            timeInterval: 4000,
+            distanceInterval: 8,
+          },
+          (loc) => {
+            if (cancelled) return;
+            setGpsCoords({
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+            });
+            setGpsStatus('active');
+          }
+        );
+
+        if (cancelled) {
+          sub.remove();
+        } else {
+          watchSubRef.current = sub;
+        }
+      } catch {
+        if (!cancelled) {
+          setGpsStatus('error');
+          setGpsError('현재 기기에서 GPS 신호를 가져올 수 없습니다. 시뮬레이션 모드를 이용해 주세요.');
+        }
+      }
+    }
+
+    startWatching();
+
+    return () => {
+      cancelled = true;
+      if (watchSubRef.current) {
+        watchSubRef.current.remove();
+        watchSubRef.current = null;
+      }
+    };
+  }, [locationMode]);
+
+  const cleanupAudioPlayer = useCallback(() => {
+    if (playerSubRef.current) {
+      playerSubRef.current.remove();
+      playerSubRef.current = null;
+    }
+    if (playerRef.current) {
+      try {
+        playerRef.current.pause();
+        playerRef.current.remove();
+      } catch {
+        // Ignore cleanup errors
+      }
+      playerRef.current = null;
+    }
+  }, []);
+
+  // Stop speech and audio player on unmount
+  useEffect(() => {
+    return () => {
+      Speech.stop();
+      cleanupAudioPlayer();
+    };
+  }, [cleanupAudioPlayer]);
+
+  const allCourses = useMemo(
+    () => [...BUILTIN_COURSES, ...persisted.customCourses],
+    [persisted.customCourses]
+  );
+
+  const activeBundle = useMemo(
+    () =>
+      allCourses.find((b) => b.course.id === persisted.activeCourseId) ??
+      allCourses[0],
+    [allCourses, persisted.activeCourseId]
+  );
+
+  const activeStops = activeBundle.stops;
+  const activeCourse = activeBundle.course;
+
+  const setSimStopIndex = useCallback(
+    (index: number) => {
+      const clamped = Math.max(-1, Math.min(activeStops.length - 1, index));
+      setCustomSimCoordsState(null);
+      setSimStopIndexState(clamped);
+      setLocationModeState('sim');
+    },
+    [activeStops.length]
+  );
+
+  const setCustomSimCoords = useCallback((coords: Coordinates) => {
+    setCustomSimCoordsState(coords);
+    setLocationModeState('sim');
+  }, []);
+
+  const moveToNextSimStop = useCallback(() => {
+    setCustomSimCoordsState(null);
+    setSimStopIndexState((prev) =>
+      prev >= activeStops.length - 1 ? -1 : prev + 1
+    );
+    setLocationModeState('sim');
+  }, [activeStops.length]);
+
+  const setLocationMode = useCallback((mode: LocationMode) => {
+    setLocationModeState(mode);
+  }, []);
+
+  const simCoords: Coordinates = useMemo(() => {
+    if (customSimCoords) return customSimCoords;
+    if (simStopIndex < 0) return activeCourse.trailheadCoords;
+    return activeStops[simStopIndex]?.coords ?? activeCourse.trailheadCoords;
+  }, [activeCourse.trailheadCoords, activeStops, customSimCoords, simStopIndex]);
+
+  const currentCoords: Coordinates = useMemo(() => {
+    if (locationMode === 'gps' && gpsCoords) {
+      return gpsCoords;
+    }
+    return simCoords;
+  }, [locationMode, gpsCoords, simCoords]);
+
+  const { distancesById, nearestHeritage, nearestDistance, activeZoneHeritage } =
+    useMemo(() => {
+      const distances: Record<string, number> = {};
+      let best = activeStops[0] ?? activeBundle.intro;
+      let bestDist = Infinity;
+
+      for (const item of activeStops) {
+        const d = getDistanceMeters(currentCoords, item.coords);
+        distances[item.id] = d;
+        if (d < bestDist) {
+          bestDist = d;
+          best = item;
+        }
+      }
+
+      const threshold = Math.max(best.triggerRadiusMeters, persisted.notifyRadiusMeters);
+      const inZone = bestDist <= threshold ? best : null;
+
+      return {
+        distancesById: distances,
+        nearestHeritage: best,
+        nearestDistance: bestDist,
+        activeZoneHeritage: inZone,
+      };
+    }, [activeBundle.intro, activeStops, currentCoords, persisted.notifyRadiusMeters]);
+
+  const setPersona = useCallback((persona: DocentPersona) => {
+    setPersisted((prev) => ({ ...prev, persona }));
+  }, []);
+
+  const setSpeechRate = useCallback((speechRate: number) => {
+    setPersisted((prev) => ({ ...prev, speechRate }));
+    if (playerRef.current) {
+      try {
+        playerRef.current.setPlaybackRate(speechRate);
+      } catch {
+        // Ignore rate error if player is not ready
+      }
+    }
+  }, []);
+
+  const setNotifyRadiusMeters = useCallback((notifyRadiusMeters: number) => {
+    setPersisted((prev) => ({ ...prev, notifyRadiusMeters }));
+  }, []);
+
+  const setAutoPlayOnApproach = useCallback((autoPlayOnApproach: boolean) => {
+    setPersisted((prev) => ({ ...prev, autoPlayOnApproach }));
+  }, []);
+
+  const setGeminiApiKey = useCallback((geminiApiKey: string) => {
+    ttsCooldownUntilRef.current = 0;
+    setPersisted((prev) => ({ ...prev, geminiApiKey }));
+  }, []);
+
+  const claimStamp = useCallback((heritageId: string) => {
+    setPersisted((prev) => {
+      if (prev.stamps[heritageId]) return prev;
+      return {
+        ...prev,
+        stamps: {
+          ...prev.stamps,
+          [heritageId]: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const toggleChecklistItem = useCallback((heritageId: string, itemId: string) => {
+    const key = `${heritageId}:${itemId}`;
+    setPersisted((prev) => ({
+      ...prev,
+      checkedItems: {
+        ...prev.checkedItems,
+        [key]: !prev.checkedItems[key],
+      },
+    }));
+  }, []);
+
+  const saveNote = useCallback((heritageId: string, text: string) => {
+    setPersisted((prev) => ({
+      ...prev,
+      notes: {
+        ...prev.notes,
+        [heritageId]: text,
+      },
+    }));
+  }, []);
+
+  const stopSpeech = useCallback(() => {
+    speechSessionRef.current += 1;
+    cleanupAudioPlayer();
+    Speech.stop().catch(() => {});
+    setAudioLoadingId(null);
+    setSpeakingId(null);
+    setNarrationSource(null);
+  }, [cleanupAudioPlayer]);
+
+  const resolveKoreanVoiceId = useCallback(async (): Promise<string | undefined> => {
+    if (koreanVoiceIdRef.current) return koreanVoiceIdRef.current;
+    try {
+      const voices = await Speech.getAvailableVoicesAsync();
+      const koVoices = voices.filter((v) =>
+        v.language.toLowerCase().startsWith('ko')
+      );
+      if (koVoices.length > 0) {
+        const preferred =
+          koVoices.find(
+            (v) =>
+              v.language.toLowerCase() === 'ko-kr' &&
+              v.quality === Speech.VoiceQuality.Enhanced
+          ) ??
+          koVoices.find((v) => v.language.toLowerCase() === 'ko-kr') ??
+          koVoices[0];
+        koreanVoiceIdRef.current = preferred.identifier;
+        return preferred.identifier;
+      }
+    } catch {
+      // Ignore voice lookup failure; fall back to language code
+    }
+    return undefined;
+  }, []);
+
+  const speakWithDeviceTts = useCallback(
+    async (
+      speechId: string,
+      title: string,
+      body: string,
+      sessionId: number,
+      rate: number
+    ) => {
+      const voiceId = await resolveKoreanVoiceId();
+      if (speechSessionRef.current !== sessionId) return;
+
+      setNarrationSource('device');
+      setSpeakingId(speechId);
+
+      const rawParagraphs = [`${title}.`, ...body.split(/\n+/)].filter(
+        (p) => p.trim().length > 0
+      );
+
+      const segments =
+        Platform.OS === 'web'
+          ? rawParagraphs.flatMap((p) => splitIntoSpeechChunks(p, 170))
+          : rawParagraphs;
+
+      const language = Platform.OS === 'android' ? 'ko' : 'ko-KR';
+      const baseOptions: Speech.SpeechOptions = {
+        language,
+        ...(voiceId ? { voice: voiceId } : {}),
+        rate: Math.max(0.7, Math.min(1.4, rate * 0.94)),
+        pitch: 0.98,
+        volume: 1.0,
+        useApplicationAudioSession: audioModeReadyRef.current,
+      };
+
+      const speakSegment = (index: number) => {
+        if (speechSessionRef.current !== sessionId) return;
+        if (index >= segments.length) {
+          setSpeakingId((cur) => (cur === speechId ? null : cur));
+          setNarrationSource(null);
+          return;
+        }
+
+        Speech.speak(segments[index], {
+          ...baseOptions,
+          onDone: () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setTimeout(() => speakSegment(index + 1), 280);
+          },
+          onStopped: () => {
+            if (speechSessionRef.current !== sessionId) {
+              setSpeakingId((cur) => (cur === speechId ? null : cur));
+            }
+          },
+          onError: () => {
+            if (speechSessionRef.current === sessionId) {
+              setSpeechError(
+                '기기에서 한국어 음성(TTS)을 재생할 수 없습니다. 기기 음량과 무음 모드를 확인해 주세요.'
+              );
+              setSpeakingId(null);
+              setNarrationSource(null);
+            }
+          },
+        });
+      };
+
+      speakSegment(0);
+    },
+    [resolveKoreanVoiceId]
+  );
+
+  const playGuidedSpeech = useCallback(
+    async (params: {
+      speechId: string;
+      cacheId: string;
+      title: string;
+      body: string;
+      persona: DocentPersona;
+    }) => {
+      const { speechId, cacheId, title, body, persona: targetPersona } = params;
+
+      if (speakingId === speechId || audioLoadingId === speechId) {
+        stopSpeech();
+        return;
+      }
+
+      const sessionId = ++speechSessionRef.current;
+      setSpeechError(null);
+      cleanupAudioPlayer();
+
+      try {
+        if (Platform.OS !== 'web') {
+          await setAudioModeAsync({ playsInSilentMode: true })
+            .then(() => {
+              audioModeReadyRef.current = true;
+            })
+            .catch(() => {
+              audioModeReadyRef.current = false;
+            });
+        }
+
+        const alreadySpeaking = await Speech.isSpeakingAsync().catch(() => false);
+        if (alreadySpeaking) {
+          await Speech.stop().catch(() => {});
+          await new Promise((resolve) => setTimeout(resolve, 90));
+        }
+
+        if (speechSessionRef.current !== sessionId) return;
+
+        // Prefer natural Gemini AI narration when cached or API key is available & not in quota cooldown
+        const isCachedLocally = isGeminiSpeechCached(cacheId, targetPersona);
+        const inCooldown = Date.now() < ttsCooldownUntilRef.current;
+
+        if (isCachedLocally || (persisted.geminiApiKey.trim() && !inCooldown)) {
+          setAudioLoadingId(speechId);
+          try {
+            const audioUri = await getOrCreateGeminiSpeechUri({
+              cacheId,
+              title,
+              body,
+              persona: targetPersona,
+              apiKey: persisted.geminiApiKey,
+            });
+            setCacheVersion((v) => v + 1);
+            if (speechSessionRef.current !== sessionId) return;
+
+            const player = createAudioPlayer(audioUri);
+            playerRef.current = player;
+            player.setPlaybackRate(persisted.speechRate);
+
+            playerSubRef.current = player.addListener(
+              'playbackStatusUpdate',
+              (status) => {
+                if (speechSessionRef.current !== sessionId) return;
+                if (status.didJustFinish) {
+                  cleanupAudioPlayer();
+                  setSpeakingId((cur) => (cur === speechId ? null : cur));
+                  setNarrationSource(null);
+                }
+              }
+            );
+
+            setAudioLoadingId(null);
+            setNarrationSource('ai');
+            setSpeakingId(speechId);
+            player.play();
+            return;
+          } catch (err) {
+            if (speechSessionRef.current !== sessionId) return;
+            setAudioLoadingId(null);
+            if (err instanceof GeminiTtsError && err.code === 'QUOTA_EXCEEDED') {
+              // Avoid repeating 429 failures on every subsequent spot for 5 minutes
+              ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
+              setSpeechError(
+                'Gemini 무료 티어 일일 음성 한도(10회)에 도달해 기기 음성으로 이어서 안내합니다.'
+              );
+            } else if (
+              err instanceof GeminiTtsError &&
+              err.code === 'AUTH_ERROR'
+            ) {
+              ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
+              setSpeechError(
+                'API 키 인증에 실패했습니다. [기록·설정]에서 키를 확인해 주세요.'
+              );
+            } else {
+              setSpeechError('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.');
+            }
+          }
+        }
+
+        await speakWithDeviceTts(
+          speechId,
+          title,
+          body,
+          sessionId,
+          persisted.speechRate
+        );
+      } catch {
+        if (speechSessionRef.current === sessionId) {
+          setAudioLoadingId(null);
+          setSpeechError('음성 재생 중 오류가 발생했습니다.');
+          setSpeakingId(null);
+          setNarrationSource(null);
+        }
+      }
+    },
+    [
+      audioLoadingId,
+      cleanupAudioPlayer,
+      persisted.geminiApiKey,
+      persisted.speechRate,
+      speakWithDeviceTts,
+      speakingId,
+      stopSpeech,
+    ]
+  );
+
+  const speakHeritage = useCallback(
+    (heritage: HeritagePoint, personaOverride?: DocentPersona) => {
+      const targetPersona = personaOverride ?? persisted.persona;
+      const script = heritage.scripts[targetPersona];
+      void playGuidedSpeech({
+        speechId: heritage.id,
+        cacheId: heritage.id,
+        title: `${heritage.name}. ${script.title}`,
+        body: script.body,
+        persona: targetPersona,
+      });
+    },
+    [persisted.persona, playGuidedSpeech]
+  );
+
+  const speakWalkingInterlude = useCallback(
+    (heritage: HeritagePoint) => {
+      if (!heritage.walkingInterlude) return;
+      void playGuidedSpeech({
+        speechId: `${heritage.id}:walk`,
+        cacheId: `${heritage.id}_walk`,
+        title: heritage.walkingInterlude.title,
+        body: heritage.walkingInterlude.body,
+        persona: persisted.persona,
+      });
+    },
+    [persisted.persona, playGuidedSpeech]
+  );
+
+  const resetAllProgress = useCallback(async () => {
+    cleanupAudioPlayer();
+    Speech.stop();
+    setSpeakingId(null);
+    setPersisted((prev) => ({
+      ...DEFAULT_PERSISTED,
+      activeCourseId: prev.activeCourseId,
+      customCourses: prev.customCourses,
+      geminiApiKey: prev.geminiApiKey,
+    }));
+  }, [cleanupAudioPlayer]);
+
+  const selectCourse = useCallback(
+    (courseId: string) => {
+      speechSessionRef.current += 1;
+      autoPlayedZoneIdRef.current = null;
+      cleanupAudioPlayer();
+      Speech.stop().catch(() => {});
+      setAudioLoadingId(null);
+      setSpeakingId(null);
+      setNarrationSource(null);
+      setCustomSimCoordsState(null);
+      setSimStopIndexState(-1);
+      setPersisted((prev) => ({
+        ...prev,
+        activeCourseId: courseId,
+      }));
+    },
+    [cleanupAudioPlayer]
+  );
+
+  const addCustomCourse = useCallback((bundle: HeritageCourseBundle) => {
+    setPersisted((prev) => ({
+      ...prev,
+      customCourses: [...prev.customCourses, bundle],
+      activeCourseId: bundle.course.id,
+    }));
+    setCustomSimCoordsState(null);
+    setSimStopIndexState(-1);
+  }, []);
+
+  const deleteCustomCourse = useCallback((courseId: string) => {
+    setPersisted((prev) => ({
+      ...prev,
+      customCourses: prev.customCourses.filter((c) => c.course.id !== courseId),
+      activeCourseId:
+        prev.activeCourseId === courseId
+          ? BUILTIN_COURSES[0].course.id
+          : prev.activeCourseId,
+    }));
+  }, []);
+
+  // Auto-play docent narration when entering a heritage spot's proximity radius
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!persisted.autoPlayOnApproach) return;
+
+    if (!activeZoneHeritage) {
+      autoPlayedZoneIdRef.current = null;
+      return;
+    }
+
+    if (autoPlayedZoneIdRef.current === activeZoneHeritage.id) {
+      return;
+    }
+
+    autoPlayedZoneIdRef.current = activeZoneHeritage.id;
+    const targetHeritage = activeZoneHeritage;
+    if (
+      speakingId !== targetHeritage.id &&
+      audioLoadingId !== targetHeritage.id
+    ) {
+      const timer = setTimeout(() => {
+        speakHeritage(targetHeritage);
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    hydrated,
+    persisted.autoPlayOnApproach,
+    activeZoneHeritage,
+    speakingId,
+    audioLoadingId,
+    speakHeritage,
+  ]);
+
+  const courseAudioStats = useMemo(() => {
+    // Re-evaluate whenever cacheVersion increments
+    void cacheVersion;
+    return getCourseCachedStats(activeBundle, persisted.persona);
+  }, [activeBundle, persisted.persona, cacheVersion]);
+
+  const cancelCourseAudioDownload = useCallback(() => {
+    cancelDownloadRef.current = true;
+    setAudioDownload((prev) => ({ ...prev, downloading: false }));
+  }, []);
+
+  const downloadActiveCourseAudio = useCallback(async () => {
+    const apiKey = persisted.geminiApiKey.trim();
+    if (!apiKey) {
+      setAudioDownload({
+        downloading: false,
+        completed: 0,
+        succeeded: 0,
+        failed: 0,
+        total: 0,
+        quotaExhausted: false,
+        error: '[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.',
+      });
+      return;
+    }
+
+    cancelDownloadRef.current = false;
+    const stats = getCourseCachedStats(activeBundle, persisted.persona);
+    setAudioDownload({
+      downloading: true,
+      completed: stats.cachedCount,
+      succeeded: stats.cachedCount,
+      failed: 0,
+      total: stats.totalCount,
+      quotaExhausted: false,
+      error: null,
+    });
+
+    const imageUrls = Array.from(
+      new Set([
+        activeBundle.course.coverImageUrl,
+        activeBundle.intro.imageUrl,
+        ...activeBundle.stops.map((s) => s.imageUrl),
+      ])
+    ).filter(Boolean);
+    void Promise.allSettled(imageUrls.map((uri) => Image.prefetch(uri)));
+
+    const result = await downloadCourseNarration({
+      bundle: activeBundle,
+      persona: persisted.persona,
+      apiKey,
+      shouldCancel: () => cancelDownloadRef.current,
+      onProgress: ({ completed, succeeded, failed, total }) => {
+        setCacheVersion((v) => v + 1);
+        setAudioDownload((prev) => ({
+          ...prev,
+          completed,
+          succeeded,
+          failed,
+          total,
+        }));
+      },
+    });
+
+    if (result.quotaExhausted) {
+      ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
+    }
+
+    setCacheVersion((v) => v + 1);
+    setAudioDownload({
+      downloading: false,
+      completed: result.completed,
+      succeeded: result.succeeded,
+      failed: result.failed,
+      total: result.total,
+      quotaExhausted: result.quotaExhausted,
+      error: result.quotaExhausted
+        ? `무료 API 일일 한도(하루 10회)에 도달해 ${result.succeeded}개까지 저장되었습니다. 나머지 구간은 기기 음성으로 재생됩니다.`
+        : result.failed > 0
+          ? `${result.failed}개 항목을 받지 못했습니다. API 키 또는 네트워크를 확인해 주세요.`
+          : null,
+    });
+  }, [activeBundle, persisted.geminiApiKey, persisted.persona]);
+
+  const value: DocentContextValue = {
+    allCourses,
+    activeBundle,
+    selectCourse,
+    addCustomCourse,
+    deleteCustomCourse,
+    locationMode,
+    setLocationMode,
+    gpsStatus,
+    gpsError,
+    simStopIndex,
+    setSimStopIndex,
+    setCustomSimCoords,
+    moveToNextSimStop,
+    currentCoords,
+    distancesById,
+    nearestHeritage,
+    nearestDistance,
+    activeZoneHeritage,
+    persona: persisted.persona,
+    setPersona,
+    speechRate: persisted.speechRate,
+    setSpeechRate,
+    notifyRadiusMeters: persisted.notifyRadiusMeters,
+    setNotifyRadiusMeters,
+    autoPlayOnApproach: persisted.autoPlayOnApproach,
+    setAutoPlayOnApproach,
+    geminiApiKey: persisted.geminiApiKey,
+    setGeminiApiKey,
+    stamps: persisted.stamps,
+    claimStamp,
+    checkedItems: persisted.checkedItems,
+    toggleChecklistItem,
+    notes: persisted.notes,
+    saveNote,
+    speakingId,
+    audioLoadingId,
+    narrationSource,
+    speechError,
+    courseAudioStats,
+    audioDownload,
+    downloadActiveCourseAudio,
+    cancelCourseAudioDownload,
+    speakHeritage,
+    speakWalkingInterlude,
+    stopSpeech,
+    resetAllProgress,
+  };
+
+  return <DocentContext.Provider value={value}>{children}</DocentContext.Provider>;
+}
+
+export function useDocent(): DocentContextValue {
+  const ctx = useContext(DocentContext);
+  if (!ctx) {
+    throw new Error('useDocent must be used inside DocentProvider');
+  }
+  return ctx;
+}

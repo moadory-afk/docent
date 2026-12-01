@@ -1,0 +1,245 @@
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
+import { THEME } from '@/constants/theme';
+import { HeritageMapProps } from './HeritageMap.types';
+
+export function HeritageMap({
+  items,
+  trailheadCoords,
+  currentCoords,
+  activeId,
+  stamps,
+  notifyRadiusMeters,
+  isSimMode,
+  onSelectHeritage,
+  onSimMoveToCoords,
+}: HeritageMapProps) {
+  const mapRef = useRef<MapView | null>(null);
+
+  const routeCoordinates = [trailheadCoords, ...items.map((item) => item.coords)];
+
+  // Center near active course if user is far away, or follow user near site
+  const isNearCourse =
+    Math.abs(currentCoords.latitude - trailheadCoords.latitude) < 0.05 &&
+    Math.abs(currentCoords.longitude - trailheadCoords.longitude) < 0.05;
+
+  const initialTarget = isNearCourse ? currentCoords : trailheadCoords;
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    if (isNearCourse) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: currentCoords.latitude,
+          longitude: currentCoords.longitude,
+          latitudeDelta: 0.0038,
+          longitudeDelta: 0.0038,
+        },
+        450
+      );
+    } else {
+      mapRef.current.animateToRegion(
+        {
+          latitude: trailheadCoords.latitude,
+          longitude: trailheadCoords.longitude,
+          latitudeDelta: 0.0045,
+          longitudeDelta: 0.0045,
+        },
+        450
+      );
+    }
+  }, [
+    currentCoords.latitude,
+    currentCoords.longitude,
+    isNearCourse,
+    trailheadCoords.latitude,
+    trailheadCoords.longitude,
+  ]);
+
+  return (
+    <View style={styles.container}>
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        initialRegion={{
+          latitude: initialTarget.latitude,
+          longitude: initialTarget.longitude,
+          latitudeDelta: 0.0038,
+          longitudeDelta: 0.0038,
+        }}
+        showsUserLocation={!isSimMode}
+        showsMyLocationButton={!isSimMode}
+        onPress={(e) => {
+          if (isSimMode && onSimMoveToCoords) {
+            onSimMoveToCoords(e.nativeEvent.coordinate);
+          }
+        }}
+      >
+        <Polyline
+          coordinates={routeCoordinates}
+          strokeColor={THEME.primary}
+          strokeWidth={3}
+          lineDashPattern={[6, 4]}
+        />
+
+        {/* Current position & notification radius */}
+        <Circle
+          center={currentCoords}
+          radius={notifyRadiusMeters}
+          fillColor="rgba(45, 90, 76, 0.12)"
+          strokeColor="rgba(45, 90, 76, 0.45)"
+          strokeWidth={1.5}
+        />
+
+        {isSimMode && (
+          <Marker
+            coordinate={currentCoords}
+            title="내 가상 위치"
+            description="지도를 탭하면 이 위치로 이동합니다"
+            anchor={{ x: 0.5, y: 0.5 }}
+          >
+            <View style={styles.simUserPin}>
+              <View style={styles.simUserCore} />
+            </View>
+          </Marker>
+        )}
+
+        <Marker
+          coordinate={trailheadCoords}
+          title="선암사 매표소 · 출발지"
+          anchor={{ x: 0.5, y: 0.5 }}
+        >
+          <View style={styles.trailheadPin}>
+            <Text style={styles.trailheadText}>출발</Text>
+          </View>
+        </Marker>
+
+        {items.map((item) => {
+          const isActive = item.id === activeId;
+          const isStamped = Boolean(stamps[item.id]);
+          return (
+            <Marker
+              key={item.id}
+              coordinate={item.coords}
+              title={`${item.order}. ${item.name}`}
+              description={item.designation}
+              onPress={() => onSelectHeritage(item)}
+            >
+              <View
+                style={[
+                  styles.markerBubble,
+                  isStamped && styles.markerStamped,
+                  isActive && styles.markerActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.markerNumber,
+                    (isActive || isStamped) && styles.markerNumberLight,
+                  ]}
+                >
+                  {isStamped ? '✓' : item.order}
+                </Text>
+              </View>
+            </Marker>
+          );
+        })}
+      </MapView>
+
+      <View style={styles.legendBadge}>
+        <Text style={styles.legendText}>
+          {isSimMode ? '지도를 탭해 가상 위치 이동 가능' : '실시간 GPS 반경 감지 중'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    height: 250,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.primarySoft,
+  },
+  map: {
+    flex: 1,
+  },
+  simUserPin: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(158, 71, 42, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simUserCore: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: THEME.accent,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  trailheadPin: {
+    backgroundColor: THEME.ink,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  trailheadText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  markerBubble: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  markerStamped: {
+    backgroundColor: THEME.gold,
+    borderColor: '#FFFFFF',
+  },
+  markerActive: {
+    backgroundColor: THEME.accent,
+    borderColor: '#FFFFFF',
+    transform: [{ scale: 1.12 }],
+  },
+  markerNumber: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.primary,
+  },
+  markerNumberLight: {
+    color: '#FFFFFF',
+  },
+  legendBadge: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    backgroundColor: 'rgba(31, 36, 33, 0.78)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  legendText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+});

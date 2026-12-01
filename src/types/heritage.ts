@@ -1,0 +1,87 @@
+export type DocentPersona = 'story' | 'kids' | 'architecture' | 'travelogue';
+
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export interface DocentScript {
+  title: string;
+  durationLabel: string;
+  body: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+}
+
+export interface FaqItem {
+  keywords: string[];
+  question: string;
+  answer: string;
+}
+
+export interface WalkingInterlude {
+  title: string;
+  durationLabel: string;
+  body: string;
+}
+
+export interface HeritagePoint {
+  id: string;
+  order: number;
+  name: string;
+  hanja: string;
+  designation: string;
+  era: string;
+  coords: Coordinates;
+  triggerRadiusMeters: number;
+  walkMinutesFromPrev: number;
+  summary: string;
+  approachCue: string;
+  imageUrl: string;
+  imageCaption: string;
+  aliases: string[];
+  scripts: Record<DocentPersona, DocentScript>;
+  walkingInterlude?: WalkingInterlude;
+  checklist: ChecklistItem[];
+  faqs: FaqItem[];
+  nextId?: string;
+}
+
+export type CourseRegionCategory =
+  | '전라'
+  | '경상'
+  | '서울·경기'
+  | '충청'
+  | '강원·제주'
+  | '기타';
+
+export type CourseTheme =
+  | '산사·불교'
+  | '고궁·왕실'
+  | '서원·유교'
+  | '성곽·마을';
+
+export interface CourseInfo {
+  id: string;
+  title: string;
+  subtitle: string;
+  region: string;
+  regionCategory: CourseRegionCategory;
+  theme: CourseTheme;
+  difficulty: '가벼운 산책' | '보통 답사' | '심화 코스';
+  coverImageUrl: string;
+  totalWalkMinutes: number;
+  referenceBook: string;
+  trailheadName: string;
+  trailheadCoords: Coordinates;
+  isCustom?: boolean;
+}
+
+export interface HeritageCourseBundle {
+  course: CourseInfo;
+  intro: HeritagePoint;
+  stops: HeritagePoint[];
+}
