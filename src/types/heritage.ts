@@ -44,6 +44,7 @@ export interface HeritagePoint {
   imageCaption: string;
   aliases: string[];
   scripts: Record<DocentPersona, DocentScript>;
+  audioUrls?: Partial<Record<DocentPersona, string>>;
   walkingInterlude?: WalkingInterlude;
   checklist: ChecklistItem[];
   faqs: FaqItem[];

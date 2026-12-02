@@ -20,6 +20,16 @@ import {
   getOrCreateGeminiSpeechUri,
   isGeminiSpeechCached,
 } from '@/services/narrationTts';
+import { getSupabase, isSupabaseConfigured } from '@/services/supabaseClient';
+import {
+  deleteRemoteCourse,
+  fetchRemoteCourses,
+  fetchUserJournals,
+  fetchUserProfile,
+  saveRemoteCourse,
+  upsertUserJournal,
+  UserProfile,
+} from '@/services/supabaseSync';
 import {
   Coordinates,
   DocentPersona,
@@ -141,6 +151,21 @@ interface DocentContextValue {
   speakWalkingInterlude: (heritage: HeritagePoint) => void;
   stopSpeech: () => void;
   resetAllProgress: () => Promise<void>;
+
+  supabaseEnabled: boolean;
+  userProfile: UserProfile | null;
+  cloudSyncing: boolean;
+  cloudMessage: string | null;
+  signInWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signUpWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signOut: () => Promise<void>;
+  syncCloudNow: () => Promise<void>;
 }
 
 const DocentContext = createContext<DocentContextValue | null>(null);
@@ -148,6 +173,12 @@ const DocentContext = createContext<DocentContextValue | null>(null);
 export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [persisted, setPersisted] = useState<PersistedState>(DEFAULT_PERSISTED);
   const [hydrated, setHydrated] = useState(false);
+
+  const supabaseEnabled = isSupabaseConfigured();
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [remoteCourses, setRemoteCourses] = useState<HeritageCourseBundle[]>([]);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState<string | null>(null);
 
   const [locationMode, setLocationModeState] = useState<LocationMode>('sim');
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
@@ -232,6 +263,80 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
     };
   }, []);
+
+  // Sync remote courses and auth session from Supabase
+  const syncUserSessionData = useCallback(async (userId: string, emailFallback?: string) => {
+    const [profile, journals] = await Promise.all([
+      fetchUserProfile(userId),
+      fetchUserJournals(userId),
+    ]);
+
+    setUserProfile(
+      profile ?? {
+        id: userId,
+        email: emailFallback ?? '',
+        displayName: (emailFallback ?? '').split('@')[0] || '회원',
+        role: 'user',
+      }
+    );
+
+    setPersisted((prev) => ({
+      ...prev,
+      stamps: { ...prev.stamps, ...journals.stamps },
+      notes: { ...prev.notes, ...journals.notes },
+      checkedItems: { ...prev.checkedItems, ...journals.checkedItems },
+    }));
+  }, []);
+
+  const syncCloudNow = useCallback(async () => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    setCloudSyncing(true);
+    setCloudMessage(null);
+    try {
+      const courses = await fetchRemoteCourses();
+      setRemoteCourses(courses);
+
+      const { data } = await supabase.auth.getUser();
+      if (data.user) {
+        await syncUserSessionData(data.user.id, data.user.email);
+      }
+      setCloudMessage('클라우드 동기화를 완료했습니다.');
+    } catch {
+      setCloudMessage('클라우드 동기화 중 오류가 발생했습니다.');
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, [syncUserSessionData]);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+
+    fetchRemoteCourses()
+      .then((courses) => {
+        if (courses.length > 0) setRemoteCourses(courses);
+      })
+      .catch(() => {});
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        void syncUserSessionData(data.session.user.id, data.session.user.email);
+      }
+    });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void syncUserSessionData(session.user.id, session.user.email);
+      } else {
+        setUserProfile(null);
+      }
+    });
+
+    return () => {
+      authSub.subscription.unsubscribe();
+    };
+  }, [syncUserSessionData]);
 
   // Save persisted state on change
   useEffect(() => {
@@ -340,10 +445,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     };
   }, [cleanupAudioPlayer]);
 
-  const allCourses = useMemo(
-    () => [...BUILTIN_COURSES, ...persisted.customCourses],
-    [persisted.customCourses]
-  );
+  const allCourses = useMemo(() => {
+    const byId = new Map<string, HeritageCourseBundle>();
+    for (const c of BUILTIN_COURSES) byId.set(c.course.id, c);
+    for (const c of persisted.customCourses) byId.set(c.course.id, c);
+    for (const c of remoteCourses) byId.set(c.course.id, c);
+    return Array.from(byId.values());
+  }, [persisted.customCourses, remoteCourses]);
 
   const activeBundle = useMemo(
     () =>
@@ -449,39 +557,84 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setPersisted((prev) => ({ ...prev, geminiApiKey }));
   }, []);
 
-  const claimStamp = useCallback((heritageId: string) => {
-    setPersisted((prev) => {
-      if (prev.stamps[heritageId]) return prev;
-      return {
-        ...prev,
-        stamps: {
+  const syncHeritageJournal = useCallback(
+    (
+      heritageId: string,
+      nextStamps: Record<string, string>,
+      nextNotes: Record<string, string>,
+      nextChecked: Record<string, boolean>
+    ) => {
+      if (!userProfile) return;
+      const prefix = `${heritageId}:`;
+      const checkedForHeritage: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(nextChecked)) {
+        if (k.startsWith(prefix) && v) {
+          checkedForHeritage[k.slice(prefix.length)] = true;
+        }
+      }
+      void upsertUserJournal({
+        userId: userProfile.id,
+        heritageId,
+        stampedAt: nextStamps[heritageId] ?? null,
+        note: nextNotes[heritageId] ?? '',
+        checkedForHeritage,
+      });
+    },
+    [userProfile]
+  );
+
+  const claimStamp = useCallback(
+    (heritageId: string) => {
+      setPersisted((prev) => {
+        if (prev.stamps[heritageId]) return prev;
+        const nextStamps = {
           ...prev.stamps,
           [heritageId]: new Date().toISOString(),
-        },
-      };
-    });
-  }, []);
+        };
+        syncHeritageJournal(heritageId, nextStamps, prev.notes, prev.checkedItems);
+        return {
+          ...prev,
+          stamps: nextStamps,
+        };
+      });
+    },
+    [syncHeritageJournal]
+  );
 
-  const toggleChecklistItem = useCallback((heritageId: string, itemId: string) => {
-    const key = `${heritageId}:${itemId}`;
-    setPersisted((prev) => ({
-      ...prev,
-      checkedItems: {
-        ...prev.checkedItems,
-        [key]: !prev.checkedItems[key],
-      },
-    }));
-  }, []);
+  const toggleChecklistItem = useCallback(
+    (heritageId: string, itemId: string) => {
+      const key = `${heritageId}:${itemId}`;
+      setPersisted((prev) => {
+        const nextChecked = {
+          ...prev.checkedItems,
+          [key]: !prev.checkedItems[key],
+        };
+        syncHeritageJournal(heritageId, prev.stamps, prev.notes, nextChecked);
+        return {
+          ...prev,
+          checkedItems: nextChecked,
+        };
+      });
+    },
+    [syncHeritageJournal]
+  );
 
-  const saveNote = useCallback((heritageId: string, text: string) => {
-    setPersisted((prev) => ({
-      ...prev,
-      notes: {
-        ...prev.notes,
-        [heritageId]: text,
-      },
-    }));
-  }, []);
+  const saveNote = useCallback(
+    (heritageId: string, text: string) => {
+      setPersisted((prev) => {
+        const nextNotes = {
+          ...prev.notes,
+          [heritageId]: text,
+        };
+        syncHeritageJournal(heritageId, prev.stamps, nextNotes, prev.checkedItems);
+        return {
+          ...prev,
+          notes: nextNotes,
+        };
+      });
+    },
+    [syncHeritageJournal]
+  );
 
   const stopSpeech = useCallback(() => {
     speechSessionRef.current += 1;
@@ -772,25 +925,85 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [cleanupAudioPlayer]
   );
 
-  const addCustomCourse = useCallback((bundle: HeritageCourseBundle) => {
-    setPersisted((prev) => ({
-      ...prev,
-      customCourses: [...prev.customCourses, bundle],
-      activeCourseId: bundle.course.id,
-    }));
-    setCustomSimCoordsState(null);
-    setSimStopIndexState(-1);
-  }, []);
+  const addCustomCourse = useCallback(
+    (bundle: HeritageCourseBundle) => {
+      setPersisted((prev) => ({
+        ...prev,
+        customCourses: [...prev.customCourses, bundle],
+        activeCourseId: bundle.course.id,
+      }));
+      setCustomSimCoordsState(null);
+      setSimStopIndexState(-1);
 
-  const deleteCustomCourse = useCallback((courseId: string) => {
-    setPersisted((prev) => ({
-      ...prev,
-      customCourses: prev.customCourses.filter((c) => c.course.id !== courseId),
-      activeCourseId:
-        prev.activeCourseId === courseId
-          ? BUILTIN_COURSES[0].course.id
-          : prev.activeCourseId,
-    }));
+      if (userProfile?.role === 'admin') {
+        void saveRemoteCourse(bundle, userProfile.id).then((res) => {
+          if (res.ok) {
+            setRemoteCourses((prev) => [...prev, bundle]);
+          }
+        });
+      }
+    },
+    [userProfile]
+  );
+
+  const deleteCustomCourse = useCallback(
+    (courseId: string) => {
+      setPersisted((prev) => ({
+        ...prev,
+        customCourses: prev.customCourses.filter((c) => c.course.id !== courseId),
+        activeCourseId:
+          prev.activeCourseId === courseId
+            ? BUILTIN_COURSES[0].course.id
+            : prev.activeCourseId,
+      }));
+      setRemoteCourses((prev) => prev.filter((c) => c.course.id !== courseId));
+      if (userProfile?.role === 'admin') {
+        void deleteRemoteCourse(courseId);
+      }
+    },
+    [userProfile]
+  );
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const supabase = getSupabase();
+      if (!supabase) {
+        return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) return { ok: false, error: error.message };
+      setCloudMessage('로그인되었습니다.');
+      return { ok: true };
+    },
+    []
+  );
+
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const supabase = getSupabase();
+      if (!supabase) {
+        return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+      }
+      const { error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+      });
+      if (error) return { ok: false, error: error.message };
+      setCloudMessage('회원가입이 완료되었습니다. (이메일 인증 설정 시 메일을 확인해 주세요)');
+      return { ok: true };
+    },
+    []
+  );
+
+  const signOut = useCallback(async () => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUserProfile(null);
+    setCloudMessage('로그아웃되었습니다.');
   }, []);
 
   // Auto-play docent narration when entering a heritage spot's proximity radius
@@ -958,6 +1171,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     speakWalkingInterlude,
     stopSpeech,
     resetAllProgress,
+    supabaseEnabled,
+    userProfile,
+    cloudSyncing,
+    cloudMessage,
+    signInWithEmail,
+    signUpWithEmail,
+    signOut,
+    syncCloudNow,
   };
 
   return <DocentContext.Provider value={value}>{children}</DocentContext.Provider>;

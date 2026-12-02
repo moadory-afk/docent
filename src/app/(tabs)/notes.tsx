@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -39,11 +40,24 @@ export default function NotesAndSettingsScreen() {
     notes,
     checkedItems,
     resetAllProgress,
+    supabaseEnabled,
+    userProfile,
+    cloudSyncing,
+    cloudMessage,
+    signInWithEmail,
+    signUpWithEmail,
+    signOut,
+    syncCloudNow,
   } = useDocent();
 
   const [keyDraft, setKeyDraft] = useState(geminiApiKey);
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  const [emailDraft, setEmailDraft] = useState('');
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const allStops = allCourses.flatMap((bundle) => bundle.stops);
   const stampedList = allStops.filter((item) => stamps[item.id]);
@@ -56,6 +70,25 @@ export default function NotesAndSettingsScreen() {
     setGeminiApiKey(keyDraft.trim());
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2000);
+  };
+
+  const handleAuth = async (mode: 'signin' | 'signup') => {
+    if (!emailDraft.trim() || passwordDraft.length < 6) {
+      setAuthError('이메일과 6자 이상의 비밀번호를 입력해 주세요.');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    const res =
+      mode === 'signin'
+        ? await signInWithEmail(emailDraft, passwordDraft)
+        : await signUpWithEmail(emailDraft, passwordDraft);
+    setAuthLoading(false);
+    if (!res.ok) {
+      setAuthError(res.error ?? '인증에 실패했습니다.');
+    } else {
+      setPasswordDraft('');
+    }
   };
 
   const handleReset = () => {
@@ -246,6 +279,119 @@ export default function NotesAndSettingsScreen() {
             );
           })}
         </View>
+      </View>
+
+      {/* Supabase Cloud Sync & Auth */}
+      <View style={styles.card}>
+        <View style={styles.cloudHeader}>
+          <Text style={styles.sectionTitle}>☁️ 클라우드 동기화 · 로그인</Text>
+          <View
+            style={[
+              styles.cloudPill,
+              supabaseEnabled ? styles.cloudPillOn : styles.cloudPillOff,
+            ]}
+          >
+            <Text
+              style={[
+                styles.cloudPillText,
+                supabaseEnabled && styles.cloudPillTextOn,
+              ]}
+            >
+              {supabaseEnabled ? 'Supabase 연결됨' : '로컬 모드'}
+            </Text>
+          </View>
+        </View>
+
+        {!supabaseEnabled ? (
+          <Text style={styles.helperText}>
+            `.env.local` 또는 Vercel 환경변수에 `EXPO_PUBLIC_SUPABASE_URL`과
+            `EXPO_PUBLIC_SUPABASE_ANON_KEY`를 설정하면 답사 기록 동기화와 관리자
+            클라우드 코스 등록이 활성화됩니다.
+          </Text>
+        ) : userProfile ? (
+          <View style={styles.authLoggedBox}>
+            <View style={styles.userRow}>
+              <Text style={styles.userEmail}>
+                {userProfile.email || userProfile.displayName}
+              </Text>
+              <View
+                style={[
+                  styles.roleBadge,
+                  userProfile.role === 'admin' && styles.roleBadgeAdmin,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleBadgeText,
+                    userProfile.role === 'admin' && styles.roleBadgeTextAdmin,
+                  ]}
+                >
+                  {userProfile.role === 'admin' ? '관리자' : '일반 회원'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.authBtnRow}>
+              <Pressable
+                onPress={syncCloudNow}
+                disabled={cloudSyncing}
+                style={[styles.syncBtn, styles.col]}
+              >
+                {cloudSyncing ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.syncBtnText}>☁️ 지금 동기화</Text>
+                )}
+              </Pressable>
+              <Pressable onPress={signOut} style={styles.logoutBtn}>
+                <Text style={styles.logoutBtnText}>로그아웃</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.authForm}>
+            <TextInput
+              value={emailDraft}
+              onChangeText={setEmailDraft}
+              placeholder="이메일 주소"
+              placeholderTextColor={THEME.inkLight}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={styles.authInput}
+            />
+            <TextInput
+              value={passwordDraft}
+              onChangeText={setPasswordDraft}
+              placeholder="비밀번호 (6자 이상)"
+              placeholderTextColor={THEME.inkLight}
+              secureTextEntry
+              style={styles.authInput}
+            />
+            {authError ? <Text style={styles.authErr}>{authError}</Text> : null}
+            <View style={styles.authBtnRow}>
+              <Pressable
+                onPress={() => handleAuth('signin')}
+                disabled={authLoading}
+                style={[styles.syncBtn, styles.col]}
+              >
+                <Text style={styles.syncBtnText}>
+                  {authLoading ? '처리 중...' : '로그인'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => handleAuth('signup')}
+                disabled={authLoading}
+                style={[styles.signupBtn, styles.col]}
+              >
+                <Text style={styles.signupBtnText}>회원가입</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {cloudMessage ? (
+          <Text style={styles.cloudMsg}>{cloudMessage}</Text>
+        ) : null}
       </View>
 
       {/* Admin Course Management */}
@@ -475,6 +621,131 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  cloudHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cloudPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  cloudPillOn: {
+    backgroundColor: THEME.primarySoft,
+  },
+  cloudPillOff: {
+    backgroundColor: THEME.bg,
+  },
+  cloudPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  cloudPillTextOn: {
+    color: THEME.primary,
+  },
+  authLoggedBox: {
+    gap: 10,
+  },
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  userEmail: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.ink,
+    flex: 1,
+  },
+  roleBadge: {
+    backgroundColor: THEME.bg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  roleBadgeAdmin: {
+    backgroundColor: THEME.goldSoft,
+  },
+  roleBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  roleBadgeTextAdmin: {
+    color: THEME.gold,
+  },
+  authForm: {
+    gap: 8,
+  },
+  authInput: {
+    backgroundColor: THEME.cardWarm,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: THEME.ink,
+  },
+  authErr: {
+    fontSize: 12,
+    color: THEME.danger,
+  },
+  authBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  col: {
+    flex: 1,
+  },
+  syncBtn: {
+    backgroundColor: THEME.primary,
+    paddingVertical: 11,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  signupBtn: {
+    backgroundColor: THEME.primarySoft,
+    paddingVertical: 11,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signupBtnText: {
+    color: THEME.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  logoutBtn: {
+    backgroundColor: THEME.bg,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  logoutBtnText: {
+    color: THEME.inkMuted,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  cloudMsg: {
+    fontSize: 12,
+    color: THEME.primary,
+    fontWeight: '600',
   },
   inputRow: {
     flexDirection: 'row',
