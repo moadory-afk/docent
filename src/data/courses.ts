@@ -1,3 +1,4 @@
+import { OSIRIA_ORANGDAE_BUNDLE } from '@/data/osiriaOrangdae';
 import { SEONAMSA_BUNDLE } from '@/data/seonamsa';
 import {
   CourseRegionCategory,
@@ -905,6 +906,7 @@ const BUSAN_JASEONGDAE_BUNDLE: HeritageCourseBundle = {
 export const BUILTIN_COURSES: HeritageCourseBundle[] = [
   SEONAMSA_BUNDLE,
   BUSAN_JASEONGDAE_BUNDLE,
+  OSIRIA_ORANGDAE_BUNDLE,
   BULGUKSA_BUNDLE,
   GYEONGBOKGUNG_BUNDLE,
 ];
