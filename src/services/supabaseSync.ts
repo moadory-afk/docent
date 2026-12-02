@@ -343,3 +343,57 @@ export async function updateSpotAudioUrls(params: {
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
+
+export type CoursePlanStatus = 'planned' | 'completed';
+
+export async function fetchUserCoursePlans(
+  userId: string
+): Promise<Record<string, CoursePlanStatus>> {
+  const supabase = getSupabase();
+  if (!supabase) return {};
+
+  const { data, error } = await supabase
+    .from('user_course_plans')
+    .select('course_id, status')
+    .eq('user_id', userId);
+
+  if (error || !data) return {};
+
+  const plans: Record<string, CoursePlanStatus> = {};
+  for (const row of data) {
+    const courseId = row.course_id as string;
+    const status = row.status === 'completed' ? 'completed' : 'planned';
+    plans[courseId] = status;
+  }
+  return plans;
+}
+
+export async function upsertUserCoursePlan(params: {
+  userId: string;
+  courseId: string;
+  status: CoursePlanStatus;
+}): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) return;
+
+  await supabase.from('user_course_plans').upsert({
+    user_id: params.userId,
+    course_id: params.courseId,
+    status: params.status,
+    updated_at: new Date().toISOString(),
+  });
+}
+
+export async function deleteUserCoursePlan(params: {
+  userId: string;
+  courseId: string;
+}): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) return;
+
+  await supabase
+    .from('user_course_plans')
+    .delete()
+    .eq('user_id', params.userId)
+    .eq('course_id', params.courseId);
+}

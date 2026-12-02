@@ -16,19 +16,79 @@ import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
 import { CourseRegionCategory, CourseTheme } from '@/types/heritage';
 
-export default function ExploreCoursesScreen() {
-  const { allCourses, activeBundle, selectCourse, deleteCustomCourse, stamps } =
-    useDocent();
+type CourseStatusFilter = 'all' | 'planned' | 'in_progress' | 'completed';
 
+export default function ExploreCoursesScreen() {
+  const {
+    allCourses,
+    activeBundle,
+    selectCourse,
+    deleteCustomCourse,
+    stamps,
+    coursePlans,
+    toggleCoursePlanned,
+    toggleCourseCompleted,
+  } = useDocent();
+
+  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
   const [regionFilter, setRegionFilter] = useState<'전체' | CourseRegionCategory>(
     '전체'
   );
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [query, setQuery] = useState('');
 
+  const getEffectiveStatus = (
+    courseId: string,
+    stampedCount: number,
+    totalStops: number
+  ): { isCompleted: boolean; isInProgress: boolean; isPlanned: boolean } => {
+    const manual = coursePlans[courseId];
+    const isCompleted =
+      manual === 'completed' || (totalStops > 0 && stampedCount >= totalStops);
+    const isInProgress = !isCompleted && stampedCount > 0;
+    const isPlanned = !isCompleted && manual === 'planned';
+    return { isCompleted, isInProgress, isPlanned };
+  };
+
+  const statusCounts = useMemo(() => {
+    let planned = 0;
+    let inProgress = 0;
+    let completed = 0;
+    for (const { course, stops } of allCourses) {
+      const stampedCount = stops.filter((s) => stamps[s.id]).length;
+      const manual = coursePlans[course.id];
+      const isCompleted =
+        manual === 'completed' ||
+        (stops.length > 0 && stampedCount >= stops.length);
+      const isInProgress = !isCompleted && stampedCount > 0;
+      const isPlanned = !isCompleted && manual === 'planned';
+      if (isCompleted) completed += 1;
+      else if (isInProgress) inProgress += 1;
+      if (isPlanned) planned += 1;
+    }
+    return {
+      all: allCourses.length,
+      planned,
+      in_progress: inProgress,
+      completed,
+    };
+  }, [allCourses, coursePlans, stamps]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allCourses.filter(({ course }) => {
+    return allCourses.filter(({ course, stops }) => {
+      const stampedCount = stops.filter((s) => stamps[s.id]).length;
+      const manual = coursePlans[course.id];
+      const isCompleted =
+        manual === 'completed' ||
+        (stops.length > 0 && stampedCount >= stops.length);
+      const isInProgress = !isCompleted && stampedCount > 0;
+      const isPlanned = !isCompleted && manual === 'planned';
+
+      if (statusFilter === 'planned' && !isPlanned) return false;
+      if (statusFilter === 'in_progress' && !isInProgress) return false;
+      if (statusFilter === 'completed' && !isCompleted) return false;
+
       if (regionFilter !== '전체' && course.regionCategory !== regionFilter) {
         return false;
       }
@@ -39,7 +99,7 @@ export default function ExploreCoursesScreen() {
       const hay = `${course.title} ${course.subtitle} ${course.region} ${course.theme}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [allCourses, query, regionFilter, themeFilter]);
+  }, [allCourses, coursePlans, query, regionFilter, stamps, statusFilter, themeFilter]);
 
   const handleSelectCourse = (courseId: string) => {
     selectCourse(courseId);
@@ -68,8 +128,42 @@ export default function ExploreCoursesScreen() {
         <View style={styles.headerTextCol}>
           <Text style={styles.headerTitle}>답사 코스 고르기</Text>
           <Text style={styles.headerSub}>
-            지역·테마별로 코스를 선택하면 바로 현장 도슨트가 시작됩니다.
+            원하는 코스를 예정 목록에 담고, 진행·완료 내역을 한눈에 관리하세요.
           </Text>
+        </View>
+
+        {/* My Course Status Filter (전체 / 예정 / 진행 중 / 완료) */}
+        <View style={styles.statusTabRow}>
+          {(
+            [
+              { key: 'all', label: '전체', count: statusCounts.all },
+              { key: 'planned', label: '예정', count: statusCounts.planned },
+              {
+                key: 'in_progress',
+                label: '진행 중',
+                count: statusCounts.in_progress,
+              },
+              { key: 'completed', label: '완료', count: statusCounts.completed },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setStatusFilter(tab.key)}
+                style={[styles.statusTab, active && styles.statusTabActive]}
+              >
+                <Text
+                  style={[
+                    styles.statusTabText,
+                    active && styles.statusTabTextActive,
+                  ]}
+                >
+                  {tab.label} {tab.count}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Search */}
@@ -152,6 +246,11 @@ export default function ExploreCoursesScreen() {
           const { course, stops } = bundle;
           const isSelected = activeBundle.course.id === course.id;
           const stampedCount = stops.filter((s) => stamps[s.id]).length;
+          const { isCompleted, isInProgress, isPlanned } = getEffectiveStatus(
+            course.id,
+            stampedCount,
+            stops.length
+          );
 
           return (
             <Pressable
@@ -181,6 +280,19 @@ export default function ExploreCoursesScreen() {
                     <Text style={styles.tagTextGold}>관리자 등록</Text>
                   </View>
                 ) : null}
+                {isCompleted ? (
+                  <View style={styles.statusPillDone}>
+                    <Text style={styles.statusPillDoneText}>✓ 답사 완료</Text>
+                  </View>
+                ) : isInProgress ? (
+                  <View style={styles.statusPillProgress}>
+                    <Text style={styles.statusPillProgressText}>● 진행 중</Text>
+                  </View>
+                ) : isPlanned ? (
+                  <View style={styles.statusPillPlanned}>
+                    <Text style={styles.statusPillPlannedText}>★ 답사 예정</Text>
+                  </View>
+                ) : null}
                 {isSelected ? (
                   <View style={styles.selectedPill}>
                     <Text style={styles.selectedText}>현재 선택됨</Text>
@@ -198,6 +310,56 @@ export default function ExploreCoursesScreen() {
                 </Text>
 
                 <View style={styles.footerRight}>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      toggleCoursePlanned(course.id);
+                    }}
+                    style={[
+                      styles.planToggleBtn,
+                      isPlanned && styles.planToggleBtnActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={isPlanned ? 'bookmark' : 'bookmark-outline'}
+                      size={14}
+                      color={isPlanned ? '#FFFFFF' : THEME.accent}
+                    />
+                    <Text
+                      style={[
+                        styles.planToggleText,
+                        isPlanned && styles.planToggleTextActive,
+                      ]}
+                    >
+                      예정
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      toggleCourseCompleted(course.id);
+                    }}
+                    style={[
+                      styles.planToggleBtn,
+                      isCompleted && styles.doneToggleBtnActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={isCompleted ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                      size={14}
+                      color={isCompleted ? '#FFFFFF' : THEME.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.planToggleText,
+                        isCompleted && styles.planToggleTextActive,
+                      ]}
+                    >
+                      완료
+                    </Text>
+                  </Pressable>
+
                   {course.isCustom ? (
                     <Pressable
                       onPress={(e) => {
@@ -231,6 +393,7 @@ export default function ExploreCoursesScreen() {
             </Text>
             <Pressable
               onPress={() => {
+                setStatusFilter('all');
                 setRegionFilter('전체');
                 setThemeFilter('전체');
                 setQuery('');
@@ -470,5 +633,90 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: THEME.primary,
+  },
+  statusTabRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  statusTab: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: THEME.bg,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  statusTabActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
+  statusTabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  statusTabTextActive: {
+    color: '#FFFFFF',
+  },
+  statusPillDone: {
+    backgroundColor: '#E5F3E8',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  statusPillDoneText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.primary,
+  },
+  statusPillProgress: {
+    backgroundColor: '#FFF4E0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  statusPillProgressText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B86B00',
+  },
+  statusPillPlanned: {
+    backgroundColor: '#F3ECE1',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  statusPillPlannedText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.accent,
+  },
+  planToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: THEME.bg,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  planToggleBtnActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  doneToggleBtnActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
+  planToggleText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: THEME.ink,
+  },
+  planToggleTextActive: {
+    color: '#FFFFFF',
   },
 });

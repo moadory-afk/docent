@@ -175,6 +175,22 @@ create policy "Users can manage own journals"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+-- 4-1. 사용자별 선호/예정/완료 코스 목록
+create table if not exists public.user_course_plans (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  course_id text not null,
+  status text not null default 'planned' check (status in ('planned', 'completed')),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, course_id)
+);
+
+alter table public.user_course_plans enable row level security;
+
+create policy "Users can manage own course plans"
+  on public.user_course_plans for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
 -- 5. 사진 및 AI 나레이션 오디오용 Storage 버킷
 insert into storage.buckets (id, name, public)
 values ('docent-media', 'docent-media', true)
@@ -222,6 +238,7 @@ grant insert, update, delete on public.courses to authenticated;
 grant select on public.heritage_spots to anon, authenticated;
 grant insert, update, delete on public.heritage_spots to authenticated;
 grant select, insert, update, delete on public.user_journals to authenticated;
+grant select, insert, update, delete on public.user_course_plans to authenticated;
 
 -- ============================================================================
 -- [관리자 지정 방법]

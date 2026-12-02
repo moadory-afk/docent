@@ -24,13 +24,17 @@ import {
 } from '@/services/narrationTts';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import {
+  CoursePlanStatus,
   deleteRemoteCourse,
+  deleteUserCoursePlan,
   fetchRemoteCourses,
+  fetchUserCoursePlans,
   fetchUserJournals,
   fetchUserProfile,
   saveRemoteCourse,
   updateSpotAudioUrls,
   uploadNarrationAudioToStorage,
+  upsertUserCoursePlan,
   upsertUserJournal,
   UserProfile,
 } from '@/services/supabaseSync';
@@ -74,6 +78,7 @@ interface PersistedState {
   stamps: Record<string, string>;
   checkedItems: Record<string, boolean>;
   notes: Record<string, string>;
+  coursePlans: Record<string, CoursePlanStatus>;
   persona: DocentPersona;
   speechRate: number;
   notifyRadiusMeters: number;
@@ -89,6 +94,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   stamps: {},
   checkedItems: {},
   notes: {},
+  coursePlans: {},
   persona: 'story',
   speechRate: 1.0,
   notifyRadiusMeters: 45,
@@ -171,6 +177,10 @@ interface DocentContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
   syncCloudNow: () => Promise<void>;
+
+  coursePlans: Record<string, CoursePlanStatus>;
+  toggleCoursePlanned: (courseId: string) => void;
+  toggleCourseCompleted: (courseId: string) => void;
 }
 
 const DocentContext = createContext<DocentContextValue | null>(null);
@@ -271,9 +281,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   // Sync remote courses and auth session from Supabase
   const syncUserSessionData = useCallback(async (userId: string, emailFallback?: string) => {
-    const [profile, journals] = await Promise.all([
+    const [profile, journals, plans] = await Promise.all([
       fetchUserProfile(userId),
       fetchUserJournals(userId),
+      fetchUserCoursePlans(userId),
     ]);
 
     setUserProfile(
@@ -290,6 +301,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       stamps: { ...prev.stamps, ...journals.stamps },
       notes: { ...prev.notes, ...journals.notes },
       checkedItems: { ...prev.checkedItems, ...journals.checkedItems },
+      coursePlans: { ...prev.coursePlans, ...plans },
     }));
   }, []);
 
@@ -1036,6 +1048,52 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setCloudMessage('로그아웃되었습니다.');
   }, []);
 
+  const updateCoursePlanStatus = useCallback(
+    (courseId: string, nextStatus: CoursePlanStatus | null) => {
+      setPersisted((prev) => {
+        const nextPlans = { ...prev.coursePlans };
+        if (nextStatus === null) {
+          delete nextPlans[courseId];
+        } else {
+          nextPlans[courseId] = nextStatus;
+        }
+        return { ...prev, coursePlans: nextPlans };
+      });
+
+      if (userProfile?.id) {
+        if (nextStatus === null) {
+          void deleteUserCoursePlan({ userId: userProfile.id, courseId });
+        } else {
+          void upsertUserCoursePlan({
+            userId: userProfile.id,
+            courseId,
+            status: nextStatus,
+          });
+        }
+      }
+    },
+    [userProfile]
+  );
+
+  const toggleCoursePlanned = useCallback(
+    (courseId: string) => {
+      const current = persisted.coursePlans[courseId];
+      updateCoursePlanStatus(courseId, current === 'planned' ? null : 'planned');
+    },
+    [persisted.coursePlans, updateCoursePlanStatus]
+  );
+
+  const toggleCourseCompleted = useCallback(
+    (courseId: string) => {
+      const current = persisted.coursePlans[courseId];
+      updateCoursePlanStatus(
+        courseId,
+        current === 'completed' ? null : 'completed'
+      );
+    },
+    [persisted.coursePlans, updateCoursePlanStatus]
+  );
+
   // Auto-play docent narration when entering a heritage spot's proximity radius
   useEffect(() => {
     if (!hydrated) return;
@@ -1411,6 +1469,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     signUpWithEmail,
     signOut,
     syncCloudNow,
+    coursePlans: persisted.coursePlans ?? {},
+    toggleCoursePlanned,
+    toggleCourseCompleted,
   };
 
   return <DocentContext.Provider value={value}>{children}</DocentContext.Provider>;
