@@ -27,9 +27,10 @@ export default function CourseScreen() {
     locationMode,
     setSimStopIndex,
     persona,
+    userProfile,
     courseAudioStats,
     audioDownload,
-    downloadActiveCourseAudio,
+    uploadActiveCourseAudioToCloud,
     cancelCourseAudioDownload,
   } = useDocent();
 
@@ -74,112 +75,114 @@ export default function CourseScreen() {
         </View>
       </View>
 
-      {/* Pre-download Course Audio */}
-      <View style={styles.downloadCard}>
-        <View style={styles.downloadTop}>
-          <View style={styles.downloadTitleCol}>
-            <View style={styles.downloadTitleRow}>
-              <Text style={styles.downloadTitle}>
-                📥 음성 미리 받기 ({PERSONA_META[persona].label})
-              </Text>
-              <View
-                style={[
-                  styles.dlStatusPill,
-                  courseAudioStats.cachedCount >= courseAudioStats.totalCount &&
-                  courseAudioStats.totalCount > 0
-                    ? styles.dlStatusDone
-                    : courseAudioStats.cachedCount > 0
-                      ? styles.dlStatusPartial
-                      : styles.dlStatusNone,
-                ]}
-              >
-                <Text
+      {/* Admin Only: Generate & Upload Course Audio to Supabase Storage */}
+      {userProfile?.role === 'admin' ? (
+        <View style={styles.downloadCard}>
+          <View style={styles.downloadTop}>
+            <View style={styles.downloadTitleCol}>
+              <View style={styles.downloadTitleRow}>
+                <Text style={styles.downloadTitle}>
+                  ☁️ 클라우드 음성 관리 ({PERSONA_META[persona].label})
+                </Text>
+                <View
                   style={[
-                    styles.dlStatusText,
-                    courseAudioStats.cachedCount >=
-                      courseAudioStats.totalCount &&
-                      courseAudioStats.totalCount > 0 &&
-                      styles.dlStatusTextLight,
+                    styles.dlStatusPill,
+                    courseAudioStats.cloudCount >= courseAudioStats.totalCount &&
+                    courseAudioStats.totalCount > 0
+                      ? styles.dlStatusDone
+                      : courseAudioStats.cloudCount > 0
+                        ? styles.dlStatusPartial
+                        : styles.dlStatusNone,
                   ]}
                 >
-                  {audioDownload.downloading
-                    ? '진행 중'
-                    : courseAudioStats.cachedCount >=
-                          courseAudioStats.totalCount &&
-                        courseAudioStats.totalCount > 0
-                      ? '완료'
-                      : courseAudioStats.cachedCount > 0
-                        ? `일부 (${courseAudioStats.cachedCount}/${courseAudioStats.totalCount})`
-                        : '미다운로드'}
-                </Text>
+                  <Text
+                    style={[
+                      styles.dlStatusText,
+                      courseAudioStats.cloudCount >=
+                        courseAudioStats.totalCount &&
+                        courseAudioStats.totalCount > 0 &&
+                        styles.dlStatusTextLight,
+                    ]}
+                  >
+                    {audioDownload.downloading
+                      ? '업로드 중'
+                      : courseAudioStats.cloudCount >=
+                            courseAudioStats.totalCount &&
+                          courseAudioStats.totalCount > 0
+                        ? '완료'
+                        : courseAudioStats.cloudCount > 0
+                          ? `일부 (${courseAudioStats.cloudCount}/${courseAudioStats.totalCount})`
+                          : '미업로드'}
+                  </Text>
+                </View>
               </View>
+              <Text style={styles.downloadSub}>
+                {courseAudioStats.cloudCount >= courseAudioStats.totalCount &&
+                courseAudioStats.totalCount > 0
+                  ? `전체 ${courseAudioStats.totalCount}개 음성이 Supabase에 저장되어 모든 사용자가 즉시 재생할 수 있습니다.`
+                  : `클라우드 저장 ${courseAudioStats.cloudCount} / ${courseAudioStats.totalCount}개 · 한 번 올려두면 모든 사용자가 API 호출 없이 재생합니다.`}
+              </Text>
             </View>
-            <Text style={styles.downloadSub}>
-              {courseAudioStats.cachedCount >= courseAudioStats.totalCount &&
-              courseAudioStats.totalCount > 0
-                ? `전체 ${courseAudioStats.totalCount}개 음성이 저장되어 로딩 없이 즉시 재생됩니다.`
-                : `저장된 음성 ${courseAudioStats.cachedCount} / ${courseAudioStats.totalCount}개 · 미리 받아 두면 대기 없이 재생됩니다.`}
-            </Text>
           </View>
+
+          {courseAudioStats.totalCount > 0 ? (
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${Math.round(
+                      ((audioDownload.downloading
+                        ? audioDownload.completed
+                        : courseAudioStats.cloudCount) /
+                        courseAudioStats.totalCount) *
+                        100
+                    )}%`,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
+
+          {audioDownload.error ? (
+            <Text style={styles.downloadError}>{audioDownload.error}</Text>
+          ) : null}
+
+          {audioDownload.downloading ? (
+            <Pressable
+              onPress={cancelCourseAudioDownload}
+              style={styles.downloadCancelBtn}
+            >
+              <ActivityIndicator size="small" color="#FFFFFF" />
+              <Text style={styles.downloadBtnText}>
+                생성 · 업로드 중... ({audioDownload.completed}/
+                {audioDownload.total}) · 취소
+              </Text>
+            </Pressable>
+          ) : courseAudioStats.cloudCount >= courseAudioStats.totalCount &&
+            courseAudioStats.totalCount > 0 ? (
+            <View style={styles.downloadDoneBadge}>
+              <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+              <Text style={styles.downloadDoneText}>
+                클라우드 음성 업로드 완료 ({courseAudioStats.totalCount}/
+                {courseAudioStats.totalCount})
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={uploadActiveCourseAudioToCloud}
+              style={styles.downloadBtn}
+            >
+              <Ionicons name="cloud-upload-outline" size={17} color="#FFFFFF" />
+              <Text style={styles.downloadBtnText}>
+                {courseAudioStats.cloudCount > 0
+                  ? '남은 음성 생성 · Supabase 업로드'
+                  : '코스 음성 생성 · Supabase 업로드'}
+              </Text>
+            </Pressable>
+          )}
         </View>
-
-        {courseAudioStats.totalCount > 0 ? (
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.round(
-                    ((audioDownload.downloading
-                      ? audioDownload.completed
-                      : courseAudioStats.cachedCount) /
-                      courseAudioStats.totalCount) *
-                      100
-                  )}%`,
-                },
-              ]}
-            />
-          </View>
-        ) : null}
-
-        {audioDownload.error ? (
-          <Text style={styles.downloadError}>{audioDownload.error}</Text>
-        ) : null}
-
-        {audioDownload.downloading ? (
-          <Pressable
-            onPress={cancelCourseAudioDownload}
-            style={styles.downloadCancelBtn}
-          >
-            <ActivityIndicator size="small" color="#FFFFFF" />
-            <Text style={styles.downloadBtnText}>
-              다운로드 중... ({audioDownload.completed}/{audioDownload.total}) ·
-              취소
-            </Text>
-          </Pressable>
-        ) : courseAudioStats.cachedCount >= courseAudioStats.totalCount &&
-          courseAudioStats.totalCount > 0 ? (
-          <View style={styles.downloadDoneBadge}>
-            <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
-            <Text style={styles.downloadDoneText}>
-              다운로드 완료 · 오프라인 즉시 재생 가능 (
-              {courseAudioStats.totalCount}/{courseAudioStats.totalCount})
-            </Text>
-          </View>
-        ) : (
-          <Pressable
-            onPress={downloadActiveCourseAudio}
-            style={styles.downloadBtn}
-          >
-            <Ionicons name="cloud-download-outline" size={17} color="#FFFFFF" />
-            <Text style={styles.downloadBtnText}>
-              {courseAudioStats.cachedCount > 0
-                ? '남은 코스 음성 이어서 받기'
-                : '코스 전체 음성 한번에 다운받기'}
-            </Text>
-          </Pressable>
-        )}
-      </View>
+      ) : null}
 
       {/* Search with Alias Hint */}
       <View style={styles.searchWrap}>

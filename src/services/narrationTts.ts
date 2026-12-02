@@ -269,13 +269,13 @@ export async function downloadCourseNarration(params: {
   return { completed, succeeded, total: tasks.length, failed, quotaExhausted };
 }
 
-export async function getOrCreateGeminiSpeechUri(params: {
+export async function generateGeminiSpeech(params: {
   cacheId: string;
   title: string;
   body: string;
   persona: DocentPersona;
   apiKey: string;
-}): Promise<string> {
+}): Promise<{ uri: string; wavBytes: Uint8Array }> {
   const { cacheId, title, body, persona, apiKey } = params;
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
@@ -285,14 +285,11 @@ export async function getOrCreateGeminiSpeechUri(params: {
   const { voiceName, styleDirection } = getPersonaVoiceAndStyle(persona);
   const cacheKey = getSpeechCacheKey(cacheId, persona);
 
-  // Return cached audio immediately if available
+  // Return cached audio on web immediately without calling Gemini
   if (Platform.OS === 'web') {
     const cached = webAudioCache.get(cacheKey);
-    if (cached) return cached;
-  } else {
-    const cachedFile = new File(Paths.cache, cacheKey);
-    if (cachedFile.exists && (cachedFile.size ?? 0) > 44) {
-      return cachedFile.uri;
+    if (cached) {
+      return { uri: cached, wavBytes: base64ToUint8Array(cached) };
     }
   }
 
@@ -381,13 +378,38 @@ export async function getOrCreateGeminiSpeechUri(params: {
   if (Platform.OS === 'web') {
     const dataUri = `data:audio/wav;base64,${uint8ArrayToBase64(wavBytes)}`;
     webAudioCache.set(cacheKey, dataUri);
-    return dataUri;
+    return { uri: dataUri, wavBytes };
   }
 
   const targetFile = new File(Paths.cache, cacheKey);
   targetFile.create({ overwrite: true });
   await targetFile.write(wavBytes);
-  return targetFile.uri;
+  return { uri: targetFile.uri, wavBytes };
+}
+
+export async function getOrCreateGeminiSpeechUri(params: {
+  cacheId: string;
+  title: string;
+  body: string;
+  persona: DocentPersona;
+  apiKey: string;
+}): Promise<string> {
+  const { cacheId, persona } = params;
+  const cacheKey = getSpeechCacheKey(cacheId, persona);
+
+  // Return cached audio immediately if available
+  if (Platform.OS === 'web') {
+    const cached = webAudioCache.get(cacheKey);
+    if (cached) return cached;
+  } else {
+    const cachedFile = new File(Paths.cache, cacheKey);
+    if (cachedFile.exists && (cachedFile.size ?? 0) > 44) {
+      return cachedFile.uri;
+    }
+  }
+
+  const { uri } = await generateGeminiSpeech(params);
+  return uri;
 }
 
 export async function getOrCreateGeminiNarrationUri(params: {

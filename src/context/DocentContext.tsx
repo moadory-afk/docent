@@ -16,8 +16,10 @@ import { BUILTIN_COURSES } from '@/data/courses';
 import {
   downloadCourseNarration,
   GeminiTtsError,
+  generateGeminiSpeech,
   getCourseCachedStats,
   getOrCreateGeminiSpeechUri,
+  getSpeechCacheKey,
   isGeminiSpeechCached,
 } from '@/services/narrationTts';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabaseClient';
@@ -27,6 +29,8 @@ import {
   fetchUserJournals,
   fetchUserProfile,
   saveRemoteCourse,
+  updateSpotAudioUrls,
+  uploadNarrationAudioToStorage,
   upsertUserJournal,
   UserProfile,
 } from '@/services/supabaseSync';
@@ -135,7 +139,7 @@ interface DocentContextValue {
   audioLoadingId: string | null;
   narrationSource: 'ai' | 'device' | null;
   speechError: string | null;
-  courseAudioStats: { cachedCount: number; totalCount: number };
+  courseAudioStats: { cachedCount: number; cloudCount: number; totalCount: number };
   audioDownload: {
     downloading: boolean;
     completed: number;
@@ -146,6 +150,7 @@ interface DocentContextValue {
     error: string | null;
   };
   downloadActiveCourseAudio: () => Promise<void>;
+  uploadActiveCourseAudioToCloud: () => Promise<void>;
   cancelCourseAudioDownload: () => void;
   speakHeritage: (heritage: HeritagePoint, personaOverride?: DocentPersona) => void;
   speakWalkingInterlude: (heritage: HeritagePoint) => void;
@@ -746,8 +751,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       title: string;
       body: string;
       persona: DocentPersona;
+      remoteAudioUrl?: string;
     }) => {
-      const { speechId, cacheId, title, body, persona: targetPersona } = params;
+      const {
+        speechId,
+        cacheId,
+        title,
+        body,
+        persona: targetPersona,
+        remoteAudioUrl,
+      } = params;
 
       if (speakingId === speechId || audioLoadingId === speechId) {
         stopSpeech();
@@ -777,20 +790,35 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
         if (speechSessionRef.current !== sessionId) return;
 
-        // Prefer natural Gemini AI narration when cached or API key is available & not in quota cooldown
+        // Prefer locally cached audio, then Supabase cloud audio URL, then Gemini TTS
         const isCachedLocally = isGeminiSpeechCached(cacheId, targetPersona);
+        const hasCloudAudio = Boolean(remoteAudioUrl?.trim());
         const inCooldown = Date.now() < ttsCooldownUntilRef.current;
 
-        if (isCachedLocally || (persisted.geminiApiKey.trim() && !inCooldown)) {
+        if (
+          isCachedLocally ||
+          hasCloudAudio ||
+          (persisted.geminiApiKey.trim() && !inCooldown)
+        ) {
           setAudioLoadingId(speechId);
           try {
-            const audioUri = await getOrCreateGeminiSpeechUri({
-              cacheId,
-              title,
-              body,
-              persona: targetPersona,
-              apiKey: persisted.geminiApiKey,
-            });
+            const audioUri = isCachedLocally
+              ? await getOrCreateGeminiSpeechUri({
+                  cacheId,
+                  title,
+                  body,
+                  persona: targetPersona,
+                  apiKey: persisted.geminiApiKey,
+                })
+              : hasCloudAudio
+                ? remoteAudioUrl!.trim()
+                : await getOrCreateGeminiSpeechUri({
+                    cacheId,
+                    title,
+                    body,
+                    persona: targetPersona,
+                    apiKey: persisted.geminiApiKey,
+                  });
             setCacheVersion((v) => v + 1);
             if (speechSessionRef.current !== sessionId) return;
 
@@ -875,6 +903,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         title: `${heritage.name}. ${script.title}`,
         body: script.body,
         persona: targetPersona,
+        remoteAudioUrl: heritage.audioUrls?.[targetPersona],
       });
     },
     [persisted.persona, playGuidedSpeech]
@@ -889,6 +918,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         title: heritage.walkingInterlude.title,
         body: heritage.walkingInterlude.body,
         persona: persisted.persona,
+        remoteAudioUrl: heritage.audioUrls?.walk,
       });
     },
     [persisted.persona, playGuidedSpeech]
@@ -1043,7 +1073,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const courseAudioStats = useMemo(() => {
     // Re-evaluate whenever cacheVersion increments
     void cacheVersion;
-    return getCourseCachedStats(activeBundle, persisted.persona);
+    const local = getCourseCachedStats(activeBundle, persisted.persona);
+    let cloudCount = 0;
+    const allPoints = [activeBundle.intro, ...activeBundle.stops];
+    for (const p of allPoints) {
+      if (p.audioUrls?.[persisted.persona]) cloudCount += 1;
+      if (p.walkingInterlude && p.audioUrls?.walk) cloudCount += 1;
+    }
+    return { ...local, cloudCount };
   }, [activeBundle, persisted.persona, cacheVersion]);
 
   const cancelCourseAudioDownload = useCallback(() => {
@@ -1124,6 +1161,200 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     });
   }, [activeBundle, persisted.geminiApiKey, persisted.persona]);
 
+  const uploadActiveCourseAudioToCloud = useCallback(async () => {
+    if (userProfile?.role !== 'admin') {
+      setAudioDownload((prev) => ({
+        ...prev,
+        error: '관리자 계정으로 로그인해야 클라우드 음성을 업로드할 수 있습니다.',
+      }));
+      return;
+    }
+    const apiKey = persisted.geminiApiKey.trim();
+    if (!apiKey) {
+      setAudioDownload({
+        downloading: false,
+        completed: 0,
+        succeeded: 0,
+        failed: 0,
+        total: 0,
+        quotaExhausted: false,
+        error: '[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.',
+      });
+      return;
+    }
+
+    cancelDownloadRef.current = false;
+    const targetPersona = persisted.persona;
+    const allPoints = [activeBundle.intro, ...activeBundle.stops];
+
+    interface CloudTask {
+      pointId: string;
+      isIntro: boolean;
+      kind: DocentPersona | 'walk';
+      cacheId: string;
+      title: string;
+      body: string;
+      existingUrl?: string;
+    }
+
+    const tasks: CloudTask[] = [];
+    for (const point of allPoints) {
+      const isIntro = point.id === activeBundle.intro.id;
+      const script = point.scripts[targetPersona];
+      tasks.push({
+        pointId: point.id,
+        isIntro,
+        kind: targetPersona,
+        cacheId: point.id,
+        title: `${point.name}. ${script.title}`,
+        body: script.body,
+        existingUrl: point.audioUrls?.[targetPersona],
+      });
+      if (point.walkingInterlude) {
+        tasks.push({
+          pointId: point.id,
+          isIntro,
+          kind: 'walk',
+          cacheId: `${point.id}_walk`,
+          title: point.walkingInterlude.title,
+          body: point.walkingInterlude.body,
+          existingUrl: point.audioUrls?.walk,
+        });
+      }
+    }
+
+    const alreadyUploaded = tasks.filter((t) => Boolean(t.existingUrl)).length;
+    setAudioDownload({
+      downloading: true,
+      completed: alreadyUploaded,
+      succeeded: alreadyUploaded,
+      failed: 0,
+      total: tasks.length,
+      quotaExhausted: false,
+      error: null,
+    });
+
+    // Ensure course and spots exist in Supabase DB before updating spot audio URLs
+    let workingBundle: HeritageCourseBundle = {
+      ...activeBundle,
+      intro: { ...activeBundle.intro, audioUrls: { ...activeBundle.intro.audioUrls } },
+      stops: activeBundle.stops.map((s) => ({
+        ...s,
+        audioUrls: { ...s.audioUrls },
+      })),
+    };
+    await saveRemoteCourse(workingBundle, userProfile.id);
+
+    let completed = alreadyUploaded;
+    let succeeded = alreadyUploaded;
+    let failed = 0;
+    let quotaExhausted = false;
+
+    for (const task of tasks) {
+      if (cancelDownloadRef.current) break;
+      if (task.existingUrl) continue;
+
+      try {
+        const { wavBytes } = await generateGeminiSpeech({
+          cacheId: task.cacheId,
+          title: task.title,
+          body: task.body,
+          persona: targetPersona,
+          apiKey,
+        });
+
+        const fileName = getSpeechCacheKey(task.cacheId, targetPersona);
+        const uploaded = await uploadNarrationAudioToStorage({
+          courseId: workingBundle.course.id,
+          fileName,
+          wavBytes,
+        });
+
+        if (!uploaded.ok || !uploaded.publicUrl) {
+          failed += 1;
+          completed += 1;
+          setAudioDownload((prev) => ({ ...prev, completed, failed }));
+          continue;
+        }
+
+        if (task.isIntro) {
+          workingBundle = {
+            ...workingBundle,
+            intro: {
+              ...workingBundle.intro,
+              audioUrls: {
+                ...workingBundle.intro.audioUrls,
+                [task.kind]: uploaded.publicUrl,
+              },
+            },
+          };
+          await saveRemoteCourse(workingBundle, userProfile.id);
+        } else {
+          let updatedUrls: Partial<Record<DocentPersona | 'walk', string>> = {};
+          workingBundle = {
+            ...workingBundle,
+            stops: workingBundle.stops.map((s) => {
+              if (s.id !== task.pointId) return s;
+              updatedUrls = {
+                ...s.audioUrls,
+                [task.kind]: uploaded.publicUrl,
+              };
+              return { ...s, audioUrls: updatedUrls };
+            }),
+          };
+          await updateSpotAudioUrls({
+            spotId: task.pointId,
+            audioUrls: updatedUrls,
+          });
+        }
+
+        succeeded += 1;
+        completed += 1;
+        setRemoteCourses((prev) => {
+          const exists = prev.some((c) => c.course.id === workingBundle.course.id);
+          if (!exists) return [...prev, workingBundle];
+          return prev.map((c) =>
+            c.course.id === workingBundle.course.id ? workingBundle : c
+          );
+        });
+        setAudioDownload((prev) => ({
+          ...prev,
+          completed,
+          succeeded,
+          failed,
+        }));
+
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      } catch (err) {
+        failed += 1;
+        completed += 1;
+        setAudioDownload((prev) => ({ ...prev, completed, failed }));
+        if (err instanceof GeminiTtsError && err.code === 'QUOTA_EXCEEDED') {
+          quotaExhausted = true;
+          ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
+          break;
+        }
+        if (err instanceof GeminiTtsError && err.code === 'AUTH_ERROR') {
+          break;
+        }
+      }
+    }
+
+    setAudioDownload({
+      downloading: false,
+      completed,
+      succeeded,
+      failed,
+      total: tasks.length,
+      quotaExhausted,
+      error: quotaExhausted
+        ? `무료 API 일일 한도에 도달해 ${succeeded}개까지 Supabase에 업로드되었습니다. 다음 날 이어서 업로드할 수 있습니다.`
+        : failed > 0
+          ? `${failed}개 항목 업로드에 실패했습니다. 네트워크 및 관리자 권한을 확인해 주세요.`
+          : null,
+    });
+  }, [activeBundle, persisted.geminiApiKey, persisted.persona, userProfile]);
+
   const value: DocentContextValue = {
     allCourses,
     activeBundle,
@@ -1166,6 +1397,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     courseAudioStats,
     audioDownload,
     downloadActiveCourseAudio,
+    uploadActiveCourseAudioToCloud,
     cancelCourseAudioDownload,
     speakHeritage,
     speakWalkingInterlude,

@@ -40,10 +40,6 @@ export default function LiveDocentScreen() {
     claimStamp,
     speakingId,
     audioLoadingId,
-    courseAudioStats,
-    audioDownload,
-    downloadActiveCourseAudio,
-    cancelCourseAudioDownload,
     speakHeritage,
     speakWalkingInterlude,
   } = useDocent();
@@ -107,53 +103,6 @@ export default function LiveDocentScreen() {
 
         <Text style={styles.courseTitle}>{activeCourse.title}</Text>
         <Text style={styles.courseSub}>{activeCourse.subtitle}</Text>
-
-        <View style={styles.preloadRow}>
-          {audioDownload.downloading ? (
-            <Pressable
-              onPress={cancelCourseAudioDownload}
-              style={styles.preloadBtnActive}
-            >
-              <Ionicons name="cloud-download" size={14} color="#FFFFFF" />
-              <Text style={styles.preloadBtnActiveText}>
-                다운로드 중 ({audioDownload.completed}/{audioDownload.total}) ·
-                취소
-              </Text>
-            </Pressable>
-          ) : courseAudioStats.cachedCount >= courseAudioStats.totalCount &&
-            courseAudioStats.totalCount > 0 ? (
-            <View style={styles.preloadDonePill}>
-              <Ionicons
-                name="checkmark-circle"
-                size={15}
-                color="#FFFFFF"
-              />
-              <Text style={styles.preloadDoneText}>
-                다운로드 완료 · 즉시 재생 가능 ({courseAudioStats.totalCount}/
-                {courseAudioStats.totalCount})
-              </Text>
-            </View>
-          ) : (
-            <Pressable
-              onPress={downloadActiveCourseAudio}
-              style={styles.preloadBtn}
-            >
-              <Ionicons
-                name="cloud-download-outline"
-                size={14}
-                color={THEME.primary}
-              />
-              <Text style={styles.preloadBtnText}>
-                {courseAudioStats.cachedCount > 0
-                  ? `일부 저장됨 (${courseAudioStats.cachedCount}/${courseAudioStats.totalCount}) · 나머지 받기`
-                  : `코스 음성 미리 받기 (0/${courseAudioStats.totalCount})`}
-              </Text>
-            </Pressable>
-          )}
-          {audioDownload.error ? (
-            <Text style={styles.preloadErrorText}>{audioDownload.error}</Text>
-          ) : null}
-        </View>
 
         {locationMode === 'gps' && (
           <View style={styles.gpsBanner}>

@@ -52,7 +52,7 @@ interface SpotRow {
   walking_interlude_json: HeritagePoint['walkingInterlude'] | null;
   checklist_json: HeritagePoint['checklist'];
   faqs_json: HeritagePoint['faqs'];
-  audio_urls_json: Partial<Record<DocentPersona, string>> | null;
+  audio_urls_json: Partial<Record<DocentPersona | 'walk', string>> | null;
   next_id: string | null;
 }
 
@@ -299,4 +299,47 @@ export async function upsertUserJournal(params: {
     checked_items: params.checkedForHeritage ?? {},
     updated_at: new Date().toISOString(),
   });
+}
+
+export async function uploadNarrationAudioToStorage(params: {
+  courseId: string;
+  fileName: string;
+  wavBytes: Uint8Array;
+}): Promise<{ ok: boolean; publicUrl?: string; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+
+  const storagePath = `audio/${params.courseId}/${params.fileName}`;
+  const { error: uploadErr } = await supabase.storage
+    .from('docent-media')
+    .upload(storagePath, params.wavBytes, {
+      contentType: 'audio/wav',
+      upsert: true,
+    });
+
+  if (uploadErr) {
+    return { ok: false, error: uploadErr.message };
+  }
+
+  const { data } = supabase.storage
+    .from('docent-media')
+    .getPublicUrl(storagePath);
+
+  return { ok: true, publicUrl: data.publicUrl };
+}
+
+export async function updateSpotAudioUrls(params: {
+  spotId: string;
+  audioUrls: Partial<Record<DocentPersona | 'walk', string>>;
+}): Promise<{ ok: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+
+  const { error } = await supabase
+    .from('heritage_spots')
+    .update({ audio_urls_json: params.audioUrls })
+    .eq('id', params.spotId);
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }

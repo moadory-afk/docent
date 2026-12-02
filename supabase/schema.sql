@@ -194,7 +194,17 @@ create policy "Admins can upload to docent-media"
     )
   );
 
-create policy "Admins can update/delete docent-media"
+create policy "Admins can update docent-media"
+  on storage.objects for update
+  using (
+    bucket_id = 'docent-media'
+    and exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid() and p.role = 'admin'
+    )
+  );
+
+create policy "Admins can delete docent-media"
   on storage.objects for delete
   using (
     bucket_id = 'docent-media'
