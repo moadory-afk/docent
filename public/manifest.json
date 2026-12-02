@@ -1,0 +1,26 @@
+{
+  "short_name": "문화유산 도슨트",
+  "name": "문화유산 도슨트 · 걸으며 듣는 역사 해설",
+  "description": "위치 기반으로 작동하는 대한민국 문화유산 오디오 도슨트 앱",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#F4EFE6",
+  "background_color": "#F4EFE6",
+  "lang": "ko"
+}

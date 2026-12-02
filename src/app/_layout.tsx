@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { THEME } from '@/constants/theme';
+import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
 
 export default function RootLayout() {
@@ -35,6 +36,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+        <PwaInstallPrompt />
       </DocentProvider>
     </SafeAreaProvider>
   );
