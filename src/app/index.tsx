@@ -128,20 +128,10 @@ export default function MainHomeScreen() {
             imageStyle={styles.heroBgImage}
           >
             <View style={styles.heroScrim}>
-              <Text style={styles.heroTitle}>
-                시간을 따라 걷는{'\n'}우리 문화유산
-              </Text>
+              <Text style={styles.heroTitle}>우리 곁에 문화유산</Text>
               <Text style={styles.heroSub}>
                 이야기가 있는 답사,{'\n'}깊이 있는 문화유산 탐방
               </Text>
-
-              <Pressable
-                onPress={() => router.push('/explore')}
-                style={styles.heroCta}
-              >
-                <Text style={styles.heroCtaText}>지금 바로 시작하기</Text>
-                <Ionicons name="chevron-forward" size={15} color="#FFFFFF" />
-              </Pressable>
 
               <View style={styles.heroDots}>
                 <View style={[styles.dot, styles.dotActive]} />
@@ -150,22 +140,6 @@ export default function MainHomeScreen() {
               </View>
             </View>
           </ImageBackground>
-
-          {/* Floating Quick Category Card */}
-          <View style={styles.categoryCard}>
-            {QUICK_CATEGORIES.map((cat) => (
-              <Pressable
-                key={cat.key}
-                onPress={() => router.push(cat.route)}
-                style={styles.categoryItem}
-              >
-                <View style={styles.categoryCircle}>
-                  <Ionicons name={cat.icon} size={22} color="#2E4739" />
-                </View>
-                <Text style={styles.categoryLabel}>{cat.label}</Text>
-              </Pressable>
-            ))}
-          </View>
         </View>
 
         {/* Recommended Course Section */}
@@ -253,6 +227,22 @@ export default function MainHomeScreen() {
           </View>
         </View>
 
+        {/* Quick Category Card (moved below Region Tiles) */}
+        <View style={styles.categoryCard}>
+          {QUICK_CATEGORIES.map((cat) => (
+            <Pressable
+              key={cat.key}
+              onPress={() => router.push(cat.route)}
+              style={styles.categoryItem}
+            >
+              <View style={styles.categoryCircle}>
+                <Ionicons name={cat.icon} size={22} color="#2E4739" />
+              </View>
+              <Text style={styles.categoryLabel}>{cat.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         {/* Bottom CTA Banner */}
         <Pressable
           onPress={() => router.push('/live')}
@@ -326,10 +316,10 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   heroWrap: {
-    marginBottom: 44,
+    marginBottom: 8,
   },
   heroBg: {
-    height: 285,
+    height: 210,
     width: '100%',
   },
   heroBgImage: {
@@ -339,43 +329,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(248, 244, 234, 0.72)',
     paddingHorizontal: 22,
-    paddingTop: 28,
-    paddingBottom: 56,
+    paddingTop: 14,
+    paddingBottom: 28,
     justifyContent: 'center',
   },
   heroTitle: {
     fontSize: 28,
     fontWeight: '800',
     color: '#1F2B23',
-    lineHeight: 37,
+    lineHeight: 34,
     letterSpacing: -0.6,
   },
   heroSub: {
-    marginTop: 10,
+    marginTop: 8,
     fontSize: 14,
     lineHeight: 20,
     color: '#465249',
     fontWeight: '500',
   },
-  heroCta: {
-    marginTop: 18,
-    alignSelf: 'flex-start',
-    backgroundColor: '#2E4739',
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 999,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  heroCtaText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
   heroDots: {
     position: 'absolute',
-    bottom: 42,
+    bottom: 14,
     alignSelf: 'center',
     flexDirection: 'row',
     gap: 6,
@@ -391,10 +365,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   categoryCard: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: -34,
+    marginHorizontal: 18,
+    marginTop: 18,
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
     paddingVertical: 14,
@@ -402,10 +374,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
   categoryItem: {
     alignItems: 'center',
