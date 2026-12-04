@@ -22,6 +22,8 @@ interface LeafletLayer {
   addTo: (map: LeafletMap) => LeafletLayer;
   remove: () => void;
   setLatLng?: (latlng: [number, number]) => void;
+  setIcon?: (icon: unknown) => void;
+  setStyle?: (style: Record<string, unknown>) => void;
   on?: (event: string, fn: () => void) => void;
 }
 
@@ -257,6 +259,7 @@ export function HeritageMap({
       }).addTo(map);
     } else {
       userCircleRef.current.setLatLng?.(latlng);
+      userCircleRef.current.setStyle?.({ color, fillColor: color });
     }
 
     const userIcon = L.divIcon({
@@ -273,6 +276,7 @@ export function HeritageMap({
       userMarkerRef.current = L.marker(latlng, { icon: userIcon }).addTo(map);
     } else {
       userMarkerRef.current.setLatLng?.(latlng);
+      userMarkerRef.current.setIcon?.(userIcon);
     }
 
     if (followUser) {
