@@ -245,7 +245,7 @@ export default function MainHomeScreen() {
 
         {/* Bottom CTA Banner */}
         <Pressable
-          onPress={() => router.push('/live')}
+          onPress={() => router.push('/nearby')}
           style={styles.bottomCtaCard}
         >
           <View style={styles.bottomCtaLeft}>
@@ -253,9 +253,9 @@ export default function MainHomeScreen() {
               <Ionicons name="map-outline" size={22} color="#2E4739" />
             </View>
             <View style={styles.bottomCtaTextCol}>
-              <Text style={styles.bottomCtaTitle}>지금, 떠나볼까요?</Text>
+              <Text style={styles.bottomCtaTitle}>지금 당신 곁에 문화유산</Text>
               <Text style={styles.bottomCtaSub}>
-                우리의 문화유산을 직접 만나보세요.
+                내 주변에 등록된 코스와 스팟을 지도에서 확인하세요.
               </Text>
             </View>
           </View>
