@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { Coordinates } from '@/types/heritage';
 import { HeritageMapProps } from './HeritageMap.types';
@@ -14,6 +15,9 @@ export function HeritageMap({
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
+  const [zoom, setZoom] = useState(1);
+  const [centerOnUser, setCenterOnUser] = useState(true);
+
   const bounds = useMemo(() => {
     const allPoints = [trailheadCoords, ...items.map((i) => i.coords)];
     let minLat = Infinity;
@@ -36,20 +40,38 @@ export function HeritageMap({
     };
   }, [items, trailheadCoords]);
 
-  const project = (coords: Coordinates): { leftPct: number; topPct: number } => {
+  const rawProject = (coords: Coordinates): { x: number; y: number } => {
     const x =
       ((coords.longitude - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 100;
     const y =
       (1 - (coords.latitude - bounds.minLat) / (bounds.maxLat - bounds.minLat)) *
       100;
+    return { x, y };
+  };
+
+  const userRaw = rawProject(currentCoords);
+  const anchorX = centerOnUser ? Math.max(10, Math.min(90, userRaw.x)) : 50;
+  const anchorY = centerOnUser ? Math.max(12, Math.min(88, userRaw.y)) : 50;
+
+  const project = (coords: Coordinates): { leftPct: number; topPct: number } => {
+    const raw = rawProject(coords);
+    const x = 50 + (raw.x - anchorX) * zoom;
+    const y = 50 + (raw.y - anchorY) * zoom;
     return {
-      leftPct: Math.max(8, Math.min(92, x)),
-      topPct: Math.max(12, Math.min(88, y)),
+      leftPct: Math.max(-20, Math.min(120, x)),
+      topPct: Math.max(-20, Math.min(120, y)),
     };
   };
 
   const userPos = project(currentCoords);
   const startPos = project(trailheadCoords);
+
+  const handleZoomIn = () => setZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)));
+  const handleZoomOut = () => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)));
+  const handleReset = () => {
+    setZoom(1);
+    setCenterOnUser(true);
+  };
 
   return (
     <View style={styles.container}>
@@ -110,17 +132,47 @@ export function HeritageMap({
         <View
           pointerEvents="none"
           style={[
-            styles.userRing,
+            styles.userWrap,
             { left: `${userPos.leftPct}%`, top: `${userPos.topPct}%` },
           ]}
         >
-          <View style={styles.userDot} />
+          <View
+            style={[
+              styles.userRing,
+              !isSimMode && styles.userRingGps,
+            ]}
+          >
+            <View
+              style={[
+                styles.userDot,
+                !isSimMode && styles.userDotGps,
+              ]}
+            />
+          </View>
+          <View style={styles.userLabelPill}>
+            <Text style={styles.userLabelText}>
+              {isSimMode ? '가상 위치' : '내 위치'}
+            </Text>
+          </View>
         </View>
+      </View>
+
+      {/* Zoom & Center Controls */}
+      <View style={styles.zoomControls}>
+        <Pressable onPress={handleZoomIn} style={styles.zoomBtn} accessibilityLabel="지도 확대">
+          <Ionicons name="add" size={18} color={THEME.ink} />
+        </Pressable>
+        <Pressable onPress={handleZoomOut} style={styles.zoomBtn} accessibilityLabel="지도 축소">
+          <Ionicons name="remove" size={18} color={THEME.ink} />
+        </Pressable>
+        <Pressable onPress={handleReset} style={styles.zoomBtn} accessibilityLabel="전체 보기">
+          <Ionicons name="locate-outline" size={16} color={THEME.primary} />
+        </Pressable>
       </View>
 
       <View style={styles.legendBadge}>
         <Text style={styles.legendText}>
-          웹 미리보기 답사 동선도 · 핀을 눌러 도슨트 열기
+          {zoom > 1 ? `${zoom}x 확대 중 · ` : ''}핀을 눌러 도슨트 열기
         </Text>
       </View>
     </View>
@@ -205,17 +257,24 @@ const styles = StyleSheet.create({
   nodeLabelActive: {
     color: THEME.accent,
   },
-  userRing: {
+  userWrap: {
     position: 'absolute',
+    transform: [{ translateX: -17 }, { translateY: -17 }],
+    alignItems: 'center',
+  },
+  userRing: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    transform: [{ translateX: -17 }, { translateY: -17 }],
     backgroundColor: 'rgba(158, 71, 42, 0.22)',
     borderWidth: 1.5,
     borderColor: THEME.accent,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  userRingGps: {
+    backgroundColor: 'rgba(0, 122, 255, 0.22)',
+    borderColor: '#007AFF',
   },
   userDot: {
     width: 11,
@@ -224,6 +283,37 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.accent,
     borderWidth: 2,
     borderColor: '#FFFFFF',
+  },
+  userDotGps: {
+    backgroundColor: '#007AFF',
+  },
+  userLabelPill: {
+    marginTop: 2,
+    backgroundColor: 'rgba(31, 36, 33, 0.84)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  userLabelText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  zoomControls: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    gap: 6,
+  },
+  zoomBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   legendBadge: {
     position: 'absolute',
