@@ -21,6 +21,7 @@ export default function LiveDocentScreen() {
   const {
     activeBundle,
     locationMode,
+    setLocationMode,
     gpsStatus,
     gpsError,
     simStopIndex,
@@ -86,7 +87,9 @@ export default function LiveDocentScreen() {
             </Text>
           </Pressable>
           <Pressable
-            onPress={() => router.push('/notes')}
+            onPress={() =>
+              setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
+            }
             style={styles.statusChip}
           >
             <Ionicons
@@ -95,8 +98,7 @@ export default function LiveDocentScreen() {
               color={THEME.primary}
             />
             <Text style={styles.statusChipText}>
-              {locationMode === 'gps' ? '실제 GPS' : '가상 답사'}
-              {autoPlayOnApproach ? ' · 자동재생' : ''}
+              {locationMode === 'gps' ? '실제 GPS (전환)' : '가상 답사 · GPS 켜기'}
             </Text>
           </Pressable>
         </View>

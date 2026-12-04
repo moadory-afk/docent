@@ -1,9 +1,85 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
-import { Coordinates } from '@/types/heritage';
+import { HeritagePoint } from '@/types/heritage';
 import { HeritageMapProps } from './HeritageMap.types';
+
+interface LeafletLatLng {
+  lat: number;
+  lng: number;
+}
+
+interface LeafletMap {
+  setView: (center: [number, number], zoom?: number, options?: { animate?: boolean }) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  remove: () => void;
+  on: (event: string, fn: (e: { latlng: LeafletLatLng }) => void) => void;
+}
+
+interface LeafletLayer {
+  addTo: (map: LeafletMap) => LeafletLayer;
+  remove: () => void;
+  setLatLng?: (latlng: [number, number]) => void;
+  on?: (event: string, fn: () => void) => void;
+}
+
+interface LeafletGlobal {
+  map: (el: HTMLElement, options?: Record<string, unknown>) => LeafletMap;
+  tileLayer: (url: string, options?: Record<string, unknown>) => LeafletLayer;
+  polyline: (latlngs: [number, number][], options?: Record<string, unknown>) => LeafletLayer;
+  circle: (latlng: [number, number], options?: Record<string, unknown>) => LeafletLayer;
+  marker: (latlng: [number, number], options?: Record<string, unknown>) => LeafletLayer;
+  divIcon: (options: Record<string, unknown>) => unknown;
+}
+
+declare global {
+  interface Window {
+    L?: LeafletGlobal;
+  }
+}
+
+let leafletPromise: Promise<LeafletGlobal> | null = null;
+
+function loadLeaflet(): Promise<LeafletGlobal> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('No window'));
+  }
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletPromise) return leafletPromise;
+
+  leafletPromise = new Promise((resolve, reject) => {
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link');
+      link.id = 'leaflet-css';
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    const existingScript = document.getElementById('leaflet-js') as HTMLScriptElement | null;
+    if (existingScript && window.L) {
+      resolve(window.L);
+      return;
+    }
+
+    const script = existingScript ?? document.createElement('script');
+    script.id = 'leaflet-js';
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.async = true;
+    script.onload = () => {
+      if (window.L) resolve(window.L);
+      else reject(new Error('Leaflet failed to load'));
+    };
+    script.onerror = () => reject(new Error('Leaflet script error'));
+    if (!existingScript) {
+      document.head.appendChild(script);
+    }
+  });
+
+  return leafletPromise;
+}
 
 export function HeritageMap({
   items,
@@ -11,168 +87,255 @@ export function HeritageMap({
   currentCoords,
   activeId,
   stamps,
+  notifyRadiusMeters,
   isSimMode,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
-  const [zoom, setZoom] = useState(1);
-  const [centerOnUser, setCenterOnUser] = useState(true);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const userMarkerRef = useRef<LeafletLayer | null>(null);
+  const userCircleRef = useRef<LeafletLayer | null>(null);
+  const stopLayersRef = useRef<LeafletLayer[]>([]);
+  const routeLayerRef = useRef<LeafletLayer | null>(null);
+  const onSelectRef = useRef(onSelectHeritage);
+  const onSimMoveRef = useRef(onSimMoveToCoords);
+  const isSimRef = useRef(isSimMode);
+  const [mapReady, setMapReady] = useState(false);
+  const [followUser, setFollowUser] = useState(true);
 
-  const bounds = useMemo(() => {
-    const allPoints = [trailheadCoords, ...items.map((i) => i.coords)];
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-    let minLon = Infinity;
-    let maxLon = -Infinity;
-    for (const p of allPoints) {
-      if (p.latitude < minLat) minLat = p.latitude;
-      if (p.latitude > maxLat) maxLat = p.latitude;
-      if (p.longitude < minLon) minLon = p.longitude;
-      if (p.longitude > maxLon) maxLon = p.longitude;
+  useEffect(() => {
+    onSelectRef.current = onSelectHeritage;
+  }, [onSelectHeritage]);
+
+  useEffect(() => {
+    onSimMoveRef.current = onSimMoveToCoords;
+  }, [onSimMoveToCoords]);
+
+  useEffect(() => {
+    isSimRef.current = isSimMode;
+  }, [isSimMode]);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    let cancelled = false;
+
+    loadLeaflet()
+      .then((L) => {
+        if (cancelled || !containerRef.current || mapRef.current) return;
+
+        const map = L.map(containerRef.current, {
+          center: [currentCoords.latitude, currentCoords.longitude],
+          zoom: 16,
+          zoomControl: false,
+          attributionControl: false,
+          touchZoom: true,
+          dragging: true,
+          scrollWheelZoom: true,
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+        }).addTo(map);
+
+        map.on('click', (e) => {
+          if (isSimRef.current && onSimMoveRef.current) {
+            onSimMoveRef.current({
+              latitude: e.latlng.lat,
+              longitude: e.latlng.lng,
+            });
+          }
+        });
+
+        map.on('dragstart', () => {
+          setFollowUser(false);
+        });
+
+        mapRef.current = map;
+        setMapReady(true);
+      })
+      .catch(() => {
+        // Fallback handled by container background
+      });
+
+    return () => {
+      cancelled = true;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Render course route & stop markers
+  useEffect(() => {
+    const L = window.L;
+    const map = mapRef.current;
+    if (!mapReady || !L || !map) return;
+
+    if (routeLayerRef.current) {
+      routeLayerRef.current.remove();
+      routeLayerRef.current = null;
     }
-    const padLat = Math.max(0.0006, (maxLat - minLat) * 0.2);
-    const padLon = Math.max(0.0006, (maxLon - minLon) * 0.2);
-    return {
-      minLat: minLat - padLat,
-      maxLat: maxLat + padLat,
-      minLon: minLon - padLon,
-      maxLon: maxLon + padLon,
-    };
-  }, [items, trailheadCoords]);
+    for (const layer of stopLayersRef.current) {
+      layer.remove();
+    }
+    stopLayersRef.current = [];
 
-  const rawProject = (coords: Coordinates): { x: number; y: number } => {
-    const x =
-      ((coords.longitude - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 100;
-    const y =
-      (1 - (coords.latitude - bounds.minLat) / (bounds.maxLat - bounds.minLat)) *
-      100;
-    return { x, y };
-  };
+    const routeCoords: [number, number][] = [
+      [trailheadCoords.latitude, trailheadCoords.longitude],
+      ...items.map((i): [number, number] => [i.coords.latitude, i.coords.longitude]),
+    ];
 
-  const userRaw = rawProject(currentCoords);
-  const anchorX = centerOnUser ? Math.max(10, Math.min(90, userRaw.x)) : 50;
-  const anchorY = centerOnUser ? Math.max(12, Math.min(88, userRaw.y)) : 50;
+    routeLayerRef.current = L.polyline(routeCoords, {
+      color: THEME.primary,
+      weight: 3.5,
+      dashArray: '6, 6',
+      opacity: 0.85,
+    }).addTo(map);
 
-  const project = (coords: Coordinates): { leftPct: number; topPct: number } => {
-    const raw = rawProject(coords);
-    const x = 50 + (raw.x - anchorX) * zoom;
-    const y = 50 + (raw.y - anchorY) * zoom;
-    return {
-      leftPct: Math.max(-20, Math.min(120, x)),
-      topPct: Math.max(-20, Math.min(120, y)),
-    };
-  };
+    const startIcon = L.divIcon({
+      className: 'docent-start-pin',
+      html: `<div style="background:${THEME.ink};color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:10px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">출발</div>`,
+      iconSize: [36, 20],
+      iconAnchor: [18, 10],
+    });
+    const startMarker = L.marker(
+      [trailheadCoords.latitude, trailheadCoords.longitude],
+      { icon: startIcon }
+    ).addTo(map);
+    stopLayersRef.current.push(startMarker);
 
-  const userPos = project(currentCoords);
-  const startPos = project(trailheadCoords);
+    items.forEach((item: HeritagePoint) => {
+      const isActive = item.id === activeId;
+      const isStamped = Boolean(stamps[item.id]);
+      const bg = isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
+      const fg = isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      const border = isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      const label = isStamped ? '✓' : String(item.order);
+      const shortName = item.name.split(' ')[0];
 
-  const handleZoomIn = () => setZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)));
-  const handleZoomOut = () => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)));
-  const handleReset = () => {
-    setZoom(1);
-    setCenterOnUser(true);
+      const icon = L.divIcon({
+        className: 'docent-stop-pin',
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
+          <div style="width:28px;height:28px;border-radius:14px;background:${bg};color:${fg};border:2px solid ${border};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.25);">${label}</div>
+          <div style="margin-top:2px;background:rgba(255,255,255,0.92);color:${isActive ? THEME.accent : THEME.ink};font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,0.15);">${shortName}</div>
+        </div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const marker = L.marker([item.coords.latitude, item.coords.longitude], {
+        icon,
+      }).addTo(map);
+      marker.on?.('click', () => onSelectRef.current(item));
+      stopLayersRef.current.push(marker);
+    });
+  }, [mapReady, items, trailheadCoords, activeId, stamps]);
+
+  // Update real-time user location marker & circle
+  useEffect(() => {
+    const L = window.L;
+    const map = mapRef.current;
+    if (!mapReady || !L || !map) return;
+
+    const latlng: [number, number] = [
+      currentCoords.latitude,
+      currentCoords.longitude,
+    ];
+    const color = isSimMode ? THEME.accent : '#007AFF';
+    const label = isSimMode ? '가상 위치' : '내 위치';
+
+    if (!userCircleRef.current) {
+      userCircleRef.current = L.circle(latlng, {
+        radius: notifyRadiusMeters,
+        color,
+        fillColor: color,
+        fillOpacity: 0.14,
+        weight: 1.5,
+      }).addTo(map);
+    } else {
+      userCircleRef.current.setLatLng?.(latlng);
+    }
+
+    const userIcon = L.divIcon({
+      className: 'docent-user-pin',
+      html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
+        <div style="width:16px;height:16px;border-radius:8px;background:${color};border:3px solid #FFFFFF;box-shadow:0 0 0 4px ${isSimMode ? 'rgba(158,71,42,0.25)' : 'rgba(0,122,255,0.28)'};"></div>
+        <div style="margin-top:4px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>
+      </div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+
+    if (!userMarkerRef.current) {
+      userMarkerRef.current = L.marker(latlng, { icon: userIcon }).addTo(map);
+    } else {
+      userMarkerRef.current.setLatLng?.(latlng);
+    }
+
+    if (followUser) {
+      map.setView(latlng, undefined, { animate: true });
+    }
+  }, [
+    mapReady,
+    currentCoords.latitude,
+    currentCoords.longitude,
+    notifyRadiusMeters,
+    isSimMode,
+    followUser,
+  ]);
+
+  const handleCenterOnUser = () => {
+    setFollowUser(true);
+    mapRef.current?.setView(
+      [currentCoords.latitude, currentCoords.longitude],
+      16,
+      { animate: true }
+    );
   };
 
   return (
     <View style={styles.container}>
-      <View style={styles.canvas}>
-        {/* Decorative valley contour bands */}
-        <View style={styles.streamBand} />
+      <div
+        ref={containerRef}
+        style={{ width: '100%', height: '100%', touchAction: 'none' }}
+      />
 
-        {/* Trailhead marker */}
-        <Pressable
-          onPress={() => isSimMode && onSimMoveToCoords?.(trailheadCoords)}
-          style={[
-            styles.trailheadPin,
-            { left: `${startPos.leftPct}%`, top: `${startPos.topPct}%` },
-          ]}
-        >
-          <Text style={styles.trailheadText}>출발</Text>
-        </Pressable>
-
-        {/* Heritage stops */}
-        {items.map((item) => {
-          const pos = project(item.coords);
-          const isActive = item.id === activeId;
-          const isStamped = Boolean(stamps[item.id]);
-
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => onSelectHeritage(item)}
-              style={[
-                styles.nodeWrap,
-                { left: `${pos.leftPct}%`, top: `${pos.topPct}%` },
-              ]}
-            >
-              <View
-                style={[
-                  styles.markerBubble,
-                  isStamped && styles.markerStamped,
-                  isActive && styles.markerActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.markerNumber,
-                    (isActive || isStamped) && styles.markerNumberLight,
-                  ]}
-                >
-                  {isStamped ? '✓' : item.order}
-                </Text>
-              </View>
-              <Text style={[styles.nodeLabel, isActive && styles.nodeLabelActive]}>
-                {item.name.split(' ')[0]}
-              </Text>
-            </Pressable>
-          );
-        })}
-
-        {/* Current user / simulated position */}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.userWrap,
-            { left: `${userPos.leftPct}%`, top: `${userPos.topPct}%` },
-          ]}
-        >
-          <View
-            style={[
-              styles.userRing,
-              !isSimMode && styles.userRingGps,
-            ]}
-          >
-            <View
-              style={[
-                styles.userDot,
-                !isSimMode && styles.userDotGps,
-              ]}
-            />
-          </View>
-          <View style={styles.userLabelPill}>
-            <Text style={styles.userLabelText}>
-              {isSimMode ? '가상 위치' : '내 위치'}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Zoom & Center Controls */}
       <View style={styles.zoomControls}>
-        <Pressable onPress={handleZoomIn} style={styles.zoomBtn} accessibilityLabel="지도 확대">
+        <Pressable
+          onPress={() => mapRef.current?.zoomIn()}
+          style={styles.zoomBtn}
+          accessibilityLabel="지도 확대"
+        >
           <Ionicons name="add" size={18} color={THEME.ink} />
         </Pressable>
-        <Pressable onPress={handleZoomOut} style={styles.zoomBtn} accessibilityLabel="지도 축소">
+        <Pressable
+          onPress={() => mapRef.current?.zoomOut()}
+          style={styles.zoomBtn}
+          accessibilityLabel="지도 축소"
+        >
           <Ionicons name="remove" size={18} color={THEME.ink} />
         </Pressable>
-        <Pressable onPress={handleReset} style={styles.zoomBtn} accessibilityLabel="전체 보기">
-          <Ionicons name="locate-outline" size={16} color={THEME.primary} />
+        <Pressable
+          onPress={handleCenterOnUser}
+          style={[styles.zoomBtn, followUser && styles.zoomBtnActive]}
+          accessibilityLabel="내 위치로 이동"
+        >
+          <Ionicons
+            name="locate"
+            size={16}
+            color={followUser ? '#FFFFFF' : THEME.primary}
+          />
         </Pressable>
       </View>
 
       <View style={styles.legendBadge}>
         <Text style={styles.legendText}>
-          {zoom > 1 ? `${zoom}x 확대 중 · ` : ''}핀을 눌러 도슨트 열기
+          {isSimMode
+            ? '가상 답사 · 지도 탭 이동 / 손가락 확대·드래그'
+            : '실시간 GPS · 손가락 확대·드래그 가능'}
         </Text>
       </View>
     </View>
@@ -181,144 +344,39 @@ export function HeritageMap({
 
 const styles = StyleSheet.create({
   container: {
-    height: 250,
+    height: 270,
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: THEME.border,
     backgroundColor: '#EAE4D3',
   },
-  canvas: {
-    flex: 1,
-    position: 'relative',
-  },
-  streamBand: {
-    position: 'absolute',
-    left: -20,
-    right: -20,
-    top: '48%',
-    height: 28,
-    backgroundColor: 'rgba(116, 168, 165, 0.24)',
-    transform: [{ rotate: '-28deg' }],
-  },
-  trailheadPin: {
-    position: 'absolute',
-    transform: [{ translateX: -18 }, { translateY: -12 }],
-    backgroundColor: THEME.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  trailheadText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  nodeWrap: {
-    position: 'absolute',
-    transform: [{ translateX: -16 }, { translateY: -16 }],
-    alignItems: 'center',
-  },
-  markerBubble: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  markerStamped: {
-    backgroundColor: THEME.gold,
-    borderColor: '#FFFFFF',
-  },
-  markerActive: {
-    backgroundColor: THEME.accent,
-    borderColor: '#FFFFFF',
-  },
-  markerNumber: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: THEME.primary,
-  },
-  markerNumberLight: {
-    color: '#FFFFFF',
-  },
-  nodeLabel: {
-    marginTop: 2,
-    fontSize: 10,
-    fontWeight: '700',
-    color: THEME.ink,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    paddingHorizontal: 4,
-    borderRadius: 4,
-  },
-  nodeLabelActive: {
-    color: THEME.accent,
-  },
-  userWrap: {
-    position: 'absolute',
-    transform: [{ translateX: -17 }, { translateY: -17 }],
-    alignItems: 'center',
-  },
-  userRing: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(158, 71, 42, 0.22)',
-    borderWidth: 1.5,
-    borderColor: THEME.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  userRingGps: {
-    backgroundColor: 'rgba(0, 122, 255, 0.22)',
-    borderColor: '#007AFF',
-  },
-  userDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: THEME.accent,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  userDotGps: {
-    backgroundColor: '#007AFF',
-  },
-  userLabelPill: {
-    marginTop: 2,
-    backgroundColor: 'rgba(31, 36, 33, 0.84)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  userLabelText: {
-    color: '#FFFFFF',
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
   zoomControls: {
     position: 'absolute',
     top: 10,
     right: 10,
     gap: 6,
+    zIndex: 1000,
   },
   zoomBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
     borderColor: THEME.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  zoomBtnActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
   legendBadge: {
     position: 'absolute',
     bottom: 10,
     left: 10,
+    zIndex: 1000,
     backgroundColor: 'rgba(31, 36, 33, 0.78)',
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -326,7 +384,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
   },
 });
