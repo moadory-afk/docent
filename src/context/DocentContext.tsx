@@ -89,7 +89,7 @@ interface PersistedState {
 const ENV_GEMINI_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
 
 const DEFAULT_PERSISTED: PersistedState = {
-  activeCourseId: BUILTIN_COURSES[0].course.id,
+  activeCourseId: '',
   customCourses: [],
   stamps: {},
   checkedItems: {},
@@ -184,6 +184,54 @@ interface DocentContextValue {
 }
 
 const DocentContext = createContext<DocentContextValue | null>(null);
+
+const EMPTY_SCRIPT = {
+  durationLabel: '',
+  title: '코스를 불러오는 중입니다',
+  body: 'Supabase에서 답사 코스 목록을 불러오고 있습니다.',
+};
+
+const EMPTY_BUNDLE: HeritageCourseBundle = {
+  course: {
+    id: 'loading',
+    title: '답사 코스 불러오는 중...',
+    subtitle: '잠시만 기다려 주세요.',
+    region: '',
+    regionCategory: '기타',
+    theme: '산사·불교',
+    difficulty: '가벼운 산책',
+    coverImageUrl: '',
+    totalWalkMinutes: 0,
+    referenceBook: '',
+    trailheadName: '출발지',
+    trailheadCoords: { latitude: 35.1886, longitude: 129.2226 },
+  },
+  intro: {
+    id: 'loading-intro',
+    order: 0,
+    name: '코스 준비 중',
+    hanja: '',
+    designation: '',
+    era: '',
+    coords: { latitude: 35.1886, longitude: 129.2226 },
+    triggerRadiusMeters: 40,
+    walkMinutesFromPrev: 0,
+    summary: '등록된 코스를 불러오고 있습니다.',
+    approachCue: '',
+    imageUrl: '',
+    imageCaption: '',
+    aliases: [],
+    scripts: {
+      story: EMPTY_SCRIPT,
+      kids: EMPTY_SCRIPT,
+      architecture: EMPTY_SCRIPT,
+      travelogue: EMPTY_SCRIPT,
+    },
+    checklist: [],
+    faqs: [],
+  },
+  stops: [],
+};
 
 export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [persisted, setPersisted] = useState<PersistedState>(DEFAULT_PERSISTED);
@@ -473,7 +521,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const activeBundle = useMemo(
     () =>
       allCourses.find((b) => b.course.id === persisted.activeCourseId) ??
-      allCourses[0],
+      allCourses[0] ??
+      EMPTY_BUNDLE,
     [allCourses, persisted.activeCourseId]
   );
 
@@ -995,7 +1044,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         customCourses: prev.customCourses.filter((c) => c.course.id !== courseId),
         activeCourseId:
           prev.activeCourseId === courseId
-            ? BUILTIN_COURSES[0].course.id
+            ? (allCourses.find((c) => c.course.id !== courseId)?.course.id ?? '')
             : prev.activeCourseId,
       }));
       setRemoteCourses((prev) => prev.filter((c) => c.course.id !== courseId));
