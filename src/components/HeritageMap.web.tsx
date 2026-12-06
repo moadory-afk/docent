@@ -107,6 +107,40 @@ export function HeritageMap({
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
   const [followUser, setFollowUser] = useState(true);
+  const [compassHeading, setCompassHeading] = useState<number | null>(null);
+
+  // Listen to device compass orientation on web so arrow rotates even when standing still
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+      const ev = event as DeviceOrientationEvent & {
+        webkitCompassHeading?: number;
+      };
+      if (
+        typeof ev.webkitCompassHeading === 'number' &&
+        !Number.isNaN(ev.webkitCompassHeading)
+      ) {
+        setCompassHeading(ev.webkitCompassHeading);
+      } else if (typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
+        setCompassHeading((360 - ev.alpha) % 360);
+      }
+    };
+
+    window.addEventListener(
+      'deviceorientationabsolute' as keyof WindowEventMap,
+      handleOrientation as EventListener
+    );
+    window.addEventListener('deviceorientation', handleOrientation);
+
+    return () => {
+      window.removeEventListener(
+        'deviceorientationabsolute' as keyof WindowEventMap,
+        handleOrientation as EventListener
+      );
+      window.removeEventListener('deviceorientation', handleOrientation);
+    };
+  }, []);
 
   useEffect(() => {
     onSelectRef.current = onSelectHeritage;
@@ -264,9 +298,10 @@ export function HeritageMap({
       userCircleRef.current.setStyle?.({ color, fillColor: color });
     }
 
+    const effectiveHeading = compassHeading ?? userHeading;
     const headingDeg =
-      typeof userHeading === 'number' && !Number.isNaN(userHeading)
-        ? Math.round(userHeading)
+      typeof effectiveHeading === 'number' && !Number.isNaN(effectiveHeading)
+        ? Math.round(effectiveHeading)
         : 0;
 
     const userIcon = L.divIcon({
@@ -300,6 +335,7 @@ export function HeritageMap({
     notifyRadiusMeters,
     isSimMode,
     userHeading,
+    compassHeading,
     followUser,
   ]);
 
@@ -310,6 +346,13 @@ export function HeritageMap({
       16,
       { animate: true }
     );
+    // Request iOS 13+ compass permission on user gesture if needed
+    const DevOrient = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (typeof DevOrient?.requestPermission === 'function') {
+      void DevOrient.requestPermission().catch(() => {});
+    }
   };
 
   return (
