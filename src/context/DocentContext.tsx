@@ -113,6 +113,7 @@ interface DocentContextValue {
   setLocationMode: (mode: LocationMode) => void;
   gpsStatus: GpsStatus;
   gpsError: string | null;
+  gpsHeading: number | null;
   simStopIndex: number; // -1 = trailhead, 0..N-1 = heritage stop
   setSimStopIndex: (index: number) => void;
   setCustomSimCoords: (coords: Coordinates) => void;
@@ -247,6 +248,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<Coordinates | null>(null);
+  const [gpsHeading, setGpsHeading] = useState<number | null>(null);
 
   const [simStopIndex, setSimStopIndexState] = useState<number>(-1);
   const [customSimCoords, setCustomSimCoordsState] = useState<Coordinates | null>(null);
@@ -448,9 +450,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
         const sub = await Location.watchPositionAsync(
           {
-            accuracy: Location.Accuracy.High,
-            timeInterval: 4000,
-            distanceInterval: 8,
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 1500,
+            distanceInterval: 1,
           },
           (loc) => {
             if (cancelled) return;
@@ -458,6 +460,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude,
             });
+            if (
+              typeof loc.coords.heading === 'number' &&
+              !Number.isNaN(loc.coords.heading) &&
+              loc.coords.heading >= 0
+            ) {
+              setGpsHeading(loc.coords.heading);
+            }
             setGpsStatus('active');
           }
         );
@@ -1472,6 +1481,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setLocationMode,
     gpsStatus,
     gpsError,
+    gpsHeading,
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,

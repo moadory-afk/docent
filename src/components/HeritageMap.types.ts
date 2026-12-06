@@ -8,6 +8,8 @@ export interface HeritageMapProps {
   stamps: Record<string, string>;
   notifyRadiusMeters: number;
   isSimMode: boolean;
+  fullScreen?: boolean;
+  userHeading?: number | null;
   onSelectHeritage: (heritage: HeritagePoint) => void;
   onSimMoveToCoords?: (coords: Coordinates) => void;
 }

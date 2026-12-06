@@ -91,6 +91,8 @@ export function HeritageMap({
   stamps,
   notifyRadiusMeters,
   isSimMode,
+  fullScreen = false,
+  userHeading = null,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
@@ -262,11 +264,20 @@ export function HeritageMap({
       userCircleRef.current.setStyle?.({ color, fillColor: color });
     }
 
+    const headingDeg =
+      typeof userHeading === 'number' && !Number.isNaN(userHeading)
+        ? Math.round(userHeading)
+        : 0;
+
     const userIcon = L.divIcon({
       className: 'docent-user-pin',
       html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
-        <div style="width:16px;height:16px;border-radius:8px;background:${color};border:3px solid #FFFFFF;box-shadow:0 0 0 4px ${isSimMode ? 'rgba(158,71,42,0.25)' : 'rgba(0,122,255,0.28)'};"></div>
-        <div style="margin-top:4px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>
+        <div style="width:32px;height:32px;border-radius:16px;background:${isSimMode ? 'rgba(158,71,42,0.18)' : 'rgba(0,122,255,0.20)'};display:flex;align-items:center;justify-content:center;">
+          <svg width="22" height="22" viewBox="0 0 24 24" style="transform:rotate(${headingDeg}deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));">
+            <path d="M12 2L19.5 20.5L12 16.5L4.5 20.5L12 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div style="margin-top:2px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>
       </div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0],
@@ -288,6 +299,7 @@ export function HeritageMap({
     currentCoords.longitude,
     notifyRadiusMeters,
     isSimMode,
+    userHeading,
     followUser,
   ]);
 
@@ -301,7 +313,7 @@ export function HeritageMap({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, fullScreen && styles.containerFull]}>
       <div
         ref={containerRef}
         style={{ width: '100%', height: '100%', touchAction: 'none' }}
@@ -354,6 +366,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
     backgroundColor: '#EAE4D3',
+  },
+  containerFull: {
+    flex: 1,
+    height: '100%',
+    borderRadius: 0,
+    borderWidth: 0,
   },
   zoomControls: {
     position: 'absolute',

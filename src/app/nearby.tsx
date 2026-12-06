@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Dimensions,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +16,9 @@ import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 
+const COLLAPSED_HEIGHT = 104;
+const EXPANDED_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
+
 export default function NearbyHeritageScreen() {
   const {
     allCourses,
@@ -20,19 +26,73 @@ export default function NearbyHeritageScreen() {
     locationMode,
     setLocationMode,
     gpsStatus,
+    gpsHeading,
     stamps,
     notifyRadiusMeters,
     selectCourse,
   } = useDocent();
 
   const [tab, setTab] = useState<'courses' | 'spots'>('courses');
+  const [expanded, setExpanded] = useState(false);
+
+  const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
+  const currentHeightRef = useRef(COLLAPSED_HEIGHT);
+
+  // Automatically enable real-time GPS when entering Nearby screen
+  useEffect(() => {
+    setLocationMode('gps');
+  }, [setLocationMode]);
+
+  const animateSheet = React.useCallback(
+    (toExpanded: boolean) => {
+      const target = toExpanded ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT;
+      currentHeightRef.current = target;
+      setExpanded(toExpanded);
+      Animated.spring(sheetHeight, {
+        toValue: target,
+        useNativeDriver: false,
+        bounciness: 4,
+      }).start();
+    },
+    [sheetHeight]
+  );
+
+  const panResponder = useMemo(
+    () =>
+      // eslint-disable-next-line react-hooks/refs
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8,
+        onPanResponderMove: (_, gesture) => {
+          const next = Math.max(
+            COLLAPSED_HEIGHT,
+            Math.min(EXPANDED_HEIGHT, currentHeightRef.current - gesture.dy)
+          );
+          sheetHeight.setValue(next);
+        },
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dy < -35) {
+            animateSheet(true);
+          } else if (gesture.dy > 35) {
+            animateSheet(false);
+          } else {
+            const mid = (COLLAPSED_HEIGHT + EXPANDED_HEIGHT) / 2;
+            const projected = currentHeightRef.current - gesture.dy;
+            animateSheet(projected >= mid);
+          }
+        },
+      }),
+    [animateSheet, sheetHeight]
+  );
 
   const sortedCourses = useMemo(() => {
     return allCourses
-      .map((bundle) => {
-        const dist = getDistanceMeters(currentCoords, bundle.course.trailheadCoords);
-        return { bundle, distanceMeters: dist };
-      })
+      .map((bundle) => ({
+        bundle,
+        distanceMeters: getDistanceMeters(
+          currentCoords,
+          bundle.course.trailheadCoords
+        ),
+      }))
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
   }, [allCourses, currentCoords]);
 
@@ -57,134 +117,159 @@ export default function NearbyHeritageScreen() {
     return list.sort((a, b) => a.distanceMeters - b.distanceMeters);
   }, [allCourses, currentCoords]);
 
-  const allMapSpots = useMemo(
-    () => sortedSpots.map((s) => s.spot),
-    [sortedSpots]
-  );
-
+  const allMapSpots = useMemo(() => sortedSpots.map((s) => s.spot), [sortedSpots]);
   const mapTrailhead =
     sortedCourses[0]?.bundle.course.trailheadCoords ?? currentCoords;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* GPS Mode Header */}
-      <View style={styles.topRow}>
-        <View style={styles.gpsInfo}>
-          <Ionicons
-            name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
-            size={15}
-            color={THEME.primary}
-          />
-          <Text style={styles.gpsText}>
-            {locationMode === 'gps'
-              ? gpsStatus === 'active'
-                ? '실제 GPS 위치 기준 거리순'
-                : 'GPS 위치 확인 중...'
-              : '가상 답사 위치 기준'}
-          </Text>
+    <View style={styles.screen}>
+      {/* Full-screen Interactive Map */}
+      <View style={styles.mapWrap}>
+        <HeritageMap
+          items={allMapSpots}
+          trailheadCoords={mapTrailhead}
+          currentCoords={currentCoords}
+          activeId={sortedSpots[0]?.spot.id ?? ''}
+          stamps={stamps}
+          notifyRadiusMeters={notifyRadiusMeters}
+          isSimMode={locationMode === 'sim'}
+          fullScreen
+          userHeading={gpsHeading}
+          onSelectHeritage={(spot) => router.push(`/heritage/${spot.id}`)}
+        />
+
+        {/* Floating GPS Status Pill */}
+        <View style={styles.floatingTopBar}>
+          <View style={styles.gpsInfo}>
+            <Ionicons
+              name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
+              size={14}
+              color={THEME.primary}
+            />
+            <Text style={styles.gpsText}>
+              {locationMode === 'gps'
+                ? gpsStatus === 'active'
+                  ? '실시간 GPS 추적 중'
+                  : 'GPS 위치 확인 중...'
+                : '가상 답사 위치'}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() =>
+              setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
+            }
+            style={styles.modeBtn}
+          >
+            <Text style={styles.modeBtnText}>
+              {locationMode === 'gps' ? '가상 모드' : 'GPS 켜기'}
+            </Text>
+          </Pressable>
         </View>
-        <Pressable
-          onPress={() =>
-            setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
-          }
-          style={styles.modeBtn}
-        >
-          <Text style={styles.modeBtnText}>
-            {locationMode === 'gps' ? '가상 모드로' : '실제 GPS 켜기'}
-          </Text>
-        </Pressable>
       </View>
 
-      {/* Interactive Map */}
-      <HeritageMap
-        items={allMapSpots}
-        trailheadCoords={mapTrailhead}
-        currentCoords={currentCoords}
-        activeId={sortedSpots[0]?.spot.id ?? ''}
-        stamps={stamps}
-        notifyRadiusMeters={notifyRadiusMeters}
-        isSimMode={locationMode === 'sim'}
-        onSelectHeritage={(spot) => router.push(`/heritage/${spot.id}`)}
-      />
-
-      {/* Segmented Tabs: Courses vs Spots */}
-      <View style={styles.tabRow}>
-        <Pressable
-          onPress={() => setTab('courses')}
-          style={[styles.tabBtn, tab === 'courses' && styles.tabBtnActive]}
-        >
-          <Text
-            style={[styles.tabText, tab === 'courses' && styles.tabTextActive]}
+      {/* Swipe-up Bottom Sheet */}
+      <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
+        <View {...panResponder.panHandlers} style={styles.sheetHeader}>
+          <Pressable
+            onPress={() => animateSheet(!expanded)}
+            style={styles.handleTouch}
           >
-            주변 코스 ({sortedCourses.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setTab('spots')}
-          style={[styles.tabBtn, tab === 'spots' && styles.tabBtnActive]}
-        >
-          <Text
-            style={[styles.tabText, tab === 'spots' && styles.tabTextActive]}
-          >
-            주변 스팟 ({sortedSpots.length})
-          </Text>
-        </Pressable>
-      </View>
+            <View style={styles.handleBar} />
+            <Text style={styles.swipeHint}>
+              {expanded
+                ? '아래로 스와이프하여 지도 넓게 보기'
+                : '위로 스와이프하여 주변 코스 · 스팟 보기'}
+            </Text>
+          </Pressable>
 
-      {/* List */}
-      {tab === 'courses' ? (
-        <View style={styles.list}>
-          {sortedCourses.map(({ bundle, distanceMeters }) => (
+          <View style={styles.tabRow}>
             <Pressable
-              key={bundle.course.id}
               onPress={() => {
-                selectCourse(bundle.course.id);
-                router.push('/live');
+                setTab('courses');
+                if (!expanded) animateSheet(true);
               }}
-              style={styles.card}
+              style={[styles.tabBtn, tab === 'courses' && styles.tabBtnActive]}
             >
-              <View style={styles.cardMain}>
-                <Text style={styles.cardTitle}>{bundle.course.title}</Text>
-                <Text style={styles.cardSub} numberOfLines={1}>
-                  {bundle.course.region} · 스팟 {bundle.stops.length}곳
-                </Text>
-              </View>
-              <View style={styles.distBadge}>
-                <Text style={styles.distText}>
-                  {formatDistance(distanceMeters)}
-                </Text>
-              </View>
+              <Text
+                style={[
+                  styles.tabText,
+                  tab === 'courses' && styles.tabTextActive,
+                ]}
+              >
+                주변 코스 ({sortedCourses.length})
+              </Text>
             </Pressable>
-          ))}
-        </View>
-      ) : (
-        <View style={styles.list}>
-          {sortedSpots.map(({ courseId, courseTitle, spot, distanceMeters }) => (
             <Pressable
-              key={`${courseId}:${spot.id}`}
-              onPress={() => router.push(`/heritage/${spot.id}`)}
-              style={styles.card}
+              onPress={() => {
+                setTab('spots');
+                if (!expanded) animateSheet(true);
+              }}
+              style={[styles.tabBtn, tab === 'spots' && styles.tabBtnActive]}
             >
-              <View style={styles.cardMain}>
-                <Text style={styles.cardTitle}>{spot.name}</Text>
-                <Text style={styles.cardSub} numberOfLines={1}>
-                  {courseTitle}
-                </Text>
-              </View>
-              <View style={styles.distBadge}>
-                <Text style={styles.distText}>
-                  {formatDistance(distanceMeters)}
-                </Text>
-              </View>
+              <Text
+                style={[
+                  styles.tabText,
+                  tab === 'spots' && styles.tabTextActive,
+                ]}
+              >
+                주변 스팟 ({sortedSpots.length})
+              </Text>
             </Pressable>
-          ))}
+          </View>
         </View>
-      )}
-    </ScrollView>
+
+        <ScrollView
+          style={styles.listScroll}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {tab === 'courses'
+            ? sortedCourses.map(({ bundle, distanceMeters }) => (
+                <Pressable
+                  key={bundle.course.id}
+                  onPress={() => {
+                    selectCourse(bundle.course.id);
+                    router.push('/live');
+                  }}
+                  style={styles.card}
+                >
+                  <View style={styles.cardMain}>
+                    <Text style={styles.cardTitle}>{bundle.course.title}</Text>
+                    <Text style={styles.cardSub} numberOfLines={1}>
+                      {bundle.course.region} · 스팟 {bundle.stops.length}곳
+                    </Text>
+                  </View>
+                  <View style={styles.distBadge}>
+                    <Text style={styles.distText}>
+                      {formatDistance(distanceMeters)}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))
+            : sortedSpots.map(
+                ({ courseId, courseTitle, spot, distanceMeters }) => (
+                  <Pressable
+                    key={`${courseId}:${spot.id}`}
+                    onPress={() => router.push(`/heritage/${spot.id}`)}
+                    style={styles.card}
+                  >
+                    <View style={styles.cardMain}>
+                      <Text style={styles.cardTitle}>{spot.name}</Text>
+                      <Text style={styles.cardSub} numberOfLines={1}>
+                        {courseTitle}
+                      </Text>
+                    </View>
+                    <View style={styles.distBadge}>
+                      <Text style={styles.distText}>
+                        {formatDistance(distanceMeters)}
+                      </Text>
+                    </View>
+                  </Pressable>
+                )
+              )}
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -193,19 +278,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.bg,
   },
-  content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 32,
+  mapWrap: {
+    flex: 1,
+    position: 'relative',
   },
-  topRow: {
+  floatingTopBar: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    right: 54,
+    zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: THEME.card,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: THEME.border,
   },
@@ -215,20 +304,56 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   gpsText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
     color: THEME.ink,
   },
   modeBtn: {
     backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
   modeBtnText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: THEME.primary,
+  },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
+    borderColor: THEME.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 10,
+    overflow: 'hidden',
+  },
+  sheetHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+  },
+  handleTouch: {
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 2,
+  },
+  handleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D0C9BC',
+  },
+  swipeHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.inkMuted,
   },
   tabRow: {
     flexDirection: 'row',
@@ -236,9 +361,9 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: THEME.card,
+    paddingVertical: 9,
+    borderRadius: 11,
+    backgroundColor: THEME.bg,
     borderWidth: 1,
     borderColor: THEME.border,
     alignItems: 'center',
@@ -248,20 +373,25 @@ const styles = StyleSheet.create({
     borderColor: THEME.primary,
   },
   tabText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: THEME.inkMuted,
   },
   tabTextActive: {
     color: '#FFFFFF',
   },
-  list: {
-    gap: 10,
+  listScroll: {
+    flex: 1,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 9,
   },
   card: {
-    backgroundColor: THEME.card,
+    backgroundColor: THEME.bg,
     borderRadius: 14,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
     borderColor: THEME.border,
     flexDirection: 'row',
@@ -274,12 +404,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   cardTitle: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
     color: THEME.ink,
   },
   cardSub: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: THEME.inkMuted,
   },
   distBadge: {
