@@ -28,6 +28,14 @@ const RECOMMEND_BADGES = [
   '요즘 급발진 핫플',
 ];
 
+const MOOD_TAGS = [
+  '아메리카노 한 잔 들고 천천히 걷기 딱 좋은 코스',
+  '아이와 퀴즈 풀며 걷기 좋은 이야기 산책',
+  '사진 찍기 좋은 포토 스팟이 가득한 길',
+  '바람 맞으며 생각 비우기 좋은 힐링 코스',
+  '주말 반나절 가볍게 다녀오기 좋은 핫플',
+];
+
 const REGION_TILES = [
   {
     key: 'seoul',
@@ -92,6 +100,8 @@ export default function MainHomeScreen() {
     selectCourse,
     stamps,
     coursePlans,
+    speakingId,
+    speakHeritage,
   } = useDocent();
 
   const recommended =
@@ -203,6 +213,8 @@ export default function MainHomeScreen() {
               const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
               const badgeLabel =
                 RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
+              const moodTag = MOOD_TAGS[idx % MOOD_TAGS.length];
+              const isPreviewing = speakingId === bundle.intro.id;
               return (
                 <Pressable
                   key={c.id || idx}
@@ -215,12 +227,41 @@ export default function MainHomeScreen() {
                     imageStyle={styles.featuredBgImage}
                   >
                     <View style={styles.featuredScrim}>
-                      <View style={styles.popularBadge}>
-                        <Ionicons name="star" size={12} color="#FFFFFF" />
-                        <Text style={styles.popularBadgeText}>
-                          {badgeLabel}
-                        </Text>
+                      <View style={styles.featuredTopRow}>
+                        <View style={styles.popularBadge}>
+                          <Ionicons name="star" size={12} color="#FFFFFF" />
+                          <Text style={styles.popularBadgeText}>
+                            {badgeLabel}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            speakHeritage(bundle.intro);
+                          }}
+                          style={[
+                            styles.previewBtn,
+                            isPreviewing && styles.previewBtnActive,
+                          ]}
+                        >
+                          <Ionicons
+                            name={isPreviewing ? 'stop' : 'headset'}
+                            size={12}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.previewBtnText}>
+                            {isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
+                          </Text>
+                        </Pressable>
                       </View>
+
+                      {isPreviewing ? (
+                        <View style={styles.subtitleBox}>
+                          <Text style={styles.subtitleText} numberOfLines={2}>
+                            “{bundle.intro.scripts.story.body}”
+                          </Text>
+                        </View>
+                      ) : null}
 
                       <View style={styles.featuredBottom}>
                         <View style={styles.featuredTextCol}>
@@ -228,7 +269,7 @@ export default function MainHomeScreen() {
                             {c.title}
                           </Text>
                           <Text style={styles.featuredSub} numberOfLines={1}>
-                            {c.subtitle}
+                            {moodTag}
                           </Text>
                           <View style={styles.featuredMetaRow}>
                             <Ionicons
@@ -698,6 +739,43 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '800',
+  },
+  featuredTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  previewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(27, 67, 50, 0.88)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  previewBtnActive: {
+    backgroundColor: '#9E472A',
+  },
+  previewBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  subtitleBox: {
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  subtitleText: {
+    color: '#FAF8F5',
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
   },
   featuredBottom: {
     flexDirection: 'row',

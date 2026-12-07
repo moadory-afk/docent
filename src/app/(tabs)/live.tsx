@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -44,6 +44,8 @@ export default function LiveDocentScreen() {
     speakHeritage,
     speakWalkingInterlude,
   } = useDocent();
+
+  const [pocketMode, setPocketMode] = useState(false);
 
   const activeCourse = activeBundle.course;
   const activeIntro = activeBundle.intro;
@@ -106,6 +108,52 @@ export default function LiveDocentScreen() {
         <Text style={styles.courseTitle}>{activeCourse.title}</Text>
         <Text style={styles.courseSub}>{activeCourse.subtitle}</Text>
 
+        {/* View Mode Switch: 지도 뷰 vs 포켓 모드 */}
+        <View style={styles.viewModeRow}>
+          <Pressable
+            onPress={() => setPocketMode(false)}
+            style={[
+              styles.viewModeBtn,
+              !pocketMode && styles.viewModeBtnActive,
+            ]}
+          >
+            <Ionicons
+              name="map-outline"
+              size={14}
+              color={!pocketMode ? '#FFFFFF' : THEME.inkMuted}
+            />
+            <Text
+              style={[
+                styles.viewModeText,
+                !pocketMode && styles.viewModeTextActive,
+              ]}
+            >
+              지도 중심 뷰
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setPocketMode(true)}
+            style={[
+              styles.viewModeBtn,
+              pocketMode && styles.viewModeBtnActive,
+            ]}
+          >
+            <Ionicons
+              name="headset-outline"
+              size={14}
+              color={pocketMode ? '#FFFFFF' : THEME.inkMuted}
+            />
+            <Text
+              style={[
+                styles.viewModeText,
+                pocketMode && styles.viewModeTextActive,
+              ]}
+            >
+              포켓 모드 (오디오 몰입)
+            </Text>
+          </Pressable>
+        </View>
+
         {locationMode === 'gps' && (
           <View style={styles.gpsBanner}>
             <Ionicons
@@ -125,18 +173,65 @@ export default function LiveDocentScreen() {
         )}
       </View>
 
-      {/* Map */}
-      <HeritageMap
-        items={activeStops}
-        trailheadCoords={activeCourse.trailheadCoords}
-        currentCoords={currentCoords}
-        activeId={focusHeritage.id}
-        stamps={stamps}
-        notifyRadiusMeters={notifyRadiusMeters}
-        isSimMode={locationMode === 'sim'}
-        onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
-        onSimMoveToCoords={setCustomSimCoords}
-      />
+      {/* Pocket Mode (Audio-first large typography) OR Map */}
+      {pocketMode ? (
+        <View style={styles.pocketCard}>
+          <Text style={styles.pocketTag}>🎧 오디오 몰입 · 포켓 플레이어</Text>
+          <Text style={styles.pocketDistance}>
+            {formatDistance(nearestDistance)}
+          </Text>
+          <Text style={styles.pocketDirection}>
+            {bearingLabel} · {focusHeritage.name}
+          </Text>
+
+          {/* Waveform Bars */}
+          <View style={styles.waveRow}>
+            {[14, 24, 18, 30, 22, 28, 16, 26, 20, 14].map((h, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.waveBar,
+                  {
+                    height: speakingId === focusHeritage.id ? h : 6,
+                    backgroundColor:
+                      speakingId === focusHeritage.id
+                        ? '#F59E0B'
+                        : 'rgba(255,255,255,0.28)',
+                  },
+                ]}
+              />
+            ))}
+          </View>
+
+          <Pressable
+            onPress={() => speakHeritage(focusHeritage)}
+            style={styles.pocketPlayBtn}
+          >
+            <Ionicons
+              name={speakingId === focusHeritage.id ? 'stop' : 'play'}
+              size={24}
+              color="#0F172A"
+            />
+            <Text style={styles.pocketPlayText}>
+              {speakingId === focusHeritage.id
+                ? '해설 멈추기'
+                : '도슨트 듣기'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <HeritageMap
+          items={activeStops}
+          trailheadCoords={activeCourse.trailheadCoords}
+          currentCoords={currentCoords}
+          activeId={focusHeritage.id}
+          stamps={stamps}
+          notifyRadiusMeters={notifyRadiusMeters}
+          isSimMode={locationMode === 'sim'}
+          onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
+          onSimMoveToCoords={setCustomSimCoords}
+        />
+      )}
 
       {/* Simulation Walk Controls */}
       {locationMode === 'sim' && (
@@ -685,5 +780,83 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: THEME.primary,
+  },
+  viewModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  viewModeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: THEME.bg,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  viewModeBtnActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
+  viewModeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  viewModeTextActive: {
+    color: '#FFFFFF',
+  },
+  pocketCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  pocketTag: {
+    color: '#F59E0B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  pocketDistance: {
+    color: '#FFFFFF',
+    fontSize: 44,
+    fontWeight: '900',
+    letterSpacing: -1,
+  },
+  pocketDirection: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  waveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 34,
+    marginVertical: 4,
+  },
+  waveBar: {
+    width: 4,
+    borderRadius: 2,
+  },
+  pocketPlayBtn: {
+    marginTop: 4,
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 24,
+    paddingVertical: 13,
+    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  pocketPlayText: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '800',
   },
 });

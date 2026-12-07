@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Speech from 'expo-speech';
 import { PERSONA_META, THEME } from '@/constants/theme';
 import { DocentPersona } from '@/types/heritage';
 
@@ -7,6 +8,7 @@ interface PersonaChipsProps {
   value: DocentPersona;
   onChange: (next: DocentPersona) => void;
   compact?: boolean;
+  playSampleOnTap?: boolean;
 }
 
 const PERSONA_ORDER: DocentPersona[] = [
@@ -16,7 +18,23 @@ const PERSONA_ORDER: DocentPersona[] = [
   'travelogue',
 ];
 
-export function PersonaChips({ value, onChange, compact }: PersonaChipsProps) {
+export function PersonaChips({
+  value,
+  onChange,
+  compact,
+  playSampleOnTap = false,
+}: PersonaChipsProps) {
+  const handleSelect = (key: DocentPersona) => {
+    onChange(key);
+    if (playSampleOnTap) {
+      Speech.stop().catch(() => {});
+      Speech.speak(PERSONA_META[key].sampleGreeting, {
+        language: 'ko-KR',
+        rate: 1.0,
+      });
+    }
+  };
+
   return (
     <View style={styles.row}>
       {PERSONA_ORDER.map((key) => {
@@ -26,7 +44,7 @@ export function PersonaChips({ value, onChange, compact }: PersonaChipsProps) {
         return (
           <Pressable
             key={key}
-            onPress={() => onChange(key)}
+            onPress={() => handleSelect(key)}
             style={[
               styles.chip,
               compact && styles.chipCompact,

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -72,6 +73,36 @@ export default function CourseScreen() {
         <View style={styles.refBox}>
           <Ionicons name="book-outline" size={15} color={THEME.accent} />
           <Text style={styles.refText}>{activeCourse.referenceBook}</Text>
+        </View>
+      </View>
+
+      {/* Walking Receipt (Tour Completion / Summary Ticket) */}
+      <View style={styles.receiptCard}>
+        <View style={styles.receiptHeader}>
+          <Text style={styles.receiptTitle}>🧾 나의 답사 걸음 영수증</Text>
+          <Pressable
+            onPress={() => {
+              void Share.share({
+                message: `[문화유산 도슨트] ${activeCourse.title} 답사 기록\n- 방문 스팟: ${stampedCount} / ${totalCount}곳 (${progressPct}%)\n- 예상 도보: 약 ${activeCourse.totalWalkMinutes}분\n- 동행 도슨트: ${PERSONA_META[persona].characterName} (${PERSONA_META[persona].label})`,
+              }).catch(() => {});
+            }}
+            style={styles.shareBtn}
+          >
+            <Ionicons name="share-social-outline" size={14} color="#FFFFFF" />
+            <Text style={styles.shareBtnText}>공유하기</Text>
+          </Pressable>
+        </View>
+        <View style={styles.receiptRow}>
+          <Text style={styles.receiptKey}>동행 도슨트</Text>
+          <Text style={styles.receiptVal}>
+            {PERSONA_META[persona].avatar} {PERSONA_META[persona].characterName}
+          </Text>
+        </View>
+        <View style={styles.receiptRow}>
+          <Text style={styles.receiptKey}>방문 스팟 · 도보</Text>
+          <Text style={styles.receiptVal}>
+            {stampedCount}/{totalCount}곳 · 약 {activeCourse.totalWalkMinutes}분
+          </Text>
         </View>
       </View>
 
@@ -633,5 +664,52 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 14,
     color: THEME.inkMuted,
+  },
+  receiptCard: {
+    backgroundColor: '#FCF9F2',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: THEME.gold,
+    gap: 8,
+  },
+  receiptHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  receiptTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: THEME.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  shareBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  receiptRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  receiptKey: {
+    fontSize: 12,
+    color: THEME.inkMuted,
+  },
+  receiptVal: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: THEME.ink,
   },
 });
