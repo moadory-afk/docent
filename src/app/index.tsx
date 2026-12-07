@@ -24,21 +24,25 @@ const REGION_TILES = [
   {
     key: 'seoul',
     label: '서울·경기',
+    regionFilter: '서울·경기' as const,
     image: require('../../assets/tiles/seoul.jpg'),
   },
   {
     key: 'gyeongsang',
     label: '부산·경상',
+    regionFilter: '경상' as const,
     image: require('../../assets/tiles/busan.jpg'),
   },
   {
     key: 'chungcheong',
     label: '경주·신라',
+    regionFilter: '경상' as const,
     image: require('../../assets/tiles/gyeongju.jpg'),
   },
   {
     key: 'jeolla',
     label: '전라·산사',
+    regionFilter: '전라' as const,
     image: require('../../assets/tiles/jeolla.jpg'),
   },
 ];
@@ -47,21 +51,25 @@ const THEME_TILES = [
   {
     key: 'temple',
     label: '산사·불교',
+    themeFilter: '산사·불교' as const,
     image: require('../../assets/tiles/jeolla.jpg'),
   },
   {
     key: 'palace',
     label: '고궁·왕실',
+    themeFilter: '고궁·왕실' as const,
     image: require('../../assets/tiles/seoul.jpg'),
   },
   {
     key: 'seowon',
     label: '서원·유교',
+    themeFilter: '서원·유교' as const,
     image: require('../../assets/tiles/gyeongju.jpg'),
   },
   {
     key: 'fortress',
     label: '성곽·마을',
+    themeFilter: '성곽·마을' as const,
     image: require('../../assets/tiles/busan.jpg'),
   },
 ];
@@ -91,7 +99,10 @@ export default function MainHomeScreen() {
     );
   }).length;
 
-  const activeStamped = activeBundle.stops.filter((s) => stamps[s.id]).length;
+  const totalSpotsCount = allCourses.reduce(
+    (sum, b) => sum + b.stops.length,
+    0
+  );
 
   const allSpotsFlat = allCourses.flatMap((b) =>
     b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
@@ -302,7 +313,15 @@ export default function MainHomeScreen() {
               (tile) => (
                 <Pressable
                   key={tile.key}
-                  onPress={() => router.push('/explore')}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/explore',
+                      params:
+                        'regionFilter' in tile
+                          ? { region: tile.regionFilter }
+                          : { theme: tile.themeFilter },
+                    })
+                  }
                   style={styles.regionTile}
                 >
                   <Image
@@ -334,9 +353,6 @@ export default function MainHomeScreen() {
                 <Text style={styles.resumeTitle} numberOfLines={1}>
                   {activeBundle.course.title}
                 </Text>
-                <Text style={styles.resumeSub}>
-                  스탬프 {activeStamped} / {activeBundle.stops.length} 완료
-                </Text>
               </View>
               <View style={styles.resumeBtn}>
                 <Text style={styles.resumeBtnText}>이어 듣기</Text>
@@ -349,18 +365,30 @@ export default function MainHomeScreen() {
                 onPress={() => router.push('/notes')}
                 style={styles.statBox}
               >
-                <Text style={styles.statNum}>{totalStampsCount}</Text>
+                <Text style={styles.statNum}>
+                  {totalStampsCount}/{totalSpotsCount}
+                </Text>
                 <Text style={styles.statLabel}>찍은 스탬프</Text>
               </Pressable>
               <Pressable
-                onPress={() => router.push('/explore')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/explore',
+                    params: { status: 'planned' },
+                  })
+                }
                 style={styles.statBox}
               >
                 <Text style={styles.statNum}>{plannedCount}</Text>
                 <Text style={styles.statLabel}>예정 코스</Text>
               </Pressable>
               <Pressable
-                onPress={() => router.push('/explore')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/explore',
+                    params: { status: 'completed' },
+                  })
+                }
                 style={styles.statBox}
               >
                 <Text style={styles.statNum}>{completedCount}</Text>

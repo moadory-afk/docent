@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { THEME } from '@/constants/theme';
@@ -30,12 +30,46 @@ export default function ExploreCoursesScreen() {
     toggleCourseCompleted,
   } = useDocent();
 
+  const params = useLocalSearchParams<{
+    region?: string;
+    theme?: string;
+    status?: string;
+  }>();
+
+  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}`;
+  const [lastParamKey, setLastParamKey] = useState('');
+
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
   const [regionFilter, setRegionFilter] = useState<'전체' | CourseRegionCategory>(
     '전체'
   );
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [query, setQuery] = useState('');
+
+  if (paramKey !== lastParamKey) {
+    setLastParamKey(paramKey);
+    if (params.region || params.theme || params.status) {
+      setStatusFilter(
+        params.status === 'planned' ||
+          params.status === 'in_progress' ||
+          params.status === 'completed'
+          ? params.status
+          : 'all'
+      );
+      setRegionFilter(
+        params.region &&
+          REGION_FILTERS.includes(params.region as '전체' | CourseRegionCategory)
+          ? (params.region as '전체' | CourseRegionCategory)
+          : '전체'
+      );
+      setThemeFilter(
+        params.theme &&
+          THEME_FILTERS.includes(params.theme as '전체' | CourseTheme)
+          ? (params.theme as '전체' | CourseTheme)
+          : '전체'
+      );
+    }
+  }
 
   const getEffectiveStatus = (
     courseId: string,
