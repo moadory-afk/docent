@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -19,6 +19,14 @@ const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
 const CARD_WIDTH = Math.min(404, Dimensions.get('window').width - 36);
+
+const RECOMMEND_BADGES = [
+  '남들도 다 걸어본 길',
+  '꼬마 탐험대 출동!',
+  '여권 없이 세계산책',
+  '지금 이 바람에 딱',
+  '요즘 급발진 핫플',
+];
 
 const REGION_TILES = [
   {
@@ -76,6 +84,8 @@ const THEME_TILES = [
 
 export default function MainHomeScreen() {
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
+  const [activeSlide, setActiveSlide] = useState(0);
+  const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const {
     allCourses,
     activeBundle,
@@ -117,6 +127,15 @@ export default function MainHomeScreen() {
       selectCourse(courseId);
     }
     router.push('/live');
+  };
+
+  const goToSlide = (index: number) => {
+    const clamped = Math.max(0, Math.min(recommended.length - 1, index));
+    setActiveSlide(clamped);
+    carouselRef.current?.scrollTo({
+      x: clamped * (CARD_WIDTH + 12),
+      animated: true,
+    });
   };
 
   return (
@@ -166,15 +185,24 @@ export default function MainHomeScreen() {
           </View>
 
           <ScrollView
+            ref={carouselRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             snapToInterval={CARD_WIDTH + 12}
             decelerationRate="fast"
+            onMomentumScrollEnd={(e) => {
+              const idx = Math.round(
+                e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12)
+              );
+              setActiveSlide(Math.max(0, Math.min(recommended.length - 1, idx)));
+            }}
             contentContainerStyle={styles.carouselContent}
           >
             {recommended.map((bundle, idx) => {
               const c = bundle.course;
               const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
+              const badgeLabel =
+                RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
               return (
                 <Pressable
                   key={c.id || idx}
@@ -190,7 +218,7 @@ export default function MainHomeScreen() {
                       <View style={styles.popularBadge}>
                         <Ionicons name="star" size={12} color="#FFFFFF" />
                         <Text style={styles.popularBadgeText}>
-                          {idx === 0 ? '인기 코스' : `추천 ${idx + 1}`}
+                          {badgeLabel}
                         </Text>
                       </View>
 
@@ -244,6 +272,64 @@ export default function MainHomeScreen() {
               );
             })}
           </ScrollView>
+
+          {recommended.length > 1 ? (
+            <View style={styles.carouselNavRow}>
+              <Pressable
+                onPress={() => goToSlide(activeSlide - 1)}
+                disabled={activeSlide === 0}
+                style={[
+                  styles.carouselNavBtn,
+                  activeSlide === 0 && styles.carouselNavBtnDisabled,
+                ]}
+                accessibilityLabel="이전 추천 코스"
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={16}
+                  color={activeSlide === 0 ? THEME.inkLight : THEME.ink}
+                />
+              </Pressable>
+
+              <View style={styles.carouselDots}>
+                {recommended.map((b, i) => (
+                  <Pressable
+                    key={b.course.id || i}
+                    onPress={() => goToSlide(i)}
+                    hitSlop={6}
+                  >
+                    <View
+                      style={[
+                        styles.carouselDot,
+                        i === activeSlide && styles.carouselDotActive,
+                      ]}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+
+              <Pressable
+                onPress={() => goToSlide(activeSlide + 1)}
+                disabled={activeSlide >= recommended.length - 1}
+                style={[
+                  styles.carouselNavBtn,
+                  activeSlide >= recommended.length - 1 &&
+                    styles.carouselNavBtnDisabled,
+                ]}
+                accessibilityLabel="다음 추천 코스"
+              >
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={
+                    activeSlide >= recommended.length - 1
+                      ? THEME.inkLight
+                      : THEME.ink
+                  }
+                />
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {/* Course Finder Section ("코스 찾기" + 지역별 / 테마별 toggle) */}
@@ -545,6 +631,41 @@ const styles = StyleSheet.create({
   carouselContent: {
     paddingHorizontal: 18,
     gap: 12,
+  },
+  carouselNavRow: {
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  carouselNavBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  carouselNavBtnDisabled: {
+    opacity: 0.45,
+  },
+  carouselDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  carouselDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#D0C9BC',
+  },
+  carouselDotActive: {
+    width: 18,
+    backgroundColor: '#2E4739',
   },
   featuredCard: {
     borderRadius: 18,
