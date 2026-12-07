@@ -544,6 +544,30 @@ export default function MainHomeScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      {/* Bottom 3-Tab Bar matching (tabs)/_layout */}
+      <View style={styles.bottomTabBar}>
+        <Pressable style={styles.bottomTabItem}>
+          <Ionicons name="home" size={22} color={THEME.primary} />
+          <Text style={[styles.bottomTabLabel, styles.bottomTabLabelActive]}>
+            홈
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/live')}
+          style={styles.bottomTabItem}
+        >
+          <Ionicons name="compass-outline" size={22} color={THEME.inkLight} />
+          <Text style={styles.bottomTabLabel}>투어 플레이</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/notes')}
+          style={styles.bottomTabItem}
+        >
+          <Ionicons name="journal-outline" size={22} color={THEME.inkLight} />
+          <Text style={styles.bottomTabLabel}>내 산책</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -1059,5 +1083,28 @@ const styles = StyleSheet.create({
   minimalDotActive: {
     width: 14,
     backgroundColor: '#FFFFFF',
+  },
+  bottomTabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+    height: 62,
+    paddingBottom: 8,
+    paddingTop: 6,
+  },
+  bottomTabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  bottomTabLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.inkLight,
+  },
+  bottomTabLabelActive: {
+    color: THEME.primary,
   },
 });
