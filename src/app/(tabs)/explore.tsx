@@ -22,6 +22,22 @@ import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
 import { CourseRegionCategory, CourseTheme } from '@/types/heritage';
 
 type CourseStatusFilter = 'all' | 'planned' | 'in_progress' | 'completed';
+type ConceptFilter =
+  | '전체'
+  | '🔥 요즘 급발진 핫플'
+  | '👑 남들도 다 걸어본 길'
+  | '🍂 지금 이 바람에 딱'
+  | '🧭 꼬마 탐험대'
+  | '✈️ 여권 없이 세계산책';
+
+const CONCEPT_FILTERS: ConceptFilter[] = [
+  '전체',
+  '🔥 요즘 급발진 핫플',
+  '👑 남들도 다 걸어본 길',
+  '🍂 지금 이 바람에 딱',
+  '🧭 꼬마 탐험대',
+  '✈️ 여권 없이 세계산책',
+];
 
 export default function ExploreCoursesScreen() {
   const {
@@ -47,6 +63,7 @@ export default function ExploreCoursesScreen() {
   const [lastParamKey, setLastParamKey] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
+  const [conceptFilter, setConceptFilter] = useState<ConceptFilter>('전체');
   const [regionFilter, setRegionFilter] = useState<'전체' | CourseRegionCategory>(
     '전체'
   );
@@ -224,8 +241,34 @@ export default function ExploreCoursesScreen() {
           ) : null}
         </View>
 
-        {/* Region Filter */}
-        <Text style={styles.filterLabel}>지역별</Text>
+        {/* Primary Concept Filter Pills */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+        >
+          {CONCEPT_FILTERS.map((concept) => {
+            const active = conceptFilter === concept;
+            return (
+              <Pressable
+                key={concept}
+                onPress={() => setConceptFilter(concept)}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {concept}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Compact Region Filter */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -310,20 +353,9 @@ export default function ExploreCoursesScreen() {
                 <View style={styles.tagPill}>
                   <Text style={styles.tagText}>{course.regionCategory}</Text>
                 </View>
-                <View style={styles.tagPillWarm}>
-                  <Text style={styles.tagTextWarm}>{course.theme}</Text>
-                </View>
-                <View style={styles.tagPillMuted}>
-                  <Text style={styles.tagTextMuted}>{course.difficulty}</Text>
-                </View>
-                {course.isCustom ? (
-                  <View style={styles.tagPillGold}>
-                    <Text style={styles.tagTextGold}>관리자 등록</Text>
-                  </View>
-                ) : null}
                 {isCompleted ? (
                   <View style={styles.statusPillDone}>
-                    <Text style={styles.statusPillDoneText}>✓ 답사 완료</Text>
+                    <Text style={styles.statusPillDoneText}>✓ 완료</Text>
                   </View>
                 ) : isInProgress ? (
                   <View style={styles.statusPillProgress}>
@@ -331,12 +363,12 @@ export default function ExploreCoursesScreen() {
                   </View>
                 ) : isPlanned ? (
                   <View style={styles.statusPillPlanned}>
-                    <Text style={styles.statusPillPlannedText}>★ 답사 예정</Text>
+                    <Text style={styles.statusPillPlannedText}>★ 예정</Text>
                   </View>
                 ) : null}
                 {isSelected ? (
                   <View style={styles.selectedPill}>
-                    <Text style={styles.selectedText}>현재 선택됨</Text>
+                    <Text style={styles.selectedText}>선택됨</Text>
                   </View>
                 ) : null}
               </View>
@@ -459,6 +491,7 @@ export default function ExploreCoursesScreen() {
             <Pressable
               onPress={() => {
                 setStatusFilter('all');
+                setConceptFilter('전체');
                 setRegionFilter('전체');
                 setThemeFilter('전체');
                 setQuery('');

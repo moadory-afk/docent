@@ -44,7 +44,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          title: '코스 선택',
+          title: '코스 탐색',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'trail-sign' : 'trail-sign-outline'}
@@ -57,7 +57,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="live"
         options={{
-          title: '현장 도슨트',
+          title: '투어 플레이어',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}
@@ -70,20 +70,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="course"
         options={{
+          href: null,
           title: '답사 코스',
-          tabBarIcon: ({ focused }) => (
-            <Ionicons
-              name={focused ? 'map' : 'map-outline'}
-              size={22}
-              color={focused ? THEME.primary : THEME.inkLight}
-            />
-          ),
         }}
       />
       <Tabs.Screen
         name="notes"
         options={{
-          title: '기록 · 설정',
+          title: '내 산책',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'journal' : 'journal-outline'}
