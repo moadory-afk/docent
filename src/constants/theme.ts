@@ -1,18 +1,20 @@
 export const THEME = {
-  bg: '#F7F6F2', // 따뜻한 오프화이트 (에디토리얼 갤러리 톤)
+  bg: '#F4F6FB', // 밝은 쿨 화이트
   card: '#FFFFFF',
-  cardWarm: '#F7F6F2',
+  cardWarm: '#F8FAFC',
   ink: '#18181B', // 딥 차콜
   inkMuted: '#52525B',
   inkLight: '#71717A',
-  primary: '#1E3A2F', // 단일 포인트: 딥 포레스트 그린
-  primarySoft: '#EAF0EC',
-  accent: '#1E3A2F',
-  accentSoft: '#EAF0EC',
-  gold: '#A16207',
-  goldSoft: '#FEF9C3',
-  border: '#E4E4E7',
-  danger: '#B83A3A',
+  primary: '#2563EB', // 코발트 블루
+  primarySoft: '#EFF6FF',
+  accent: '#FF5A36', // 선셋 코랄
+  accentSoft: '#FFF1EE',
+  mint: '#10B981', // GPS 활성 / 완료 민트
+  mintSoft: '#ECFDF5',
+  gold: '#F59E0B',
+  goldSoft: '#FEF3C7',
+  border: '#E2E8F0',
+  danger: '#EF4444',
 } as const;
 
 export const NIGHT_THEME = {

@@ -13,6 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
+import {
+  AudioEqualizer,
+  BouncyPressable,
+  RadarPulseDot,
+} from '@/components/BouncyMotion';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -102,6 +107,8 @@ export default function MainHomeScreen() {
     coursePlans,
     speakingId,
     speakHeritage,
+    locationMode,
+    setLocationMode,
   } = useDocent();
 
   const recommended =
@@ -164,19 +171,30 @@ export default function MainHomeScreen() {
             <Text style={styles.brandTitle}>문화유산 도슨트</Text>
           </View>
           <View style={styles.headerActions}>
+            <BouncyPressable
+              onPress={() =>
+                setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
+              }
+              style={styles.gpsHeaderChip}
+            >
+              <RadarPulseDot active={locationMode === 'gps'} />
+              <Text style={styles.gpsHeaderText}>
+                {locationMode === 'gps' ? 'GPS 활성' : '가상 답사'}
+              </Text>
+            </BouncyPressable>
             <Pressable
               onPress={() => router.push('/explore')}
               style={styles.headerIconBtn}
               accessibilityLabel="코스 검색"
             >
-              <Ionicons name="search-outline" size={22} color="#1F2421" />
+              <Ionicons name="search-outline" size={22} color={THEME.ink} />
             </Pressable>
             <Pressable
               onPress={() => router.push('/notes')}
               style={styles.headerIconBtn}
               accessibilityLabel="내 정보 및 설정"
             >
-              <Ionicons name="person-circle-outline" size={24} color="#1F2421" />
+              <Ionicons name="person-circle-outline" size={24} color={THEME.ink} />
             </Pressable>
           </View>
         </View>
@@ -235,7 +253,7 @@ export default function MainHomeScreen() {
                           </Text>
                         </View>
                         {c.id !== 'loading' ? (
-                          <Pressable
+                          <BouncyPressable
                             onPress={(e) => {
                               e.stopPropagation();
                               speakHeritage(bundle.intro);
@@ -245,15 +263,15 @@ export default function MainHomeScreen() {
                               isPreviewing && styles.previewBtnActive,
                             ]}
                           >
-                            <Ionicons
-                              name={isPreviewing ? 'stop' : 'headset'}
-                              size={12}
-                              color="#FFFFFF"
-                            />
+                            {isPreviewing ? (
+                              <AudioEqualizer active color="#FFFFFF" />
+                            ) : (
+                              <Ionicons name="headset" size={12} color="#FFFFFF" />
+                            )}
                             <Text style={styles.previewBtnText}>
                               {isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
                             </Text>
-                          </Pressable>
+                          </BouncyPressable>
                         ) : null}
                       </View>
 
@@ -574,11 +592,11 @@ export default function MainHomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FAF8F3',
+    backgroundColor: THEME.bg,
   },
   screen: {
     flex: 1,
-    backgroundColor: '#FAF8F3',
+    backgroundColor: THEME.bg,
   },
   content: {
     paddingBottom: 28,
@@ -589,7 +607,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingVertical: 12,
-    backgroundColor: '#FAF8F3',
+    backgroundColor: THEME.bg,
   },
   brandRow: {
     flexDirection: 'row',
@@ -617,6 +635,25 @@ const styles = StyleSheet.create({
   },
   headerIconBtn: {
     padding: 4,
+  },
+  gpsHeaderChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  gpsHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: THEME.ink,
   },
   section: {
     marginTop: 14,

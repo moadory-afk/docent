@@ -11,6 +11,11 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
+import {
+  AudioEqualizer,
+  BouncyPressable,
+  StaggerCard,
+} from '@/components/BouncyMotion';
 import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
@@ -278,7 +283,7 @@ export default function ExploreCoursesScreen() {
 
       {/* Course Cards */}
       <View style={styles.list}>
-        {filtered.map((bundle) => {
+        {filtered.map((bundle, idx) => {
           const { course, stops } = bundle;
           const isSelected = activeBundle.course.id === course.id;
           const stampedCount = stops.filter((s) => stamps[s.id]).length;
@@ -289,8 +294,8 @@ export default function ExploreCoursesScreen() {
           );
 
           return (
+            <StaggerCard key={course.id} index={idx}>
             <Pressable
-              key={course.id}
               onPress={() => handleSelectCourse(course.id)}
               style={[styles.courseCard, isSelected && styles.courseCardActive]}
             >
@@ -350,7 +355,7 @@ export default function ExploreCoursesScreen() {
                 </Text>
 
                 <View style={styles.footerRight}>
-                  <Pressable
+                  <BouncyPressable
                     onPress={(e) => {
                       e.stopPropagation();
                       speakHeritage(bundle.intro);
@@ -362,12 +367,12 @@ export default function ExploreCoursesScreen() {
                     ]}
                     accessibilityLabel="미리듣기"
                   >
-                    <Ionicons
-                      name={speakingId === bundle.intro.id ? 'stop' : 'play'}
-                      size={14}
-                      color="#FFFFFF"
-                    />
-                  </Pressable>
+                    {speakingId === bundle.intro.id ? (
+                      <AudioEqualizer active color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="play" size={14} color="#FFFFFF" />
+                    )}
+                  </BouncyPressable>
 
                   <Pressable
                     onPress={(e) => {
@@ -442,6 +447,7 @@ export default function ExploreCoursesScreen() {
                 </View>
               </View>
             </Pressable>
+            </StaggerCard>
           );
         })}
 
@@ -556,11 +562,14 @@ const styles = StyleSheet.create({
   },
   courseCard: {
     backgroundColor: THEME.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 10,
+    borderRadius: 22,
+    padding: 20,
+    gap: 12,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   courseCardActive: {
     borderColor: THEME.primary,
