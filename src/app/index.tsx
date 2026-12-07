@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
+import { PersonaChips } from '@/components/PersonaChips';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -47,10 +48,40 @@ const REGION_TILES = [
 ];
 
 export default function MainHomeScreen() {
-  const { allCourses, activeBundle, selectCourse } = useDocent();
+  const {
+    allCourses,
+    activeBundle,
+    selectCourse,
+    stamps,
+    coursePlans,
+    persona,
+    setPersona,
+  } = useDocent();
 
   const recommended =
     allCourses.length > 0 ? allCourses.slice(0, 5) : [activeBundle];
+
+  const totalStampsCount = Object.keys(stamps).length;
+  const plannedCount = Object.values(coursePlans).filter(
+    (s) => s === 'planned'
+  ).length;
+  const completedCount = allCourses.filter(({ course, stops }) => {
+    const done = stops.filter((s) => stamps[s.id]).length;
+    return (
+      coursePlans[course.id] === 'completed' ||
+      (stops.length > 0 && done >= stops.length)
+    );
+  }).length;
+
+  const activeStamped = activeBundle.stops.filter((s) => stamps[s.id]).length;
+
+  const allSpotsFlat = allCourses.flatMap((b) =>
+    b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
+  );
+  const dailySpotEntry =
+    allSpotsFlat.length > 0
+      ? allSpotsFlat[new Date().getDate() % allSpotsFlat.length]
+      : null;
 
   const handleOpenCourse = (courseId: string) => {
     if (courseId && courseId !== 'loading') {
@@ -223,6 +254,107 @@ export default function MainHomeScreen() {
               </Pressable>
             ))}
           </ScrollView>
+        </View>
+
+        {/* 1. My Progress & Resume Card */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>내 답사 현황</Text>
+          </View>
+          <View style={styles.statusCard}>
+            <Pressable
+              onPress={() => router.push('/live')}
+              style={styles.resumeRow}
+            >
+              <View style={styles.resumeTextCol}>
+                <Text style={styles.resumeLabel}>진행 중인 코스 이어하기</Text>
+                <Text style={styles.resumeTitle} numberOfLines={1}>
+                  {activeBundle.course.title}
+                </Text>
+                <Text style={styles.resumeSub}>
+                  스탬프 {activeStamped} / {activeBundle.stops.length} 완료
+                </Text>
+              </View>
+              <View style={styles.resumeBtn}>
+                <Text style={styles.resumeBtnText}>이어 듣기</Text>
+                <Ionicons name="play" size={13} color="#FFFFFF" />
+              </View>
+            </Pressable>
+
+            <View style={styles.statsRow}>
+              <Pressable
+                onPress={() => router.push('/notes')}
+                style={styles.statBox}
+              >
+                <Text style={styles.statNum}>{totalStampsCount}</Text>
+                <Text style={styles.statLabel}>찍은 스탬프</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/explore')}
+                style={styles.statBox}
+              >
+                <Text style={styles.statNum}>{plannedCount}</Text>
+                <Text style={styles.statLabel}>예정 코스</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/explore')}
+                style={styles.statBox}
+              >
+                <Text style={styles.statNum}>{completedCount}</Text>
+                <Text style={styles.statLabel}>완주 코스</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        {/* 2. Today's Heritage Pick */}
+        {dailySpotEntry ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>오늘의 문화유산 한 컷</Text>
+            </View>
+            <Pressable
+              onPress={() =>
+                router.push(`/heritage/${dailySpotEntry.spot.id}`)
+              }
+              style={styles.dailyCard}
+            >
+              <ImageBackground
+                source={{
+                  uri:
+                    dailySpotEntry.spot.imageUrl || FALLBACK_COURSE_IMAGE,
+                }}
+                style={styles.dailyThumb}
+                imageStyle={styles.dailyThumbImg}
+              />
+              <View style={styles.dailyInfo}>
+                <Text style={styles.dailyCourse} numberOfLines={1}>
+                  {dailySpotEntry.courseTitle}
+                </Text>
+                <Text style={styles.dailyTitle} numberOfLines={1}>
+                  {dailySpotEntry.spot.name}
+                </Text>
+                <Text style={styles.dailySummary} numberOfLines={2}>
+                  {dailySpotEntry.spot.summary}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={THEME.inkMuted}
+              />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* 3. Docent Persona Quick Selector */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>도슨트 해설 스타일</Text>
+          </View>
+          <View style={styles.personaWrap}>
+            <PersonaChips value={persona} onChange={setPersona} />
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -422,5 +554,118 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
+  },
+  statusCard: {
+    marginHorizontal: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    gap: 12,
+  },
+  resumeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  resumeTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  resumeLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.primary,
+  },
+  resumeTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#1F2421',
+  },
+  resumeSub: {
+    fontSize: 12,
+    color: THEME.inkMuted,
+  },
+  resumeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#2E4739',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  resumeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: '#FAF8F3',
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  statNum: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#2E4739',
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.inkMuted,
+    marginTop: 2,
+  },
+  dailyCard: {
+    marginHorizontal: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  dailyThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  dailyThumbImg: {
+    resizeMode: 'cover',
+  },
+  dailyInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  dailyCourse: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.primary,
+  },
+  dailyTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#1F2421',
+  },
+  dailySummary: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: THEME.inkMuted,
+  },
+  personaWrap: {
+    paddingHorizontal: 18,
   },
 });
