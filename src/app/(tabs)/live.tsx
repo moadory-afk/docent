@@ -1,5 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Dimensions,
+  ImageBackground,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,22 +12,28 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { AudioGuideBar } from '@/components/AudioGuideBar';
 import { HeritageMap } from '@/components/HeritageMap';
-import { SpotPhotoCard } from '@/components/SpotPhotoCard';
+import { PersonaChips } from '@/components/PersonaChips';
+import { AudioEqualizer, BouncyPressable } from '@/components/BouncyMotion';
 import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getBearingDirection } from '@/utils/geo';
 
-const SPEECH_RATES = [0.85, 1.0, 1.15, 1.3];
+const COLLAPSED_HEIGHT = 112;
+const EXPANDED_HEIGHT = Math.min(
+  500,
+  Math.round(Dimensions.get('window').height * 0.62)
+);
+
+const FALLBACK_IMG =
+  'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
 export default function LiveDocentScreen() {
   const {
     activeBundle,
     locationMode,
     setLocationMode,
-    gpsStatus,
-    gpsError,
+    gpsHeading,
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
@@ -33,19 +43,59 @@ export default function LiveDocentScreen() {
     nearestDistance,
     activeZoneHeritage,
     notifyRadiusMeters,
-    autoPlayOnApproach,
-    persona,
-    speechRate,
-    setSpeechRate,
     stamps,
-    claimStamp,
     speakingId,
-    audioLoadingId,
     speakHeritage,
-    speakWalkingInterlude,
+    persona,
+    setPersona,
   } = useDocent();
 
   const [pocketMode, setPocketMode] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
+  const currentHeightRef = useRef(COLLAPSED_HEIGHT);
+
+  const animateSheet = React.useCallback(
+    (toExpanded: boolean) => {
+      const target = toExpanded ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT;
+      currentHeightRef.current = target;
+      setExpanded(toExpanded);
+      Animated.spring(sheetHeight, {
+        toValue: target,
+        useNativeDriver: false,
+        bounciness: 4,
+      }).start();
+    },
+    [sheetHeight]
+  );
+
+  const panResponder = useMemo(
+    () =>
+      // eslint-disable-next-line react-hooks/refs
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8,
+        onPanResponderMove: (_, gesture) => {
+          const next = Math.max(
+            COLLAPSED_HEIGHT,
+            Math.min(EXPANDED_HEIGHT, currentHeightRef.current - gesture.dy)
+          );
+          sheetHeight.setValue(next);
+        },
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dy < -35) {
+            animateSheet(true);
+          } else if (gesture.dy > 35) {
+            animateSheet(false);
+          } else {
+            const mid = (COLLAPSED_HEIGHT + EXPANDED_HEIGHT) / 2;
+            const projected = currentHeightRef.current - gesture.dy;
+            animateSheet(projected >= mid);
+          }
+        },
+      }),
+    [animateSheet, sheetHeight]
+  );
 
   const activeCourse = activeBundle.course;
   const activeIntro = activeBundle.intro;
@@ -56,369 +106,209 @@ export default function LiveDocentScreen() {
   const focusHeritage = isAtTrailhead
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
-  const isInActiveZone = isAtTrailhead || Boolean(activeZoneHeritage);
-  const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
-  const isStamped = Boolean(stamps[focusHeritage.id]);
-  const walkSpeechId = `${focusHeritage.id}:walk`;
-  const isWalkSpeaking = speakingId === walkSpeechId;
-  const isWalkLoading = audioLoadingId === walkSpeechId;
-  const isIntroSpot = focusHeritage.id === activeIntro.id;
 
-  const cycleSpeechRate = () => {
-    const idx = SPEECH_RATES.findIndex((r) => Math.abs(r - speechRate) < 0.05);
-    const next = SPEECH_RATES[(idx + 1) % SPEECH_RATES.length];
-    setSpeechRate(next);
-  };
+  const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
+  const isSpeaking = speakingId === focusHeritage.id;
+  const bgImage =
+    focusHeritage.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Active Course & Mode Switch */}
-      <View style={styles.topCard}>
-        <View style={styles.courseHeader}>
-          <Pressable
-            onPress={() => router.push('/explore')}
-            style={styles.courseBadge}
+    <View style={styles.screen}>
+      {/* Main Stage: Map Mode OR Pocket Mode */}
+      <View style={styles.stageWrap}>
+        {pocketMode ? (
+          <ImageBackground
+            source={{ uri: bgImage }}
+            style={styles.pocketBg}
+            imageStyle={styles.pocketBgImg}
           >
-            <Ionicons name="leaf" size={12} color={THEME.primary} />
-            <Text style={styles.courseBadgeText}>
-              {activeCourse.region} · 코스 변경 ›
-            </Text>
-          </Pressable>
+            <View style={styles.pocketOverlay}>
+              <Text style={styles.pocketSpotSub}>
+                {activeCourse.title} · {bearingLabel}{' '}
+                {formatDistance(nearestDistance)}
+              </Text>
+              <Text style={styles.pocketSpotTitle} numberOfLines={2}>
+                {focusHeritage.name}
+              </Text>
+
+              <View style={styles.pocketControls}>
+                <BouncyPressable
+                  onPress={() => setSimStopIndex(Math.max(0, simStopIndex - 1))}
+                  style={styles.pocketStepBtn}
+                >
+                  <Ionicons name="play-skip-back" size={20} color="#FFFFFF" />
+                </BouncyPressable>
+
+                <BouncyPressable
+                  onPress={() => speakHeritage(focusHeritage)}
+                  style={styles.pocketMainPlayBtn}
+                >
+                  {isSpeaking ? (
+                    <AudioEqualizer active color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="play" size={28} color="#FFFFFF" />
+                  )}
+                </BouncyPressable>
+
+                <BouncyPressable
+                  onPress={moveToNextSimStop}
+                  style={styles.pocketStepBtn}
+                >
+                  <Ionicons
+                    name="play-skip-forward"
+                    size={20}
+                    color="#FFFFFF"
+                  />
+                </BouncyPressable>
+              </View>
+            </View>
+          </ImageBackground>
+        ) : (
+          <HeritageMap
+            items={activeStops}
+            trailheadCoords={activeCourse.trailheadCoords}
+            currentCoords={currentCoords}
+            activeId={focusHeritage.id}
+            stamps={stamps}
+            notifyRadiusMeters={notifyRadiusMeters}
+            isSimMode={locationMode === 'sim'}
+            fullScreen
+            userHeading={gpsHeading}
+            onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
+            onSimMoveToCoords={setCustomSimCoords}
+          />
+        )}
+
+        {/* Top Floating Mode Switch: 지도 모드 | 포켓 모드 */}
+        <View style={styles.topSwitchWrap}>
+          <View style={styles.topSwitchPill}>
+            <Pressable
+              onPress={() => setPocketMode(false)}
+              style={[
+                styles.topSwitchBtn,
+                !pocketMode && styles.topSwitchBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.topSwitchText,
+                  !pocketMode && styles.topSwitchTextActive,
+                ]}
+              >
+                지도 모드
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setPocketMode(true)}
+              style={[
+                styles.topSwitchBtn,
+                pocketMode && styles.topSwitchBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.topSwitchText,
+                  pocketMode && styles.topSwitchTextActive,
+                ]}
+              >
+                포켓 모드
+              </Text>
+            </Pressable>
+          </View>
+
           <Pressable
             onPress={() =>
               setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
             }
-            style={styles.statusChip}
+            style={styles.gpsChip}
           >
             <Ionicons
               name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
-              size={12}
-              color={THEME.primary}
-            />
-            <Text style={styles.statusChipText}>
-              {locationMode === 'gps' ? '실제 GPS (전환)' : '가상 답사 · GPS 켜기'}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.courseTitle}>{activeCourse.title}</Text>
-        <Text style={styles.courseSub}>{activeCourse.subtitle}</Text>
-
-        {/* View Mode Switch: 지도 뷰 vs 포켓 모드 */}
-        <View style={styles.viewModeRow}>
-          <Pressable
-            onPress={() => setPocketMode(false)}
-            style={[
-              styles.viewModeBtn,
-              !pocketMode && styles.viewModeBtnActive,
-            ]}
-          >
-            <Ionicons
-              name="map-outline"
-              size={14}
-              color={!pocketMode ? '#FFFFFF' : THEME.inkMuted}
-            />
-            <Text
-              style={[
-                styles.viewModeText,
-                !pocketMode && styles.viewModeTextActive,
-              ]}
-            >
-              지도 중심 뷰
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setPocketMode(true)}
-            style={[
-              styles.viewModeBtn,
-              pocketMode && styles.viewModeBtnActive,
-            ]}
-          >
-            <Ionicons
-              name="headset-outline"
-              size={14}
-              color={pocketMode ? '#FFFFFF' : THEME.inkMuted}
-            />
-            <Text
-              style={[
-                styles.viewModeText,
-                pocketMode && styles.viewModeTextActive,
-              ]}
-            >
-              포켓 모드 (오디오 몰입)
-            </Text>
-          </Pressable>
-        </View>
-
-        {locationMode === 'gps' && (
-          <View style={styles.gpsBanner}>
-            <Ionicons
-              name={gpsStatus === 'active' ? 'radio' : 'alert-circle-outline'}
-              size={15}
-              color={gpsStatus === 'active' ? THEME.primary : THEME.accent}
-            />
-            <Text style={styles.gpsBannerText}>
-              {gpsStatus === 'requesting' && '현재 GPS 위치를 확인하는 중...'}
-              {gpsStatus === 'active' &&
-                `실시간 GPS 수신 중 · 가장 가까운 유산까지 ${formatDistance(nearestDistance)}`}
-              {(gpsStatus === 'denied' || gpsStatus === 'error') &&
-                (gpsError ?? '위치 정보를 불러오지 못해 가상 좌표를 표시합니다.')}
-              {gpsStatus === 'idle' && 'GPS 연결 준비 중...'}
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Pocket Mode (Audio-first large typography) OR Map */}
-      {pocketMode ? (
-        <View style={styles.pocketCard}>
-          <Text style={styles.pocketTag}>🎧 오디오 몰입 · 포켓 플레이어</Text>
-          <Text style={styles.pocketDistance}>
-            {formatDistance(nearestDistance)}
-          </Text>
-          <Text style={styles.pocketDirection}>
-            {bearingLabel} · {focusHeritage.name}
-          </Text>
-
-          {/* Waveform Bars */}
-          <View style={styles.waveRow}>
-            {[14, 24, 18, 30, 22, 28, 16, 26, 20, 14].map((h, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.waveBar,
-                  {
-                    height: speakingId === focusHeritage.id ? h : 6,
-                    backgroundColor:
-                      speakingId === focusHeritage.id
-                        ? '#F59E0B'
-                        : 'rgba(255,255,255,0.28)',
-                  },
-                ]}
-              />
-            ))}
-          </View>
-
-          <Pressable
-            onPress={() => speakHeritage(focusHeritage)}
-            style={styles.pocketPlayBtn}
-          >
-            <Ionicons
-              name={speakingId === focusHeritage.id ? 'stop' : 'play'}
-              size={24}
-              color="#0F172A"
-            />
-            <Text style={styles.pocketPlayText}>
-              {speakingId === focusHeritage.id
-                ? '해설 멈추기'
-                : '도슨트 듣기'}
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <HeritageMap
-          items={activeStops}
-          trailheadCoords={activeCourse.trailheadCoords}
-          currentCoords={currentCoords}
-          activeId={focusHeritage.id}
-          stamps={stamps}
-          notifyRadiusMeters={notifyRadiusMeters}
-          isSimMode={locationMode === 'sim'}
-          onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
-          onSimMoveToCoords={setCustomSimCoords}
-        />
-      )}
-
-      {/* Simulation Walk Controls */}
-      {locationMode === 'sim' && (
-        <View style={styles.simCard}>
-          <View style={styles.simHeader}>
-            <Text style={styles.simTitle}>🚶 현장 걷기 시뮬레이터</Text>
-            <Pressable onPress={moveToNextSimStop} style={styles.nextWalkBtn}>
-              <Text style={styles.nextWalkBtnText}>다음 스팟으로 이동</Text>
-              <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.simChipsRow}
-          >
-            <Pressable
-              onPress={() => setSimStopIndex(-1)}
-              style={[
-                styles.simChip,
-                simStopIndex === -1 && styles.simChipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.simChipText,
-                  simStopIndex === -1 && styles.simChipTextActive,
-                ]}
-              >
-                0. 출발지
-              </Text>
-            </Pressable>
-
-            {activeStops.map((item, idx) => {
-              const active = simStopIndex === idx;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => setSimStopIndex(idx)}
-                  style={[styles.simChip, active && styles.simChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.simChipText,
-                      active && styles.simChipTextActive,
-                    ]}
-                  >
-                    {item.order}. {item.name.split(' ')[0]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Proximity Docent Card */}
-      <View
-        style={[
-          styles.docentCard,
-          isInActiveZone && styles.docentCardActiveZone,
-        ]}
-      >
-        <View style={styles.zoneStatusRow}>
-          <View
-            style={[
-              styles.zonePill,
-              isInActiveZone ? styles.zonePillNear : styles.zonePillFar,
-            ]}
-          >
-            <Ionicons
-              name={isInActiveZone ? 'location' : 'walk-outline'}
               size={13}
-              color={isInActiveZone ? '#FFFFFF' : THEME.primary}
+              color={locationMode === 'gps' ? THEME.mint : THEME.accent}
             />
-            <Text
-              style={[
-                styles.zonePillText,
-                isInActiveZone && styles.zonePillTextNear,
-              ]}
-            >
-              {isInActiveZone
-                ? `해설 반경 진입 (${formatDistance(nearestDistance)})`
-                : `${bearingLabel} · ${formatDistance(nearestDistance)} 거리`}
+            <Text style={styles.gpsChipText}>
+              {locationMode === 'gps' ? 'GPS' : '가상'}
             </Text>
-          </View>
-
-          <Text style={styles.designationText}>{focusHeritage.designation}</Text>
+          </Pressable>
         </View>
 
-        <View style={styles.titleRow}>
-          <View style={styles.titleCol}>
-            <Text style={styles.heritageName}>
-              {focusHeritage.order}. {focusHeritage.name}
-            </Text>
-            <Text style={styles.heritageHanja}>{focusHeritage.hanja}</Text>
-          </View>
-
-          {!isIntroSpot ? (
-            <Pressable
-              onPress={() => claimStamp(focusHeritage.id)}
-              style={[styles.stampBtn, isStamped && styles.stampBtnDone]}
-            >
-              <Ionicons
-                name={isStamped ? 'checkmark-circle' : 'ribbon-outline'}
-                size={16}
-                color={isStamped ? '#FFFFFF' : THEME.gold}
-              />
-              <Text
-                style={[
-                  styles.stampBtnText,
-                  isStamped && styles.stampBtnTextDone,
-                ]}
-              >
-                {isStamped ? '방문 완료' : '스탬프'}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <Text style={styles.approachCue}>👀 {focusHeritage.approachCue}</Text>
-
-        <View style={styles.playerWrap}>
-          <AudioGuideBar
-            heritage={focusHeritage}
-            persona={persona}
-            speechRate={speechRate}
-            isSpeaking={speakingId === focusHeritage.id}
-            onToggleSpeak={() => speakHeritage(focusHeritage)}
-            onCycleRate={cycleSpeechRate}
+        {/* Bottom Persona Chips Overlay */}
+        <View style={styles.personaOverlay}>
+          <PersonaChips
+            value={persona}
+            onChange={setPersona}
+            compact
+            playSampleOnTap
           />
         </View>
-
-        <SpotPhotoCard
-          key={focusHeritage.id}
-          imageUrl={focusHeritage.imageUrl}
-          caption={focusHeritage.imageCaption}
-          height={190}
-          onPress={() => router.push(`/heritage/${focusHeritage.id}`)}
-        />
-
-        {focusHeritage.walkingInterlude ? (
-          <View style={styles.walkBox}>
-            <View style={styles.walkHeader}>
-              <Text style={styles.walkBadge}>🚶 이동 중 이어지는 이야기</Text>
-              {locationMode === 'sim' ? (
-                <Pressable onPress={moveToNextSimStop} style={styles.walkNextPill}>
-                  <Text style={styles.walkNextText}>다음 스팟 도착 →</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            <Text style={styles.walkTitle}>{focusHeritage.walkingInterlude.title}</Text>
-            <Pressable
-              onPress={() => speakWalkingInterlude(focusHeritage)}
-              style={[
-                styles.walkPlayBtn,
-                (isWalkSpeaking || isWalkLoading) && styles.walkPlayBtnActive,
-              ]}
-            >
-              <Ionicons
-                name={isWalkSpeaking ? 'stop' : 'walk'}
-                size={16}
-                color="#FFFFFF"
-              />
-              <Text style={styles.walkPlayText}>
-                {isWalkLoading
-                  ? '이동 이야기 준비 중...'
-                  : isWalkSpeaking
-                    ? '이동 이야기 멈추기'
-                    : `걸어가며 듣기 (${focusHeritage.walkingInterlude.durationLabel})`}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <Pressable
-          onPress={() => router.push(`/heritage/${focusHeritage.id}`)}
-          style={styles.detailBtn}
-        >
-          <Text style={styles.detailBtnText}>
-            전체 해설 · 체크리스트 · AI 질문 열기
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={THEME.primary} />
-        </Pressable>
       </View>
-    </ScrollView>
+
+      {/* Swipe-up Bottom Sheet for Course Info */}
+      <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
+        <View {...panResponder.panHandlers} style={styles.sheetHeader}>
+          <Pressable
+            onPress={() => animateSheet(!expanded)}
+            style={styles.handleTouch}
+          >
+            <View style={styles.handleBar} />
+            <Text style={styles.swipeHint}>
+              {expanded
+                ? '아래로 스와이프하여 접기'
+                : '위로 스와이프하여 코스 정보 보기'}
+            </Text>
+          </Pressable>
+
+          <View style={styles.sheetTitleRow}>
+            <Text style={styles.sheetCourseTitle} numberOfLines={1}>
+              코스 정보: {activeCourse.title}
+            </Text>
+            <Text style={styles.sheetCourseMeta}>
+              {activeStops.length}곳 · 약 {activeCourse.totalWalkMinutes}분
+            </Text>
+          </View>
+        </View>
+
+        <ScrollView
+          style={styles.sheetScroll}
+          contentContainerStyle={styles.sheetContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.sheetSubtitle}>{activeCourse.subtitle}</Text>
+
+          {activeStops.map((stop) => {
+            const isActive = stop.id === focusHeritage.id;
+            const isStamped = Boolean(stamps[stop.id]);
+            return (
+              <Pressable
+                key={stop.id}
+                onPress={() => router.push(`/heritage/${stop.id}`)}
+                style={[styles.stopRow, isActive && styles.stopRowActive]}
+              >
+                <View style={styles.stopNum}>
+                  <Text style={styles.stopNumText}>
+                    {isStamped ? '✓' : stop.order}
+                  </Text>
+                </View>
+                <View style={styles.stopInfo}>
+                  <Text style={styles.stopName} numberOfLines={1}>
+                    {stop.name}
+                  </Text>
+                  <Text style={styles.stopSummary} numberOfLines={1}>
+                    {stop.summary}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={THEME.inkLight}
+                />
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -427,436 +317,216 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.bg,
   },
-  content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 28,
-  },
-  topCard: {
-    backgroundColor: THEME.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  courseHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  courseBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  courseBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
-  statusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: THEME.cardWarm,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  statusChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  courseTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: THEME.ink,
-  },
-  courseSub: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-    marginTop: 3,
-    lineHeight: 17,
-  },
-  preloadRow: {
-    marginTop: 10,
-  },
-  preloadBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.primarySoft,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-  },
-  preloadBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
-  preloadBtnActive: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.accent,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-  },
-  preloadBtnActiveText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  preloadDonePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: THEME.primary,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-  },
-  preloadDoneText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  preloadErrorText: {
-    fontSize: 11,
-    color: THEME.accent,
-    marginTop: 5,
-    lineHeight: 16,
-  },
-  gpsBanner: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.cardWarm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  gpsBannerText: {
+  stageWrap: {
     flex: 1,
-    fontSize: 12,
-    color: THEME.ink,
+    position: 'relative',
   },
-  simCard: {
-    backgroundColor: THEME.card,
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: THEME.border,
+  pocketBg: {
+    flex: 1,
+  },
+  pocketBgImg: {
+    resizeMode: 'cover',
+  },
+  pocketOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
     gap: 10,
   },
-  simHeader: {
+  pocketSpotSub: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pocketSpotTitle: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  pocketControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 22,
+    marginTop: 14,
+  },
+  pocketStepBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pocketMainPlayBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  topSwitchWrap: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    right: 54,
+    zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  simTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.ink,
+  topSwitchPill: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 999,
+    padding: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
-  nextWalkBtn: {
+  topSwitchBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  topSwitchBtnActive: {
+    backgroundColor: THEME.primary,
+  },
+  topSwitchText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  topSwitchTextActive: {
+    color: '#FFFFFF',
+  },
+  gpsChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: THEME.accent,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  nextWalkBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  simChipsRow: {
-    gap: 8,
-    paddingRight: 8,
-  },
-  simChip: {
-    paddingHorizontal: 11,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: THEME.cardWarm,
-    borderWidth: 1,
+    borderRadius: 999,
+  },
+  gpsChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: THEME.ink,
+  },
+  personaOverlay: {
+    position: 'absolute',
+    bottom: 12,
+    left: 14,
+    right: 14,
+    zIndex: 1000,
+  },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
     borderColor: THEME.border,
+    overflow: 'hidden',
   },
-  simChipActive: {
-    backgroundColor: THEME.accentSoft,
-    borderColor: THEME.accent,
+  sheetHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 6,
   },
-  simChipText: {
-    fontSize: 12,
+  handleTouch: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  handleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+  },
+  swipeHint: {
+    fontSize: 11,
     fontWeight: '600',
-    color: THEME.inkMuted,
+    color: THEME.inkLight,
   },
-  simChipTextActive: {
-    color: THEME.accent,
-    fontWeight: '800',
-  },
-  docentCard: {
-    backgroundColor: THEME.card,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 12,
-  },
-  docentCardActiveZone: {
-    borderColor: THEME.primary,
-    borderWidth: 1.5,
-  },
-  zoneStatusRow: {
+  sheetTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  zonePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
+  sheetCourseTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: THEME.ink,
   },
-  zonePillNear: {
-    backgroundColor: THEME.primary,
-  },
-  zonePillFar: {
-    backgroundColor: THEME.primarySoft,
-  },
-  zonePillText: {
-    fontSize: 11,
+  sheetCourseMeta: {
+    fontSize: 12,
     fontWeight: '700',
     color: THEME.primary,
   },
-  zonePillTextNear: {
-    color: '#FFFFFF',
+  sheetScroll: {
+    flex: 1,
   },
-  designationText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.accent,
-    flexShrink: 1,
-    textAlign: 'right',
+  sheetContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 8,
   },
-  titleRow: {
+  sheetSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: THEME.inkMuted,
+    marginBottom: 4,
+  },
+  stopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 10,
-  },
-  titleCol: {
-    flex: 1,
-  },
-  heritageName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: THEME.ink,
-  },
-  heritageHanja: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-    marginTop: 2,
-  },
-  stampBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    backgroundColor: THEME.bg,
     borderRadius: 12,
-    backgroundColor: THEME.goldSoft,
-    borderWidth: 1,
-    borderColor: THEME.gold,
+    padding: 11,
   },
-  stampBtnDone: {
-    backgroundColor: THEME.gold,
-  },
-  stampBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.gold,
-  },
-  stampBtnTextDone: {
-    color: '#FFFFFF',
-  },
-  approachCue: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: THEME.ink,
-    backgroundColor: THEME.cardWarm,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  playerWrap: {
-    marginTop: 2,
-  },
-  walkBox: {
-    backgroundColor: THEME.cardWarm,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 8,
-  },
-  walkHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  walkBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: THEME.accent,
-  },
-  walkNextPill: {
-    backgroundColor: THEME.accentSoft,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  walkNextText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.accent,
-  },
-  walkTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.ink,
-  },
-  walkPlayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.accent,
-    paddingVertical: 10,
-    borderRadius: 11,
-  },
-  walkPlayBtnActive: {
-    backgroundColor: THEME.ink,
-  },
-  walkPlayText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  detailBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 12,
-    borderRadius: 12,
+  stopRowActive: {
     backgroundColor: THEME.primarySoft,
   },
-  detailBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.primary,
-  },
-  viewModeRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 6,
-  },
-  viewModeBtn: {
-    flex: 1,
-    flexDirection: 'row',
+  stopNum: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: THEME.bg,
-    borderWidth: 1,
-    borderColor: THEME.border,
   },
-  viewModeBtnActive: {
-    backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
-  },
-  viewModeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  viewModeTextActive: {
+  stopNumText: {
     color: '#FFFFFF',
-  },
-  pocketCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    gap: 12,
-  },
-  pocketTag: {
-    color: '#F59E0B',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  pocketDistance: {
-    color: '#FFFFFF',
-    fontSize: 44,
-    fontWeight: '900',
-    letterSpacing: -1,
+  stopInfo: {
+    flex: 1,
+    gap: 2,
   },
-  pocketDirection: {
-    color: '#CBD5E1',
+  stopName: {
     fontSize: 14,
     fontWeight: '700',
+    color: THEME.ink,
   },
-  waveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 34,
-    marginVertical: 4,
-  },
-  waveBar: {
-    width: 4,
-    borderRadius: 2,
-  },
-  pocketPlayBtn: {
-    marginTop: 4,
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 24,
-    paddingVertical: 13,
-    borderRadius: 999,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  pocketPlayText: {
-    color: '#0F172A',
-    fontSize: 15,
-    fontWeight: '800',
+  stopSummary: {
+    fontSize: 12,
+    color: THEME.inkMuted,
   },
 });
