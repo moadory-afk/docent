@@ -128,12 +128,37 @@ export default function NearbyHeritageScreen() {
 
   const courseMarkers = useMemo(
     () =>
-      sortedCourses.map(({ bundle }) => ({
-        id: bundle.course.id,
-        title: bundle.course.title,
-        coords: bundle.course.trailheadCoords,
-        radiusMeters: 450,
-      })),
+      sortedCourses.map(({ bundle }) => {
+        const pts = [
+          bundle.course.trailheadCoords,
+          ...bundle.stops.map((s) => s.coords),
+        ];
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        let minLng = Infinity;
+        let maxLng = -Infinity;
+        for (const p of pts) {
+          if (p.latitude < minLat) minLat = p.latitude;
+          if (p.latitude > maxLat) maxLat = p.latitude;
+          if (p.longitude < minLng) minLng = p.longitude;
+          if (p.longitude > maxLng) maxLng = p.longitude;
+        }
+        const center = {
+          latitude: (minLat + maxLat) / 2,
+          longitude: (minLng + maxLng) / 2,
+        };
+        let maxDist = 0;
+        for (const p of pts) {
+          const d = getDistanceMeters(center, p);
+          if (d > maxDist) maxDist = d;
+        }
+        return {
+          id: bundle.course.id,
+          title: bundle.course.title,
+          coords: center,
+          radiusMeters: Math.max(250, Math.round(maxDist + 120)),
+        };
+      }),
     [sortedCourses]
   );
 
