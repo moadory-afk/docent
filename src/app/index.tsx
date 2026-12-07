@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Dimensions,
   ImageBackground,
@@ -47,7 +47,35 @@ const REGION_TILES = [
   },
 ];
 
+const THEME_TILES = [
+  {
+    key: 'temple',
+    label: '산사·불교',
+    image:
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Seonamsa_Seungseongyo_11-06765.JPG/640px-Seonamsa_Seungseongyo_11-06765.JPG',
+  },
+  {
+    key: 'palace',
+    label: '고궁·왕실',
+    image:
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg/640px-Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg',
+  },
+  {
+    key: 'seowon',
+    label: '서원·유교',
+    image:
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
+  },
+  {
+    key: 'fortress',
+    label: '성곽·마을',
+    image:
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg/640px-Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg',
+  },
+];
+
 export default function MainHomeScreen() {
+  const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const {
     allCourses,
     activeBundle,
@@ -217,10 +245,54 @@ export default function MainHomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Region Tiles Section (with "지금 여기" first) */}
+        {/* Course Finder Section ("코스 찾기" + 지역별 / 테마별 toggle) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>지역별 코스 찾기</Text>
+            <Text style={styles.sectionTitle}>코스 찾기</Text>
+            <View style={styles.modeToggleRow}>
+              <Pressable
+                onPress={() => setBrowseMode('region')}
+                style={[
+                  styles.modeToggleBtn,
+                  browseMode === 'region' && styles.modeToggleBtnActive,
+                ]}
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={13}
+                  color={browseMode === 'region' ? '#FFFFFF' : THEME.inkMuted}
+                />
+                <Text
+                  style={[
+                    styles.modeToggleText,
+                    browseMode === 'region' && styles.modeToggleTextActive,
+                  ]}
+                >
+                  지역별
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setBrowseMode('theme')}
+                style={[
+                  styles.modeToggleBtn,
+                  browseMode === 'theme' && styles.modeToggleBtnActive,
+                ]}
+              >
+                <Ionicons
+                  name="color-palette-outline"
+                  size={13}
+                  color={browseMode === 'theme' ? '#FFFFFF' : THEME.inkMuted}
+                />
+                <Text
+                  style={[
+                    styles.modeToggleText,
+                    browseMode === 'theme' && styles.modeToggleTextActive,
+                  ]}
+                >
+                  테마별
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
           <ScrollView
@@ -236,23 +308,25 @@ export default function MainHomeScreen() {
               <Text style={styles.nearbyTileLabel}>지금 여기</Text>
             </Pressable>
 
-            {REGION_TILES.map((reg) => (
-              <Pressable
-                key={reg.key}
-                onPress={() => router.push('/explore')}
-                style={styles.regionTile}
-              >
-                <ImageBackground
-                  source={{ uri: reg.image }}
-                  style={styles.regionBg}
-                  imageStyle={styles.regionBgImage}
+            {(browseMode === 'region' ? REGION_TILES : THEME_TILES).map(
+              (tile) => (
+                <Pressable
+                  key={tile.key}
+                  onPress={() => router.push('/explore')}
+                  style={styles.regionTile}
                 >
-                  <View style={styles.regionScrim}>
-                    <Text style={styles.regionLabel}>{reg.label}</Text>
-                  </View>
-                </ImageBackground>
-              </Pressable>
-            ))}
+                  <ImageBackground
+                    source={{ uri: tile.image }}
+                    style={styles.regionBg}
+                    imageStyle={styles.regionBgImage}
+                  >
+                    <View style={styles.regionScrim}>
+                      <Text style={styles.regionLabel}>{tile.label}</Text>
+                    </View>
+                  </ImageBackground>
+                </Pressable>
+              )
+            )}
           </ScrollView>
         </View>
 
@@ -433,6 +507,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: THEME.inkMuted,
+  },
+  modeToggleRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  modeToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  modeToggleBtnActive: {
+    backgroundColor: '#2E4739',
+    borderColor: '#2E4739',
+  },
+  modeToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  modeToggleTextActive: {
+    color: '#FFFFFF',
   },
   carouselContent: {
     paddingHorizontal: 18,
