@@ -212,6 +212,7 @@ export default function MainHomeScreen() {
             </Pressable>
           </View>
 
+          <View style={styles.carouselFrameWrap}>
           <ScrollView
             ref={carouselRef}
             horizontal
@@ -292,85 +293,64 @@ export default function MainHomeScreen() {
                         </View>
                       ) : null}
 
-                      <View style={styles.featuredBottom}>
-                        <View style={styles.featuredTextCol}>
-                          <Text style={styles.featuredTitle} numberOfLines={1}>
-                            {c.title}
-                          </Text>
-                          <Text style={styles.featuredMetaSimple} numberOfLines={1}>
-                            {c.region || '대한민국'} · 약 {c.totalWalkMinutes || 60}분
-                          </Text>
-                        </View>
+                      <View style={styles.featuredBottomGradient}>
+                        <Text style={styles.featuredTitle} numberOfLines={1}>
+                          {c.title}
+                        </Text>
+                        <Text style={styles.featuredMetaSimple} numberOfLines={1}>
+                          {c.region || '대한민국'} · 약 {c.totalWalkMinutes || 60}분
+                        </Text>
                       </View>
-
-                      {recommended.length > 1 ? (
-                        <View style={styles.overlayNavRow}>
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              goToSlide(activeSlide - 1);
-                            }}
-                            disabled={activeSlide === 0}
-                            style={[
-                              styles.overlayNavBtn,
-                              activeSlide === 0 && styles.carouselNavBtnDisabled,
-                            ]}
-                            accessibilityLabel="이전 추천 코스"
-                          >
-                            <Ionicons
-                              name="chevron-back"
-                              size={14}
-                              color="#FFFFFF"
-                            />
-                          </Pressable>
-
-                          <View style={styles.carouselDots}>
-                            {recommended.map((b, i) => (
-                              <Pressable
-                                key={b.course.id || i}
-                                onPress={(e) => {
-                                  e.stopPropagation();
-                                  goToSlide(i);
-                                }}
-                                hitSlop={6}
-                              >
-                                <View
-                                  style={[
-                                    styles.overlayDot,
-                                    i === activeSlide && styles.overlayDotActive,
-                                  ]}
-                                />
-                              </Pressable>
-                            ))}
-                          </View>
-
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              goToSlide(activeSlide + 1);
-                            }}
-                            disabled={activeSlide >= recommended.length - 1}
-                            style={[
-                              styles.overlayNavBtn,
-                              activeSlide >= recommended.length - 1 &&
-                                styles.carouselNavBtnDisabled,
-                            ]}
-                            accessibilityLabel="다음 추천 코스"
-                          >
-                            <Ionicons
-                              name="chevron-forward"
-                              size={14}
-                              color="#FFFFFF"
-                            />
-                          </Pressable>
-                        </View>
-                      ) : null}
                     </View>
                   </ImageBackground>
                 </Pressable>
               );
             })}
           </ScrollView>
+
+          {recommended.length > 1 ? (
+            <>
+              <Pressable
+                onPress={() => goToSlide(activeSlide - 1)}
+                disabled={activeSlide === 0}
+                style={[
+                  styles.sideArrowBtn,
+                  styles.sideArrowLeft,
+                  activeSlide === 0 && styles.carouselNavBtnDisabled,
+                ]}
+                accessibilityLabel="이전 추천 코스"
+              >
+                <Ionicons name="chevron-back" size={18} color="#FFFFFF" />
+              </Pressable>
+
+              <Pressable
+                onPress={() => goToSlide(activeSlide + 1)}
+                disabled={activeSlide >= recommended.length - 1}
+                style={[
+                  styles.sideArrowBtn,
+                  styles.sideArrowRight,
+                  activeSlide >= recommended.length - 1 &&
+                    styles.carouselNavBtnDisabled,
+                ]}
+                accessibilityLabel="다음 추천 코스"
+              >
+                <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+              </Pressable>
+
+              <View style={styles.minimalDotsRow} pointerEvents="none">
+                {recommended.map((b, i) => (
+                  <View
+                    key={b.course.id || i}
+                    style={[
+                      styles.minimalDot,
+                      i === activeSlide && styles.minimalDotActive,
+                    ]}
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
+          </View>
         </View>
 
         {/* Course Finder Section ("코스 찾기" + 지역별 / 테마별 toggle) */}
@@ -1028,6 +1008,54 @@ const styles = StyleSheet.create({
   },
   overlayDotActive: {
     width: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  carouselFrameWrap: {
+    position: 'relative',
+  },
+  featuredBottomGradient: {
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+    gap: 2,
+  },
+  sideArrowBtn: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sideArrowLeft: {
+    left: 24,
+  },
+  sideArrowRight: {
+    right: 24,
+  },
+  minimalDotsRow: {
+    position: 'absolute',
+    bottom: 8,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 5,
+  },
+  minimalDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  minimalDotActive: {
+    width: 14,
     backgroundColor: '#FFFFFF',
   },
 });
