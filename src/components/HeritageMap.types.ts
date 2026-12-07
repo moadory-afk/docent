@@ -1,5 +1,12 @@
 import { Coordinates, HeritagePoint } from '@/types/heritage';
 
+export interface CourseMapMarker {
+  id: string;
+  title: string;
+  coords: Coordinates;
+  radiusMeters?: number;
+}
+
 export interface HeritageMapProps {
   items: HeritagePoint[];
   trailheadCoords: Coordinates;
@@ -10,6 +17,8 @@ export interface HeritageMapProps {
   isSimMode: boolean;
   fullScreen?: boolean;
   userHeading?: number | null;
+  courseMarkers?: CourseMapMarker[];
+  onSelectCourseMarker?: (courseId: string) => void;
   onSelectHeritage: (heritage: HeritagePoint) => void;
   onSimMoveToCoords?: (coords: Coordinates) => void;
 }

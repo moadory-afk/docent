@@ -34,6 +34,7 @@ export default function NearbyHeritageScreen() {
 
   const [tab, setTab] = useState<'courses' | 'spots'>('courses');
   const [expanded, setExpanded] = useState(false);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const currentHeightRef = useRef(COLLAPSED_HEIGHT);
@@ -117,26 +118,73 @@ export default function NearbyHeritageScreen() {
     return list.sort((a, b) => a.distanceMeters - b.distanceMeters);
   }, [allCourses, currentCoords]);
 
-  const allMapSpots = useMemo(() => sortedSpots.map((s) => s.spot), [sortedSpots]);
+  const selectedBundle = useMemo(
+    () =>
+      selectedCourseId
+        ? allCourses.find((b) => b.course.id === selectedCourseId) ?? null
+        : null,
+    [allCourses, selectedCourseId]
+  );
+
+  const courseMarkers = useMemo(
+    () =>
+      sortedCourses.map(({ bundle }) => ({
+        id: bundle.course.id,
+        title: bundle.course.title,
+        coords: bundle.course.trailheadCoords,
+        radiusMeters: 450,
+      })),
+    [sortedCourses]
+  );
+
+  const mapItems = useMemo(
+    () => (selectedBundle ? selectedBundle.stops : []),
+    [selectedBundle]
+  );
+
   const mapTrailhead =
-    sortedCourses[0]?.bundle.course.trailheadCoords ?? currentCoords;
+    selectedBundle?.course.trailheadCoords ??
+    sortedCourses[0]?.bundle.course.trailheadCoords ??
+    currentCoords;
+
+  const handleSelectCourseOnMap = (courseId: string) => {
+    setSelectedCourseId(courseId);
+    setTab('spots');
+  };
 
   return (
     <View style={styles.screen}>
       {/* Full-screen Interactive Map */}
       <View style={styles.mapWrap}>
         <HeritageMap
-          items={allMapSpots}
+          items={mapItems}
           trailheadCoords={mapTrailhead}
           currentCoords={currentCoords}
-          activeId={sortedSpots[0]?.spot.id ?? ''}
+          activeId={mapItems[0]?.id ?? ''}
           stamps={stamps}
           notifyRadiusMeters={notifyRadiusMeters}
           isSimMode={locationMode === 'sim'}
           fullScreen
           userHeading={gpsHeading}
+          courseMarkers={courseMarkers}
+          onSelectCourseMarker={handleSelectCourseOnMap}
           onSelectHeritage={(spot) => router.push(`/heritage/${spot.id}`)}
         />
+
+        {selectedBundle ? (
+          <Pressable
+            onPress={() => {
+              setSelectedCourseId(null);
+              setTab('courses');
+            }}
+            style={styles.backAllBtn}
+          >
+            <Ionicons name="arrow-back" size={14} color="#FFFFFF" />
+            <Text style={styles.backAllText}>
+              전체 코스 보기 · {selectedBundle.course.title}
+            </Text>
+          </Pressable>
+        ) : null}
 
         {/* Floating GPS Status Pill */}
         <View style={styles.floatingTopBar}>
@@ -318,6 +366,25 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: THEME.primary,
+  },
+  backAllBtn: {
+    position: 'absolute',
+    top: 58,
+    left: 12,
+    zIndex: 1000,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: THEME.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    maxWidth: '80%',
+  },
+  backAllText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   sheet: {
     backgroundColor: '#FFFFFF',

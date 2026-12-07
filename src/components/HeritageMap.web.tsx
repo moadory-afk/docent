@@ -93,6 +93,8 @@ export function HeritageMap({
   isSimMode,
   fullScreen = false,
   userHeading = null,
+  courseMarkers,
+  onSelectCourseMarker,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
@@ -103,6 +105,7 @@ export function HeritageMap({
   const stopLayersRef = useRef<LeafletLayer[]>([]);
   const routeLayerRef = useRef<LeafletLayer | null>(null);
   const onSelectRef = useRef(onSelectHeritage);
+  const onSelectCourseRef = useRef(onSelectCourseMarker);
   const onSimMoveRef = useRef(onSimMoveToCoords);
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
@@ -145,6 +148,10 @@ export function HeritageMap({
   useEffect(() => {
     onSelectRef.current = onSelectHeritage;
   }, [onSelectHeritage]);
+
+  useEffect(() => {
+    onSelectCourseRef.current = onSelectCourseMarker;
+  }, [onSelectCourseMarker]);
 
   useEffect(() => {
     onSimMoveRef.current = onSimMoveToCoords;
@@ -221,6 +228,37 @@ export function HeritageMap({
     }
     stopLayersRef.current = [];
 
+    // Overview mode: render each course as a soft circle + clickable course title pill
+    if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
+      courseMarkers.forEach((cm) => {
+        const circle = L.circle([cm.coords.latitude, cm.coords.longitude], {
+          radius: cm.radiusMeters ?? 450,
+          color: THEME.primary,
+          fillColor: THEME.primary,
+          fillOpacity: 0.12,
+          weight: 1.5,
+        }).addTo(map);
+        circle.on?.('click', () => onSelectCourseRef.current?.(cm.id));
+        stopLayersRef.current.push(circle);
+
+        const courseIcon = L.divIcon({
+          className: 'docent-course-pin',
+          html: `<div style="transform:translate(-50%,-50%);background:rgba(46,71,57,0.92);color:#FFFFFF;font-size:11.5px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.22);border:1.5px solid #FFFFFF;cursor:pointer;">${cm.title}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+
+        const marker = L.marker([cm.coords.latitude, cm.coords.longitude], {
+          icon: courseIcon,
+        }).addTo(map);
+        marker.on?.('click', () => onSelectCourseRef.current?.(cm.id));
+        stopLayersRef.current.push(marker);
+      });
+      return;
+    }
+
+    if (items.length === 0) return;
+
     const routeCoords: [number, number][] = [
       [trailheadCoords.latitude, trailheadCoords.longitude],
       ...items.map((i): [number, number] => [i.coords.latitude, i.coords.longitude]),
@@ -270,7 +308,7 @@ export function HeritageMap({
       marker.on?.('click', () => onSelectRef.current(item));
       stopLayersRef.current.push(marker);
     });
-  }, [mapReady, items, trailheadCoords, activeId, stamps]);
+  }, [mapReady, items, trailheadCoords, activeId, stamps, courseMarkers]);
 
   // Update real-time user location marker & circle
   useEffect(() => {
