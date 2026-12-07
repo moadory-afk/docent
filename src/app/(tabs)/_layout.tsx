@@ -44,20 +44,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="explore"
         options={{
+          href: null,
           title: '코스 탐색',
-          tabBarIcon: ({ focused }) => (
-            <Ionicons
-              name={focused ? 'trail-sign' : 'trail-sign-outline'}
-              size={22}
-              color={focused ? THEME.primary : THEME.inkLight}
-            />
-          ),
         }}
       />
       <Tabs.Screen
         name="live"
         options={{
-          title: '투어 플레이어',
+          title: '투어 플레이',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}

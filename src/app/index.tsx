@@ -150,7 +150,7 @@ export default function MainHomeScreen() {
     const clamped = Math.max(0, Math.min(recommended.length - 1, index));
     setActiveSlide(clamped);
     carouselRef.current?.scrollTo({
-      x: clamped * (CARD_WIDTH + 12),
+      x: clamped * CARD_WIDTH,
       animated: true,
     });
   };
@@ -218,12 +218,12 @@ export default function MainHomeScreen() {
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
-            snapToInterval={CARD_WIDTH + 12}
+            snapToInterval={CARD_WIDTH}
             decelerationRate="fast"
             scrollEventThrottle={16}
             onScroll={(e) => {
               const idx = Math.round(
-                e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12)
+                e.nativeEvent.contentOffset.x / CARD_WIDTH
               );
               if (idx >= 0 && idx < recommended.length && idx !== activeSlide) {
                 setActiveSlide(idx);
@@ -231,11 +231,10 @@ export default function MainHomeScreen() {
             }}
             onMomentumScrollEnd={(e) => {
               const idx = Math.round(
-                e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12)
+                e.nativeEvent.contentOffset.x / CARD_WIDTH
               );
               setActiveSlide(Math.max(0, Math.min(recommended.length - 1, idx)));
             }}
-            contentContainerStyle={styles.carouselContent}
           >
             {recommended.map((bundle, idx) => {
               const c = bundle.course;
@@ -1012,6 +1011,9 @@ const styles = StyleSheet.create({
   },
   carouselFrameWrap: {
     position: 'relative',
+    marginHorizontal: 18,
+    borderRadius: 18,
+    overflow: 'hidden',
   },
   featuredBottomGradient: {
     backgroundColor: 'rgba(15, 23, 42, 0.48)',
@@ -1033,10 +1035,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sideArrowLeft: {
-    left: 24,
+    left: 10,
   },
   sideArrowRight: {
-    right: 24,
+    right: 10,
   },
   minimalDotsRow: {
     position: 'absolute',
