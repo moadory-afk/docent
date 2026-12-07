@@ -234,25 +234,27 @@ export default function MainHomeScreen() {
                             {badgeLabel}
                           </Text>
                         </View>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            speakHeritage(bundle.intro);
-                          }}
-                          style={[
-                            styles.previewBtn,
-                            isPreviewing && styles.previewBtnActive,
-                          ]}
-                        >
-                          <Ionicons
-                            name={isPreviewing ? 'stop' : 'headset'}
-                            size={12}
-                            color="#FFFFFF"
-                          />
-                          <Text style={styles.previewBtnText}>
-                            {isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
-                          </Text>
-                        </Pressable>
+                        {c.id !== 'loading' ? (
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              speakHeritage(bundle.intro);
+                            }}
+                            style={[
+                              styles.previewBtn,
+                              isPreviewing && styles.previewBtnActive,
+                            ]}
+                          >
+                            <Ionicons
+                              name={isPreviewing ? 'stop' : 'headset'}
+                              size={12}
+                              color="#FFFFFF"
+                            />
+                            <Text style={styles.previewBtnText}>
+                              {isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
+                            </Text>
+                          </Pressable>
+                        ) : null}
                       </View>
 
                       {isPreviewing ? (
