@@ -25,7 +25,7 @@ const REGION_TILES = [
     key: 'seoul',
     label: '서울·경기',
     image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg/640px-Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
   },
   {
     key: 'gyeongsang',
@@ -37,7 +37,7 @@ const REGION_TILES = [
     key: 'chungcheong',
     label: '경주·신라',
     image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Haedong_Yonggungsa_Temple_near_Busan.jpg/640px-Haedong_Yonggungsa_Temple_near_Busan.jpg',
   },
   {
     key: 'jeolla',
@@ -58,13 +58,13 @@ const THEME_TILES = [
     key: 'palace',
     label: '고궁·왕실',
     image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg/640px-Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
   },
   {
     key: 'seowon',
     label: '서원·유교',
     image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Gijang_Harbor%2C_near_Busan.jpg/640px-Gijang_Harbor%2C_near_Busan.jpg',
   },
   {
     key: 'fortress',
