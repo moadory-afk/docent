@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Dimensions,
   ImageBackground,
   Pressable,
   ScrollView,
@@ -13,38 +14,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 
-const HERO_IMAGE =
-  'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg/960px-Gyeongbokgung_Palace%2C_Seoul%2C_South_Korea.jpg';
-
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const QUICK_CATEGORIES = [
-  {
-    key: 'history',
-    label: '역사 여행',
-    icon: 'trail-sign-outline' as const,
-    route: '/explore' as const,
-  },
-  {
-    key: 'architecture',
-    label: '건축·유적',
-    icon: 'business-outline' as const,
-    route: '/explore' as const,
-  },
-  {
-    key: 'museum',
-    label: '답사 코스',
-    icon: 'map-outline' as const,
-    route: '/course' as const,
-  },
-  {
-    key: 'nature',
-    label: '자연 속 유산',
-    icon: 'leaf-outline' as const,
-    route: '/live' as const,
-  },
-];
+const CARD_WIDTH = Math.min(404, Dimensions.get('window').width - 36);
 
 const REGION_TILES = [
   {
@@ -76,13 +49,12 @@ const REGION_TILES = [
 export default function MainHomeScreen() {
   const { allCourses, activeBundle, selectCourse } = useDocent();
 
-  const featured = allCourses[0] ?? activeBundle;
-  const featuredCourse = featured.course;
-  const featuredImage = featuredCourse.coverImageUrl || FALLBACK_COURSE_IMAGE;
+  const recommended =
+    allCourses.length > 0 ? allCourses.slice(0, 5) : [activeBundle];
 
-  const handleOpenFeatured = () => {
-    if (featuredCourse.id && featuredCourse.id !== 'loading') {
-      selectCourse(featuredCourse.id);
+  const handleOpenCourse = (courseId: string) => {
+    if (courseId && courseId !== 'loading') {
+      selectCourse(courseId);
     }
     router.push('/live');
   };
@@ -120,29 +92,7 @@ export default function MainHomeScreen() {
           </View>
         </View>
 
-        {/* Hero Banner */}
-        <View style={styles.heroWrap}>
-          <ImageBackground
-            source={{ uri: HERO_IMAGE }}
-            style={styles.heroBg}
-            imageStyle={styles.heroBgImage}
-          >
-            <View style={styles.heroScrim}>
-              <Text style={styles.heroTitle}>우리 곁에 문화유산</Text>
-              <Text style={styles.heroSub}>
-                이야기가 있는 답사,{'\n'}깊이 있는 문화유산 탐방
-              </Text>
-
-              <View style={styles.heroDots}>
-                <View style={[styles.dot, styles.dotActive]} />
-                <View style={styles.dot} />
-                <View style={styles.dot} />
-              </View>
-            </View>
-          </ImageBackground>
-        </View>
-
-        {/* Recommended Course Section */}
+        {/* Recommended Courses Carousel (max 5, horizontal swipe) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>추천 답사 코스</Text>
@@ -155,58 +105,106 @@ export default function MainHomeScreen() {
             </Pressable>
           </View>
 
-          <Pressable onPress={handleOpenFeatured} style={styles.featuredCard}>
-            <ImageBackground
-              source={{ uri: featuredImage }}
-              style={styles.featuredBg}
-              imageStyle={styles.featuredBgImage}
-            >
-              <View style={styles.featuredScrim}>
-                <View style={styles.popularBadge}>
-                  <Ionicons name="star" size={12} color="#FFFFFF" />
-                  <Text style={styles.popularBadgeText}>인기 코스</Text>
-                </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={CARD_WIDTH + 12}
+            decelerationRate="fast"
+            contentContainerStyle={styles.carouselContent}
+          >
+            {recommended.map((bundle, idx) => {
+              const c = bundle.course;
+              const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
+              return (
+                <Pressable
+                  key={c.id || idx}
+                  onPress={() => handleOpenCourse(c.id)}
+                  style={[styles.featuredCard, { width: CARD_WIDTH }]}
+                >
+                  <ImageBackground
+                    source={{ uri: img }}
+                    style={styles.featuredBg}
+                    imageStyle={styles.featuredBgImage}
+                  >
+                    <View style={styles.featuredScrim}>
+                      <View style={styles.popularBadge}>
+                        <Ionicons name="star" size={12} color="#FFFFFF" />
+                        <Text style={styles.popularBadgeText}>
+                          {idx === 0 ? '인기 코스' : `추천 ${idx + 1}`}
+                        </Text>
+                      </View>
 
-                <View style={styles.featuredBottom}>
-                  <View style={styles.featuredTextCol}>
-                    <Text style={styles.featuredTitle} numberOfLines={1}>
-                      {featuredCourse.title}
-                    </Text>
-                    <Text style={styles.featuredSub} numberOfLines={1}>
-                      {featuredCourse.subtitle}
-                    </Text>
-                    <View style={styles.featuredMetaRow}>
-                      <Ionicons name="location-outline" size={12} color="#E6ECE8" />
-                      <Text style={styles.featuredMetaText}>
-                        {featuredCourse.region || '대한민국'}
-                      </Text>
-                      <Text style={styles.featuredMetaSep}>|</Text>
-                      <Ionicons name="time-outline" size={12} color="#E6ECE8" />
-                      <Text style={styles.featuredMetaText}>
-                        약 {featuredCourse.totalWalkMinutes || 60}분
-                      </Text>
-                      <Text style={styles.featuredMetaSep}>|</Text>
-                      <Ionicons name="footsteps-outline" size={12} color="#E6ECE8" />
-                      <Text style={styles.featuredMetaText}>도보 중심</Text>
+                      <View style={styles.featuredBottom}>
+                        <View style={styles.featuredTextCol}>
+                          <Text style={styles.featuredTitle} numberOfLines={1}>
+                            {c.title}
+                          </Text>
+                          <Text style={styles.featuredSub} numberOfLines={1}>
+                            {c.subtitle}
+                          </Text>
+                          <View style={styles.featuredMetaRow}>
+                            <Ionicons
+                              name="location-outline"
+                              size={12}
+                              color="#E6ECE8"
+                            />
+                            <Text style={styles.featuredMetaText}>
+                              {c.region || '대한민국'}
+                            </Text>
+                            <Text style={styles.featuredMetaSep}>|</Text>
+                            <Ionicons
+                              name="time-outline"
+                              size={12}
+                              color="#E6ECE8"
+                            />
+                            <Text style={styles.featuredMetaText}>
+                              약 {c.totalWalkMinutes || 60}분
+                            </Text>
+                            <Text style={styles.featuredMetaSep}>|</Text>
+                            <Ionicons
+                              name="footsteps-outline"
+                              size={12}
+                              color="#E6ECE8"
+                            />
+                            <Text style={styles.featuredMetaText}>도보 중심</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.featuredArrowBtn}>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color="#1F2421"
+                          />
+                        </View>
+                      </View>
                     </View>
-                  </View>
-
-                  <View style={styles.featuredArrowBtn}>
-                    <Ionicons name="chevron-forward" size={18} color="#1F2421" />
-                  </View>
-                </View>
-              </View>
-            </ImageBackground>
-          </Pressable>
+                  </ImageBackground>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
 
-        {/* Region Tiles Section */}
+        {/* Region Tiles Section (with "지금 여기" first) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>지역별 코스 찾기</Text>
           </View>
 
-          <View style={styles.regionGrid}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.regionScrollContent}
+          >
+            <Pressable
+              onPress={() => router.push('/nearby')}
+              style={styles.nearbyTile}
+            >
+              <Ionicons name="navigate" size={22} color="#FFFFFF" />
+              <Text style={styles.nearbyTileLabel}>지금 여기</Text>
+            </Pressable>
+
             {REGION_TILES.map((reg) => (
               <Pressable
                 key={reg.key}
@@ -224,45 +222,8 @@ export default function MainHomeScreen() {
                 </ImageBackground>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </View>
-
-        {/* Quick Category Card (moved below Region Tiles) */}
-        <View style={styles.categoryCard}>
-          {QUICK_CATEGORIES.map((cat) => (
-            <Pressable
-              key={cat.key}
-              onPress={() => router.push(cat.route)}
-              style={styles.categoryItem}
-            >
-              <View style={styles.categoryCircle}>
-                <Ionicons name={cat.icon} size={22} color="#2E4739" />
-              </View>
-              <Text style={styles.categoryLabel}>{cat.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {/* Bottom CTA Banner */}
-        <Pressable
-          onPress={() => router.push('/nearby')}
-          style={styles.bottomCtaCard}
-        >
-          <View style={styles.bottomCtaLeft}>
-            <View style={styles.bottomCtaIcon}>
-              <Ionicons name="map-outline" size={22} color="#2E4739" />
-            </View>
-            <View style={styles.bottomCtaTextCol}>
-              <Text style={styles.bottomCtaTitle}>지금 당신 곁에 문화유산</Text>
-              <Text style={styles.bottomCtaSub}>
-                내 주변에 등록된 코스와 스팟을 지도에서 확인하세요.
-              </Text>
-            </View>
-          </View>
-          <View style={styles.bottomCtaArrow}>
-            <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
-          </View>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -315,94 +276,12 @@ const styles = StyleSheet.create({
   headerIconBtn: {
     padding: 4,
   },
-  heroWrap: {
-    marginBottom: 8,
-  },
-  heroBg: {
-    height: 210,
-    width: '100%',
-  },
-  heroBgImage: {
-    resizeMode: 'cover',
-  },
-  heroScrim: {
-    flex: 1,
-    backgroundColor: 'rgba(248, 244, 234, 0.72)',
-    paddingHorizontal: 22,
-    paddingTop: 14,
-    paddingBottom: 28,
-    justifyContent: 'center',
-  },
-  heroTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#1F2B23',
-    lineHeight: 34,
-    letterSpacing: -0.6,
-  },
-  heroSub: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#465249',
-    fontWeight: '500',
-  },
-  heroDots: {
-    position: 'absolute',
-    bottom: 14,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.6)',
-  },
-  dotActive: {
-    width: 16,
-    backgroundColor: '#FFFFFF',
-  },
-  categoryCard: {
-    marginHorizontal: 18,
-    marginTop: 18,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
-  },
-  categoryItem: {
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-  },
-  categoryCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#EFF4F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  categoryLabel: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#2A332D',
-  },
   section: {
-    paddingHorizontal: 18,
-    marginTop: 18,
+    marginTop: 14,
     gap: 12,
   },
   sectionHeader: {
+    paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -423,10 +302,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: THEME.inkMuted,
   },
+  carouselContent: {
+    paddingHorizontal: 18,
+    gap: 12,
+  },
   featuredCard: {
     borderRadius: 18,
     overflow: 'hidden',
-    height: 205,
+    height: 215,
   },
   featuredBg: {
     flex: 1,
@@ -498,13 +381,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  regionGrid: {
-    flexDirection: 'row',
+  regionScrollContent: {
+    paddingHorizontal: 18,
     gap: 10,
   },
+  nearbyTile: {
+    width: 82,
+    height: 92,
+    borderRadius: 14,
+    backgroundColor: '#2E4739',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  nearbyTileLabel: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   regionTile: {
-    flex: 1,
-    height: 88,
+    width: 82,
+    height: 92,
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -525,50 +422,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
-  },
-  bottomCtaCard: {
-    marginHorizontal: 18,
-    marginTop: 22,
-    backgroundColor: '#E9EFE4',
-    borderRadius: 18,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  bottomCtaLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  bottomCtaIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.75)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bottomCtaTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  bottomCtaTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1F2421',
-  },
-  bottomCtaSub: {
-    fontSize: 12.5,
-    color: '#4B574E',
-  },
-  bottomCtaArrow: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#2E4739',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
