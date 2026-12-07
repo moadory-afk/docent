@@ -24,26 +24,22 @@ const REGION_TILES = [
   {
     key: 'seoul',
     label: '서울·경기',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
+    image: require('../../assets/tiles/seoul.jpg'),
   },
   {
     key: 'gyeongsang',
     label: '부산·경상',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg/640px-Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg',
+    image: require('../../assets/tiles/busan.jpg'),
   },
   {
     key: 'chungcheong',
     label: '경주·신라',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Haedong_Yonggungsa_Temple_near_Busan.jpg/640px-Haedong_Yonggungsa_Temple_near_Busan.jpg',
+    image: require('../../assets/tiles/gyeongju.jpg'),
   },
   {
     key: 'jeolla',
     label: '전라·산사',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Seonamsa_Seungseongyo_11-06765.JPG/640px-Seonamsa_Seungseongyo_11-06765.JPG',
+    image: require('../../assets/tiles/jeolla.jpg'),
   },
 ];
 
@@ -51,26 +47,22 @@ const THEME_TILES = [
   {
     key: 'temple',
     label: '산사·불교',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Seonamsa_Seungseongyo_11-06765.JPG/640px-Seonamsa_Seungseongyo_11-06765.JPG',
+    image: require('../../assets/tiles/jeolla.jpg'),
   },
   {
     key: 'palace',
     label: '고궁·왕실',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/640px-Dabotap_02.jpg',
+    image: require('../../assets/tiles/seoul.jpg'),
   },
   {
     key: 'seowon',
     label: '서원·유교',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Gijang_Harbor%2C_near_Busan.jpg/640px-Gijang_Harbor%2C_near_Busan.jpg',
+    image: require('../../assets/tiles/gyeongju.jpg'),
   },
   {
     key: 'fortress',
     label: '성곽·마을',
-    image:
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg/640px-Haedong_Yonggungsa_Temple%2C_Busan%2C_South_Korea.jpg',
+    image: require('../../assets/tiles/busan.jpg'),
   },
 ];
 
@@ -314,7 +306,7 @@ export default function MainHomeScreen() {
                   style={styles.regionTile}
                 >
                   <Image
-                    source={{ uri: tile.image }}
+                    source={tile.image}
                     style={styles.regionImg}
                     resizeMode="cover"
                   />
