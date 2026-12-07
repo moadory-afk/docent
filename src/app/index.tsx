@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Dimensions,
+  Image,
   ImageBackground,
   Pressable,
   ScrollView,
@@ -12,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
-import { PersonaChips } from '@/components/PersonaChips';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -82,8 +82,6 @@ export default function MainHomeScreen() {
     selectCourse,
     stamps,
     coursePlans,
-    persona,
-    setPersona,
   } = useDocent();
 
   const recommended =
@@ -315,15 +313,14 @@ export default function MainHomeScreen() {
                   onPress={() => router.push('/explore')}
                   style={styles.regionTile}
                 >
-                  <ImageBackground
+                  <Image
                     source={{ uri: tile.image }}
-                    style={styles.regionBg}
-                    imageStyle={styles.regionBgImage}
-                  >
-                    <View style={styles.regionScrim}>
-                      <Text style={styles.regionLabel}>{tile.label}</Text>
-                    </View>
-                  </ImageBackground>
+                    style={styles.regionImg}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.regionScrim}>
+                    <Text style={styles.regionLabel}>{tile.label}</Text>
+                  </View>
                 </Pressable>
               )
             )}
@@ -420,16 +417,6 @@ export default function MainHomeScreen() {
             </Pressable>
           </View>
         ) : null}
-
-        {/* 3. Docent Persona Quick Selector */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>도슨트 해설 스타일</Text>
-          </View>
-          <View style={styles.personaWrap}>
-            <PersonaChips value={persona} onChange={setPersona} />
-          </View>
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -637,15 +624,24 @@ const styles = StyleSheet.create({
     height: 92,
     borderRadius: 14,
     overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#D6D0C4',
   },
-  regionBg: {
-    flex: 1,
-  },
-  regionBgImage: {
-    resizeMode: 'cover',
+  regionImg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
   },
   regionScrim: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: 'rgba(18, 24, 20, 0.34)',
     justifyContent: 'flex-end',
     alignItems: 'center',
@@ -765,8 +761,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: THEME.inkMuted,
-  },
-  personaWrap: {
-    paddingHorizontal: 18,
   },
 });
