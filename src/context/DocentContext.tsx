@@ -424,6 +424,49 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
 
     let cancelled = false;
+    let webWatchId: number | null = null;
+
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.geolocation) {
+      webWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (cancelled) return;
+          setGpsCoords({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+          if (
+            typeof pos.coords.heading === 'number' &&
+            !Number.isNaN(pos.coords.heading) &&
+            pos.coords.heading >= 0
+          ) {
+            setGpsHeading(pos.coords.heading);
+          }
+          setGpsStatus('active');
+        },
+        (err) => {
+          if (cancelled) return;
+          if (err.code === 1) {
+            setGpsStatus('denied');
+            setGpsError('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.');
+          } else {
+            setGpsStatus('error');
+            setGpsError('GPS 신호를 수신하지 못했습니다.');
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 10000,
+        }
+      );
+
+      return () => {
+        cancelled = true;
+        if (webWatchId !== null) {
+          navigator.geolocation.clearWatch(webWatchId);
+        }
+      };
+    }
 
     async function startWatching() {
       setGpsStatus('requesting');
