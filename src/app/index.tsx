@@ -215,9 +215,19 @@ export default function MainHomeScreen() {
           <ScrollView
             ref={carouselRef}
             horizontal
+            pagingEnabled
             showsHorizontalScrollIndicator={false}
             snapToInterval={CARD_WIDTH + 12}
             decelerationRate="fast"
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              const idx = Math.round(
+                e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12)
+              );
+              if (idx >= 0 && idx < recommended.length && idx !== activeSlide) {
+                setActiveSlide(idx);
+              }
+            }}
             onMomentumScrollEnd={(e) => {
               const idx = Math.round(
                 e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12)
@@ -231,7 +241,6 @@ export default function MainHomeScreen() {
               const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
               const badgeLabel =
                 RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
-              const moodTag = MOOD_TAGS[idx % MOOD_TAGS.length];
               const isPreviewing = speakingId === bundle.intro.id;
               return (
                 <Pressable
@@ -288,109 +297,80 @@ export default function MainHomeScreen() {
                           <Text style={styles.featuredTitle} numberOfLines={1}>
                             {c.title}
                           </Text>
-                          <Text style={styles.featuredSub} numberOfLines={1}>
-                            {moodTag}
+                          <Text style={styles.featuredMetaSimple} numberOfLines={1}>
+                            {c.region || '대한민국'} · 약 {c.totalWalkMinutes || 60}분
                           </Text>
-                          <View style={styles.featuredMetaRow}>
-                            <Ionicons
-                              name="location-outline"
-                              size={12}
-                              color="#E6ECE8"
-                            />
-                            <Text style={styles.featuredMetaText}>
-                              {c.region || '대한민국'}
-                            </Text>
-                            <Text style={styles.featuredMetaSep}>|</Text>
-                            <Ionicons
-                              name="time-outline"
-                              size={12}
-                              color="#E6ECE8"
-                            />
-                            <Text style={styles.featuredMetaText}>
-                              약 {c.totalWalkMinutes || 60}분
-                            </Text>
-                            <Text style={styles.featuredMetaSep}>|</Text>
-                            <Ionicons
-                              name="footsteps-outline"
-                              size={12}
-                              color="#E6ECE8"
-                            />
-                            <Text style={styles.featuredMetaText}>도보 중심</Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.featuredArrowBtn}>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={18}
-                            color="#1F2421"
-                          />
                         </View>
                       </View>
+
+                      {recommended.length > 1 ? (
+                        <View style={styles.overlayNavRow}>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              goToSlide(activeSlide - 1);
+                            }}
+                            disabled={activeSlide === 0}
+                            style={[
+                              styles.overlayNavBtn,
+                              activeSlide === 0 && styles.carouselNavBtnDisabled,
+                            ]}
+                            accessibilityLabel="이전 추천 코스"
+                          >
+                            <Ionicons
+                              name="chevron-back"
+                              size={14}
+                              color="#FFFFFF"
+                            />
+                          </Pressable>
+
+                          <View style={styles.carouselDots}>
+                            {recommended.map((b, i) => (
+                              <Pressable
+                                key={b.course.id || i}
+                                onPress={(e) => {
+                                  e.stopPropagation();
+                                  goToSlide(i);
+                                }}
+                                hitSlop={6}
+                              >
+                                <View
+                                  style={[
+                                    styles.overlayDot,
+                                    i === activeSlide && styles.overlayDotActive,
+                                  ]}
+                                />
+                              </Pressable>
+                            ))}
+                          </View>
+
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              goToSlide(activeSlide + 1);
+                            }}
+                            disabled={activeSlide >= recommended.length - 1}
+                            style={[
+                              styles.overlayNavBtn,
+                              activeSlide >= recommended.length - 1 &&
+                                styles.carouselNavBtnDisabled,
+                            ]}
+                            accessibilityLabel="다음 추천 코스"
+                          >
+                            <Ionicons
+                              name="chevron-forward"
+                              size={14}
+                              color="#FFFFFF"
+                            />
+                          </Pressable>
+                        </View>
+                      ) : null}
                     </View>
                   </ImageBackground>
                 </Pressable>
               );
             })}
           </ScrollView>
-
-          {recommended.length > 1 ? (
-            <View style={styles.carouselNavRow}>
-              <Pressable
-                onPress={() => goToSlide(activeSlide - 1)}
-                disabled={activeSlide === 0}
-                style={[
-                  styles.carouselNavBtn,
-                  activeSlide === 0 && styles.carouselNavBtnDisabled,
-                ]}
-                accessibilityLabel="이전 추천 코스"
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={16}
-                  color={activeSlide === 0 ? THEME.inkLight : THEME.ink}
-                />
-              </Pressable>
-
-              <View style={styles.carouselDots}>
-                {recommended.map((b, i) => (
-                  <Pressable
-                    key={b.course.id || i}
-                    onPress={() => goToSlide(i)}
-                    hitSlop={6}
-                  >
-                    <View
-                      style={[
-                        styles.carouselDot,
-                        i === activeSlide && styles.carouselDotActive,
-                      ]}
-                    />
-                  </Pressable>
-                ))}
-              </View>
-
-              <Pressable
-                onPress={() => goToSlide(activeSlide + 1)}
-                disabled={activeSlide >= recommended.length - 1}
-                style={[
-                  styles.carouselNavBtn,
-                  activeSlide >= recommended.length - 1 &&
-                    styles.carouselNavBtnDisabled,
-                ]}
-                accessibilityLabel="다음 추천 코스"
-              >
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={
-                    activeSlide >= recommended.length - 1
-                      ? THEME.inkLight
-                      : THEME.ink
-                  }
-                />
-              </Pressable>
-            </View>
-          ) : null}
         </View>
 
         {/* Course Finder Section ("코스 찾기" + 지역별 / 테마별 toggle) */}
@@ -1019,5 +999,35 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: THEME.inkMuted,
+  },
+  featuredMetaSimple: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.9)',
+    fontWeight: '600',
+  },
+  overlayNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    alignSelf: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    marginTop: 6,
+  },
+  overlayNavBtn: {
+    padding: 2,
+  },
+  overlayDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  overlayDotActive: {
+    width: 16,
+    backgroundColor: '#FFFFFF',
   },
 });
