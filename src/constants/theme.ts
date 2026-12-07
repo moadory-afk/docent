@@ -1,17 +1,17 @@
 export const THEME = {
-  bg: '#FAF8F5', // 웜 아이보리 (야외 시인성 강화)
+  bg: '#F7F6F2', // 따뜻한 오프화이트 (에디토리얼 갤러리 톤)
   card: '#FFFFFF',
-  cardWarm: '#FCF9F2',
-  ink: '#1F2421',
-  inkMuted: '#5C645E',
-  inkLight: '#8B918C',
-  primary: '#1B4332', // 딥 포레스트
-  primarySoft: '#E6EFEA',
-  accent: '#9E472A', // 사찰 목재·단청 테라코타
-  accentSoft: '#F8EAE4',
-  gold: '#B6862C',
-  goldSoft: '#FBF3DF',
-  border: '#E5DEC9',
+  cardWarm: '#F7F6F2',
+  ink: '#18181B', // 딥 차콜
+  inkMuted: '#52525B',
+  inkLight: '#71717A',
+  primary: '#1E3A2F', // 단일 포인트: 딥 포레스트 그린
+  primarySoft: '#EAF0EC',
+  accent: '#1E3A2F',
+  accentSoft: '#EAF0EC',
+  gold: '#A16207',
+  goldSoft: '#FEF9C3',
+  border: '#E4E4E7',
   danger: '#B83A3A',
 } as const;
 

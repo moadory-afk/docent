@@ -28,6 +28,8 @@ export default function ExploreCoursesScreen() {
     coursePlans,
     toggleCoursePlanned,
     toggleCourseCompleted,
+    speakingId,
+    speakHeritage,
   } = useDocent();
 
   const params = useLocalSearchParams<{
@@ -334,16 +336,39 @@ export default function ExploreCoursesScreen() {
                 ) : null}
               </View>
 
-              <Text style={styles.courseTitle}>{course.title}</Text>
-              <Text style={styles.courseSub}>{course.subtitle}</Text>
+              <Text style={styles.courseTitle} numberOfLines={2}>
+                {course.title}
+              </Text>
+              <Text style={styles.courseSub} numberOfLines={2}>
+                {course.subtitle}
+              </Text>
 
               <View style={styles.cardFooter}>
                 <Text style={styles.metaText}>
-                  스팟 {stops.length}곳 · 약 {course.totalWalkMinutes}분 · 스탬프{' '}
+                  ⏱ {course.totalWalkMinutes}분 · 🎧 {stops.length}개 스팟 · ✓{' '}
                   {stampedCount}/{stops.length}
                 </Text>
 
                 <View style={styles.footerRight}>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      speakHeritage(bundle.intro);
+                    }}
+                    style={[
+                      styles.previewCircleBtn,
+                      speakingId === bundle.intro.id &&
+                        styles.previewCircleBtnActive,
+                    ]}
+                    accessibilityLabel="미리듣기"
+                  >
+                    <Ionicons
+                      name={speakingId === bundle.intro.id ? 'stop' : 'play'}
+                      size={14}
+                      color="#FFFFFF"
+                    />
+                  </Pressable>
+
                   <Pressable
                     onPress={(e) => {
                       e.stopPropagation();
@@ -602,13 +627,14 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   courseTitle: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '800',
     color: THEME.ink,
+    letterSpacing: -0.3,
   },
   courseSub: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 20,
     color: THEME.inkMuted,
   },
   cardFooter: {
@@ -752,5 +778,16 @@ const styles = StyleSheet.create({
   },
   planToggleTextActive: {
     color: '#FFFFFF',
+  },
+  previewCircleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewCircleBtnActive: {
+    backgroundColor: THEME.danger,
   },
 });
