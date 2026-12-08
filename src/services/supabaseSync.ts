@@ -75,6 +75,36 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
   };
 }
 
+function orderSpotsByRoute(spots: HeritagePoint[]): HeritagePoint[] {
+  const byId = new Map(spots.map((spot) => [spot.id, spot]));
+  const referencedIds = new Set(
+    spots
+      .map((spot) => spot.nextId)
+      .filter((id): id is string => Boolean(id))
+  );
+  const first =
+    spots.find((spot) => !referencedIds.has(spot.id)) ??
+    [...spots].sort((a, b) => a.order - b.order)[0];
+
+  if (!first) return [];
+
+  const ordered: HeritagePoint[] = [];
+  const visited = new Set<string>();
+  let current: HeritagePoint | undefined = first;
+
+  while (current && !visited.has(current.id)) {
+    ordered.push(current);
+    visited.add(current.id);
+    current = current.nextId ? byId.get(current.nextId) : undefined;
+  }
+
+  // Keep any legacy or partially linked DB points instead of dropping them.
+  const remaining = spots
+    .filter((spot) => !visited.has(spot.id))
+    .sort((a, b) => a.order - b.order);
+  return [...ordered, ...remaining];
+}
+
 export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
   const supabase = getSupabase();
   if (!supabase) {
@@ -140,7 +170,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
 
   const bundles: HeritageCourseBundle[] = [];
   for (const c of courseRows as CourseRow[]) {
-    const stops = spotsByCourse.get(c.id) ?? [];
+    const stops = orderSpotsByRoute(spotsByCourse.get(c.id) ?? []);
     if (stops.length === 0) continue;
 
     bundles.push({
