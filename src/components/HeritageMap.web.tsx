@@ -281,7 +281,6 @@ export function HeritageMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const userMarkerRef = useRef<LeafletLayer | null>(null);
-  const userCircleRef = useRef<LeafletLayer | null>(null);
   const stopLayersRef = useRef<LeafletLayer[]>([]);
   const routeLayerRef = useRef<LeafletLayer | null>(null);
   const onSelectRef = useRef(onSelectHeritage);
@@ -290,7 +289,6 @@ export function HeritageMap({
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
   const [followUser, setFollowUser] = useState(true);
-  const [rotateMap, setRotateMap] = useState(true);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const mapLibraryRef = useRef<LeafletGlobal | null>(null);
   const domesticMap = isDomesticMapCoords(trailheadCoords);
@@ -546,19 +544,6 @@ export function HeritageMap({
     const color = isSimMode ? THEME.accent : '#007AFF';
     const label = isSimMode ? '가상 위치' : '내 위치';
 
-    if (!userCircleRef.current) {
-      userCircleRef.current = L.circle(latlng, {
-        radius: notifyRadiusMeters,
-        color,
-        fillColor: color,
-        fillOpacity: 0.14,
-        weight: 1.5,
-      }).addTo(map);
-    } else {
-      userCircleRef.current.setLatLng?.(latlng);
-      userCircleRef.current.setStyle?.({ color, fillColor: color });
-    }
-
     const effectiveHeading = compassHeading ?? userHeading;
     const headingDeg =
       typeof effectiveHeading === 'number' && !Number.isNaN(effectiveHeading)
@@ -593,7 +578,6 @@ export function HeritageMap({
     mapReady,
     currentCoords.latitude,
     currentCoords.longitude,
-    notifyRadiusMeters,
     isSimMode,
     userHeading,
     compassHeading,
@@ -616,12 +600,6 @@ export function HeritageMap({
     }
   };
 
-  const activeHeading = compassHeading ?? userHeading;
-  const mapRotateDeg =
-    rotateMap && typeof activeHeading === 'number' && !Number.isNaN(activeHeading)
-      ? Math.round(activeHeading)
-      : 0;
-
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
       <div
@@ -630,11 +608,6 @@ export function HeritageMap({
           width: '100%',
           height: '100%',
           touchAction: 'none',
-          transition: 'transform 0.25s ease-out',
-          transform:
-            mapRotateDeg !== 0
-              ? `rotate(${-mapRotateDeg}deg) scale(1.32)`
-              : 'none',
         }}
       />
 
@@ -662,17 +635,6 @@ export function HeritageMap({
             name="locate"
             size={16}
             color={followUser ? '#FFFFFF' : THEME.primary}
-          />
-        </Pressable>
-        <Pressable
-          onPress={() => setRotateMap((r) => !r)}
-          style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
-          accessibilityLabel="지도 방향 회전"
-        >
-          <Ionicons
-            name="compass-outline"
-            size={17}
-            color={rotateMap ? '#FFFFFF' : THEME.primary}
           />
         </Pressable>
       </View>
