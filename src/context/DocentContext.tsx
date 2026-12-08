@@ -165,6 +165,7 @@ interface DocentContextValue {
   resetAllProgress: () => Promise<void>;
 
   supabaseEnabled: boolean;
+  remoteCoursesError: string | null;
   userProfile: UserProfile | null;
   cloudSyncing: boolean;
   cloudMessage: string | null;
@@ -241,6 +242,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [remoteCourses, setRemoteCourses] = useState<HeritageCourseBundle[]>([]);
+  const [remoteCoursesError, setRemoteCoursesError] = useState<string | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
 
@@ -363,14 +365,22 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     try {
       const courses = await fetchRemoteCourses();
       setRemoteCourses(courses);
+      setRemoteCoursesError(
+        courses.length > 0
+          ? null
+          : '공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.'
+      );
 
       const { data } = await supabase.auth.getUser();
       if (data.user) {
         await syncUserSessionData(data.user.id, data.user.email);
       }
       setCloudMessage('클라우드 동기화를 완료했습니다.');
-    } catch {
-      setCloudMessage('클라우드 동기화 중 오류가 발생했습니다.');
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Supabase 코스 조회에 실패했습니다.';
+      setRemoteCoursesError(message);
+      setCloudMessage(message);
     } finally {
       setCloudSyncing(false);
     }
@@ -378,13 +388,30 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const supabase = getSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setRemoteCoursesError(
+        'Supabase가 연결되지 않았습니다. Vercel 빌드 환경변수를 확인해 주세요.'
+      );
+      return;
+    }
 
     fetchRemoteCourses()
       .then((courses) => {
-        if (courses.length > 0) setRemoteCourses(courses);
+        setRemoteCourses(courses);
+        setRemoteCoursesError(
+          courses.length > 0
+            ? null
+            : '공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.'
+        );
       })
-      .catch(() => {});
+      .catch((error) => {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Supabase 코스 조회에 실패했습니다.';
+        setRemoteCoursesError(message);
+        setCloudMessage(message);
+      });
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
@@ -570,13 +597,28 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     return Array.from(byId.values());
   }, [persisted.customCourses, remoteCourses]);
 
-  const activeBundle = useMemo(
-    () =>
+  const activeBundle = useMemo(() => {
+    const selected =
       allCourses.find((b) => b.course.id === persisted.activeCourseId) ??
-      allCourses[0] ??
-      EMPTY_BUNDLE,
-    [allCourses, persisted.activeCourseId]
-  );
+      allCourses[0];
+
+    if (selected) return selected;
+    if (!remoteCoursesError) return EMPTY_BUNDLE;
+
+    return {
+      ...EMPTY_BUNDLE,
+      course: {
+        ...EMPTY_BUNDLE.course,
+        title: '답사 코스를 불러오지 못했습니다',
+        subtitle: remoteCoursesError,
+      },
+      intro: {
+        ...EMPTY_BUNDLE.intro,
+        name: 'Supabase 연결 확인 필요',
+        summary: remoteCoursesError,
+      },
+    };
+  }, [allCourses, persisted.activeCourseId, remoteCoursesError]);
 
   const activeStops = activeBundle.stops;
   const activeCourse = activeBundle.course;
@@ -1564,6 +1606,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     stopSpeech,
     resetAllProgress,
     supabaseEnabled,
+    remoteCoursesError,
     userProfile,
     cloudSyncing,
     cloudMessage,
