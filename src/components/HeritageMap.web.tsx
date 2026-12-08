@@ -110,6 +110,7 @@ export function HeritageMap({
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
   const [followUser, setFollowUser] = useState(true);
+  const [rotateMap, setRotateMap] = useState(true);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
 
   // Listen to device compass orientation on web so arrow rotates even when standing still
@@ -264,12 +265,45 @@ export function HeritageMap({
       ...items.map((i): [number, number] => [i.coords.latitude, i.coords.longitude]),
     ];
 
-    routeLayerRef.current = L.polyline(routeCoords, {
-      color: THEME.primary,
-      weight: 3.5,
-      dashArray: '6, 6',
-      opacity: 0.85,
-    }).addTo(map);
+    let routeCancelled = false;
+    const drawRoute = (coords: [number, number][]) => {
+      if (routeCancelled || !mapRef.current) return;
+      if (routeLayerRef.current) {
+        routeLayerRef.current.remove();
+      }
+      routeLayerRef.current = L.polyline(coords, {
+        color: THEME.primary,
+        weight: 4,
+        opacity: 0.9,
+      }).addTo(map);
+    };
+
+    // Draw direct line immediately, then upgrade to real walkable footpath via OSRM
+    drawRoute(routeCoords);
+    if (routeCoords.length >= 2 && routeCoords.length <= 25) {
+      const osrmCoords = routeCoords
+        .map(([lat, lng]) => `${lng},${lat}`)
+        .join(';');
+      fetch(
+        `https://router.project-osrm.org/route/v1/foot/${osrmCoords}?overview=full&geometries=geojson`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then(
+          (
+            json: {
+              routes?: { geometry?: { coordinates?: [number, number][] } }[];
+            } | null
+          ) => {
+            const coords = json?.routes?.[0]?.geometry?.coordinates;
+            if (coords && coords.length > 1) {
+              drawRoute(coords.map(([lng, lat]) => [lat, lng]));
+            }
+          }
+        )
+        .catch(() => {
+          // Keep direct fallback line
+        });
+    }
 
     const startIcon = L.divIcon({
       className: 'docent-start-pin',
@@ -308,6 +342,10 @@ export function HeritageMap({
       marker.on?.('click', () => onSelectRef.current(item));
       stopLayersRef.current.push(marker);
     });
+
+    return () => {
+      routeCancelled = true;
+    };
   }, [mapReady, items, trailheadCoords, activeId, stamps, courseMarkers]);
 
   // Update real-time user location marker & circle
@@ -393,11 +431,26 @@ export function HeritageMap({
     }
   };
 
+  const activeHeading = compassHeading ?? userHeading;
+  const mapRotateDeg =
+    rotateMap && typeof activeHeading === 'number' && !Number.isNaN(activeHeading)
+      ? Math.round(activeHeading)
+      : 0;
+
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
       <div
         ref={containerRef}
-        style={{ width: '100%', height: '100%', touchAction: 'none' }}
+        style={{
+          width: '100%',
+          height: '100%',
+          touchAction: 'none',
+          transition: 'transform 0.25s ease-out',
+          transform:
+            mapRotateDeg !== 0
+              ? `rotate(${-mapRotateDeg}deg) scale(1.32)`
+              : 'none',
+        }}
       />
 
       <View style={styles.zoomControls}>
@@ -424,6 +477,17 @@ export function HeritageMap({
             name="locate"
             size={16}
             color={followUser ? '#FFFFFF' : THEME.primary}
+          />
+        </Pressable>
+        <Pressable
+          onPress={() => setRotateMap((r) => !r)}
+          style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
+          accessibilityLabel="지도 방향 회전"
+        >
+          <Ionicons
+            name="compass-outline"
+            size={17}
+            color={rotateMap ? '#FFFFFF' : THEME.primary}
           />
         </Pressable>
       </View>
