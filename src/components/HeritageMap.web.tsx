@@ -269,7 +269,6 @@ export function HeritageMap({
   currentCoords,
   activeId,
   stamps,
-  notifyRadiusMeters,
   isSimMode,
   fullScreen = false,
   userHeading = null,
