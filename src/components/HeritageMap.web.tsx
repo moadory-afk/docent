@@ -487,7 +487,7 @@ export function HeritageMap({
 
     // Draw direct line immediately, then upgrade to real walkable footpath via OSRM
     drawRoute(routeCoords);
-    if (routeCoords.length >= 2 && routeCoords.length <= 25) {
+    if (routeCoords.length >= 2) {
       const osrmCoords = routeCoords
         .map(([lat, lng]) => `${lng},${lat}`)
         .join(';');
