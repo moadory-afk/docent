@@ -1,4 +1,4 @@
-import { Coordinates, HeritagePoint } from '@/types/heritage';
+import { Coordinates, HeritagePoint, HeritageRoutePoint } from '@/types/heritage';
 
 export interface CourseMapMarker {
   id: string;
@@ -9,6 +9,7 @@ export interface CourseMapMarker {
 
 export interface HeritageMapProps {
   items: HeritagePoint[];
+  routePoints?: HeritageRoutePoint[];
   trailheadCoords: Coordinates;
   currentCoords: Coordinates;
   activeId?: string;
