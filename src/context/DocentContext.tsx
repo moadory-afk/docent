@@ -1124,9 +1124,23 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       if (userProfile?.role === 'admin') {
         void saveRemoteCourse(bundle, userProfile.id).then((res) => {
           if (res.ok) {
-            setRemoteCourses((prev) => [...prev, bundle]);
+            setRemoteCourses((prev) => {
+              const exists = prev.some((course) => course.course.id === bundle.course.id);
+              return exists
+                ? prev.map((course) =>
+                    course.course.id === bundle.course.id ? bundle : course
+                  )
+                : [...prev, bundle];
+            });
+            setCloudMessage('사용자 추가 코스가 Supabase에 저장되었습니다.');
+          } else {
+            setCloudMessage(
+              `이 기기에는 저장했지만 Supabase 저장에 실패했습니다: ${res.error ?? '알 수 없는 오류'}`
+            );
           }
         });
+      } else {
+        setCloudMessage('관리자 계정으로 로그인해야 다른 기기에서도 사용자 추가 코스를 볼 수 있습니다.');
       }
     },
     [userProfile]
