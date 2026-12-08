@@ -194,6 +194,30 @@ function ensureDistinctCoords(items, baseLat = DEFAULT_LAT, baseLng = DEFAULT_LN
   });
 }
 
+function normalizeRoutePoints(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .map((pt, idx) => {
+      const lat = Number(pt?.lat ?? pt?.latitude);
+      const lng = Number(pt?.lng ?? pt?.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const rawOrder = pt?.insertAfterSpotOrder;
+      const insertAfterSpotOrder =
+        rawOrder !== undefined && rawOrder !== null && Number.isFinite(Number(rawOrder))
+          ? Math.max(0, Math.floor(Number(rawOrder)))
+          : null;
+      return {
+        id: String(pt?.id || `rp-${idx + 1}`).trim(),
+        label: String(pt?.label || pt?.name || `경로 포인트 ${idx + 1}`).trim(),
+        note: String(pt?.note || pt?.description || '').trim(),
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        insertAfterSpotOrder,
+      };
+    })
+    .filter(Boolean);
+}
+
 async function runWithConcurrency(items, concurrency, worker) {
   const limit = Math.max(1, Number(concurrency) || 1);
   let cursor = 0;
@@ -204,6 +228,116 @@ async function runWithConcurrency(items, concurrency, worker) {
     }
   });
   await Promise.all(runners);
+}
+
+// 3-2. 실제 도보 가능 경로(OSRM Foot Routing) 탐색
+const walkRouteCache = new Map();
+
+function haversineMeters(a, b) {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s1 = Math.sin(dLat / 2);
+  const s2 = Math.sin(dLng / 2);
+  const q = s1 * s1 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * s2 * s2;
+  return 2 * R * Math.atan2(Math.sqrt(q), Math.sqrt(1 - q));
+}
+
+async function fetchFootLegFromOsrm(startPt, endPt) {
+  const coordStr = `${Number(startPt.lng).toFixed(6)},${Number(startPt.lat).toFixed(6)};${Number(endPt.lng).toFixed(6)},${Number(endPt.lat).toFixed(6)}`;
+  const key = `foot:${coordStr}`;
+  if (walkRouteCache.has(key)) {
+    return walkRouteCache.get(key);
+  }
+
+  const endpoints = [
+    `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordStr}?overview=full&geometries=geojson`,
+    `https://router.project-osrm.org/route/v1/foot/${coordStr}?overview=full&geometries=geojson`,
+    `https://router.project-osrm.org/route/v1/walking/${coordStr}?overview=full&geometries=geojson`,
+  ];
+
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'DocentStudioBot/1.0 (walking-route)' },
+      });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const route = data?.routes?.[0];
+      const lineCoords = route?.geometry?.coordinates;
+      if (Array.isArray(lineCoords) && lineCoords.length >= 2) {
+        const mapped = lineCoords
+          .map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) }))
+          .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+        if (mapped.length >= 2) {
+          const result = {
+            coords: mapped,
+            distanceMeters: Math.round(Number(route.distance) || 0),
+            durationSeconds: Math.round(Number(route.duration) || 0),
+            ok: true,
+          };
+          walkRouteCache.set(key, result);
+          return result;
+        }
+      }
+    } catch {
+      // 다음 엔드포인트 시도
+    }
+  }
+
+  const directDist = Math.round(haversineMeters(startPt, endPt));
+  const fallback = {
+    coords: [
+      { lat: Number(startPt.lat), lng: Number(startPt.lng) },
+      { lat: Number(endPt.lat), lng: Number(endPt.lng) },
+    ],
+    distanceMeters: directDist,
+    durationSeconds: Math.round(directDist / 1.25),
+    ok: false,
+  };
+  walkRouteCache.set(key, fallback);
+  return fallback;
+}
+
+async function fetchPedestrianWalkingRoute(waypoints = []) {
+  const valid = (Array.isArray(waypoints) ? waypoints : [])
+    .map((w) => ({ lat: Number(w?.lat), lng: Number(w?.lng) }))
+    .filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
+
+  if (valid.length === 0) {
+    return { coords: [], distanceMeters: 0, durationSeconds: 0, engine: 'empty' };
+  }
+  if (valid.length === 1) {
+    return { coords: [valid[0]], distanceMeters: 0, durationSeconds: 0, engine: 'single' };
+  }
+
+  const mergedCoords = [];
+  let totalDistance = 0;
+  let totalDuration = 0;
+  let anyFallback = false;
+
+  for (let i = 0; i < valid.length - 1; i += 1) {
+    const leg = await fetchFootLegFromOsrm(valid[i], valid[i + 1]);
+    if (!leg.ok) anyFallback = true;
+    totalDistance += leg.distanceMeters;
+    totalDuration += leg.durationSeconds;
+
+    leg.coords.forEach((pt, pIdx) => {
+      if (i > 0 && pIdx === 0) return;
+      const prev = mergedCoords[mergedCoords.length - 1];
+      if (!prev || prev.lat !== pt.lat || prev.lng !== pt.lng) {
+        mergedCoords.push(pt);
+      }
+    });
+  }
+
+  return {
+    coords: mergedCoords,
+    distanceMeters: totalDistance,
+    durationSeconds: totalDuration,
+    engine: anyFallback ? 'direct-fallback' : 'osrm-foot',
+  };
 }
 
 // 4. 실사 사진 검색 (네이버 우선 + Wikimedia 폴백)
@@ -444,8 +578,9 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
     model,
     temperature: 0.7,
     systemInstruction: [
-      '당신은 한국 문화유산 및 현장 도보 코스를 기획하는 오디오 도슨트 코스 설계자입니다.',
+      '당신은 국내외 문화유산 및 현장 도보 코스를 기획하는 오디오 도슨트 코스 설계자입니다.',
       '사용자가 설명한 컨셉을 바탕으로 현장 이동 동선이 자연스러운 코스 기본정보, 스팟 목록, 그리고 각 스팟의 실제 위치 좌표(lat, lng)를 구성하세요.',
+      '국내 지역이면 한국 좌표(위도 33~38.6, 경도 125~131), 해외 지역이면 해당 도시·국가 실제 좌표를 부여하세요.',
       '각 스팟은 지도에서 서로 다른 지점에 찍히도록 구분되는 위도(lat)와 경도(lng)를 반드시 부여하세요.',
       '반드시 요청한 JSON 스키마로만 응답하세요.',
     ].join('\n'),
@@ -455,7 +590,7 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
       '요구사항:',
       '- title: 매력적이고 명확한 코스명 (12~30자 내외)',
       '- subtitle: 코스 부제 (15~40자 내외)',
-      '- region: 주요 지역명',
+      '- region: 주요 지역명 (예: 부산 동래구, 서울 종로구, 교토 히가시야마, 파리 마레지구 등)',
       '- theme: 코스 테마',
       '- totalWalkMinutes: 예상 총 도보 소요 시간(분 단위 정수)',
       '- trailheadLat, trailheadLng: 시작 지점 위도·경도 (소수점 6자리 실수)',
@@ -600,7 +735,7 @@ async function generateScenarioWithGemini({
     model,
     temperature: 0.7,
     systemInstruction: [
-      '당신은 한국 문화유산 및 현장 도보 코스 오디오 도슨트 시나리오 작가입니다.',
+      '당신은 국내외 문화유산 및 현장 도보 코스 오디오 도슨트 시나리오 작가입니다.',
       'TTS로 자연스럽게 읽히도록 구두점과 호흡을 살려 순수 구어체 한국어로 작성하세요.',
       '마크다운 기호(*, #, **, -)나 이모지, 괄호 주석은 쓰지 마세요.',
       '반드시 요청한 JSON 스키마로만 응답하세요.',
@@ -691,6 +826,9 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     nextId: s.next_id ?? null,
   }));
 
+  const rawIntro = dbCourse.intro_json && typeof dbCourse.intro_json === 'object' ? dbCourse.intro_json : {};
+  const routePoints = normalizeRoutePoints(rawIntro.routePoints || dbCourse.route_points_json || []);
+
   return {
     course: {
       id: dbCourse.id,
@@ -708,8 +846,16 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
         latitude: Number(dbCourse.trailhead_lat) || DEFAULT_LAT,
         longitude: Number(dbCourse.trailhead_lng) || DEFAULT_LNG,
       },
+      routePoints,
     },
-    intro: dbCourse.intro_json || { id: `${dbCourse.id}-intro`, name: `${dbCourse.title} 인트로`, scripts: {} },
+    intro: {
+      ...(rawIntro || {}),
+      id: rawIntro.id || `${dbCourse.id}-intro`,
+      name: rawIntro.name || `${dbCourse.title} 인트로`,
+      scripts: rawIntro.scripts || {},
+      routePoints,
+    },
+    routePoints,
     stops: mappedStops,
   };
 }
@@ -743,10 +889,18 @@ async function fetchAllCourseBundlesFromDb(courseId = null) {
 
 async function persistCourseBundleToDb(bundle) {
   const { course, intro, stops = [] } = bundle;
+  const routePoints = normalizeRoutePoints(bundle.routePoints ?? course.routePoints ?? intro?.routePoints ?? []);
   const firstLat = Number(stops[0]?.coords?.latitude ?? stops[0]?.lat);
   const firstLng = Number(stops[0]?.coords?.longitude ?? stops[0]?.lng);
-  const baseLat = Number(course.trailheadCoords?.latitude ?? (Number.isFinite(firstLat) ? firstLat : DEFAULT_LAT)) || DEFAULT_LAT;
-  const baseLng = Number(course.trailheadCoords?.longitude ?? (Number.isFinite(firstLng) ? firstLng : DEFAULT_LNG)) || DEFAULT_LNG;
+  const baseLat =
+    Number(course.trailheadCoords?.latitude ?? (Number.isFinite(firstLat) ? firstLat : DEFAULT_LAT)) || DEFAULT_LAT;
+  const baseLng =
+    Number(course.trailheadCoords?.longitude ?? (Number.isFinite(firstLng) ? firstLng : DEFAULT_LNG)) || DEFAULT_LNG;
+
+  const introToSave = {
+    ...(intro || { id: `${course.id}-intro`, name: `${course.title} 인트로`, scripts: {} }),
+    routePoints,
+  };
 
   const { error: cErr } = await supabase.from('courses').upsert({
     id: course.id,
@@ -762,7 +916,7 @@ async function persistCourseBundleToDb(bundle) {
     trailhead_name: course.trailheadName || course.title,
     trailhead_lat: baseLat,
     trailhead_lng: baseLng,
-    intro_json: intro,
+    intro_json: introToSave,
     is_published: true,
   });
   if (cErr) throw new Error(`courses 업서트 실패: ${cErr.message}`);
@@ -879,13 +1033,15 @@ function withTimeout(promise, ms, label = '요청') {
   ]);
 }
 
-// 9. 프론트엔드 HTML & JS
+// 9. 프론트엔드 HTML & JS (네이버 지도 + Leaflet + 실제 도보 경로 + 스팟 사이 순서 지정)
 const HTML_UI = `<!doctype html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>도슨트 코스 빌더 & TTS 스튜디오</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -910,6 +1066,38 @@ const HTML_UI = `<!doctype html>
     .concept-box {
       background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px;
       padding: 14px; margin-bottom: 16px;
+    }
+    .map-panel {
+      margin-top: 16px; border: 1px solid #cbd5e1; border-radius: 12px;
+      padding: 14px; background: #f8fafc;
+    }
+    .map-top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+    }
+    .map-canvas {
+      width: 100%; height: 360px; border-radius: 10px;
+      border: 1px solid #cbd5e1; background: #e2e8f0; overflow: hidden;
+    }
+    .map-notice {
+      margin-top: 8px; font-size: 0.8rem; color: #475569;
+    }
+    .ordered-seq-preview {
+      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      font-size: 0.8rem; color: #1e3a8a; font-weight: 600;
+      line-height: 1.45;
+    }
+    .route-pts-box {
+      margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px;
+    }
+    .route-pt-row {
+      display: grid; grid-template-columns: 56px 1.35fr 1fr 1fr 105px 105px auto;
+      gap: 8px; align-items: center; margin-bottom: 8px;
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px;
+    }
+    @media (max-width: 900px) {
+      .route-pt-row { grid-template-columns: 1fr 1fr; }
     }
     .section-title { font-size: 0.88rem; font-weight: 800; color: #334155; margin-bottom: 12px; }
     .section-head-row {
@@ -969,10 +1157,13 @@ const HTML_UI = `<!doctype html>
     button.emerald:hover { background: #047857; }
     button.danger { background: #dc2626; }
     button.danger:hover { background: #b91c1c; }
+    button.active-toggle { background: #0f766e; outline: 2px solid #99f6e4; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .badge { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 600; }
     .badge.done { background: #dcfce7; color: #166534; }
     .badge.dirty { background: #fef3c7; color: #92400e; }
+    .badge.naver { background: #dbeafe; color: #1e40af; }
+    .badge.leaflet { background: #d1fae5; color: #065f46; }
     .spot-item { border-top: 1px solid #e2e8f0; padding: 16px 0; }
     .spot-item:first-child { border-top: none; padding-top: 0; }
     .spot-item:last-child { padding-bottom: 0; }
@@ -988,23 +1179,26 @@ const HTML_UI = `<!doctype html>
     }
     audio { height: 34px; margin-top: 10px; width: 100%; }
   </style>
+  <script>
+    window.__NAVER_MAP_CLIENT_ID__ = ${JSON.stringify(naverClientId)};
+  </script>
 </head>
 <body>
   <h1>🎙️ 도슨트 코스 빌더 & TTS 스튜디오</h1>
 
   <div class="tabs">
     <button id="tabCreateBtn" class="tab-btn active" type="button">1. 코스 생성</button>
-    <button id="tabManageBtn" class="tab-btn" type="button">2. 코스 수정/삭제 (좌표·실사 사진)</button>
+    <button id="tabManageBtn" class="tab-btn" type="button">2. 코스 수정/삭제 (지도·좌표·실사 사진)</button>
     <button id="tabTtsBtn" class="tab-btn" type="button">3. 시나리오 및 TTS 생성</button>
   </div>
 
-  <!-- 탭 1: 코스 생성 (단일 화면, 하위 단계 없음) -->
+  <!-- 탭 1: 코스 생성 -->
   <div id="courseCreateView">
     <div class="card">
       <div class="concept-box">
         <div class="section-title" style="color:#166534;margin-bottom:8px;">✨ 컨셉으로 코스 초안 자동 생성</div>
         <label for="conceptInput">원하는 코스 컨셉 설명</label>
-        <textarea id="conceptInput" rows="2" placeholder="예: 부산 동래읍성 북문에서 시작해 성곽길과 장영실 과학동산, 인생문을 걷는 도보 코스"></textarea>
+        <textarea id="conceptInput" rows="2" placeholder="예: 부산 동래읍성 북문에서 시작해 성곽길과 장영실 과학동산, 인생문을 걷는 도보 코스 (해외 코스도 가능)"></textarea>
         <div class="grid" style="margin-top:10px;">
           <div>
             <label for="conceptSpotCountInput">추천 스팟 수 (2~10)</label>
@@ -1039,7 +1233,7 @@ const HTML_UI = `<!doctype html>
           <input id="createSubtitleInput" type="text" placeholder="예: 천년 성곽의 흔적을 따라 걷는 길" />
         </div>
         <div>
-          <label for="createRegionInput">지역</label>
+          <label for="createRegionInput">지역 (국내→네이버 지도 / 해외→Leaflet 자동 전환)</label>
           <input id="createRegionInput" type="text" value="부산 동래구" />
         </div>
         <div>
@@ -1065,8 +1259,39 @@ const HTML_UI = `<!doctype html>
         <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
       </div>
 
+      <!-- 탭 1 지도 & 경로 추가 포인트 -->
+      <div class="map-panel">
+        <div class="map-top-bar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:0.9rem;">🗺️ 실제 도보 경로 지도 & 경로 추가 포인트</strong>
+            <span id="createMapEngineBadge" class="badge naver">지도 엔진 확인 중</span>
+            <span id="createWalkStatsBadge" class="badge">도보 경로 계산 대기</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="createMapEngineOverride" style="width:auto;padding:6px 10px;font-size:0.82rem;">
+              <option value="auto">자동 (국내: 네이버 / 해외: Leaflet)</option>
+              <option value="naver">강제: 네이버 지도 (국내)</option>
+              <option value="leaflet">강제: Leaflet (해외/OSM)</option>
+            </select>
+            <button id="createClickAddModeBtn" class="secondary" type="button">📍 지도 클릭으로 경로 포인트 추가: OFF</button>
+            <button id="createAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
+            <button id="createFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
+          </div>
+        </div>
+        <div id="createMapCanvas" class="map-canvas"></div>
+        <div id="createMapNotice" class="map-notice"></div>
+        <div id="createOrderedSeqPreview" class="ordered-seq-preview"></div>
+
+        <div class="route-pts-box">
+          <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
+            <span class="section-title" style="margin-bottom:0;">사용자 추가 경로 포인트 (스팟 사이 위치 지정 · 수정 · 순서변경 · 삭제)</span>
+          </div>
+          <div id="createRoutePointsList"></div>
+        </div>
+      </div>
+
       <div class="section-head-row">
-        <span class="section-title" style="margin-bottom:0;">초기 스팟 목록 (상세 좌표·실사 사진 미세조정은 [2. 코스 수정/삭제]에서 가능)</span>
+        <span class="section-title" style="margin-bottom:0;">초기 스팟 목록</span>
         <button id="createAddSpotBtn" class="emerald" type="button">+ 스팟 추가</button>
       </div>
       <div id="createSpotsList"></div>
@@ -1074,16 +1299,16 @@ const HTML_UI = `<!doctype html>
       <div class="toolbar">
         <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
         <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
-        <button id="goManageFromCreateBtn" class="emerald" type="button">2. 스팟 좌표·실사 사진 수정으로 →</button>
+        <button id="goManageFromCreateBtn" class="emerald" type="button">2. 지도·좌표·실사 사진 수정으로 →</button>
         <button id="goTtsFromCreateBtn" class="secondary" type="button">3. 시나리오 및 TTS 생성으로 →</button>
       </div>
     </div>
   </div>
 
-  <!-- 탭 2: 코스 수정/삭제 (코스 기본정보 + 스팟 좌표·실사 사진 설정) -->
+  <!-- 탭 2: 코스 수정/삭제 -->
   <div id="courseManageView" class="hidden">
     <div class="card">
-      <div class="section-title">코스 선택 및 기본정보 · 스팟 좌표 · 실사 사진 수정</div>
+      <div class="section-title">코스 선택 및 기본정보 · 지도/경로 포인트 · 스팟 좌표 · 실사 사진 수정</div>
       <div class="grid-2">
         <div>
           <label for="manageCourseSelect">코스 선택</label>
@@ -1108,7 +1333,7 @@ const HTML_UI = `<!doctype html>
             <input id="editCourseSubtitleInput" type="text" />
           </div>
           <div>
-            <label for="editCourseRegionInput">지역</label>
+            <label for="editCourseRegionInput">지역 (국내→네이버 지도 / 해외→Leaflet 자동 전환)</label>
             <input id="editCourseRegionInput" type="text" />
           </div>
           <div>
@@ -1129,6 +1354,37 @@ const HTML_UI = `<!doctype html>
         </div>
         <img id="editCourseCoverPreview" class="thumb" alt="수정 코스 대표 사진" />
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
+
+        <!-- 탭 2 지도 & 경로 추가 포인트 -->
+        <div class="map-panel">
+          <div class="map-top-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.9rem;">🗺️ 실제 도보 경로 지도 & 경로 포인트 수정</strong>
+              <span id="manageMapEngineBadge" class="badge naver">지도 엔진 확인 중</span>
+              <span id="manageWalkStatsBadge" class="badge">도보 경로 계산 대기</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="manageMapEngineOverride" style="width:auto;padding:6px 10px;font-size:0.82rem;">
+                <option value="auto">자동 (국내: 네이버 / 해외: Leaflet)</option>
+                <option value="naver">강제: 네이버 지도 (국내)</option>
+                <option value="leaflet">강제: Leaflet (해외/OSM)</option>
+              </select>
+              <button id="manageClickAddModeBtn" class="secondary" type="button">📍 지도 클릭으로 경로 포인트 추가: OFF</button>
+              <button id="manageAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
+              <button id="manageFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
+            </div>
+          </div>
+          <div id="manageMapCanvas" class="map-canvas"></div>
+          <div id="manageMapNotice" class="map-notice"></div>
+          <div id="manageOrderedSeqPreview" class="ordered-seq-preview"></div>
+
+          <div class="route-pts-box">
+            <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
+              <span class="section-title" style="margin-bottom:0;">사용자 추가 경로 포인트 (스팟 사이 위치 지정 · 수정 · 순서변경 · 삭제)</span>
+            </div>
+            <div id="manageRoutePointsList"></div>
+          </div>
+        </div>
 
         <div class="section-head-row">
           <span class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
@@ -1254,6 +1510,9 @@ let activeCourseBundle = null;
 let editingBundle = null;
 let scenarioDirty = false;
 
+let createClickAddMode = false;
+let manageClickAddMode = false;
+
 const DEFAULT_COURSE_COVER = ${JSON.stringify(DEFAULT_COURSE_COVER_DATA_URL)};
 const SPOT_PALETTE = [
   { bg1: '#1d4ed8', bg2: '#312e81', tag: 'SPOT' },
@@ -1337,6 +1596,143 @@ function makeEmptySpot(id, index, lat, lng, imageUrl = '') {
   };
 }
 
+function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  const ex = px - projX;
+  const ey = py - projY;
+  return ex * ex + ey * ey;
+}
+
+function suggestInsertAfterSpotOrder(spots, lat, lng) {
+  const validSpots = (Array.isArray(spots) ? spots : []).filter(
+    (s) => Number.isFinite(Number(s?.lat)) && Number.isFinite(Number(s?.lng))
+  );
+  if (validSpots.length <= 1) return validSpots.length;
+
+  let bestAfterOrder = validSpots.length - 1;
+  let minDist = Infinity;
+
+  for (let i = 0; i < validSpots.length - 1; i += 1) {
+    const a = validSpots[i];
+    const b = validSpots[i + 1];
+    const d = pointToSegmentDistSq(
+      Number(lng),
+      Number(lat),
+      Number(a.lng),
+      Number(a.lat),
+      Number(b.lng),
+      Number(b.lat)
+    );
+    if (d < minDist) {
+      minDist = d;
+      bestAfterOrder = i + 1;
+    }
+  }
+
+  const first = validSpots[0];
+  const distToFirst =
+    Math.pow(Number(lng) - Number(first.lng), 2) + Math.pow(Number(lat) - Number(first.lat), 2);
+  if (distToFirst < minDist * 0.45) {
+    return 0;
+  }
+  return bestAfterOrder;
+}
+
+function makeRoutePoint(index, lat, lng, spots = [], label = '', note = '', insertAfterSpotOrder = null) {
+  const maxOrder = Array.isArray(spots) ? spots.length : 0;
+  const afterOrder =
+    insertAfterSpotOrder !== null && insertAfterSpotOrder !== undefined && Number.isFinite(Number(insertAfterSpotOrder))
+      ? Math.max(0, Math.min(maxOrder, Math.floor(Number(insertAfterSpotOrder))))
+      : suggestInsertAfterSpotOrder(spots, lat, lng);
+
+  return {
+    id: 'rp-' + Date.now().toString(36) + '-' + (index + 1),
+    label: label || ('경로 포인트 ' + (index + 1)),
+    note: note || '',
+    lat: Number(Number(lat).toFixed(6)),
+    lng: Number(Number(lng).toFixed(6)),
+    insertAfterSpotOrder: afterOrder,
+  };
+}
+
+function buildOrderedWaypoints(spots, routePoints) {
+  const safeSpots = Array.isArray(spots) ? spots : [];
+  const safeRps = Array.isArray(routePoints) ? routePoints : [];
+  const maxSpotOrder = safeSpots.length;
+
+  const buckets = new Map();
+  for (let i = 0; i <= maxSpotOrder; i += 1) {
+    buckets.set(i, []);
+  }
+
+  safeRps.forEach((rp, idx) => {
+    const rawOrder = rp.insertAfterSpotOrder;
+    const targetOrder =
+      rawOrder !== undefined && rawOrder !== null && Number.isFinite(Number(rawOrder))
+        ? Math.max(0, Math.min(maxSpotOrder, Math.floor(Number(rawOrder))))
+        : maxSpotOrder;
+    rp.insertAfterSpotOrder = targetOrder;
+    buckets.get(targetOrder).push({ rp, idx });
+  });
+
+  const ordered = [];
+
+  for (const { rp, idx } of buckets.get(0)) {
+    const lat = Number(rp.lat);
+    const lng = Number(rp.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      ordered.push({
+        kind: 'route',
+        routeIdx: idx,
+        title: 'P' + (idx + 1) + ' (' + (rp.label || ('경로 ' + (idx + 1))) + ')',
+        lat,
+        lng,
+      });
+    }
+  }
+
+  safeSpots.forEach((sp, sIdx) => {
+    const lat = Number(sp.lat ?? sp.coords?.latitude);
+    const lng = Number(sp.lng ?? sp.coords?.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      ordered.push({
+        kind: 'spot',
+        spotIdx: sIdx,
+        title: '스팟#' + (sIdx + 1) + ' ' + (sp.name || ('지점 ' + (sIdx + 1))),
+        lat,
+        lng,
+      });
+    }
+    const afterList = buckets.get(sIdx + 1) || [];
+    for (const { rp, idx } of afterList) {
+      const rLat = Number(rp.lat);
+      const rLng = Number(rp.lng);
+      if (Number.isFinite(rLat) && Number.isFinite(rLng)) {
+        ordered.push({
+          kind: 'route',
+          routeIdx: idx,
+          title: 'P' + (idx + 1) + ' (' + (rp.label || ('경로 ' + (idx + 1))) + ')',
+          lat: rLat,
+          lng: rLng,
+        });
+      }
+    }
+  });
+
+  return ordered;
+}
+
 function createFreshCreateState() {
   return {
     id: '',
@@ -1349,6 +1745,7 @@ function createFreshCreateState() {
     trailheadLng: 129.0834,
     coverImageUrl: DEFAULT_COURSE_COVER,
     coverCandidates: [],
+    routePoints: [],
     spots: [makeEmptySpot('spot-1', 0, 35.2112, 129.0834)],
   };
 }
@@ -1381,6 +1778,16 @@ const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
 const createResetCoverBtn = document.getElementById('createResetCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
+const createMapEngineBadge = document.getElementById('createMapEngineBadge');
+const createWalkStatsBadge = document.getElementById('createWalkStatsBadge');
+const createMapEngineOverride = document.getElementById('createMapEngineOverride');
+const createClickAddModeBtn = document.getElementById('createClickAddModeBtn');
+const createAddRoutePtBtn = document.getElementById('createAddRoutePtBtn');
+const createFitMapBtn = document.getElementById('createFitMapBtn');
+const createMapCanvas = document.getElementById('createMapCanvas');
+const createMapNotice = document.getElementById('createMapNotice');
+const createOrderedSeqPreview = document.getElementById('createOrderedSeqPreview');
+const createRoutePointsList = document.getElementById('createRoutePointsList');
 const createSpotsList = document.getElementById('createSpotsList');
 
 // 탭 2 DOM
@@ -1395,6 +1802,16 @@ const editCourseCoverInput = document.getElementById('editCourseCoverInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
 const editCourseCoverPreview = document.getElementById('editCourseCoverPreview');
 const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPickerWrap');
+const manageMapEngineBadge = document.getElementById('manageMapEngineBadge');
+const manageWalkStatsBadge = document.getElementById('manageWalkStatsBadge');
+const manageMapEngineOverride = document.getElementById('manageMapEngineOverride');
+const manageClickAddModeBtn = document.getElementById('manageClickAddModeBtn');
+const manageAddRoutePtBtn = document.getElementById('manageAddRoutePtBtn');
+const manageFitMapBtn = document.getElementById('manageFitMapBtn');
+const manageMapCanvas = document.getElementById('manageMapCanvas');
+const manageMapNotice = document.getElementById('manageMapNotice');
+const manageOrderedSeqPreview = document.getElementById('manageOrderedSeqPreview');
+const manageRoutePointsList = document.getElementById('manageRoutePointsList');
 const manageSpotsList = document.getElementById('manageSpotsList');
 
 // 탭 3 DOM
@@ -1453,6 +1870,568 @@ function updatePreviewImage(imgEl, url, fallbackUrl) {
   }
   imgEl.src = trimmed;
   imgEl.classList.remove('hidden');
+}
+
+// ================= 국내(네이버) / 해외(Leaflet) 지도 엔진 판별 및 실제 도보 경로 =================
+const OVERSEAS_KEYWORDS = [
+  'japan', 'tokyo', 'kyoto', 'osaka', 'fukuoka', 'sapporo',
+  'usa', 'united states', 'new york', 'los angeles', 'san francisco', 'hawaii', 'guam',
+  'uk', 'london', 'france', 'paris', 'italy', 'rome', 'spain', 'madrid', 'barcelona',
+  'germany', 'berlin', 'munich', 'switzerland', 'zurich', 'austria', 'vienna',
+  'china', 'beijing', 'shanghai', 'taiwan', 'taipei', 'hong kong', 'macau',
+  'vietnam', 'danang', 'hanoi', 'ho chi minh', 'thailand', 'bangkok', 'chiang mai',
+  'singapore', 'malaysia', 'kuala lumpur', 'indonesia', 'bali', 'philippines', 'cebu',
+  'australia', 'sydney', 'melbourne', 'canada', 'vancouver', 'toronto',
+  '일본', '도쿄', '교토', '오사카', '후쿠오카', '삿포로',
+  '미국', '뉴욕', '로스앤젤레스', '샌프란시스코', '하와이', '괌',
+  '영국', '런던', '프랑스', '파리', '이탈리아', '로마', '스페인', '마드리드', '바르셀로나',
+  '독일', '베를린', '뮌헨', '스위스', '취리히', '오스트리아', '빈',
+  '중국', '베이징', '상하이', '대만', '타이베이', '홍콩', '마카오',
+  '베트남', '다낭', '하노이', '호치민', '태국', '방콕', '치앙마이',
+  '싱가포르', '말레이시아', '쿠알라룸푸르', '인도네시아', '발리', '필리핀', '세부',
+  '호주', '시드니', '멜버른', '캐나다', '밴쿠버', '토론토', '유럽', '해외',
+];
+
+function isDomesticCoord(lat, lng) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return true;
+  return nLat >= 32.8 && nLat <= 39.2 && nLng >= 124.0 && nLng <= 132.5;
+}
+
+function resolveMapEngine(overrideValue, regionText, lat, lng) {
+  if (overrideValue === 'naver' || overrideValue === 'leaflet') return overrideValue;
+  const reg = String(regionText || '').toLowerCase();
+  if (OVERSEAS_KEYWORDS.some((kw) => reg.includes(kw))) return 'leaflet';
+  if (!isDomesticCoord(lat, lng)) return 'leaflet';
+  return 'naver';
+}
+
+let naverSdkPromise = null;
+function ensureNaverMapsSdk() {
+  if (window.naver && window.naver.maps) return Promise.resolve(true);
+  const clientId = String(window.__NAVER_MAP_CLIENT_ID__ || '').trim();
+  if (!clientId) return Promise.resolve(false);
+  if (naverSdkPromise) return naverSdkPromise;
+
+  naverSdkPromise = new Promise((resolve) => {
+    const existing = document.getElementById('naver-maps-v3-script');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.naver && window.naver.maps)));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'naver-maps-v3-script';
+    script.async = true;
+    script.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' + encodeURIComponent(clientId);
+    script.onload = () => resolve(Boolean(window.naver && window.naver.maps));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return naverSdkPromise;
+}
+
+const clientWalkRouteCache = new Map();
+async function getPedestrianPolylineCoords(orderedWaypoints) {
+  if (!Array.isArray(orderedWaypoints) || orderedWaypoints.length < 2) {
+    return {
+      coords: (orderedWaypoints || []).map((w) => ({ lat: w.lat, lng: w.lng })),
+      distanceMeters: 0,
+      durationSeconds: 0,
+      engine: 'none',
+    };
+  }
+  const cacheKey = orderedWaypoints.map((w) => w.lat.toFixed(6) + ',' + w.lng.toFixed(6)).join(';');
+  if (clientWalkRouteCache.has(cacheKey)) {
+    return clientWalkRouteCache.get(cacheKey);
+  }
+  try {
+    const data = await postJson('/api/route/walking', {
+      waypoints: orderedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng })),
+    });
+    if (Array.isArray(data.coords) && data.coords.length >= 2) {
+      clientWalkRouteCache.set(cacheKey, data);
+      return data;
+    }
+  } catch {
+    // 폴백 처리
+  }
+  return {
+    coords: orderedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng })),
+    distanceMeters: 0,
+    durationSeconds: 0,
+    engine: 'direct-fallback',
+  };
+}
+
+// 지도 인스턴스 관리 (create / manage)
+const mapControllers = {
+  create: { leafletMap: null, layerGroup: null, naverMap: null, naverOverlays: [], naverClickListener: null, renderSeq: 0 },
+  manage: { leafletMap: null, layerGroup: null, naverMap: null, naverOverlays: [], naverClickListener: null, renderSeq: 0 },
+};
+
+function clearMapInstance(key) {
+  const ctrl = mapControllers[key];
+  if (!ctrl) return;
+  if (ctrl.leafletMap) {
+    ctrl.leafletMap.remove();
+    ctrl.leafletMap = null;
+    ctrl.layerGroup = null;
+  }
+  if (ctrl.naverMap) {
+    if (ctrl.naverClickListener && window.naver?.maps?.Event) {
+      window.naver.maps.Event.removeListener(ctrl.naverClickListener);
+      ctrl.naverClickListener = null;
+    }
+    ctrl.naverOverlays.forEach((ov) => {
+      if (ov && typeof ov.setMap === 'function') ov.setMap(null);
+    });
+    ctrl.naverOverlays = [];
+    ctrl.naverMap = null;
+  }
+}
+
+async function renderInteractiveCourseMap({
+  key,
+  canvasEl,
+  badgeEl,
+  statsBadgeEl,
+  noticeEl,
+  seqPreviewEl,
+  overrideValue,
+  regionText,
+  spots,
+  routePoints,
+  isAddMode,
+  onAddRoutePointAt,
+  onMoveSpotAt,
+  onMoveRoutePointAt,
+  fitTrigger = false,
+}) {
+  if (!canvasEl) return;
+  const ctrl = mapControllers[key];
+  ctrl.renderSeq += 1;
+  const currentSeq = ctrl.renderSeq;
+
+  const orderedWaypoints = buildOrderedWaypoints(spots, routePoints);
+  if (seqPreviewEl) {
+    seqPreviewEl.textContent =
+      orderedWaypoints.length > 0
+        ? '🚶 실제 이동 순서: ' + orderedWaypoints.map((w) => w.title).join(' → ')
+        : '이동 순서에 표시할 스팟이나 경로 포인트가 없습니다.';
+  }
+
+  const firstLat = Number(orderedWaypoints[0]?.lat ?? spots[0]?.lat ?? 35.2112);
+  const firstLng = Number(orderedWaypoints[0]?.lng ?? spots[0]?.lng ?? 129.0834);
+
+  let engine = resolveMapEngine(overrideValue, regionText, firstLat, firstLng);
+  let noticeMsg = '';
+
+  if (engine === 'naver') {
+    const ok = await ensureNaverMapsSdk();
+    if (currentSeq !== ctrl.renderSeq) return;
+    if (!ok) {
+      engine = 'leaflet';
+      noticeMsg = '네이버 지도 Client ID(NAVER_CLIENT_ID)가 미설정되었거나 SDK 로드에 실패해 Leaflet(OSM)으로 표시 중입니다.';
+    } else {
+      noticeMsg = '국내 지도: 네이버 지도(Naver Maps v3) 활성 · 실제 도보 도로·보행로 경로 탐색 적용됨';
+    }
+  } else {
+    noticeMsg = '해외 지도: Leaflet (OpenStreetMap) 활성 · 실제 도보 도로·보행로 경로 탐색 적용됨';
+  }
+
+  if (badgeEl) {
+    badgeEl.className = 'badge ' + (engine === 'naver' ? 'naver' : 'leaflet');
+    badgeEl.textContent = engine === 'naver' ? '네이버 지도 (국내)' : 'Leaflet 지도 (해외)';
+  }
+  if (noticeEl) {
+    noticeEl.textContent =
+      noticeMsg + (isAddMode ? ' | 📍 지도 클릭 추가 모드 ON: 원하는 위치를 클릭하면 가장 가까운 스팟 구간 사이에 자동 삽입됩니다.' : '');
+  }
+  if (statsBadgeEl) {
+    statsBadgeEl.textContent = orderedWaypoints.length >= 2 ? '도보 경로 탐색 중...' : '경유지 2개 이상 필요';
+  }
+
+  const walkResult = await getPedestrianPolylineCoords(orderedWaypoints);
+  if (currentSeq !== ctrl.renderSeq) return;
+
+  if (statsBadgeEl) {
+    if (orderedWaypoints.length < 2) {
+      statsBadgeEl.textContent = '경유지 2개 이상 필요';
+    } else if (walkResult.engine === 'direct-fallback') {
+      statsBadgeEl.textContent = '보행로 서버 지연 (직선 임시 표시)';
+    } else {
+      const distText =
+        walkResult.distanceMeters >= 1000
+          ? (walkResult.distanceMeters / 1000).toFixed(2) + ' km'
+          : walkResult.distanceMeters + ' m';
+      const minText = Math.max(1, Math.round((walkResult.durationSeconds || 0) / 60)) + '분';
+      statsBadgeEl.textContent = '실제 도보 경로: ' + distText + ' (약 ' + minText + ')';
+    }
+  }
+
+  const walkCoords = walkResult.coords || [];
+  const centerLat = orderedWaypoints[0]?.lat ?? firstLat;
+  const centerLng = orderedWaypoints[0]?.lng ?? firstLng;
+
+  if (engine === 'naver' && window.naver && window.naver.maps) {
+    if (ctrl.leafletMap) {
+      ctrl.leafletMap.remove();
+      ctrl.leafletMap = null;
+      ctrl.layerGroup = null;
+    }
+
+    const nMaps = window.naver.maps;
+    if (!ctrl.naverMap) {
+      ctrl.naverMap = new nMaps.Map(canvasEl, {
+        center: new nMaps.LatLng(centerLat, centerLng),
+        zoom: 15,
+      });
+    }
+    const nMap = ctrl.naverMap;
+
+    if (ctrl.naverClickListener) {
+      nMaps.Event.removeListener(ctrl.naverClickListener);
+      ctrl.naverClickListener = null;
+    }
+    ctrl.naverClickListener = nMaps.Event.addListener(nMap, 'click', (e) => {
+      if (!isAddMode || !e?.coord) return;
+      onAddRoutePointAt(Number(e.coord.lat().toFixed(6)), Number(e.coord.lng().toFixed(6)));
+    });
+
+    ctrl.naverOverlays.forEach((ov) => {
+      if (ov && typeof ov.setMap === 'function') ov.setMap(null);
+    });
+    ctrl.naverOverlays = [];
+
+    const allBoundsPts = [];
+
+    (spots || []).forEach((sp, idx) => {
+      const lat = Number(sp.lat);
+      const lng = Number(sp.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const ll = new nMaps.LatLng(lat, lng);
+      allBoundsPts.push(ll);
+
+      const marker = new nMaps.Marker({
+        position: ll,
+        map: nMap,
+        draggable: true,
+        title: (idx + 1) + '. ' + (sp.name || ('스팟 ' + (idx + 1))),
+        icon: {
+          content:
+            '<div style="background:#1d4ed8;color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
+            (idx + 1) +
+            '</div>',
+          anchor: new nMaps.Point(14, 14),
+        },
+      });
+      nMaps.Event.addListener(marker, 'dragend', () => {
+        const pos = marker.getPosition();
+        onMoveSpotAt(idx, Number(pos.lat().toFixed(6)), Number(pos.lng().toFixed(6)));
+      });
+      ctrl.naverOverlays.push(marker);
+    });
+
+    (routePoints || []).forEach((rp, idx) => {
+      const lat = Number(rp.lat);
+      const lng = Number(rp.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const ll = new nMaps.LatLng(lat, lng);
+      allBoundsPts.push(ll);
+
+      const marker = new nMaps.Marker({
+        position: ll,
+        map: nMap,
+        draggable: true,
+        title: '경로 P' + (idx + 1) + ': ' + (rp.label || ''),
+        icon: {
+          content:
+            '<div style="background:#059669;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
+            (idx + 1) +
+            '</div>',
+          anchor: new nMaps.Point(13, 12),
+        },
+      });
+      nMaps.Event.addListener(marker, 'dragend', () => {
+        const pos = marker.getPosition();
+        onMoveRoutePointAt(idx, Number(pos.lat().toFixed(6)), Number(pos.lng().toFixed(6)));
+      });
+      ctrl.naverOverlays.push(marker);
+    });
+
+    const polyLatLngs = walkCoords.map((c) => {
+      const ll = new nMaps.LatLng(c.lat, c.lng);
+      allBoundsPts.push(ll);
+      return ll;
+    });
+
+    if (polyLatLngs.length >= 2) {
+      const polyline = new nMaps.Polyline({
+        path: polyLatLngs,
+        strokeColor: '#2563eb',
+        strokeWeight: 5,
+        strokeOpacity: 0.88,
+        map: nMap,
+      });
+      ctrl.naverOverlays.push(polyline);
+    }
+
+    if (fitTrigger && allBoundsPts.length > 0) {
+      const bounds = new nMaps.LatLngBounds();
+      allBoundsPts.forEach((ll) => bounds.extend(ll));
+      nMap.fitBounds(bounds);
+    } else if (allBoundsPts.length > 0) {
+      nMap.setCenter(allBoundsPts[0]);
+    }
+    return;
+  }
+
+  // Leaflet 경로
+  if (ctrl.naverMap) {
+    clearMapInstance(key);
+  }
+  if (!window.L) return;
+
+  if (!ctrl.leafletMap) {
+    const lMap = window.L.map(canvasEl).setView([centerLat, centerLng], 15);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(lMap);
+    const layerGroup = window.L.layerGroup().addTo(lMap);
+
+    lMap.on('click', (e) => {
+      if (!lMap._isAddMode) return;
+      if (typeof lMap._onAddRoutePointAt === 'function') {
+        lMap._onAddRoutePointAt(Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6)));
+      }
+    });
+
+    ctrl.leafletMap = lMap;
+    ctrl.layerGroup = layerGroup;
+  }
+
+  const lMap = ctrl.leafletMap;
+  const layerGroup = ctrl.layerGroup;
+  lMap._isAddMode = Boolean(isAddMode);
+  lMap._onAddRoutePointAt = onAddRoutePointAt;
+  layerGroup.clearLayers();
+
+  const boundsPairs = [];
+
+  (spots || []).forEach((sp, idx) => {
+    const lat = Number(sp.lat);
+    const lng = Number(sp.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    boundsPairs.push([lat, lng]);
+
+    const spotIcon = window.L.divIcon({
+      className: '',
+      html:
+        '<div style="background:#1d4ed8;color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
+        (idx + 1) +
+        '</div>',
+      iconSize: [28, 26],
+      iconAnchor: [14, 13],
+    });
+
+    const marker = window.L.marker([lat, lng], { icon: spotIcon, draggable: true })
+      .bindPopup('<strong>스팟 #' + (idx + 1) + '</strong><br/>' + (sp.name || '이름 없음'))
+      .addTo(layerGroup);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      onMoveSpotAt(idx, Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+    });
+  });
+
+  (routePoints || []).forEach((rp, idx) => {
+    const lat = Number(rp.lat);
+    const lng = Number(rp.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    boundsPairs.push([lat, lng]);
+
+    const rpIcon = window.L.divIcon({
+      className: '',
+      html:
+        '<div style="background:#059669;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
+        (idx + 1) +
+        '</div>',
+      iconSize: [28, 22],
+      iconAnchor: [14, 11],
+    });
+
+    const marker = window.L.marker([lat, lng], { icon: rpIcon, draggable: true })
+      .bindPopup('<strong>경로 P' + (idx + 1) + '</strong><br/>' + (rp.label || ''))
+      .addTo(layerGroup);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      onMoveRoutePointAt(idx, Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+    });
+  });
+
+  const walkPairs = walkCoords.map((c) => {
+    boundsPairs.push([c.lat, c.lng]);
+    return [c.lat, c.lng];
+  });
+
+  if (walkPairs.length >= 2) {
+    window.L.polyline(walkPairs, { color: '#2563eb', weight: 5, opacity: 0.88 }).addTo(layerGroup);
+  }
+
+  setTimeout(() => {
+    lMap.invalidateSize();
+    if (fitTrigger && boundsPairs.length > 0) {
+      lMap.fitBounds(window.L.latLngBounds(boundsPairs), { padding: [24, 24] });
+    }
+  }, 60);
+}
+
+// ================= 사용자 경로 추가 포인트 리스트 렌더러 (스팟 사이 순서 지정 포함) =================
+function buildInsertPositionOptions(selectEl, spots, currentValue) {
+  selectEl.innerHTML = '';
+  const safeSpots = Array.isArray(spots) ? spots : [];
+
+  const optStart = document.createElement('option');
+  optStart.value = '0';
+  optStart.textContent = safeSpots[0]
+    ? '출발 전 (스팟 #1 ' + (safeSpots[0].name || '지점 1') + ' 앞)'
+    : '출발 전 (맨 앞)';
+  selectEl.appendChild(optStart);
+
+  safeSpots.forEach((sp, sIdx) => {
+    const nextSp = safeSpots[sIdx + 1];
+    const opt = document.createElement('option');
+    opt.value = String(sIdx + 1);
+    const curName = '#' + (sIdx + 1) + ' ' + (sp.name || ('스팟 ' + (sIdx + 1)));
+    if (nextSp) {
+      const nextName = '#' + (sIdx + 2) + ' ' + (nextSp.name || ('스팟 ' + (sIdx + 2)));
+      opt.textContent = curName + ' → ' + nextName + ' 사이';
+    } else {
+      opt.textContent = curName + ' 뒤 (마지막)';
+    }
+    selectEl.appendChild(opt);
+  });
+
+  const clamped = Math.max(0, Math.min(safeSpots.length, Number(currentValue ?? safeSpots.length)));
+  selectEl.value = String(clamped);
+}
+
+function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeCallback) {
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  if (!Array.isArray(routePointsArray) || routePointsArray.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = '추가된 경로 포인트가 없습니다. [+ 경로 포인트 추가] 또는 지도 클릭 모드로 포인트를 추가하세요.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  routePointsArray.forEach((rp, idx) => {
+    const row = document.createElement('div');
+    row.className = 'route-pt-row';
+
+    const tag = document.createElement('strong');
+    tag.textContent = 'P' + (idx + 1);
+
+    const posSelect = document.createElement('select');
+    posSelect.title = '스팟 사이 삽입 순서 선택';
+    buildInsertPositionOptions(posSelect, spotsArray, rp.insertAfterSpotOrder);
+    rp.insertAfterSpotOrder = Number(posSelect.value);
+    posSelect.addEventListener('change', (e) => {
+      rp.insertAfterSpotOrder = Number(e.target.value);
+      onChangeCallback(false);
+    });
+
+    const labelInp = document.createElement('input');
+    labelInp.type = 'text';
+    labelInp.placeholder = '포인트명 (예: 성곽 꺾임목)';
+    labelInp.value = rp.label || '';
+    labelInp.addEventListener('input', (e) => {
+      rp.label = e.target.value;
+      onChangeCallback(false);
+    });
+
+    const noteInp = document.createElement('input');
+    noteInp.type = 'text';
+    noteInp.placeholder = '경로 메모 (선택)';
+    noteInp.value = rp.note || '';
+    noteInp.addEventListener('input', (e) => {
+      rp.note = e.target.value;
+    });
+
+    const latInp = document.createElement('input');
+    latInp.type = 'number';
+    latInp.step = '0.000001';
+    latInp.value = String(rp.lat ?? '');
+    latInp.addEventListener('change', (e) => {
+      const v = Number(e.target.value);
+      if (Number.isFinite(v)) {
+        rp.lat = Number(v.toFixed(6));
+        onChangeCallback(false);
+      }
+    });
+
+    const lngInp = document.createElement('input');
+    lngInp.type = 'number';
+    lngInp.step = '0.000001';
+    lngInp.value = String(rp.lng ?? '');
+    lngInp.addEventListener('change', (e) => {
+      const v = Number(e.target.value);
+      if (Number.isFinite(v)) {
+        rp.lng = Number(v.toFixed(6));
+        onChangeCallback(false);
+      }
+    });
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'secondary';
+    upBtn.style.cssText = 'padding:6px 8px;font-size:0.78rem;';
+    upBtn.textContent = '↑';
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', () => {
+      const tmp = routePointsArray[idx - 1];
+      routePointsArray[idx - 1] = routePointsArray[idx];
+      routePointsArray[idx] = tmp;
+      onChangeCallback(true);
+    });
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'secondary';
+    downBtn.style.cssText = 'padding:6px 8px;font-size:0.78rem;';
+    downBtn.textContent = '↓';
+    downBtn.disabled = idx === routePointsArray.length - 1;
+    downBtn.addEventListener('click', () => {
+      const tmp = routePointsArray[idx + 1];
+      routePointsArray[idx + 1] = routePointsArray[idx];
+      routePointsArray[idx] = tmp;
+      onChangeCallback(true);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'danger';
+    delBtn.style.cssText = 'padding:6px 8px;font-size:0.78rem;';
+    delBtn.textContent = '삭제';
+    delBtn.addEventListener('click', () => {
+      routePointsArray.splice(idx, 1);
+      onChangeCallback(true);
+    });
+
+    actions.append(upBtn, downBtn, delBtn);
+    row.append(tag, posSelect, labelInp, noteInp, latInp, lngInp, actions);
+    listEl.appendChild(row);
+  });
 }
 
 function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl) {
@@ -1536,7 +2515,13 @@ function switchMainTab(tab, preferredCourseId = '') {
   ttsStudioView.classList.toggle('hidden', tab !== 'tts');
 
   const targetId = preferredCourseId || activeCourseBundle?.course?.id || editingBundle?.course?.id || courseSelect.value || '';
-  if (tab === 'manage') populateManageSelect(targetId);
+  if (tab === 'create') {
+    refreshCreateMap(false, true);
+  }
+  if (tab === 'manage') {
+    populateManageSelect(targetId);
+    refreshManageMap(false, true);
+  }
   if (tab === 'tts' && targetId && coursesData.some((b) => b.course.id === targetId)) {
     if (courseSelect.value !== targetId) {
       courseSelect.value = targetId;
@@ -1552,6 +2537,82 @@ tabManageBtn.addEventListener('click', () => switchMainTab('manage'));
 tabTtsBtn.addEventListener('click', () => switchMainTab('tts'));
 
 // ================= 탭 1: 코스 생성 =================
+function refreshCreateMap(fitTrigger = false, rebuildRouteList = true) {
+  if (!Array.isArray(createState.routePoints)) createState.routePoints = [];
+  if (rebuildRouteList) {
+    renderRoutePointsEditor(createRoutePointsList, createState.routePoints, createState.spots, (needListRebuild) => {
+      refreshCreateMap(false, needListRebuild);
+    });
+  }
+
+  renderInteractiveCourseMap({
+    key: 'create',
+    canvasEl: createMapCanvas,
+    badgeEl: createMapEngineBadge,
+    statsBadgeEl: createWalkStatsBadge,
+    noticeEl: createMapNotice,
+    seqPreviewEl: createOrderedSeqPreview,
+    overrideValue: createMapEngineOverride.value,
+    regionText: createRegionInput.value,
+    spots: createState.spots,
+    routePoints: createState.routePoints,
+    isAddMode: createClickAddMode,
+    fitTrigger,
+    onAddRoutePointAt: (lat, lng) => {
+      createState.routePoints.push(makeRoutePoint(createState.routePoints.length, lat, lng, createState.spots));
+      refreshCreateMap(false, true);
+    },
+    onMoveSpotAt: (idx, lat, lng) => {
+      if (!createState.spots[idx]) return;
+      createState.spots[idx].lat = lat;
+      createState.spots[idx].lng = lng;
+      renderCreateSpots();
+      refreshCreateMap(false, false);
+    },
+    onMoveRoutePointAt: (idx, lat, lng) => {
+      if (!createState.routePoints[idx]) return;
+      createState.routePoints[idx].lat = lat;
+      createState.routePoints[idx].lng = lng;
+      refreshCreateMap(false, true);
+    },
+  });
+}
+
+createMapEngineOverride.addEventListener('change', () => refreshCreateMap(true, false));
+createRegionInput.addEventListener('input', () => refreshCreateMap(false, false));
+createFitMapBtn.addEventListener('click', () => refreshCreateMap(true, false));
+
+createClickAddModeBtn.addEventListener('click', () => {
+  createClickAddMode = !createClickAddMode;
+  createClickAddModeBtn.className = createClickAddMode ? 'active-toggle' : 'secondary';
+  createClickAddModeBtn.textContent = '📍 지도 클릭으로 경로 포인트 추가: ' + (createClickAddMode ? 'ON' : 'OFF');
+  refreshCreateMap(false, false);
+});
+
+createAddRoutePtBtn.addEventListener('click', () => {
+  const sLen = createState.spots.length;
+  let newLat = 35.2112;
+  let newLng = 129.0834;
+  let defaultAfterOrder = sLen;
+
+  if (sLen >= 2) {
+    const a = createState.spots[sLen - 2];
+    const b = createState.spots[sLen - 1];
+    newLat = (Number(a.lat) + Number(b.lat)) / 2;
+    newLng = (Number(a.lng) + Number(b.lng)) / 2;
+    defaultAfterOrder = sLen - 1;
+  } else if (sLen === 1) {
+    newLat = Number(createState.spots[0].lat) + 0.0008;
+    newLng = Number(createState.spots[0].lng) + 0.0009;
+    defaultAfterOrder = 1;
+  }
+
+  createState.routePoints.push(
+    makeRoutePoint(createState.routePoints.length, newLat, newLng, createState.spots, '', '', defaultAfterOrder)
+  );
+  refreshCreateMap(false, true);
+});
+
 function syncCreateFromInputs() {
   createState.title = createTitleInput.value.trim();
   const rawId = createIdInput.value.trim();
@@ -1579,6 +2640,7 @@ function applyCreateStateToInputs() {
     updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
   });
   renderCreateSpots();
+  refreshCreateMap(true, true);
 }
 
 function renderCreateSpots() {
@@ -1586,10 +2648,19 @@ function renderCreateSpots() {
   createSpotsList.innerHTML = '';
   createState.spots.forEach((sp, idx) => {
     createSpotsList.appendChild(
-      createSpotEditorRow(sp, idx, createState.spots, createState.region, () => {
-        createState.spots.splice(idx, 1);
-        renderCreateSpots();
-      })
+      createSpotEditorRow(
+        sp,
+        idx,
+        createState.spots,
+        createState.region,
+        () => {
+          createState.spots.splice(idx, 1);
+          renderCreateSpots();
+          refreshCreateMap(false, true);
+        },
+        () => refreshCreateMap(false, false),
+        () => refreshCreateMap(false, true)
+      )
     );
   });
 }
@@ -1670,6 +2741,7 @@ document.getElementById('createAddSpotBtn').addEventListener('click', () => {
     )
   );
   renderCreateSpots();
+  refreshCreateMap(false, true);
 });
 
 generateConceptOutlineBtn.addEventListener('click', async () => {
@@ -1712,6 +2784,7 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
       trailheadLng: mappedSpots[0]?.lng ?? 129.0834,
       coverImageUrl: outline.coverImageUrl || mappedSpots[0]?.imageUrl || DEFAULT_COURSE_COVER,
       coverCandidates: [],
+      routePoints: [],
       spots: mappedSpots,
     };
     applyCreateStateToInputs();
@@ -1729,8 +2802,21 @@ document.getElementById('resetCreateBtn').addEventListener('click', () => {
   applyCreateStateToInputs();
 });
 
-function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, spots, intro }) {
+function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, spots, routePoints, intro }) {
   ensureDistinctSpotCoords(spots, 35.2112, 129.0834);
+  const maxSpotOrder = spots.length;
+  const cleanRoutePoints = (Array.isArray(routePoints) ? routePoints : []).map((rp, idx) => ({
+    id: rp.id || ('rp-' + (idx + 1)),
+    label: (rp.label || ('경로 포인트 ' + (idx + 1))).trim(),
+    note: (rp.note || '').trim(),
+    lat: Number(Number(rp.lat).toFixed(6)),
+    lng: Number(Number(rp.lng).toFixed(6)),
+    insertAfterSpotOrder: Math.max(
+      0,
+      Math.min(maxSpotOrder, Math.floor(Number(rp.insertAfterSpotOrder ?? maxSpotOrder)))
+    ),
+  }));
+
   const normalizedStops = spots.map((s, i) => {
     const spotName = (s.name || ('스팟 ' + (i + 1))).trim();
     return {
@@ -1751,8 +2837,8 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
     };
   });
 
-  const firstLat = normalizedStops[0]?.coords?.latitude ?? 35.2112;
-  const firstLng = normalizedStops[0]?.coords?.longitude ?? 129.0834;
+  const firstLat = normalizedStops[0]?.coords?.latitude ?? cleanRoutePoints[0]?.lat ?? 35.2112;
+  const firstLng = normalizedStops[0]?.coords?.longitude ?? cleanRoutePoints[0]?.lng ?? 129.0834;
 
   return {
     course: {
@@ -1767,11 +2853,16 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       totalWalkMinutes: Number(totalWalkMinutes) || 60,
       trailheadName: normalizedStops[0]?.name || title,
       trailheadCoords: { latitude: firstLat, longitude: firstLng },
+      routePoints: cleanRoutePoints,
     },
-    intro: intro || {
-      id: id + '-intro',
-      name: title + ' 인트로',
-      scripts: { story: { title: title + ' 안내', body: ((subtitle || title).trim()) + ' 도보 해설을 시작합니다.' } },
+    routePoints: cleanRoutePoints,
+    intro: {
+      ...(intro || {
+        id: id + '-intro',
+        name: title + ' 인트로',
+        scripts: { story: { title: title + ' 안내', body: ((subtitle || title).trim()) + ' 도보 해설을 시작합니다.' } },
+      }),
+      routePoints: cleanRoutePoints,
     },
     stops: normalizedStops,
   };
@@ -1784,7 +2875,7 @@ async function saveNewCourse(goNextTab = '') {
   appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
   try {
     await postJson('/api/courses/save', payload);
-    appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개)');
+    appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
   } catch (e) {
@@ -1811,7 +2902,7 @@ document.getElementById('goTtsFromCreateBtn').addEventListener('click', async ()
 });
 
 // ================= 공통 스팟 좌표/실사 사진 편집 행 =================
-function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove) {
+function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange) {
   if (!Array.isArray(sp.photoCandidates)) sp.photoCandidates = [];
   const box = document.createElement('div');
   box.className = 'spot-item';
@@ -1837,7 +2928,10 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove) {
     inp.type = 'text';
     inp.placeholder = placeholder;
     inp.value = sp[key] || '';
-    inp.addEventListener('input', (e) => { sp[key] = e.target.value; });
+    inp.addEventListener('input', (e) => {
+      sp[key] = e.target.value;
+      if (key === 'name' && typeof onNameChange === 'function') onNameChange();
+    });
     return inp;
   };
 
@@ -1851,6 +2945,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove) {
       const val = Number(e.target.value);
       if (Number.isFinite(val)) sp[key] = val;
       titleSpan.textContent = '스팟 #' + (idx + 1) + ' (' + sp.lat + ', ' + sp.lng + ')';
+      if (typeof onCoordChange === 'function') onCoordChange();
     });
     return inp;
   };
@@ -1962,7 +3057,86 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove) {
   return box;
 }
 
-// ================= 탭 2: 코스 수정/삭제 (좌표·실사 사진 중심) =================
+// ================= 탭 2: 코스 수정/삭제 =================
+function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
+  if (!editingBundle) return;
+  if (!Array.isArray(editingBundle.routePoints)) editingBundle.routePoints = [];
+
+  if (rebuildRouteList) {
+    renderRoutePointsEditor(manageRoutePointsList, editingBundle.routePoints, editingBundle.stops, (needListRebuild) => {
+      refreshManageMap(false, needListRebuild);
+    });
+  }
+
+  renderInteractiveCourseMap({
+    key: 'manage',
+    canvasEl: manageMapCanvas,
+    badgeEl: manageMapEngineBadge,
+    statsBadgeEl: manageWalkStatsBadge,
+    noticeEl: manageMapNotice,
+    seqPreviewEl: manageOrderedSeqPreview,
+    overrideValue: manageMapEngineOverride.value,
+    regionText: editCourseRegionInput.value,
+    spots: editingBundle.stops,
+    routePoints: editingBundle.routePoints,
+    isAddMode: manageClickAddMode,
+    fitTrigger,
+    onAddRoutePointAt: (lat, lng) => {
+      editingBundle.routePoints.push(makeRoutePoint(editingBundle.routePoints.length, lat, lng, editingBundle.stops));
+      refreshManageMap(false, true);
+    },
+    onMoveSpotAt: (idx, lat, lng) => {
+      if (!editingBundle.stops[idx]) return;
+      editingBundle.stops[idx].lat = lat;
+      editingBundle.stops[idx].lng = lng;
+      renderManageSpots();
+      refreshManageMap(false, false);
+    },
+    onMoveRoutePointAt: (idx, lat, lng) => {
+      if (!editingBundle.routePoints[idx]) return;
+      editingBundle.routePoints[idx].lat = lat;
+      editingBundle.routePoints[idx].lng = lng;
+      refreshManageMap(false, true);
+    },
+  });
+}
+
+manageMapEngineOverride.addEventListener('change', () => refreshManageMap(true, false));
+editCourseRegionInput.addEventListener('input', () => refreshManageMap(false, false));
+manageFitMapBtn.addEventListener('click', () => refreshManageMap(true, false));
+
+manageClickAddModeBtn.addEventListener('click', () => {
+  manageClickAddMode = !manageClickAddMode;
+  manageClickAddModeBtn.className = manageClickAddMode ? 'active-toggle' : 'secondary';
+  manageClickAddModeBtn.textContent = '📍 지도 클릭으로 경로 포인트 추가: ' + (manageClickAddMode ? 'ON' : 'OFF');
+  refreshManageMap(false, false);
+});
+
+manageAddRoutePtBtn.addEventListener('click', () => {
+  if (!editingBundle) return;
+  const sLen = editingBundle.stops.length;
+  let newLat = 35.1796;
+  let newLng = 129.0756;
+  let defaultAfterOrder = sLen;
+
+  if (sLen >= 2) {
+    const a = editingBundle.stops[sLen - 2];
+    const b = editingBundle.stops[sLen - 1];
+    newLat = (Number(a.lat) + Number(b.lat)) / 2;
+    newLng = (Number(a.lng) + Number(b.lng)) / 2;
+    defaultAfterOrder = sLen - 1;
+  } else if (sLen === 1) {
+    newLat = Number(editingBundle.stops[0].lat) + 0.0008;
+    newLng = Number(editingBundle.stops[0].lng) + 0.0009;
+    defaultAfterOrder = 1;
+  }
+
+  editingBundle.routePoints.push(
+    makeRoutePoint(editingBundle.routePoints.length, newLat, newLng, editingBundle.stops, '', '', defaultAfterOrder)
+  );
+  refreshManageMap(false, true);
+});
+
 function populateManageSelect(preferredId) {
   manageCourseSelect.innerHTML = '';
   if (!coursesData.length) {
@@ -1988,12 +3162,19 @@ function loadCourseIntoManageEditor(courseId) {
     editingBundle = null;
     return;
   }
+  const loadedRoutePoints = Array.isArray(found.routePoints)
+    ? JSON.parse(JSON.stringify(found.routePoints))
+    : Array.isArray(found.course?.routePoints)
+      ? JSON.parse(JSON.stringify(found.course.routePoints))
+      : [];
+
   editingBundle = {
     course: {
       ...found.course,
       coverImageUrl: found.course.coverImageUrl || DEFAULT_COURSE_COVER,
       coverCandidates: [],
     },
+    routePoints: loadedRoutePoints,
     intro: found.intro ? JSON.parse(JSON.stringify(found.intro)) : { id: courseId + '-intro', name: (found.course.title || courseId) + ' 인트로', scripts: {} },
     stops: (found.stops || []).map((s, idx) => ({
       ...s,
@@ -2016,6 +3197,7 @@ function loadCourseIntoManageEditor(courseId) {
   updatePreviewImage(editCourseCoverPreview, editCourseCoverInput.value, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
   renderManageSpots();
+  refreshManageMap(true, true);
 }
 
 editCourseCoverInput.addEventListener('input', () => {
@@ -2065,10 +3247,19 @@ function renderManageSpots() {
   const regionCtx = editCourseRegionInput.value.trim() || editingBundle.course.region || '';
   editingBundle.stops.forEach((sp, idx) => {
     manageSpotsList.appendChild(
-      createSpotEditorRow(sp, idx, editingBundle.stops, regionCtx, () => {
-        editingBundle.stops.splice(idx, 1);
-        renderManageSpots();
-      })
+      createSpotEditorRow(
+        sp,
+        idx,
+        editingBundle.stops,
+        regionCtx,
+        () => {
+          editingBundle.stops.splice(idx, 1);
+          renderManageSpots();
+          refreshManageMap(false, true);
+        },
+        () => refreshManageMap(false, false),
+        () => refreshManageMap(false, true)
+      )
     );
   });
 }
@@ -2088,6 +3279,7 @@ document.getElementById('manageAddSpotBtn').addEventListener('click', () => {
     )
   );
   renderManageSpots();
+  refreshManageMap(false, true);
 });
 
 async function handleSaveEditedCourse() {
@@ -2104,13 +3296,14 @@ async function handleSaveEditedCourse() {
     totalWalkMinutes: editCourseWalkMinInput.value,
     coverImageUrl: editCourseCoverInput.value,
     spots: editingBundle.stops,
+    routePoints: editingBundle.routePoints,
     intro: editingBundle.intro,
   });
 
-  appendLog('[DB 수정 저장] "' + payload.course.title + '" 좌표·사진·정보 반영 중...');
+  appendLog('[DB 수정 저장] "' + payload.course.title + '" 좌표·경로포인트·사진 반영 중...');
   try {
     await postJson('/api/courses/save', payload);
-    appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟)');
+    appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
   } catch (e) {
@@ -2360,6 +3553,7 @@ async function saveScenariosToDb() {
       lat: Number(sp.coords?.latitude ?? sp.lat ?? 35.1796),
       lng: Number(sp.coords?.longitude ?? sp.lng ?? 129.0756),
     })),
+    routePoints: activeCourseBundle.routePoints || activeCourseBundle.course?.routePoints || [],
     intro: activeCourseBundle.intro,
   });
 
@@ -2689,6 +3883,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && urlPath === '/api/courses') {
       const bundles = await fetchAllCourseBundlesFromDb();
       return sendJson(res, 200, bundles);
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/route/walking') {
+      const { waypoints = [] } = await readJsonBody(req);
+      const routeData = await withTimeout(fetchPedestrianWalkingRoute(waypoints), 15000, '실제 도보 경로 탐색');
+      return sendJson(res, 200, routeData);
     }
 
     if (req.method === 'POST' && urlPath === '/api/photo/search') {
