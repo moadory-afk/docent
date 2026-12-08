@@ -212,8 +212,9 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
       fillOpacity: options?.fillOpacity,
     })),
     marker: (coords, options) => {
-      const icon = options?.icon as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] } | undefined;
+      const icon = options?.icon as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number]; className?: string } | undefined;
       const markerOptions: Record<string, unknown> = { position: point(coords) };
+      if (icon?.className === 'docent-user-pin') markerOptions.zIndex = 1000;
       if (icon?.html) {
         markerOptions.icon = toNaverIcon(icon);
       }
@@ -534,7 +535,7 @@ export function HeritageMap({
 
   // Update real-time user location marker & circle
   useEffect(() => {
-    const L = window.L;
+    const L = mapLibraryRef.current;
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
