@@ -77,7 +77,11 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 
 export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
   const supabase = getSupabase();
-  if (!supabase) return [];
+  if (!supabase) {
+    throw new Error(
+      'Supabase가 설정되지 않았습니다. EXPO_PUBLIC_SUPABASE_URL과 EXPO_PUBLIC_SUPABASE_ANON_KEY를 확인해 주세요.'
+    );
+  }
 
   const { data: courseRows, error: courseErr } = await supabase
     .from('courses')
@@ -85,14 +89,24 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     .eq('is_published', true)
     .order('created_at', { ascending: true });
 
-  if (courseErr || !courseRows || courseRows.length === 0) return [];
+  if (courseErr) {
+    throw new Error(`courses 조회 실패: ${courseErr.message}`);
+  }
+  if (!courseRows || courseRows.length === 0) {
+    return [];
+  }
 
   const { data: spotRows, error: spotErr } = await supabase
     .from('heritage_spots')
     .select('*')
     .order('order_num', { ascending: true });
 
-  if (spotErr || !spotRows) return [];
+  if (spotErr) {
+    throw new Error(`heritage_spots 조회 실패: ${spotErr.message}`);
+  }
+  if (!spotRows) {
+    throw new Error('heritage_spots 조회 결과가 없습니다.');
+  }
 
   const spotsByCourse = new Map<string, HeritagePoint[]>();
   for (const row of spotRows as SpotRow[]) {
