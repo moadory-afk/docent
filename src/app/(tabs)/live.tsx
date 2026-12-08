@@ -164,19 +164,35 @@ export default function LiveDocentScreen() {
             </View>
           </ImageBackground>
         ) : (
-          <HeritageMap
-            items={activeStops}
-            trailheadCoords={activeCourse.trailheadCoords}
-            currentCoords={currentCoords}
-            activeId={focusHeritage.id}
-            stamps={stamps}
-            notifyRadiusMeters={notifyRadiusMeters}
-            isSimMode={locationMode === 'sim'}
-            fullScreen
-            userHeading={gpsHeading}
-            onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
-            onSimMoveToCoords={setCustomSimCoords}
-          />
+          <View style={styles.mapContainer}>
+            <HeritageMap
+              items={activeStops}
+              trailheadCoords={activeCourse.trailheadCoords}
+              currentCoords={currentCoords}
+              activeId={focusHeritage.id}
+              stamps={stamps}
+              notifyRadiusMeters={notifyRadiusMeters}
+              isSimMode={locationMode === 'sim'}
+              fullScreen
+              userHeading={gpsHeading}
+              onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
+              onSimMoveToCoords={setCustomSimCoords}
+            />
+            <Pressable
+              onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
+              style={[styles.mapArrowBtn, styles.mapArrowLeft]}
+              accessibilityLabel="이전 스팟"
+            >
+              <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+            </Pressable>
+            <Pressable
+              onPress={moveToNextSimStop}
+              style={[styles.mapArrowBtn, styles.mapArrowRight]}
+              accessibilityLabel="다음 스팟"
+            >
+              <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+            </Pressable>
+          </View>
         )}
 
         {/* Top Floating Mode Switch: 지도 모드 | 포켓 모드 */}
@@ -255,16 +271,16 @@ export default function LiveDocentScreen() {
             <Text style={styles.swipeHint}>
               {expanded
                 ? '아래로 스와이프하여 접기'
-                : '위로 스와이프하여 코스 정보 보기'}
+                : '위로 스와이프하여 현재 스팟 정보 보기'}
             </Text>
           </Pressable>
 
           <View style={styles.sheetTitleRow}>
             <Text style={styles.sheetCourseTitle} numberOfLines={1}>
-              코스 정보: {activeCourse.title}
+              {focusHeritage.name}
             </Text>
             <Text style={styles.sheetCourseMeta}>
-              {activeStops.length}곳 · 약 {activeCourse.totalWalkMinutes}분
+              {formatDistance(nearestDistance)}
             </Text>
           </View>
         </View>
@@ -274,38 +290,31 @@ export default function LiveDocentScreen() {
           contentContainerStyle={styles.sheetContent}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sheetSubtitle}>{activeCourse.subtitle}</Text>
+          <Text style={styles.sheetSubtitle}>{focusHeritage.summary}</Text>
 
-          {activeStops.map((stop) => {
-            const isActive = stop.id === focusHeritage.id;
-            const isStamped = Boolean(stamps[stop.id]);
-            return (
-              <Pressable
-                key={stop.id}
-                onPress={() => router.push(`/heritage/${stop.id}`)}
-                style={[styles.stopRow, isActive && styles.stopRowActive]}
-              >
-                <View style={styles.stopNum}>
-                  <Text style={styles.stopNumText}>
-                    {isStamped ? '✓' : stop.order}
-                  </Text>
-                </View>
-                <View style={styles.stopInfo}>
-                  <Text style={styles.stopName} numberOfLines={1}>
-                    {stop.name}
-                  </Text>
-                  <Text style={styles.stopSummary} numberOfLines={1}>
-                    {stop.summary}
-                  </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={THEME.inkLight}
-                />
-              </Pressable>
-            );
-          })}
+          {focusHeritage.approachCue ? (
+            <View style={styles.cueBox}>
+              <Ionicons name="compass-outline" size={15} color={THEME.primary} />
+              <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.scriptBox}>
+            <Text style={styles.scriptTitle}>
+              {focusHeritage.scripts[persona].title}
+            </Text>
+            <Text style={styles.scriptBody}>
+              {focusHeritage.scripts[persona].body}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => router.push(`/heritage/${focusHeritage.id}`)}
+            style={styles.detailLinkBtn}
+          >
+            <Text style={styles.detailLinkText}>스팟 상세 · 체크리스트 보기</Text>
+            <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+          </Pressable>
         </ScrollView>
       </Animated.View>
     </View>
@@ -528,5 +537,73 @@ const styles = StyleSheet.create({
   stopSummary: {
     fontSize: 12,
     color: THEME.inkMuted,
+  },
+  mapContainer: {
+    flex: 1,
+    position: 'relative',
+  },
+  mapArrowBtn: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1000,
+  },
+  mapArrowLeft: {
+    left: 10,
+  },
+  mapArrowRight: {
+    right: 10,
+  },
+  cueBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    backgroundColor: THEME.primarySoft,
+    borderRadius: 12,
+    padding: 11,
+  },
+  cueText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: THEME.primary,
+    fontWeight: '600',
+  },
+  scriptBox: {
+    backgroundColor: THEME.bg,
+    borderRadius: 14,
+    padding: 13,
+    gap: 6,
+  },
+  scriptTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  scriptBody: {
+    fontSize: 13.5,
+    lineHeight: 21,
+    color: THEME.inkMuted,
+  },
+  detailLinkBtn: {
+    marginTop: 4,
+    backgroundColor: THEME.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  detailLinkText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });
