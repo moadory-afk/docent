@@ -123,10 +123,18 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
   const toNaverIcon = (value: unknown) => {
     const icon = value as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] } | undefined;
     if (!icon?.html) return value;
+    const width = icon.iconSize?.[0] ?? 0;
+    const height = icon.iconSize?.[1] ?? 0;
+    // Leaflet divIcons use [0, 0] with CSS transforms, but NAVER markers
+    // need a real hitbox or the content is not painted at all.
+    const renderedWidth = width > 0 ? width : 120;
+    const renderedHeight = height > 0 ? height : 80;
+    const anchorX = icon.iconAnchor?.[0] ?? (width > 0 ? width / 2 : renderedWidth / 2);
+    const anchorY = icon.iconAnchor?.[1] ?? (height > 0 ? height / 2 : renderedHeight / 2);
     return {
       content: icon.html,
-      size: new maps.Size(icon.iconSize?.[0] ?? 0, icon.iconSize?.[1] ?? 0),
-      anchor: new maps.Point(icon.iconAnchor?.[0] ?? 0, icon.iconAnchor?.[1] ?? 0),
+      size: new maps.Size(renderedWidth, renderedHeight),
+      anchor: new maps.Point(anchorX, anchorY),
     };
   };
   const wrapOverlay = (overlay: NaverOverlay, map?: NaverMapInstance): LeafletLayer => ({
