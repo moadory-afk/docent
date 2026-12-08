@@ -109,6 +109,9 @@ export default function MainHomeScreen() {
     speakHeritage,
     locationMode,
     setLocationMode,
+    remoteCoursesError,
+    syncCloudNow,
+    cloudSyncing,
   } = useDocent();
 
   const recommended =
@@ -198,6 +201,32 @@ export default function MainHomeScreen() {
             </Pressable>
           </View>
         </View>
+
+        {allCourses.length === 0 && remoteCoursesError ? (
+          <View style={styles.dataErrorCard}>
+            <View style={styles.dataErrorIcon}>
+              <Ionicons name="cloud-offline-outline" size={22} color="#9E472A" />
+            </View>
+            <View style={styles.dataErrorBody}>
+              <Text style={styles.dataErrorTitle}>답사 코스를 불러오지 못했습니다</Text>
+              <Text style={styles.dataErrorMessage}>{remoteCoursesError}</Text>
+              <BouncyPressable
+                onPress={() => void syncCloudNow()}
+                disabled={cloudSyncing}
+                style={styles.dataErrorRetry}
+              >
+                <Ionicons
+                  name="refresh"
+                  size={14}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.dataErrorRetryText}>
+                  {cloudSyncing ? '확인 중...' : '다시 확인'}
+                </Text>
+              </BouncyPressable>
+            </View>
+          </View>
+        ) : null}
 
         {/* Recommended Courses Carousel (max 5, horizontal swipe) */}
         <View style={styles.section}>
@@ -641,6 +670,54 @@ const styles = StyleSheet.create({
   section: {
     marginTop: 14,
     gap: 12,
+  },
+  dataErrorCard: {
+    marginHorizontal: 18,
+    marginTop: 14,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: '#FFF4EE',
+    borderWidth: 1,
+    borderColor: '#E8B39D',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  dataErrorIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFE2D5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dataErrorBody: {
+    flex: 1,
+    gap: 6,
+  },
+  dataErrorTitle: {
+    color: '#7D351F',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  dataErrorMessage: {
+    color: '#7D351F',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  dataErrorRetry: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#9E472A',
+  },
+  dataErrorRetryText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   sectionHeader: {
     paddingHorizontal: 18,
