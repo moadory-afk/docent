@@ -183,6 +183,7 @@ export default function LiveDocentScreen() {
         ) : (
           <HeritageMap
             items={activeStops}
+            routePoints={activeBundle.routePoints}
             trailheadCoords={activeCourse.trailheadCoords}
             currentCoords={currentCoords}
             activeId={focusHeritage.id}
