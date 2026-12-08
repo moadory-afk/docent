@@ -265,6 +265,7 @@ function loadLeaflet(): Promise<LeafletGlobal> {
 
 export function HeritageMap({
   items,
+  routePoints = [],
   trailheadCoords,
   currentCoords,
   activeId,
@@ -469,7 +470,21 @@ export function HeritageMap({
 
     const routeCoords: [number, number][] = [
       [trailheadCoords.latitude, trailheadCoords.longitude],
-      ...items.map((i): [number, number] => [i.coords.latitude, i.coords.longitude]),
+      ...items.flatMap((item): [number, number][] => [
+        [item.coords.latitude, item.coords.longitude],
+        ...routePoints
+          .filter((point) => point.insertAfterSpotOrder === item.order)
+          .map((point): [number, number] => [
+            point.coords.latitude,
+            point.coords.longitude,
+          ]),
+      ]),
+      ...routePoints
+        .filter((point) => point.insertAfterSpotOrder == null)
+        .map((point): [number, number] => [
+          point.coords.latitude,
+          point.coords.longitude,
+        ]),
     ];
 
     let routeCancelled = false;
@@ -550,10 +565,24 @@ export function HeritageMap({
       stopLayersRef.current.push(marker);
     });
 
+    routePoints.forEach((point, index) => {
+      const routeIcon = L.divIcon({
+        className: 'docent-route-pin',
+        html: `<div style="width:24px;height:24px;border-radius:12px;background:#7C3AED;color:#FFFFFF;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.28);transform:translate(-50%,-50%);">P${index + 1}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      const routeMarker = L.marker(
+        [point.coords.latitude, point.coords.longitude],
+        { icon: routeIcon }
+      ).addTo(map);
+      stopLayersRef.current.push(routeMarker);
+    });
+
     return () => {
       routeCancelled = true;
     };
-  }, [mapReady, items, trailheadCoords, activeId, stamps, courseMarkers]);
+  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers]);
 
   // Update real-time user location marker & circle
   useEffect(() => {
