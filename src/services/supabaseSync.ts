@@ -5,6 +5,7 @@ import {
   DocentPersona,
   HeritageCourseBundle,
   HeritagePoint,
+  HeritageRoutePoint,
 } from '@/types/heritage';
 
 export interface UserProfile {
@@ -168,6 +169,35 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     spotsByCourse.set(row.course_id, arr);
   }
 
+  const routePointsFromIntro = (intro: HeritagePoint | undefined): HeritageRoutePoint[] => {
+    const raw = (intro as HeritagePoint & { routePoints?: unknown })?.routePoints;
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((value, index) => {
+      const point = value as {
+        id?: unknown;
+        label?: unknown;
+        name?: unknown;
+        note?: unknown;
+        lat?: unknown;
+        lng?: unknown;
+        latitude?: unknown;
+        longitude?: unknown;
+        insertAfterSpotOrder?: unknown;
+      };
+      const latitude = Number(point.lat ?? point.latitude);
+      const longitude = Number(point.lng ?? point.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+      const order = Number(point.insertAfterSpotOrder);
+      return [{
+        id: String(point.id ?? `route-${index + 1}`),
+        label: String(point.label ?? point.name ?? `경로 포인트 ${index + 1}`),
+        note: String(point.note ?? ''),
+        coords: { latitude, longitude },
+        insertAfterSpotOrder: Number.isFinite(order) ? order : null,
+      }];
+    });
+  };
+
   const bundles: HeritageCourseBundle[] = [];
   for (const c of courseRows as CourseRow[]) {
     const stops = orderSpotsByRoute(spotsByCourse.get(c.id) ?? []);
@@ -199,6 +229,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       },
       intro: c.intro_json,
       stops,
+      routePoints: routePointsFromIntro(c.intro_json),
     });
   }
 
