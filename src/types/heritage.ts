@@ -28,6 +28,14 @@ export interface WalkingInterlude {
   body: string;
 }
 
+export interface HeritageRoutePoint {
+  id: string;
+  label: string;
+  note?: string;
+  coords: Coordinates;
+  insertAfterSpotOrder?: number | null;
+}
+
 export interface HeritagePoint {
   id: string;
   order: number;
@@ -85,4 +93,5 @@ export interface HeritageCourseBundle {
   course: CourseInfo;
   intro: HeritagePoint;
   stops: HeritagePoint[];
+  routePoints?: HeritageRoutePoint[];
 }
