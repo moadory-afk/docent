@@ -42,13 +42,6 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="explore"
-        options={{
-          href: null,
-          title: '코스 탐색',
-        }}
-      />
-      <Tabs.Screen
         name="live"
         options={{
           title: '투어 플레이',

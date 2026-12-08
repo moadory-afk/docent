@@ -23,6 +23,13 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
+            name="explore"
+            options={{
+              title: '코스 탐색',
+              headerBackTitle: '뒤로',
+            }}
+          />
+          <Stack.Screen
             name="nearby"
             options={{
               title: '지금 당신 곁에 문화유산',
