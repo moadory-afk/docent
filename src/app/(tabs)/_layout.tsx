@@ -45,6 +45,7 @@ export default function TabLayout() {
         name="live"
         options={{
           title: '투어 플레이',
+          headerShown: false,
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}

@@ -141,43 +141,18 @@ export default function LiveDocentScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Outside Map: Top Bar (지도 모드 | 포켓 모드 + 우측 GPS/가상 버튼) */}
-      <View style={styles.outerTopBar}>
-        <View style={styles.topSwitchPill}>
+      {/* Top Header Row: Home + Title + Right GPS/가상 Button */}
+      <View style={styles.customHeader}>
+        <View style={styles.headerLeftRow}>
           <Pressable
-            onPress={() => setPocketMode(false)}
-            style={[
-              styles.topSwitchBtn,
-              !pocketMode && styles.topSwitchBtnActive,
-            ]}
+            onPress={() => router.navigate('/')}
+            style={styles.homeIconBtn}
+            accessibilityLabel="홈으로"
           >
-            <Text
-              style={[
-                styles.topSwitchText,
-                !pocketMode && styles.topSwitchTextActive,
-              ]}
-            >
-              지도 모드
-            </Text>
+            <Ionicons name="home-outline" size={20} color={THEME.primary} />
           </Pressable>
-          <Pressable
-            onPress={() => setPocketMode(true)}
-            style={[
-              styles.topSwitchBtn,
-              pocketMode && styles.topSwitchBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.topSwitchText,
-                pocketMode && styles.topSwitchTextActive,
-              ]}
-            >
-              포켓 모드
-            </Text>
-          </Pressable>
+          <Text style={styles.headerTitle}>투어 플레이</Text>
         </View>
-
         <Pressable
           onPress={() =>
             setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
@@ -195,7 +170,7 @@ export default function LiveDocentScreen() {
         </Pressable>
       </View>
 
-      {/* Main Stage: Map Mode OR Pocket Mode */}
+      {/* Main Stage: Full-bleed Map Mode OR Pocket Mode */}
       <View style={styles.stageWrap}>
         {pocketMode ? (
           <ImageBackground
@@ -203,26 +178,7 @@ export default function LiveDocentScreen() {
             style={styles.pocketBg}
             imageStyle={styles.pocketBgImg}
           >
-            <View style={styles.pocketOverlay}>
-              <Text style={styles.pocketSpotSub}>
-                {activeCourse.title} · {bearingLabel}{' '}
-                {formatDistance(nearestDistance)}
-              </Text>
-              <Text style={styles.pocketSpotTitle} numberOfLines={2}>
-                {focusHeritage.name}
-              </Text>
-
-              <BouncyPressable
-                onPress={() => speakHeritage(focusHeritage)}
-                style={styles.pocketMainPlayBtn}
-              >
-                {isSpeaking ? (
-                  <AudioEqualizer active color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="play" size={28} color="#FFFFFF" />
-                )}
-              </BouncyPressable>
-            </View>
+            <View style={styles.pocketOverlay} />
           </ImageBackground>
         ) : (
           <HeritageMap
@@ -240,106 +196,146 @@ export default function LiveDocentScreen() {
           />
         )}
 
-        {/* Top-Left Stacked Controls: 1. 해설모드 -> 2. 재생속도 -> 3. 해설보기 */}
-        <View style={styles.leftControlsCol}>
-          <Pressable
-            onPress={() => {
-              setShowPersonaMenu((v) => !v);
-              setShowSpeedMenu(false);
-            }}
-            style={styles.leftControlBtn}
-          >
-            <Text style={styles.leftControlText}>
-              {PERSONA_META[persona].shortLabel} ▾
-            </Text>
-          </Pressable>
-
-          {showPersonaMenu ? (
-            <View style={styles.popupMenu}>
-              {PERSONA_ORDER.map((p) => (
-                <Pressable
-                  key={p}
-                  onPress={() => {
-                    setPersona(p);
-                    setShowPersonaMenu(false);
-                  }}
-                  style={[
-                    styles.popupItem,
-                    persona === p && styles.popupItemActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.popupItemText,
-                      persona === p && styles.popupItemTextActive,
-                    ]}
-                  >
-                    {PERSONA_META[p].shortLabel}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-
-          <Pressable
-            onPress={() => {
-              setShowSpeedMenu((v) => !v);
-              setShowPersonaMenu(false);
-            }}
-            style={styles.leftControlBtn}
-          >
-            <Text style={styles.leftControlText}>
-              {speechRate.toFixed(1)}x ▾
-            </Text>
-          </Pressable>
-
-          {showSpeedMenu ? (
-            <View style={styles.popupMenu}>
-              {SPEED_OPTIONS.map((spd) => (
-                <Pressable
-                  key={spd}
-                  onPress={() => {
-                    setSpeechRate(spd);
-                    setShowSpeedMenu(false);
-                  }}
-                  style={[
-                    styles.popupItem,
-                    Math.abs(speechRate - spd) < 0.05 && styles.popupItemActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.popupItemText,
-                      Math.abs(speechRate - spd) < 0.05 &&
-                        styles.popupItemTextActive,
-                    ]}
-                  >
-                    {spd.toFixed(1)}x
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-
-          <Pressable
-            onPress={() => setShowLyrics((v) => !v)}
-            style={[
-              styles.leftControlBtn,
-              showLyrics && styles.leftControlBtnActive,
-            ]}
-          >
-            <Text
+        {/* Floating Mode Switch (지도 모드 | 포켓 모드) + Horizontal Controls (이야기 | 속도 | 해설보기) */}
+        <View style={styles.floatingTopStack}>
+          <View style={styles.topSwitchPill}>
+            <Pressable
+              onPress={() => setPocketMode(false)}
               style={[
-                styles.leftControlText,
-                showLyrics && styles.leftControlTextActive,
+                styles.topSwitchBtn,
+                !pocketMode && styles.topSwitchBtnActive,
               ]}
             >
-              해설보기
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.topSwitchText,
+                  !pocketMode && styles.topSwitchTextActive,
+                ]}
+              >
+                지도 모드
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setPocketMode(true)}
+              style={[
+                styles.topSwitchBtn,
+                pocketMode && styles.topSwitchBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.topSwitchText,
+                  pocketMode && styles.topSwitchTextActive,
+                ]}
+              >
+                포켓 모드
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.horizontalControlsRow}>
+            <View style={styles.controlWrap}>
+              <Pressable
+                onPress={() => {
+                  setShowPersonaMenu((v) => !v);
+                  setShowSpeedMenu(false);
+                }}
+                style={styles.leftControlBtn}
+              >
+                <Text style={styles.leftControlText}>
+                  {PERSONA_META[persona].shortLabel} ▾
+                </Text>
+              </Pressable>
+              {showPersonaMenu ? (
+                <View style={styles.popupMenu}>
+                  {PERSONA_ORDER.map((p) => (
+                    <Pressable
+                      key={p}
+                      onPress={() => {
+                        setPersona(p);
+                        setShowPersonaMenu(false);
+                      }}
+                      style={[
+                        styles.popupItem,
+                        persona === p && styles.popupItemActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.popupItemText,
+                          persona === p && styles.popupItemTextActive,
+                        ]}
+                      >
+                        {PERSONA_META[p].shortLabel}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.controlWrap}>
+              <Pressable
+                onPress={() => {
+                  setShowSpeedMenu((v) => !v);
+                  setShowPersonaMenu(false);
+                }}
+                style={styles.leftControlBtn}
+              >
+                <Text style={styles.leftControlText}>
+                  {speechRate.toFixed(1)}x ▾
+                </Text>
+              </Pressable>
+              {showSpeedMenu ? (
+                <View style={styles.popupMenu}>
+                  {SPEED_OPTIONS.map((spd) => (
+                    <Pressable
+                      key={spd}
+                      onPress={() => {
+                        setSpeechRate(spd);
+                        setShowSpeedMenu(false);
+                      }}
+                      style={[
+                        styles.popupItem,
+                        Math.abs(speechRate - spd) < 0.05 &&
+                          styles.popupItemActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.popupItemText,
+                          Math.abs(speechRate - spd) < 0.05 &&
+                            styles.popupItemTextActive,
+                        ]}
+                      >
+                        {spd.toFixed(1)}x
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+
+            <Pressable
+              onPress={() => setShowLyrics((v) => !v)}
+              style={[
+                styles.leftControlBtn,
+                showLyrics && styles.leftControlBtnActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.leftControlText,
+                  showLyrics && styles.leftControlTextActive,
+                ]}
+              >
+                해설보기
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
-        {/* Melon-style Lyrics Overlay when "해설보기" is active */}
+        {/* Melon-style Lyrics Overlay (lighter translucent background) */}
         {showLyrics ? (
           <View style={styles.lyricsOverlay}>
             <View style={styles.lyricsHeader}>
@@ -361,7 +357,21 @@ export default function LiveDocentScreen() {
           </View>
         ) : null}
 
-        {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (크게) | 다음스팟 > */}
+        {/* Play Button above Bottom Spot Nav (both Map & Pocket Mode) */}
+        <View style={styles.floatingPlayWrap}>
+          <BouncyPressable
+            onPress={() => speakHeritage(focusHeritage)}
+            style={styles.pocketMainPlayBtn}
+          >
+            {isSpeaking ? (
+              <AudioEqualizer active color="#FFFFFF" />
+            ) : (
+              <Ionicons name="play" size={26} color="#FFFFFF" />
+            )}
+          </BouncyPressable>
+        </View>
+
+        {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (000m) | 다음스팟 > */}
         <View style={styles.bottomSpotNav}>
           <Pressable
             onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
@@ -374,7 +384,7 @@ export default function LiveDocentScreen() {
           </Pressable>
 
           <Text style={styles.spotNavCurrent} numberOfLines={1}>
-            {focusHeritage.name}
+            {focusHeritage.name} ({Math.round(nearestDistance)}m)
           </Text>
 
           <Pressable onPress={moveToNextSimStop} style={styles.spotNavSideBtn}>
@@ -443,16 +453,50 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.bg,
   },
-  outerTopBar: {
+  customHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
+  },
+  headerLeftRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  homeIconBtn: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  floatingTopStack: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    right: 54,
+    zIndex: 1000,
+    gap: 8,
+  },
+  horizontalControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  controlWrap: {
+    position: 'relative',
+  },
+  floatingPlayWrap: {
+    position: 'absolute',
+    bottom: 64,
+    alignSelf: 'center',
+    zIndex: 1000,
   },
   topSwitchPill: {
     flex: 1,
@@ -598,10 +642,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 14,
     right: 14,
-    top: 108,
-    bottom: 62,
+    top: 102,
+    bottom: 132,
     zIndex: 950,
-    backgroundColor: 'rgba(15, 23, 42, 0.84)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     borderRadius: 16,
     padding: 14,
     gap: 8,
