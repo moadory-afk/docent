@@ -215,11 +215,7 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
       const icon = options?.icon as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] } | undefined;
       const markerOptions: Record<string, unknown> = { position: point(coords) };
       if (icon?.html) {
-        markerOptions.icon = {
-          content: icon.html,
-          size: new maps.Size(icon.iconSize?.[0] ?? 0, icon.iconSize?.[1] ?? 0),
-          anchor: new maps.Point(icon.iconAnchor?.[0] ?? 0, icon.iconAnchor?.[1] ?? 0),
-        };
+        markerOptions.icon = toNaverIcon(icon);
       }
       return wrapOverlay(new maps.Marker(markerOptions));
     },
