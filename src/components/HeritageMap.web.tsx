@@ -5,6 +5,42 @@ import { THEME } from '@/constants/theme';
 import { HeritagePoint } from '@/types/heritage';
 import { HeritageMapProps } from './HeritageMap.types';
 
+
+interface NaverMapPoint {
+  lat: () => number;
+  lng: () => number;
+}
+interface NaverOverlay {
+  setMap: (map: unknown | null) => void;
+  setPosition?: (position: unknown) => void;
+  setIcon?: (icon: unknown) => void;
+  setOptions?: (options: Record<string, unknown>) => void;
+  setCenter?: (center: unknown) => void;
+  setRadius?: (radius: number) => void;
+  addListener?: (event: string, callback: (event: { coord?: NaverMapPoint }) => void) => void;
+}
+interface NaverMapInstance {
+  setCenter: (center: unknown) => void;
+  setZoom: (zoom: number) => void;
+  getZoom: () => number;
+  panTo: (center: unknown) => void;
+}
+interface NaverMapsApi {
+  maps: {
+    LatLng: new (lat: number, lng: number) => unknown;
+    Map: new (el: HTMLElement, options: Record<string, unknown>) => NaverMapInstance;
+    Polyline: new (options: Record<string, unknown>) => NaverOverlay;
+    Circle: new (options: Record<string, unknown>) => NaverOverlay;
+    Marker: new (options: Record<string, unknown>) => NaverOverlay;
+    Size: new (width: number, height: number) => unknown;
+    Point: new (x: number, y: number) => unknown;
+    Event: {
+      addListener: (target: unknown, event: string, callback: (event: { coord?: NaverMapPoint }) => void) => unknown;
+      clearInstanceListeners: (target: unknown) => void;
+    };
+  };
+}
+
 interface LeafletLatLng {
   lat: number;
   lng: number;
@@ -16,6 +52,7 @@ interface LeafletMap {
   zoomOut: () => void;
   remove: () => void;
   on: (event: string, fn: (e: { latlng: LeafletLatLng }) => void) => void;
+  __nativeMap?: NaverMapInstance;
 }
 
 interface LeafletLayer {
@@ -43,6 +80,144 @@ declare global {
 }
 
 let leafletPromise: Promise<LeafletGlobal> | null = null;
+let naverPromise: Promise<LeafletGlobal> | null = null;
+
+function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
+  return coords.latitude >= 33 && coords.latitude <= 39.8 &&
+    coords.longitude >= 124 && coords.longitude <= 132;
+}
+
+function loadNaverMaps(): Promise<LeafletGlobal> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
+  if (window.naver?.maps) return Promise.resolve(createNaverAdapter(window.naver));
+  if (naverPromise) return naverPromise;
+
+  const keyId = (process.env.EXPO_PUBLIC_NAVER_MAP_CLIENT_ID ?? '').trim();
+  if (!keyId) return loadLeaflet();
+
+  naverPromise = new Promise((resolve, reject) => {
+    const existing = document.getElementById('naver-maps-js') as HTMLScriptElement | null;
+    const finish = () => {
+      if (window.naver?.maps) resolve(createNaverAdapter(window.naver));
+      else reject(new Error('NAVER Maps failed to load'));
+    };
+    if (existing) {
+      existing.addEventListener('load', finish, { once: true });
+      if (window.naver?.maps) finish();
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'naver-maps-js';
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(keyId)}`;
+    script.async = true;
+    script.onload = finish;
+    script.onerror = () => reject(new Error('NAVER Maps script error'));
+    document.head.appendChild(script);
+  });
+  return naverPromise;
+}
+
+function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
+  const maps = api.maps;
+  const point = ([lat, lng]: [number, number]) => new maps.LatLng(lat, lng);
+  const toNaverIcon = (value: unknown) => {
+    const icon = value as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] } | undefined;
+    if (!icon?.html) return value;
+    return {
+      content: icon.html,
+      size: new maps.Size(icon.iconSize?.[0] ?? 0, icon.iconSize?.[1] ?? 0),
+      anchor: new maps.Point(icon.iconAnchor?.[0] ?? 0, icon.iconAnchor?.[1] ?? 0),
+    };
+  };
+  const wrapOverlay = (overlay: NaverOverlay, map?: NaverMapInstance): LeafletLayer => ({
+    addTo: (target) => {
+      // Naver overlays are attached by the adapter's current map instance.
+      const targetMap = map ?? (target as LeafletMap).__nativeMap ?? (target as unknown as NaverMapInstance);
+      overlay.setMap(targetMap);
+      return wrapOverlay(overlay, targetMap);
+    },
+    remove: () => overlay.setMap(null),
+    setLatLng: (latlng) => { overlay.setCenter?.(point(latlng)); overlay.setPosition?.(point(latlng)); },
+    setIcon: (icon) => overlay.setIcon?.(toNaverIcon(icon)),
+    setStyle: (style) => overlay.setOptions?.({
+      strokeColor: style.color,
+      fillColor: style.fillColor,
+    }),
+    on: (event, callback) => {
+      maps.Event.addListener(overlay, event, () => callback());
+    },
+  });
+  return {
+    map: (el, options) => {
+      const center = options?.center as [number, number] | undefined;
+      const instance = new maps.Map(el, {
+        center: point(center ?? [37.5665, 126.978]),
+        zoom: Number(options?.zoom ?? 16),
+        zoomControl: false,
+        scaleControl: false,
+        logoControl: true,
+        mapDataControl: false,
+      });
+      const wrappedMap: LeafletMap = {
+        __nativeMap: instance,
+        setView: (coords, zoom, opts) => {
+          const centerPoint = point(coords);
+          if (opts?.animate) instance.panTo(centerPoint);
+          else instance.setCenter(centerPoint);
+          if (typeof zoom === 'number') instance.setZoom(zoom);
+        },
+        zoomIn: () => instance.setZoom(instance.getZoom() + 1),
+        zoomOut: () => instance.setZoom(instance.getZoom() - 1),
+        remove: () => {
+          maps.Event.clearInstanceListeners(instance);
+          el.replaceChildren();
+        },
+        on: (event, callback) => {
+          maps.Event.addListener(instance, event, (e) => {
+            const coord = e.coord;
+            if (coord) callback({ latlng: { lat: coord.lat(), lng: coord.lng() } });
+            else callback({ latlng: { lat: 0, lng: 0 } });
+          });
+        },
+      };
+      return wrappedMap;
+    },
+    tileLayer: () => {
+      const noTiles: LeafletLayer = { addTo: () => noTiles, remove: () => {} };
+      return noTiles;
+    },
+    polyline: (coords, options) => ({
+      ...wrapOverlay(new maps.Polyline({
+        path: coords.map(point),
+        strokeColor: options?.color,
+        strokeWeight: options?.weight,
+        strokeOpacity: options?.opacity,
+      })),
+    }),
+    circle: (coords, options) => wrapOverlay(new maps.Circle({
+      center: point(coords),
+      radius: Number(options?.radius ?? 0),
+      strokeColor: options?.color,
+      strokeWeight: options?.weight,
+      strokeOpacity: 0.8,
+      fillColor: options?.fillColor,
+      fillOpacity: options?.fillOpacity,
+    })),
+    marker: (coords, options) => {
+      const icon = options?.icon as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] } | undefined;
+      const markerOptions: Record<string, unknown> = { position: point(coords) };
+      if (icon?.html) {
+        markerOptions.icon = {
+          content: icon.html,
+          size: new maps.Size(icon.iconSize?.[0] ?? 0, icon.iconSize?.[1] ?? 0),
+          anchor: new maps.Point(icon.iconAnchor?.[0] ?? 0, icon.iconAnchor?.[1] ?? 0),
+        };
+      }
+      return wrapOverlay(new maps.Marker(markerOptions));
+    },
+    divIcon: (options) => options,
+  };
+}
 
 function loadLeaflet(): Promise<LeafletGlobal> {
   if (typeof window === 'undefined') {
@@ -112,6 +287,8 @@ export function HeritageMap({
   const [followUser, setFollowUser] = useState(true);
   const [rotateMap, setRotateMap] = useState(true);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
+  const mapLibraryRef = useRef<LeafletGlobal | null>(null);
+  const domesticMap = isDomesticMapCoords(trailheadCoords);
 
   // Listen to device compass orientation on web so arrow rotates even when standing still
   useEffect(() => {
@@ -162,14 +339,17 @@ export function HeritageMap({
     isSimRef.current = isSimMode;
   }, [isSimMode]);
 
-  // Initialize Leaflet map once
+  // Initialize NAVER Maps for domestic courses and Leaflet for overseas courses.
   useEffect(() => {
+    setMapReady(false);
+    mapLibraryRef.current = null;
     let cancelled = false;
 
-    loadLeaflet()
+    (domesticMap ? loadNaverMaps().catch(() => loadLeaflet()) : loadLeaflet())
       .then((L) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
 
+        mapLibraryRef.current = L;
         const map = L.map(containerRef.current, {
           center: [currentCoords.latitude, currentCoords.longitude],
           zoom: 16,
@@ -210,13 +390,13 @@ export function HeritageMap({
         mapRef.current.remove();
         mapRef.current = null;
       }
+      mapLibraryRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [domesticMap]);
 
   // Render course route & stop markers
   useEffect(() => {
-    const L = window.L;
+    const L = mapLibraryRef.current;
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
