@@ -289,6 +289,9 @@ export function HeritageMap({
   const [mapReady, setMapReady] = useState(false);
   const [followUser, setFollowUser] = useState(true);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
+  const [rotateMap, setRotateMap] = useState(true);
+  const [smoothMapHeading, setSmoothMapHeading] = useState(0);
+  const mapHeadingRef = useRef<number | null>(null);
   const mapLibraryRef = useRef<LeafletGlobal | null>(null);
   const domesticMap = isDomesticMapCoords(trailheadCoords);
 
@@ -328,6 +331,28 @@ export function HeritageMap({
   useEffect(() => {
     onSelectRef.current = onSelectHeritage;
   }, [onSelectHeritage]);
+
+  useEffect(() => {
+    const rawHeading = compassHeading ?? userHeading;
+    if (typeof rawHeading !== 'number' || Number.isNaN(rawHeading)) return;
+
+    const normalized = ((rawHeading % 360) + 360) % 360;
+    const previous = mapHeadingRef.current;
+    if (previous === null) {
+      mapHeadingRef.current = normalized;
+      setSmoothMapHeading(normalized);
+      return;
+    }
+
+    // Unwrap the angle so 359° -> 0° takes the short 1° path, not a full turn.
+    let delta = normalized - (previous % 360);
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    const nextHeading = previous + delta;
+    mapHeadingRef.current = nextHeading;
+    setSmoothMapHeading(nextHeading);
+  }, [compassHeading, userHeading]);
+
 
   useEffect(() => {
     onSelectCourseRef.current = onSelectCourseMarker;
@@ -599,6 +624,8 @@ export function HeritageMap({
     }
   };
 
+  const mapRotateDeg = rotateMap ? smoothMapHeading : 0;
+
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
       <div
@@ -607,6 +634,8 @@ export function HeritageMap({
           width: '100%',
           height: '100%',
           touchAction: 'none',
+          transition: 'transform 0.7s ease-out',
+          transform: mapRotateDeg !== 0 ? `rotate(${-mapRotateDeg}deg) scale(1.32)` : 'none',
         }}
       />
 
@@ -624,6 +653,17 @@ export function HeritageMap({
           accessibilityLabel="지도 축소"
         >
           <Ionicons name="remove" size={18} color={THEME.ink} />
+        </Pressable>
+        <Pressable
+          onPress={() => setRotateMap((value) => !value)}
+          style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
+          accessibilityLabel="지도 방향 회전"
+        >
+          <Ionicons
+            name="compass-outline"
+            size={17}
+            color={rotateMap ? '#FFFFFF' : THEME.primary}
+          />
         </Pressable>
         <Pressable
           onPress={handleCenterOnUser}
