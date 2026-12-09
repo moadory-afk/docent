@@ -58,8 +58,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="course"
         options={{
-          href: null,
           title: '답사 코스',
+          tabBarIcon: ({ focused }) => (
+            <Ionicons
+              name={focused ? 'map' : 'map-outline'}
+              size={22}
+              color={focused ? THEME.primary : THEME.inkLight}
+            />
+          ),
         }}
       />
       <Tabs.Screen
