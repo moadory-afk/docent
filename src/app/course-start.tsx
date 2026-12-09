@@ -24,6 +24,13 @@ const PERSONAS: DocentPersona[] = [
   'travelogue',
 ];
 
+const PERSONA_ICONS: Record<DocentPersona, keyof typeof Ionicons.glyphMap> = {
+  story: 'book-outline',
+  kids: 'sparkles-outline',
+  architecture: 'business-outline',
+  travelogue: 'leaf-outline',
+};
+
 const SPEEDS = [0.8, 1.0, 1.2, 1.5];
 
 export default function CourseStartScreen() {
@@ -118,7 +125,7 @@ export default function CourseStartScreen() {
                 <ChoiceButton
                   key={item}
                   label={PERSONA_META[item].shortLabel}
-                  icon={PERSONA_META[item].icon as keyof typeof Ionicons.glyphMap}
+                  icon={PERSONA_ICONS[item]}
                   active={persona === item}
                   onPress={() => setPersona(item)}
                 />
