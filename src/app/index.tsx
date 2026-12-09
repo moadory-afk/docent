@@ -101,8 +101,6 @@ export default function MainHomeScreen() {
     selectCourse,
     stamps,
     coursePlans,
-    speakingId,
-    speakHeritage,
     remoteCoursesError,
     syncCloudNow,
     cloudSyncing,
@@ -238,7 +236,6 @@ export default function MainHomeScreen() {
               const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
               const badgeLabel =
                 RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
-              const isPreviewing = speakingId === bundle.intro.id;
               return (
                 <Pressable
                   key={c.id || idx}
@@ -260,14 +257,6 @@ export default function MainHomeScreen() {
                         </View>
 
                       </View>
-
-                      {isPreviewing ? (
-                        <View style={styles.subtitleBox}>
-                          <Text style={styles.subtitleText} numberOfLines={2}>
-                            “{bundle.intro.scripts.story.body}”
-                          </Text>
-                        </View>
-                      ) : null}
 
                       <View style={styles.featuredBottomGradient}>
                         <Text style={styles.featuredTitle} numberOfLines={1}>
