@@ -75,16 +75,9 @@ export default function CourseStartScreen() {
             <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.heroText}>
-            <View style={styles.courseBadge}>
-              <Ionicons name="walk-outline" size={14} color="#FFFFFF" />
-              <Text style={styles.courseBadgeText}>답사 시작 안내</Text>
-            </View>
             <Text style={styles.title}>{course.title}</Text>
             <Text style={styles.subtitle}>{course.subtitle}</Text>
-            <Text style={styles.meta}>
-              {course.region || '대한민국'} · {activeBundle.stops.length}개 스팟 · 약{' '}
-              {course.totalWalkMinutes || 60}분
-            </Text>
+
           </View>
         </View>
 
