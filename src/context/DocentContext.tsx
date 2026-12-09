@@ -79,6 +79,7 @@ interface PersistedState {
   checkedItems: Record<string, boolean>;
   notes: Record<string, string>;
   coursePlans: Record<string, CoursePlanStatus>;
+  courseOrderByUser: Record<string, string[]>;
   persona: DocentPersona;
   speechRate: number;
   notifyRadiusMeters: number;
@@ -95,6 +96,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   checkedItems: {},
   notes: {},
   coursePlans: {},
+  courseOrderByUser: {},
   persona: 'story',
   speechRate: 1.0,
   notifyRadiusMeters: 45,
@@ -181,6 +183,7 @@ interface DocentContextValue {
   syncCloudNow: () => Promise<void>;
 
   coursePlans: Record<string, CoursePlanStatus>;
+  saveCourseOrder: (courseId: string, orderedStopIds: string[]) => Promise<{ ok: boolean; error?: string }>;
   toggleCoursePlanned: (courseId: string) => void;
   toggleCourseCompleted: (courseId: string) => void;
 }
@@ -318,6 +321,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             geminiApiKey: (parsed.geminiApiKey ?? '').trim() || ENV_GEMINI_KEY,
             stamps: parsed.stamps ?? prev.stamps,
             checkedItems: parsed.checkedItems ?? prev.checkedItems,
+            courseOrderByUser: parsed.courseOrderByUser ?? prev.courseOrderByUser,
             notes: parsed.notes ?? prev.notes,
           }));
         } catch {
@@ -590,13 +594,27 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     };
   }, [cleanupAudioPlayer]);
 
+  const courseOrderUserKey = userProfile?.id ?? 'local';
+
   const allCourses = useMemo(() => {
     const byId = new Map<string, HeritageCourseBundle>();
     for (const c of BUILTIN_COURSES) byId.set(c.course.id, c);
     for (const c of persisted.customCourses) byId.set(c.course.id, c);
     for (const c of remoteCourses) byId.set(c.course.id, c);
-    return Array.from(byId.values());
-  }, [persisted.customCourses, remoteCourses]);
+
+    return Array.from(byId.values()).map((bundle) => {
+      const savedIds = persisted.courseOrderByUser[`${courseOrderUserKey}:${bundle.course.id}`];
+      if (!savedIds?.length) return bundle;
+      const byStopId = new Map(bundle.stops.map((stop) => [stop.id, stop]));
+      const ordered = savedIds.flatMap((id) => {
+        const stop = byStopId.get(id);
+        if (!stop) return [];
+        byStopId.delete(id);
+        return [stop];
+      });
+      return { ...bundle, stops: [...ordered, ...Array.from(byStopId.values())] };
+    });
+  }, [courseOrderUserKey, persisted.courseOrderByUser, persisted.customCourses, remoteCourses]);
 
   const activeBundle = useMemo(() => {
     const selected =
@@ -1233,6 +1251,30 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [userProfile]
   );
 
+  const saveCourseOrder = useCallback(
+    async (courseId: string, orderedStopIds: string[]) => {
+      const key = `${courseOrderUserKey}:${courseId}`;
+      setPersisted((prev) => ({
+        ...prev,
+        courseOrderByUser: {
+          ...prev.courseOrderByUser,
+          [key]: orderedStopIds,
+        },
+      }));
+      if (userProfile?.id) {
+        await upsertUserCoursePlan({
+          userId: userProfile.id,
+          courseId,
+          status: 'planned',
+        });
+        setCloudMessage('나만의 코스 순서를 이 사용자에게 저장했습니다.');
+      } else {
+        setCloudMessage('이 기기에 사용자 전용 코스 순서를 저장했습니다.');
+      }
+      return { ok: true };
+    },
+    [courseOrderUserKey, userProfile]
+  );
   const toggleCoursePlanned = useCallback(
     (courseId: string) => {
       const current = persisted.coursePlans[courseId];
@@ -1630,6 +1672,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     signOut,
     syncCloudNow,
     coursePlans: persisted.coursePlans ?? {},
+    saveCourseOrder,
     toggleCoursePlanned,
     toggleCourseCompleted,
   };
