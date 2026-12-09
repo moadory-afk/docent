@@ -1260,6 +1260,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ...prev.courseOrderByUser,
           [key]: orderedStopIds,
         },
+        coursePlans: {
+          ...prev.coursePlans,
+          [courseId]: 'planned',
+        },
       }));
       if (userProfile?.id) {
         await upsertUserCoursePlan({
