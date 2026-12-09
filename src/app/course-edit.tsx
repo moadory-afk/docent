@@ -84,6 +84,10 @@ export default function CourseEditScreen() {
           onSelectHeritage={(item) => setSelectedId(item.id)}
           onSimMoveToCoords={setCustomSimCoords}
         />
+        <View style={styles.mapInfo}>
+          <Text style={styles.mapInfoTitle}>{activeBundle.course.title}</Text>
+          <Text style={styles.mapInfoMeta}>출발지 포함 · {draftStops.length}개 스팟</Text>
+        </View>
         <View style={styles.mapHint}>
           <Ionicons name="hand-left-outline" size={14} color="#FFFFFF" />
           <Text style={styles.mapHintText}>아래 카드를 길게 누른 뒤 위·아래로 움직여 순서를 바꿔보세요</Text>
@@ -204,6 +208,9 @@ const styles = StyleSheet.create({
   saveButtonDisabled: { opacity: 0.6 },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   mapWrap: { height: 285, position: 'relative', backgroundColor: '#122531' },
+  mapInfo: { position: 'absolute', top: 12, left: 14, right: 14, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 10, backgroundColor: 'rgba(3,10,18,0.76)' },
+  mapInfoTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  mapInfoMeta: { color: 'rgba(255,255,255,0.68)', fontSize: 10.5, marginTop: 2 },
   mapHint: {
     position: 'absolute',
     left: 14,
