@@ -38,7 +38,7 @@ export function HeritageMap({
   }, [fitAllMarkers, items, trailheadCoords]);
 
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapRef.current || fitAllMarkers) return;
     if (isNearCourse) {
       mapRef.current.animateToRegion(
         {
@@ -66,6 +66,7 @@ export function HeritageMap({
     isNearCourse,
     trailheadCoords.latitude,
     trailheadCoords.longitude,
+    fitAllMarkers,
   ]);
 
   return (
