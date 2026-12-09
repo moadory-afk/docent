@@ -116,6 +116,7 @@ export default function CourseEditScreen() {
                 stop.coords
               ))}
               walkMinutes={stop.walkMinutesFromPrev}
+              hasNext={index < draftStops.length - 1}
             />
           ))}
         </View>
@@ -137,6 +138,7 @@ function SortableStopCard({
   onDelete,
   distanceLabel,
   walkMinutes,
+  hasNext,
 }: {
   item: HeritagePoint;
   index: number;
@@ -146,6 +148,7 @@ function SortableStopCard({
   onDelete: () => void;
   distanceLabel: string;
   walkMinutes: number;
+  hasNext: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const draggingRef = useRef(false);
@@ -213,10 +216,10 @@ function SortableStopCard({
           <Ionicons name="trash-outline" size={16} color="#FCA5A5" />
         </Pressable>
       </Pressable>
-      <View style={styles.routeConnector}>
+      {hasNext ? <View style={styles.routeConnector}>
         <Ionicons name="arrow-down" size={14} color="#64748B" />
         <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
-      </View>
+      </View> : null}
     </View>
   );
 }
