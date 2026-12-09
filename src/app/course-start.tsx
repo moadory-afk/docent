@@ -47,7 +47,6 @@ export default function CourseStartScreen() {
     autoPlayOnApproach,
     setAutoPlayOnApproach,
     coursePlans,
-    toggleCoursePlanned,
     speakingId,
     speakHeritage,
   } = useDocent();
