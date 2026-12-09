@@ -15,6 +15,7 @@ export function HeritageMap({
   showUserLocation = true,
   showMapControls = true,
   fitAllMarkers = false,
+  fullScreen = false,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
@@ -70,7 +71,7 @@ export function HeritageMap({
   ]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, fullScreen && styles.containerFull]}>
       <MapView
         ref={mapRef}
         style={styles.map}
@@ -179,6 +180,12 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
+  },
+  containerFull: {
+    flex: 1,
+    height: '100%',
+    borderRadius: 0,
+    borderWidth: 0,
   },
   simUserPin: {
     width: 24,
