@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   screenImage: { resizeMode: 'cover' },
   screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.24)' },
   content: { paddingBottom: 124, minHeight: Dimensions.get('window').height, justifyContent: 'space-between' },
-  hero: { height: 300, justifyContent: 'flex-end' },
+  hero: { height: 300, justifyContent: 'flex-start' },
   heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.12)' },
   backButton: {
     position: 'absolute',
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.32)',
   },
-  heroText: { padding: 20, gap: 7 },
+  heroText: { paddingHorizontal: 20, paddingTop: 112, gap: 7 },
   courseBadge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   courseBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   title: { color: '#FFFFFF', fontSize: 27, lineHeight: 34, fontWeight: '900' },
