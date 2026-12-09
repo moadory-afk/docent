@@ -14,7 +14,6 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
-import { AudioEqualizer, BouncyPressable } from '@/components/BouncyMotion';
 import { PERSONA_META, THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
@@ -53,7 +52,6 @@ export default function LiveDocentScreen() {
     activeZoneHeritage,
     notifyRadiusMeters,
     stamps,
-    speakingId,
     speakHeritage,
     persona,
     setPersona,
@@ -145,7 +143,6 @@ export default function LiveDocentScreen() {
         : null;
 
   const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
-  const isSpeaking = speakingId === focusHeritage.id;
   const bgImage =
     focusHeritage.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG;
 
@@ -368,20 +365,6 @@ export default function LiveDocentScreen() {
           </View>
         ) : null}
 
-        {/* Play Button above Bottom Spot Nav (both Map & Pocket Mode) */}
-        <View style={styles.floatingPlayWrap}>
-          <BouncyPressable
-            onPress={() => speakHeritage(focusHeritage)}
-            style={styles.pocketMainPlayBtn}
-          >
-            {isSpeaking ? (
-              <AudioEqualizer active color="#FFFFFF" />
-            ) : (
-              <Ionicons name="play" size={26} color="#FFFFFF" />
-            )}
-          </BouncyPressable>
-        </View>
-
         {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (000m) | 다음스팟 > */}
         <View style={styles.bottomSpotNav}>
           <Pressable
@@ -426,9 +409,18 @@ export default function LiveDocentScreen() {
             <Text style={styles.sheetCourseTitle} numberOfLines={1}>
               {focusHeritage.name}
             </Text>
-            <Text style={styles.sheetCourseMeta}>
-              {formatDistance(nearestDistance)}
-            </Text>
+            <View style={styles.sheetTitleActions}>
+              <Text style={styles.sheetCourseMeta}>
+                {formatDistance(nearestDistance)}
+              </Text>
+              <Pressable
+                onPress={() => speakHeritage(focusHeritage)}
+                style={styles.sheetPlayBtn}
+                accessibilityLabel="현재 스팟 해설 재생"
+              >
+                <Ionicons name="play" size={15} color="#FFFFFF" />
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -540,12 +532,6 @@ const styles = StyleSheet.create({
   controlWrap: {
     position: 'relative',
   },
-  floatingPlayWrap: {
-    position: 'absolute',
-    bottom: 64,
-    alignSelf: 'center',
-    zIndex: 1000,
-  },
   topSwitchPill: {
     flex: 1,
     flexDirection: 'row',
@@ -614,19 +600,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     textAlign: 'center',
-  },
-  pocketMainPlayBtn: {
-    marginTop: 8,
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
   leftControlsCol: {
     position: 'absolute',
@@ -785,6 +758,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  sheetTitleActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sheetPlayBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sheetCourseTitle: {
     flex: 1,
