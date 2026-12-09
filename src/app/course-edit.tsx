@@ -219,8 +219,7 @@ function SortableStopCard({
   const currentIndexRef = useRef(index);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragScale = useRef(new Animated.Value(1)).current;
-  const dragOffset = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-
+ 
   const beginDragging = () => {
     if (draggingRef.current) return;
     draggingRef.current = true;
@@ -228,8 +227,7 @@ function SortableStopCard({
     onLongPress();
     Animated.parallel([
       Animated.spring(dragScale, { toValue: 1.06, friction: 7, tension: 90, useNativeDriver: false }),
-      Animated.timing(dragOffset.y, { toValue: -8, duration: 160, useNativeDriver: false }),
-      Animated.timing(dragOffset.x, { toValue: 0, duration: 160, useNativeDriver: false }),
+
     ]).start();
   };
 
@@ -238,8 +236,7 @@ function SortableStopCard({
     setDragging(false);
     Animated.parallel([
       Animated.spring(dragScale, { toValue: 1, friction: 8, tension: 90, useNativeDriver: false }),
-      Animated.spring(dragOffset.x, { toValue: 0, friction: 8, tension: 90, useNativeDriver: false }),
-      Animated.spring(dragOffset.y, { toValue: 0, friction: 8, tension: 90, useNativeDriver: false }),
+ 
     ]).start();
   };
 
@@ -261,7 +258,6 @@ function SortableStopCard({
           if (!draggingRef.current) return;
           const columnShift = Math.round(gesture.dx / 150);
           const rowShift = Math.round(gesture.dy / 96);
-          dragOffset.setValue({ x: gesture.dx, y: gesture.dy });
           const targetIndex = Math.max(
             0,
             Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
@@ -288,7 +284,6 @@ function SortableStopCard({
 
   const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
     if (!draggingRef.current) return;
-    dragOffset.setValue({ x: clientX - startX, y: clientY - startY });
     const columnShift = Math.round((clientX - startX) / 150);
     const rowShift = Math.round((clientY - startY) / 96);
     const targetIndex = Math.max(
@@ -336,7 +331,7 @@ function SortableStopCard({
 
   return (
     <View style={styles.cardSlot}>
-      <Animated.View {...responder.panHandlers} {...(pointerHandlers as any)} style={[styles.dragTarget, { transform: [{ translateX: dragOffset.x }, { translateY: dragOffset.y }, { scale: dragScale }] }]}>
+      <Animated.View {...responder.panHandlers} {...(pointerHandlers as any)} style={[styles.dragTarget, { transform: [{ scale: dragScale }] }]}>
         <Pressable
           onPress={onSelect}
           style={[
