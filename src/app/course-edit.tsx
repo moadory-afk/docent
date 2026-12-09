@@ -15,6 +15,34 @@ import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 
+class MapErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('[course-edit] 지도 렌더링 오류', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={styles.mapFallback}>
+          <Ionicons name="map-outline" size={30} color="#64748B" />
+          <Text style={styles.mapFallbackTitle}>지도를 불러오지 못했습니다</Text>
+          <Text style={styles.mapFallbackText}>아래 스팟 카드로 순서를 편집하고 저장할 수 있습니다.</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function CourseEditScreen() {
   const {
     activeBundle,
@@ -64,8 +92,7 @@ export default function CourseEditScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={styles.mapWrap}>
-        <HeritageMap
-          items={draftStops}
+        <MapErrorBoundary>\n          <HeritageMap\n          items={draftStops}
           routePoints={activeBundle.routePoints}
           trailheadCoords={activeBundle.course.trailheadCoords}
           currentCoords={activeBundle.course.trailheadCoords}
@@ -77,8 +104,7 @@ export default function CourseEditScreen() {
           showMapControls={false}
           fitAllMarkers
           onSelectHeritage={(item) => setSelectedId(item.id)}
-        />
-        <View style={styles.topLeftOverlay}>
+          />\n        </MapErrorBoundary>\n        <View style={styles.topLeftOverlay}>
           <Pressable onPress={() => router.navigate('/')} style={styles.homeButton} accessibilityLabel="홈으로">
             <Ionicons name="home-outline" size={18} color="#FFFFFF" />
           </Pressable>
@@ -222,7 +248,7 @@ function SortableStopCard({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4EFE3' },
-  mapWrap: { height: 270, position: 'relative', backgroundColor: '#122531' },
+  mapWrap: { height: 270, position: 'relative', backgroundColor: '#122531' },\n  mapFallback: { height: 270, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 24, backgroundColor: '#E2E8F0' },\n  mapFallbackTitle: { color: '#334155', fontSize: 15, fontWeight: '900' },\n  mapFallbackText: { color: '#64748B', fontSize: 12, fontWeight: '600', textAlign: 'center' },
   topLeftOverlay: { position: 'absolute', top: 14, left: 14, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   homeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,10,18,0.78)' },
   mapTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
