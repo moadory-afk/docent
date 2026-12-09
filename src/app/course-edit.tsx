@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   PanResponder,
   Pressable,
   ScrollView,
@@ -218,27 +217,6 @@ function SortableStopCard({
   const draggingRef = useRef(false);
   const currentIndexRef = useRef(index);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragScale = useRef(new Animated.Value(1)).current;
- 
-  const beginDragging = () => {
-    if (draggingRef.current) return;
-    draggingRef.current = true;
-    setDragging(true);
-    onLongPress();
-    Animated.parallel([
-      Animated.spring(dragScale, { toValue: 1.06, friction: 7, tension: 90, useNativeDriver: false }),
-
-    ]).start();
-  };
-
-  const endDragging = () => {
-    draggingRef.current = false;
-    setDragging(false);
-    Animated.parallel([
-      Animated.spring(dragScale, { toValue: 1, friction: 8, tension: 90, useNativeDriver: false }),
- 
-    ]).start();
-  };
 
   useEffect(() => {
     currentIndexRef.current = index;
@@ -251,7 +229,9 @@ function SortableStopCard({
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: () => {
           longPressTimer.current = setTimeout(() => {
-            beginDragging();
+            draggingRef.current = true;
+            setDragging(true);
+            onLongPress();
           }, 450);
         },
         onPanResponderMove: (_, gesture) => {
@@ -272,14 +252,16 @@ function SortableStopCard({
             clearTimeout(longPressTimer.current);
             longPressTimer.current = null;
           }
-          endDragging();
+          draggingRef.current = false;
+          setDragging(false);
         },
         onPanResponderTerminate: () => {
           if (longPressTimer.current) clearTimeout(longPressTimer.current);
-          endDragging();
+          draggingRef.current = false;
+          setDragging(false);
         },
       }),
-    [itemCount, onLongPress, onMove]
+    [itemCount, onMove]
   );
 
   const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
@@ -303,7 +285,9 @@ function SortableStopCard({
       pointerStart.current = { x: native.clientX ?? 0, y: native.clientY ?? 0 };
       event?.preventDefault?.();
       longPressTimer.current = setTimeout(() => {
-        beginDragging();
+        draggingRef.current = true;
+        setDragging(true);
+        onLongPress();
       }, 450);
     },
     onPointerMove: (event: any) => {
@@ -318,20 +302,22 @@ function SortableStopCard({
     onPointerUp: () => {
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
       longPressTimer.current = null;
-      endDragging();
+      draggingRef.current = false;
+      setDragging(false);
     },
     onPointerCancel: () => {
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      endDragging();
+      draggingRef.current = false;
+      setDragging(false);
     },
-  }), [itemCount, onLongPress, onMove]);
+  }), [itemCount, onMove]);
 
   const displayName = truncateSpotName(item.name);
   const cardWidth = Math.min(198, Math.max(116, 58 + displayName.length * 13));
 
   return (
     <View style={styles.cardSlot}>
-      <Animated.View {...responder.panHandlers} {...(pointerHandlers as any)} style={[styles.dragTarget, { transform: [{ scale: dragScale }] }]}>
+      <View {...responder.panHandlers} {...(pointerHandlers as any)} style={styles.dragTarget}>
         <Pressable
           onPress={onSelect}
           style={[
@@ -379,6 +365,8 @@ const styles = StyleSheet.create({
     minWidth: 72,
     height: 38,
     paddingHorizontal: 12,
+    height: 38,
+    paddingHorizontal: 12,
     borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -399,7 +387,7 @@ const styles = StyleSheet.create({
   stopCard: {
     userSelect: 'none',
     minHeight: 64,
-    paddingHorizontal: 0,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 14,
     flexDirection: 'row',
@@ -412,7 +400,7 @@ const styles = StyleSheet.create({
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
   orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
-  stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  stopName: { userSelect: 'none', flex: 1, paddingLeft: 18, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
