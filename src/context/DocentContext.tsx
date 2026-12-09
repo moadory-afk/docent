@@ -612,7 +612,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         byStopId.delete(id);
         return [stop];
       });
-      return { ...bundle, stops: [...ordered, ...Array.from(byStopId.values())] };
+      return { ...bundle, stops: [...ordered, ...Array.from(byStopId.values())].map((stop, index) => ({ ...stop, order: index + 1 })) };
     });
   }, [courseOrderUserKey, persisted.courseOrderByUser, persisted.customCourses, remoteCourses]);
 
