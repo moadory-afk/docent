@@ -115,11 +115,6 @@ export default function LiveDocentScreen() {
     [animateSheet, sheetHeight]
   );
 
-  useEffect(() => {
-    setWallDraft(notes[focusHeritage.id] ?? '');
-    setWallSaved(false);
-  }, [focusHeritage.id, notes]);
-
   const activeCourse = activeBundle.course;
   const activeIntro = activeBundle.intro;
   const activeStops = activeBundle.stops;
@@ -129,6 +124,11 @@ export default function LiveDocentScreen() {
   const focusHeritage = isAtTrailhead
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
+
+  useEffect(() => {
+    setWallDraft(notes[focusHeritage.id] ?? '');
+    setWallSaved(false);
+  }, [focusHeritage.id, notes]);
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
