@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ImageBackground,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -54,6 +55,7 @@ export default function CourseStartScreen() {
   const image = course.coverImageUrl || FALLBACK_IMAGE;
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
+  const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const routeNames = activeBundle.stops.map((stop) => stop.name);
   const distanceLabel = course.title.includes('불국사') ? '총 거리 1.8km' : `${activeBundle.stops.length}개 스팟`;
 
@@ -111,7 +113,16 @@ export default function CourseStartScreen() {
         </View>
 
         <View style={styles.body}>
-          <Text style={styles.sectionTitle}>답사 설정</Text>
+          <View style={styles.sectionHeading}>
+            <Text style={styles.sectionTitle}>답사 설정</Text>
+            <Pressable
+              onPress={() => setIsGuideOpen(true)}
+              style={styles.infoButton}
+              accessibilityLabel="답사 방법 안내"
+            >
+              <Text style={styles.infoButtonText}>!</Text>
+            </Pressable>
+          </View>
 
           <View style={styles.settingsPanel}>
             <View style={styles.settingRow}>
@@ -175,10 +186,19 @@ export default function CourseStartScreen() {
             </View>
           </View>
 
-          <View style={styles.guideCard}>
-            <View style={styles.guideHeader}>
-              <Ionicons name="information-circle-outline" size={19} color={THEME.accent} />
-              <Text style={styles.guideTitle}>간단한 답사 방법</Text>
+
+
+        </View>
+      </ScrollView>
+
+      <Modal visible={isGuideOpen} transparent animationType="fade" onRequestClose={() => setIsGuideOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.guideModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>간단한 답사 방법</Text>
+              <Pressable onPress={() => setIsGuideOpen(false)} style={styles.modalClose} accessibilityLabel="안내 닫기">
+                <Ionicons name="close" size={20} color="#FFFFFF" />
+              </Pressable>
             </View>
             {[
               '지도를 보며 다음 장소로 이동합니다.',
@@ -191,9 +211,8 @@ export default function CourseStartScreen() {
               </View>
             ))}
           </View>
-
         </View>
-      </ScrollView>
+      </Modal>
 
       <View style={styles.actionBar}>
         <Pressable onPress={() => speakHeritage(activeBundle.intro)} style={styles.secondaryAction}>
@@ -240,7 +259,7 @@ const styles = StyleSheet.create({
     top: 48,
     left: 16,
     width: 38,
-    height: 38,
+    height: 34,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
@@ -252,7 +271,7 @@ const styles = StyleSheet.create({
   title: { color: '#FFFFFF', fontSize: 27, lineHeight: 34, fontWeight: '900' },
   subtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 19 },
   meta: { color: 'rgba(255,255,255,0.86)', fontSize: 12, fontWeight: '700' },
-  body: { padding: 16, gap: 12 },
+  body: { padding: 16, gap: 10 },
   quickActions: {
     flexDirection: 'row',
     gap: 10,
@@ -282,7 +301,10 @@ const styles = StyleSheet.create({
   quickActionTextActive: {
     color: '#FFFFFF',
   },
-  sectionTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', marginBottom: 2 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  sectionTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF' },
+  infoButton: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  infoButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   overviewCard: { backgroundColor: 'rgba(48,30,18,0.5)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', padding: 15, gap: 14, marginHorizontal: 16 },
   overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   overviewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -299,14 +321,14 @@ const styles = StyleSheet.create({
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
-  settingRow: { minHeight: 68, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  settingRow: { minHeight: 50, paddingHorizontal: 14, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
   lastSettingRow: { borderBottomWidth: 0 },
   settingLabel: { width: 82, color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   settingControl: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
   choiceRow: { flexDirection: 'row', gap: 6 },
   choiceButton: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 34,
     borderRadius: 11,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
@@ -335,7 +357,11 @@ const styles = StyleSheet.create({
   speedButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
   speedText: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontWeight: '800' },
   speedTextActive: { color: '#FFFFFF' },
-  guideCard: { backgroundColor: 'rgba(48,30,18,0.55)', borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  guideModal: { width: '100%', maxWidth: 390, backgroundColor: 'rgba(40,28,22,0.98)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', padding: 18, gap: 14 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '900' },
+  modalClose: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
   guideHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   guideTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
