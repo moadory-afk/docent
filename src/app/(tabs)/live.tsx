@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -58,6 +59,8 @@ export default function LiveDocentScreen() {
     setPersona,
     speechRate,
     setSpeechRate,
+    notes,
+    saveNote,
   } = useDocent();
 
   const [pocketMode, setPocketMode] = useState(false);
@@ -65,6 +68,8 @@ export default function LiveDocentScreen() {
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [wallDraft, setWallDraft] = useState('');
+  const [wallSaved, setWallSaved] = useState(false);
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const currentHeightRef = useRef(COLLAPSED_HEIGHT);
@@ -109,6 +114,11 @@ export default function LiveDocentScreen() {
       }),
     [animateSheet, sheetHeight]
   );
+
+  useEffect(() => {
+    setWallDraft(notes[focusHeritage.id] ?? '');
+    setWallSaved(false);
+  }, [focusHeritage.id, notes]);
 
   const activeCourse = activeBundle.course;
   const activeIntro = activeBundle.intro;
@@ -436,13 +446,50 @@ export default function LiveDocentScreen() {
             </View>
           ) : null}
 
-          <Pressable
-            onPress={() => router.push(`/heritage/${focusHeritage.id}`)}
-            style={styles.detailLinkBtn}
-          >
-            <Text style={styles.detailLinkText}>스팟 상세 · 체크리스트 보기</Text>
-            <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
-          </Pressable>
+          <View style={styles.fieldNoteSection}>
+            <View style={styles.fieldSectionHeader}>
+              <Ionicons name="eye-outline" size={17} color={THEME.primary} />
+              <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
+            </View>
+            {focusHeritage.checklist.length > 0 ? (
+              focusHeritage.checklist.map((item) => (
+                <View key={item.id} style={styles.fieldNoteRow}>
+                  <Ionicons name="pin" size={14} color={THEME.accent} />
+                  <Text style={styles.fieldNoteText}>{item.text}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.emptyFieldNote}>등록된 현장 관찰 포인트가 없습니다.</Text>
+            )}
+          </View>
+
+          <View style={styles.wallSection}>
+            <View style={styles.fieldSectionHeader}>
+              <Ionicons name="chatbubbles-outline" size={17} color={THEME.primary} />
+              <Text style={styles.fieldSectionTitle}>현장 담벼락</Text>
+            </View>
+            <TextInput
+              value={wallDraft}
+              onChangeText={(value) => {
+                setWallDraft(value);
+                setWallSaved(false);
+              }}
+              placeholder="이 장소에서 기억할 한 줄을 남겨 보세요."
+              placeholderTextColor={THEME.inkLight}
+              multiline
+              style={styles.wallInput}
+            />
+            <Pressable
+              onPress={() => {
+                saveNote(focusHeritage.id, wallDraft.trim());
+                setWallSaved(true);
+              }}
+              style={styles.wallSaveBtn}
+            >
+              <Ionicons name={wallSaved ? 'checkmark' : 'create-outline'} size={15} color="#FFFFFF" />
+              <Text style={styles.wallSaveText}>{wallSaved ? '담벼락에 저장됨' : '담벼락에 남기기'}</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </Animated.View>
     </View>
@@ -777,6 +824,77 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: THEME.primary,
     fontWeight: '600',
+  },
+  fieldNoteSection: {
+    marginTop: 14,
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: '#FFF8EC',
+    borderWidth: 1,
+    borderColor: '#F0D8B0',
+    gap: 8,
+  },
+  fieldSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  fieldSectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  fieldNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    paddingLeft: 2,
+  },
+  fieldNoteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: THEME.ink,
+  },
+  emptyFieldNote: {
+    fontSize: 12,
+    color: THEME.inkLight,
+  },
+  wallSection: {
+    marginTop: 12,
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: '#F3F7F4',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    gap: 9,
+  },
+  wallInput: {
+    minHeight: 58,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: THEME.ink,
+    fontSize: 13,
+    textAlignVertical: 'top',
+  },
+  wallSaveBtn: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: THEME.primary,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  wallSaveText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
   detailLinkBtn: {
     backgroundColor: THEME.primary,
