@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Platform,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -324,7 +325,8 @@ function SortableStopCard({
             styles.stopCard,
             { width: cardWidth },
             isSelected && styles.stopCardSelected,
-            dragging && styles.stopCardDragging,
+            Platform.OS === 'web' && ({ transition: 'transform 180ms ease-out' } as any),
+            { transform: [{ scale: dragging ? 1.06 : 1 }] },
           ]}
         >
           <Text style={styles.orderWatermark}>{index + 1}</Text>
