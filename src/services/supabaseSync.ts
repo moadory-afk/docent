@@ -443,6 +443,49 @@ export async function fetchUserCoursePlans(
   return plans;
 }
 
+export async function fetchUserCourseOrders(
+  userId: string
+): Promise<Record<string, string[]>> {
+  const supabase = getSupabase();
+  if (!supabase) return {};
+
+  const { data, error } = await supabase
+    .from('user_course_plans')
+    .select('course_id, route_order')
+    .eq('user_id', userId);
+
+  if (error || !data) return {};
+
+  const orders: Record<string, string[]> = {};
+  for (const row of data) {
+    if (Array.isArray(row.route_order)) {
+      orders[row.course_id as string] = row.route_order.filter(
+        (id): id is string => typeof id === 'string'
+      );
+    }
+  }
+  return orders;
+}
+
+export async function upsertUserCourseOrder(params: {
+  userId: string;
+  courseId: string;
+  orderedStopIds: string[];
+}): Promise<{ ok: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+
+  const { error } = await supabase.from('user_course_plans').upsert({
+    user_id: params.userId,
+    course_id: params.courseId,
+    status: 'planned',
+    route_order: params.orderedStopIds,
+    updated_at: new Date().toISOString(),
+  });
+
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
 export async function upsertUserCoursePlan(params: {
   userId: string;
   courseId: string;
