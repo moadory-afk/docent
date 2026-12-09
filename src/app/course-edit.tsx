@@ -76,6 +76,7 @@ export default function CourseEditScreen() {
           showUserLocation={false}
           showMapControls={false}
           fitAllMarkers
+          fullScreen
           onSelectHeritage={(item) => setSelectedId(item.id)}
         />
         <View style={styles.topLeftOverlay}>
