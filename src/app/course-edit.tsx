@@ -172,7 +172,7 @@ export default function CourseEditScreen() {
 
 function truncateSpotName(name: string): string {
   const chars = Array.from(name);
-  return chars.length > 8 ? `${chars.slice(0, 8).join('')}...` : name;
+  return chars.length > 8 ? `${chars.slice(0, 7).join('')}…` : name;
 }
 
 function getSafeDistanceLabel(
@@ -314,7 +314,7 @@ function SortableStopCard({
   }), [itemCount, onMove]);
 
   const displayName = truncateSpotName(item.name);
-  const cardWidth = Math.min(190, Math.max(76, displayName.length * 13 + (showDelete ? 30 : 0)));
+  const cardWidth = Math.min(152, Math.max(84, displayName.length * 12 + (showDelete ? 24 : 0)));
 
   return (
     <View style={styles.cardSlot}>
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
   orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
-  stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800', textAlign: 'center' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
