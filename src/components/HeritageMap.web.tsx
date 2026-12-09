@@ -404,6 +404,9 @@ export function HeritageMap({
         map.on('dragstart', () => {
           setFollowUser(false);
         });
+        map.on('zoomstart', () => {
+          setFollowUser(false);
+        });
 
         mapRef.current = map;
         setMapReady(true);
