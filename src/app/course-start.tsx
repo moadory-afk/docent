@@ -71,7 +71,7 @@ export default function CourseStartScreen() {
         <View style={styles.hero}>
           <View style={styles.heroScrim} />
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             style={styles.backButton}
             accessibilityLabel="뒤로가기"
           >
@@ -317,8 +317,8 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   metaBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.22)', borderWidth: 1, borderColor: 'rgba(147,197,253,0.32)' },
   metaText: { color: '#DBEAFE', fontSize: 10.5, fontWeight: '800' },
-  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-  timelineItem: { width: '31%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  timelineItem: { minWidth: 88, flexGrow: 1, flexBasis: 90, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   timelineStop: { flex: 1, alignItems: 'center', gap: 5 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
