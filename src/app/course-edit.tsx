@@ -111,6 +111,7 @@ export default function CourseEditScreen() {
           isSimMode={false}
           showUserLocation={false}
           showMapControls={false}
+          fullScreen
           fitAllMarkers
           onSelectHeritage={(item) => setSelectedId(item.id)}
           />
@@ -158,6 +159,11 @@ export default function CourseEditScreen() {
       </ScrollView>
     </View>
   );
+}
+
+function truncateSpotName(name: string): string {
+  const chars = Array.from(name);
+  return chars.length > 8 ? `${chars.slice(0, 8).join('')}...` : name;
 }
 
 function getSafeDistanceLabel(
@@ -247,20 +253,71 @@ function SortableStopCard({
     [itemCount, onMove]
   );
 
+  const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
+    if (!draggingRef.current) return;
+    const columnShift = Math.round((clientX - startX) / 150);
+    const rowShift = Math.round((clientY - startY) / 96);
+    const targetIndex = Math.max(
+      0,
+      Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
+    );
+    if (targetIndex !== currentIndexRef.current) {
+      onMove(currentIndexRef.current, targetIndex);
+      currentIndexRef.current = targetIndex;
+    }
+  };
+
+  const pointerStart = useRef({ x: 0, y: 0 });
+  const pointerHandlers = useMemo(() => ({
+    onPointerDown: (event: any) => {
+      const native = event?.nativeEvent ?? event;
+      pointerStart.current = { x: native.clientX ?? 0, y: native.clientY ?? 0 };
+      event?.preventDefault?.();
+      longPressTimer.current = setTimeout(() => {
+        draggingRef.current = true;
+        setDragging(true);
+        setShowDelete(true);
+      }, 450);
+    },
+    onPointerMove: (event: any) => {
+      const native = event?.nativeEvent ?? event;
+      applyPointerMove(
+        native.clientX ?? 0,
+        native.clientY ?? 0,
+        pointerStart.current.x,
+        pointerStart.current.y
+      );
+    },
+    onPointerUp: () => {
+      if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+      draggingRef.current = false;
+      setDragging(false);
+    },
+    onPointerCancel: () => {
+      if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      draggingRef.current = false;
+      setDragging(false);
+    },
+  }), [itemCount, onMove]);
+
+  const displayName = truncateSpotName(item.name);
+  const cardWidth = Math.min(198, Math.max(116, 58 + displayName.length * 13));
+
   return (
     <View style={styles.cardSlot}>
-      <View {...responder.panHandlers} style={styles.dragTarget}>
+      <View {...responder.panHandlers} {...(pointerHandlers as any)} style={styles.dragTarget}>
         <Pressable
           onPress={onSelect}
           style={[
             styles.stopCard,
-            { width: item.name.length > 8 ? 158 : 132 },
+            { width: cardWidth },
             isSelected && styles.stopCardSelected,
             dragging && styles.stopCardDragging,
           ]}
         >
           <Text style={styles.orderWatermark}>{index + 1}</Text>
-          <Text style={styles.stopName} numberOfLines={2}>{item.name}</Text>
+          <Text style={styles.stopName} numberOfLines={2}>{displayName}</Text>
           {showDelete ? (
             <Pressable
               onPress={onDelete}
@@ -332,7 +389,7 @@ const styles = StyleSheet.create({
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
   orderWatermark: { position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
-  stopName: { flex: 1, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  stopName: { flex: 1, paddingLeft: 18, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
