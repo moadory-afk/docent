@@ -115,89 +115,64 @@ export default function CourseStartScreen() {
 
           <View style={styles.settingsPanel}>
             <View style={styles.settingRow}>
-            <View style={styles.settingHeader}>
-              <View>
-                <Text style={styles.settingTitle}>진행 방식</Text>
-                <Text style={styles.settingHint}>
-                  GPS는 실제 위치, 가상 답사는 지도 탭으로 이동합니다.
-                </Text>
-              </View>
-              <Ionicons name="navigate-outline" size={20} color={THEME.primary} />
-            </View>
-            <View style={styles.choiceRow}>
-              <ChoiceButton
-                label="GPS 실제 답사"
-                icon="locate-outline"
-                active={locationMode === 'gps'}
-                onPress={() => setLocationMode('gps')}
-              />
-              <ChoiceButton
-                label="가상 답사"
-                icon="footsteps-outline"
-                active={locationMode === 'sim'}
-                onPress={() => setLocationMode('sim')}
-              />
-            </View>
-          </View>
-
-          <View style={styles.settingRow}>
-            <View style={styles.settingHeader}>
-              <View>
-                <Text style={styles.settingTitle}>해설 종류</Text>
-                <Text style={styles.settingHint}>답사 중 들을 해설 분위기를 선택하세요.</Text>
-              </View>
-              <Ionicons name="headset-outline" size={20} color={THEME.primary} />
-            </View>
-            <View style={styles.personaGrid}>
-              {PERSONAS.map((item) => (
+              <Text style={styles.settingLabel}>진행 방식</Text>
+              <View style={[styles.settingControl, styles.choiceRow]}>
                 <ChoiceButton
-                  key={item}
-                  label={PERSONA_META[item].shortLabel}
-                  icon={PERSONA_ICONS[item]}
-                  active={persona === item}
-                  onPress={() => setPersona(item)}
+                  label="GPS 실제"
+                  icon="navigate-outline"
+                  active={locationMode === 'gps'}
+                  onPress={() => setLocationMode('gps')}
                 />
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.settingRow}>
-            <View style={styles.settingHeader}>
-              <View>
-                <Text style={styles.settingTitle}>해설 속도</Text>
-                <Text style={styles.settingHint}>지도 화면에서도 다시 바꿀 수 있습니다.</Text>
+                <ChoiceButton
+                  label="가상"
+                  active={locationMode === 'sim'}
+                  onPress={() => setLocationMode('sim')}
+                />
               </View>
-              <Ionicons name="speedometer-outline" size={20} color={THEME.primary} />
             </View>
-            <View style={styles.speedRow}>
-              {SPEEDS.map((speed) => (
-                <Pressable
-                  key={speed}
-                  onPress={() => setSpeechRate(speed)}
-                  style={[styles.speedButton, Math.abs(speechRate - speed) < 0.05 && styles.speedButtonActive]}
-                >
-                  <Text style={[styles.speedText, Math.abs(speechRate - speed) < 0.05 && styles.speedTextActive]}>
-                    {speed.toFixed(1)}x
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
 
-          <View style={styles.settingRow}>
-            <View style={styles.settingHeader}>
-              <View style={styles.settingCopy}>
-                <Text style={styles.settingTitle}>스팟 접근 자동 안내</Text>
-                <Text style={styles.settingHint}>반경 안에 들어오면 해설을 자동으로 시작합니다.</Text>
+            <View style={styles.settingRow}>
+              <Text style={styles.settingLabel}>해설 종류</Text>
+              <View style={[styles.settingControl, styles.personaGrid]}>
+                {PERSONAS.map((item) => (
+                  <ChoiceButton
+                    key={item}
+                    label={PERSONA_META[item].shortLabel}
+                    active={persona === item}
+                    onPress={() => setPersona(item)}
+                  />
+                ))}
               </View>
-              <Switch
-                value={autoPlayOnApproach}
-                onValueChange={setAutoPlayOnApproach}
-                trackColor={{ false: THEME.border, true: THEME.primarySoft }}
-                thumbColor={autoPlayOnApproach ? THEME.primary : '#FFFFFF'}
-              />
             </View>
-          </View>
+
+            <View style={styles.settingRow}>
+              <Text style={styles.settingLabel}>해설 속도</Text>
+              <View style={[styles.settingControl, styles.speedRow]}>
+                {SPEEDS.map((speed) => (
+                  <Pressable
+                    key={speed}
+                    onPress={() => setSpeechRate(speed)}
+                    style={[styles.speedButton, Math.abs(speechRate - speed) < 0.05 && styles.speedButtonActive]}
+                  >
+                    <Text style={[styles.speedText, Math.abs(speechRate - speed) < 0.05 && styles.speedTextActive]}>
+                      {speed.toFixed(1)}x
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={[styles.settingRow, styles.lastSettingRow]}>
+              <Text style={styles.settingLabel}>스팟 자동 안내</Text>
+              <View style={styles.settingControl}>
+                <Switch
+                  value={autoPlayOnApproach}
+                  onValueChange={setAutoPlayOnApproach}
+                  trackColor={{ false: 'rgba(255,255,255,0.22)', true: '#2563EB' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
           </View>
 
           <View style={styles.guideCard}>
@@ -324,15 +299,14 @@ const styles = StyleSheet.create({
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
-  settingRow: { padding: 14, gap: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
-  settingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  settingCopy: { flex: 1 },
-  settingTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
-  settingHint: { marginTop: 3, fontSize: 11.5, lineHeight: 16, color: 'rgba(255,255,255,0.62)' },
-  choiceRow: { flexDirection: 'row', gap: 8 },
+  settingRow: { minHeight: 68, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  lastSettingRow: { borderBottomWidth: 0 },
+  settingLabel: { width: 82, color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  settingControl: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
+  choiceRow: { flexDirection: 'row', gap: 6 },
   choiceButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 38,
     borderRadius: 11,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
@@ -340,14 +314,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 8,
+    gap: 4,
+    paddingHorizontal: 7,
   },
   choiceButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
-  choiceText: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontWeight: '700' },
+  choiceText: { color: 'rgba(255,255,255,0.82)', fontSize: 11.5, fontWeight: '700' },
   choiceTextActive: { color: '#FFFFFF' },
-  personaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  speedRow: { flexDirection: 'row', gap: 8 },
+  personaGrid: { flexDirection: 'row', gap: 5 },
+  speedRow: { flexDirection: 'row', gap: 4 },
   speedButton: {
     flex: 1,
     height: 38,
