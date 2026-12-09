@@ -418,7 +418,7 @@ export default function LiveDocentScreen() {
             <Text style={styles.swipeHint}>
               {expanded
                 ? '아래로 스와이프하여 접기'
-                : '위로 스와이프하여 스팟 상세 보기'}
+                : '위로 스와이프하여 현장 정보 보기'}
             </Text>
           </Pressable>
 
