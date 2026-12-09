@@ -28,12 +28,14 @@ import {
   deleteRemoteCourse,
   deleteUserCoursePlan,
   fetchRemoteCourses,
+  fetchUserCourseOrders,
   fetchUserCoursePlans,
   fetchUserJournals,
   fetchUserProfile,
   saveRemoteCourse,
   updateSpotAudioUrls,
   uploadNarrationAudioToStorage,
+  upsertUserCourseOrder,
   upsertUserCoursePlan,
   upsertUserJournal,
   UserProfile,
@@ -338,10 +340,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   // Sync remote courses and auth session from Supabase
   const syncUserSessionData = useCallback(async (userId: string, emailFallback?: string) => {
-    const [profile, journals, plans] = await Promise.all([
+    const [profile, journals, plans, courseOrders] = await Promise.all([
       fetchUserProfile(userId),
       fetchUserJournals(userId),
       fetchUserCoursePlans(userId),
+      fetchUserCourseOrders(userId),
     ]);
 
     setUserProfile(
@@ -359,6 +362,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       notes: { ...prev.notes, ...journals.notes },
       checkedItems: { ...prev.checkedItems, ...journals.checkedItems },
       coursePlans: { ...prev.coursePlans, ...plans },
+      courseOrderByUser: {
+        ...prev.courseOrderByUser,
+        ...Object.fromEntries(
+          Object.entries(courseOrders).map(([courseId, ids]) => [
+            `${userId}:${courseId}`,
+            ids,
+          ])
+        ),
+      },
     }));
   }, []);
 
@@ -1266,12 +1278,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         },
       }));
       if (userProfile?.id) {
-        await upsertUserCoursePlan({
+        const remoteResult = await upsertUserCourseOrder({
           userId: userProfile.id,
           courseId,
-          status: 'planned',
+          orderedStopIds,
         });
-        setCloudMessage('나만의 코스 순서를 이 사용자에게 저장했습니다.');
+        if (!remoteResult.ok) {
+          setCloudMessage(`기기에는 저장했지만 Supabase 저장에 실패했습니다: ${remoteResult.error ?? '알 수 없는 오류'}`);
+        } else {
+          setCloudMessage('나만의 코스 순서를 이 사용자에게 저장했습니다.');
+        }
       } else {
         setCloudMessage('이 기기에 사용자 전용 코스 순서를 저장했습니다.');
       }
