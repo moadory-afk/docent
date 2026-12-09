@@ -70,7 +70,7 @@ export default function CourseStartScreen() {
         <View style={styles.hero}>
           <View style={styles.heroScrim} />
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            onPress={() => router.replace('/')}
             style={styles.backButton}
             accessibilityLabel="뒤로가기"
           >
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
   timelineItem: { width: 68, minWidth: 68, flexGrow: 0, flexBasis: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 2 },
   timelineStop: { flex: 1, alignItems: 'center', gap: 5 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
-  timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
+  timelineText: { color: 'rgba(255,255,255,0.9)', fontSize: 15.75, lineHeight: 20, fontWeight: '700', textAlign: 'center' },
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
   settingRow: { minHeight: 50, paddingHorizontal: 14, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
   lastSettingRow: { borderBottomWidth: 0 },
