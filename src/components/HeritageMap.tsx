@@ -12,6 +12,9 @@ export function HeritageMap({
   stamps,
   notifyRadiusMeters,
   isSimMode,
+  showUserLocation = true,
+  showMapControls = true,
+  fitAllMarkers = false,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
@@ -25,6 +28,14 @@ export function HeritageMap({
     Math.abs(currentCoords.longitude - trailheadCoords.longitude) < 0.05;
 
   const initialTarget = isNearCourse ? currentCoords : trailheadCoords;
+
+  useEffect(() => {
+    if (!mapRef.current || !fitAllMarkers || items.length === 0) return;
+    mapRef.current.fitToCoordinates(
+      [trailheadCoords, ...items.map((item) => item.coords)],
+      { edgePadding: { top: 42, right: 42, bottom: 42, left: 42 }, animated: false }
+    );
+  }, [fitAllMarkers, items, trailheadCoords]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -68,8 +79,8 @@ export function HeritageMap({
           latitudeDelta: 0.0038,
           longitudeDelta: 0.0038,
         }}
-        showsUserLocation={!isSimMode}
-        showsMyLocationButton={!isSimMode}
+        showsUserLocation={showUserLocation && !isSimMode}
+        showsMyLocationButton={showMapControls && showUserLocation && !isSimMode}
         onPress={(e) => {
           if (isSimMode && onSimMoveToCoords) {
             onSimMoveToCoords(e.nativeEvent.coordinate);
@@ -84,15 +95,15 @@ export function HeritageMap({
         />
 
         {/* Current position & notification radius */}
-        <Circle
+        {showUserLocation ? <Circle
           center={currentCoords}
           radius={notifyRadiusMeters}
           fillColor="rgba(45, 90, 76, 0.12)"
           strokeColor="rgba(45, 90, 76, 0.45)"
           strokeWidth={1.5}
-        />
+        /> : null}
 
-        {isSimMode && (
+        {showUserLocation && isSimMode && (
           <Marker
             coordinate={currentCoords}
             title="내 가상 위치"
@@ -147,11 +158,11 @@ export function HeritageMap({
         })}
       </MapView>
 
-      <View style={styles.legendBadge}>
+      {showMapControls ? <View style={styles.legendBadge}>
         <Text style={styles.legendText}>
           {isSimMode ? '지도를 탭해 가상 위치 이동 가능' : '실시간 GPS 반경 감지 중'}
         </Text>
-      </View>
+      </View> : null}
     </View>
   );
 }
