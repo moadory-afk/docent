@@ -88,42 +88,16 @@ export default function CourseStartScreen() {
           </View>
         </View>
 
-        <View style={styles.quickActions}>
-          <Pressable
-            onPress={() => toggleCoursePlanned(course.id)}
-            style={[styles.quickAction, isSaved && styles.quickActionActive]}
-          >
-            <Ionicons
-              name={isSaved ? 'bookmark' : 'bookmark-outline'}
-              size={21}
-              color={isSaved ? '#FFFFFF' : THEME.primary}
-            />
-            <Text style={[styles.quickActionText, isSaved && styles.quickActionTextActive]}>
-              {isSaved ? '내 코스에 저장됨' : '나의 코스 저장'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => speakHeritage(activeBundle.intro)}
-            style={[styles.quickAction, isPlayingIntro && styles.quickActionActive]}
-          >
-            <Ionicons
-              name={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'}
-              size={21}
-              color={isPlayingIntro ? '#FFFFFF' : THEME.primary}
-            />
-            <Text style={[styles.quickActionText, isPlayingIntro && styles.quickActionTextActive]}>
-              {isPlayingIntro ? '코스 안내 멈추기' : '코스 안내 듣기'}
-            </Text>
-          </Pressable>
-        </View>
-
         <View style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleRow}>
               <Ionicons name="compass-outline" size={18} color="#FFFFFF" />
               <Text style={styles.overviewTitle}>코스 소개</Text>
             </View>
-            <Text style={styles.overviewMeta}>도보 답사</Text>
+            <Pressable onPress={() => toggleCoursePlanned(course.id)} style={[styles.saveCourseButton, isSaved && styles.saveCourseButtonActive]}>
+              <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={16} color="#FFFFFF" />
+              <Text style={styles.saveCourseText}>{isSaved ? '저장됨' : '나만의 코스 만들기'}</Text>
+            </Pressable>
           </View>
           <View style={styles.metaRow}>
             <View style={styles.metaBadge}><Ionicons name="navigate-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>{distanceLabel}</Text></View>
@@ -146,7 +120,7 @@ export default function CourseStartScreen() {
         <View style={styles.body}>
           <Text style={styles.sectionTitle}>답사 설정</Text>
 
-          <View style={styles.settingCard}>
+          <View style={styles.settingsPanel}>
             <View style={styles.settingHeader}>
               <View>
                 <Text style={styles.settingTitle}>진행 방식</Text>
@@ -172,7 +146,7 @@ export default function CourseStartScreen() {
             </View>
           </View>
 
-          <View style={styles.settingCard}>
+          <View style={styles.settingRow}>
             <View style={styles.settingHeader}>
               <View>
                 <Text style={styles.settingTitle}>해설 종류</Text>
@@ -193,7 +167,7 @@ export default function CourseStartScreen() {
             </View>
           </View>
 
-          <View style={styles.settingCard}>
+          <View style={styles.settingRow}>
             <View style={styles.settingHeader}>
               <View>
                 <Text style={styles.settingTitle}>해설 속도</Text>
@@ -216,7 +190,7 @@ export default function CourseStartScreen() {
             </View>
           </View>
 
-          <View style={styles.settingCard}>
+          <View style={styles.settingRow}>
             <View style={styles.settingHeader}>
               <View style={styles.settingCopy}>
                 <Text style={styles.settingTitle}>스팟 접근 자동 안내</Text>
@@ -344,6 +318,9 @@ const styles = StyleSheet.create({
   overviewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   overviewTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   overviewMeta: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700' },
+  saveCourseButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.48)', backgroundColor: 'rgba(255,255,255,0.1)' },
+  saveCourseButtonActive: { backgroundColor: 'rgba(37,99,235,0.78)', borderColor: 'rgba(191,219,254,0.8)' },
+  saveCourseText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   metaBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.22)', borderWidth: 1, borderColor: 'rgba(147,197,253,0.32)' },
   metaText: { color: '#DBEAFE', fontSize: 10.5, fontWeight: '800' },
@@ -351,14 +328,8 @@ const styles = StyleSheet.create({
   timelineStop: { width: 82, alignItems: 'center', gap: 5 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
-  settingCard: {
-    backgroundColor: 'rgba(15,23,42,0.52)',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.72)',
-    padding: 14,
-    gap: 12,
-  },
+  settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
+  settingRow: { padding: 14, gap: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
   settingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   settingCopy: { flex: 1 },
   settingTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
