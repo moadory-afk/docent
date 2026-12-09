@@ -90,9 +90,9 @@ export default function CourseStartScreen() {
               <Ionicons name="compass-outline" size={18} color="#FFFFFF" />
               <Text style={styles.overviewTitle}>코스 소개</Text>
             </View>
-            <Pressable onPress={() => toggleCoursePlanned(course.id)} style={[styles.saveCourseButton, isSaved && styles.saveCourseButtonActive]}>
+            <Pressable onPress={() => router.push('/course-edit')} style={[styles.saveCourseButton, isSaved && styles.saveCourseButtonActive]}>
               <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={16} color="#FFFFFF" />
-              <Text style={styles.saveCourseText}>{isSaved ? '저장됨' : '나만의 코스 만들기'}</Text>
+              <Text style={styles.saveCourseText}>{isSaved ? '내 코스 편집' : '나만의 코스 만들기'}</Text>
             </Pressable>
           </View>
           <View style={styles.metaRow}>
