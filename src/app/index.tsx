@@ -13,11 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
-import {
-  AudioEqualizer,
-  BouncyPressable,
-  RadarPulseDot,
-} from '@/components/BouncyMotion';
+import { BouncyPressable } from '@/components/BouncyMotion';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -107,8 +103,6 @@ export default function MainHomeScreen() {
     coursePlans,
     speakingId,
     speakHeritage,
-    locationMode,
-    setLocationMode,
     remoteCoursesError,
     syncCloudNow,
     cloudSyncing,
@@ -173,33 +167,7 @@ export default function MainHomeScreen() {
             </View>
             <Text style={styles.brandTitle}>문화유산 도슨트</Text>
           </View>
-          <View style={styles.headerActions}>
-            <BouncyPressable
-              onPress={() =>
-                setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
-              }
-              style={styles.gpsHeaderChip}
-            >
-              <RadarPulseDot active={locationMode === 'gps'} />
-              <Text style={styles.gpsHeaderText}>
-                {locationMode === 'gps' ? 'GPS 활성' : '가상 답사'}
-              </Text>
-            </BouncyPressable>
-            <Pressable
-              onPress={() => router.push('/explore')}
-              style={styles.headerIconBtn}
-              accessibilityLabel="코스 검색"
-            >
-              <Ionicons name="search-outline" size={22} color={THEME.ink} />
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/notes')}
-              style={styles.headerIconBtn}
-              accessibilityLabel="내 정보 및 설정"
-            >
-              <Ionicons name="person-circle-outline" size={24} color={THEME.ink} />
-            </Pressable>
-          </View>
+
         </View>
 
         {allCourses.length === 0 && remoteCoursesError ? (
@@ -290,27 +258,7 @@ export default function MainHomeScreen() {
                             {badgeLabel}
                           </Text>
                         </View>
-                        {c.id !== 'loading' ? (
-                          <BouncyPressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              speakHeritage(bundle.intro);
-                            }}
-                            style={[
-                              styles.previewBtn,
-                              isPreviewing && styles.previewBtnActive,
-                            ]}
-                          >
-                            {isPreviewing ? (
-                              <AudioEqualizer active color="#FFFFFF" />
-                            ) : (
-                              <Ionicons name="headset" size={12} color="#FFFFFF" />
-                            )}
-                            <Text style={styles.previewBtnText}>
-                              {isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
-                            </Text>
-                          </BouncyPressable>
-                        ) : null}
+
                       </View>
 
                       {isPreviewing ? (
