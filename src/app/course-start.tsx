@@ -121,6 +121,7 @@ export default function CourseStartScreen() {
           <Text style={styles.sectionTitle}>답사 설정</Text>
 
           <View style={styles.settingsPanel}>
+            <View style={styles.settingRow}>
             <View style={styles.settingHeader}>
               <View>
                 <Text style={styles.settingTitle}>진행 방식</Text>
@@ -203,6 +204,7 @@ export default function CourseStartScreen() {
                 thumbColor={autoPlayOnApproach ? THEME.primary : '#FFFFFF'}
               />
             </View>
+          </View>
           </View>
 
           <View style={styles.guideCard}>
