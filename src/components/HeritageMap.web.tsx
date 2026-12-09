@@ -593,7 +593,11 @@ export function HeritageMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !fitAllMarkers || !map || items.length === 0) return;
-    const coords = [trailheadCoords, ...items.map((item) => item.coords)];
+    const coords = [
+      trailheadCoords,
+      ...items.map((item) => item.coords),
+      ...routePoints.map((point) => point.coords),
+    ];
     const lats = coords.map((coord) => coord.latitude);
     const lngs = coords.map((coord) => coord.longitude);
     const latSpan = Math.max(...lats) - Math.min(...lats);
@@ -604,7 +608,7 @@ export function HeritageMap({
       (Math.min(...lats) + Math.max(...lats)) / 2,
       (Math.min(...lngs) + Math.max(...lngs)) / 2,
     ], zoom, { animate: false });
-  }, [fitAllMarkers, items, mapReady, trailheadCoords]);
+  }, [fitAllMarkers, items, routePoints, mapReady, trailheadCoords]);
 
   // Update real-time user location marker & circle
   useEffect(() => {
