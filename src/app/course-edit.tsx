@@ -314,7 +314,7 @@ function SortableStopCard({
   }), [itemCount, onMove]);
 
   const displayName = truncateSpotName(item.name);
-  const cardWidth = Math.min(198, Math.max(116, 58 + displayName.length * 13));
+  const cardWidth = Math.min(190, Math.max(76, displayName.length * 13 + (showDelete ? 30 : 0)));
 
   return (
     <View style={styles.cardSlot}>
@@ -389,12 +389,12 @@ const styles = StyleSheet.create({
   stopCard: {
     userSelect: 'none',
     minHeight: 64,
-    paddingHorizontal: 10,
+    paddingHorizontal: 0,
     paddingVertical: 10,
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 0,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
   orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
-  stopName: { userSelect: 'none', flex: 1, paddingLeft: 18, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
