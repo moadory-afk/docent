@@ -64,6 +64,7 @@ export default function CourseEditScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={styles.mapWrap}>
+        <MapErrorBoundary>
         <HeritageMap
           items={draftStops}
           routePoints={activeBundle.routePoints}
@@ -79,6 +80,7 @@ export default function CourseEditScreen() {
           fullScreen
           onSelectHeritage={(item) => setSelectedId(item.id)}
         />
+        </MapErrorBoundary>
         <View style={styles.topLeftOverlay}>
           <Pressable onPress={() => router.navigate('/')} style={styles.homeButton} accessibilityLabel="홈으로">
             <Ionicons name="home-outline" size={18} color="#FFFFFF" />
@@ -127,6 +129,29 @@ export default function CourseEditScreen() {
       </ScrollView>
     </View>
   );
+}
+
+class MapErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={styles.mapError}>
+          <Ionicons name="map-outline" size={28} color="#64748B" />
+          <Text style={styles.mapErrorText}>지도를 불러오지 못했습니다. 스팟 순서는 아래에서 편집할 수 있습니다.</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function SortableStopCard({
@@ -227,6 +252,8 @@ function SortableStopCard({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4EFE3' },
   mapWrap: { height: 270, position: 'relative', backgroundColor: '#122531' },
+  mapError: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#E2E8F0' },
+  mapErrorText: { marginTop: 8, color: '#475569', fontSize: 12, textAlign: 'center', fontWeight: '700' },
   topLeftOverlay: { position: 'absolute', top: 14, left: 14, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   homeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,10,18,0.78)' },
   mapTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
