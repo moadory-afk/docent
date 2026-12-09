@@ -70,7 +70,7 @@ export default function CourseStartScreen() {
         <View style={styles.hero}>
           <View style={styles.heroScrim} />
           <Pressable
-            onPress={() => router.replace('/')}
+            onPress={() => router.push('/')}
             style={styles.backButton}
             accessibilityLabel="뒤로가기"
           >
