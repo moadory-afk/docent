@@ -50,17 +50,14 @@ export default function CourseStartScreen() {
   const image = course.coverImageUrl || FALLBACK_IMAGE;
 
   return (
-    <View style={styles.screen}>
+    <ImageBackground source={{ uri: image }} style={styles.screen} imageStyle={styles.screenImage}>
+      <View style={styles.screenScrim} />
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <ImageBackground
-          source={{ uri: image }}
-          style={styles.hero}
-          imageStyle={styles.heroImage}
-        >
+        <View style={styles.hero}>
           <View style={styles.heroScrim} />
           <Pressable
             onPress={() => router.back()}
@@ -81,7 +78,7 @@ export default function CourseStartScreen() {
               {course.totalWalkMinutes || 60}분
             </Text>
           </View>
-        </ImageBackground>
+        </View>
 
         <View style={styles.body}>
           <Text style={styles.sectionTitle}>답사 설정</Text>
@@ -194,7 +191,7 @@ export default function CourseStartScreen() {
           </Pressable>
         </View>
       </ScrollView>
-    </View>
+    </ImageBackground>
   );
 }
 
@@ -218,11 +215,12 @@ function ChoiceButton({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: THEME.bg },
+  screen: { flex: 1, backgroundColor: '#1B2B25' },
+  screenImage: { resizeMode: 'cover' },
+  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.68)' },
   content: { paddingBottom: 28 },
   hero: { height: 300, justifyContent: 'flex-end' },
-  heroImage: { resizeMode: 'cover' },
-  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.48)' },
+  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.22)' },
   backButton: {
     position: 'absolute',
     top: 48,
@@ -241,12 +239,12 @@ const styles = StyleSheet.create({
   subtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 19 },
   meta: { color: 'rgba(255,255,255,0.86)', fontSize: 12, fontWeight: '700' },
   body: { padding: 16, gap: 12 },
-  sectionTitle: { fontSize: 19, fontWeight: '900', color: THEME.ink, marginBottom: 2 },
+  sectionTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', marginBottom: 2 },
   settingCard: {
-    backgroundColor: THEME.card,
+    backgroundColor: 'rgba(255,255,255,0.92)',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: 'rgba(255,255,255,0.72)',
     padding: 14,
     gap: 12,
   },
@@ -276,7 +274,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 38,
     borderRadius: 10,
-    backgroundColor: THEME.bg,
+    backgroundColor: 'rgba(255,255,255,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -285,7 +283,7 @@ const styles = StyleSheet.create({
   speedButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
   speedText: { color: THEME.inkMuted, fontSize: 12, fontWeight: '800' },
   speedTextActive: { color: '#FFFFFF' },
-  guideCard: { backgroundColor: THEME.cardWarm, borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: THEME.border },
+  guideCard: { backgroundColor: 'rgba(255,248,236,0.94)', borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
   guideHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   guideTitle: { color: THEME.ink, fontSize: 14, fontWeight: '800' },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
