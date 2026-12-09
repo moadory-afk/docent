@@ -264,6 +264,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.32)',
+    zIndex: 20,
+    elevation: 20,
   },
   heroText: { paddingHorizontal: 20, paddingTop: 112, gap: 7 },
   courseBadge: { flexDirection: 'row', alignItems: 'center', gap: 5 },
