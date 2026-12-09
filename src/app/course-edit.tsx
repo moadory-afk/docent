@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  LayoutAnimation,
   PanResponder,
   Pressable,
   ScrollView,
@@ -66,6 +67,7 @@ export default function CourseEditScreen() {
 
   const moveStop = React.useCallback((from: number, to: number) => {
     if (to < 0 || to >= draftStops.length || from === to) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setDraftStops((prev) => {
       const next = [...prev];
       const [moved] = next.splice(from, 1);
@@ -237,8 +239,8 @@ function SortableStopCard({
         },
         onPanResponderMove: (_, gesture) => {
           if (!draggingRef.current) return;
-          const columnShift = Math.round(gesture.dx / 150);
-          const rowShift = Math.round(gesture.dy / 96);
+          const columnShift = Math.round(gesture.dx / 110);
+          const rowShift = Math.round(gesture.dy / 72);
           const targetIndex = Math.max(
             0,
             Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
@@ -267,8 +269,8 @@ function SortableStopCard({
 
   const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
     if (!draggingRef.current) return;
-    const columnShift = Math.round((clientX - startX) / 150);
-    const rowShift = Math.round((clientY - startY) / 96);
+    const columnShift = Math.round((clientX - startX) / 110);
+    const rowShift = Math.round((clientY - startY) / 72);
     const targetIndex = Math.max(
       0,
       Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
@@ -384,13 +386,13 @@ const styles = StyleSheet.create({
   listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
   listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  cardSlot: { minHeight: 82, flexDirection: 'row', alignItems: 'center' },
+  cardSlot: { minHeight: 66, flexDirection: 'row', alignItems: 'center' },
   dragTarget: { zIndex: 2 },
   stopCard: {
     userSelect: 'none',
-    minHeight: 64,
+    minHeight: 52,
     paddingHorizontal: 0,
-    paddingVertical: 10,
+    paddingVertical: 6,
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -404,7 +406,7 @@ const styles = StyleSheet.create({
   orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
   stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800', textAlign: 'center' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  routeConnector: { width: 54, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
   routeText: { color: '#64748B', fontSize: 9.5, fontWeight: '700' },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
