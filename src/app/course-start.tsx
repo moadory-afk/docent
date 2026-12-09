@@ -102,13 +102,13 @@ export default function CourseStartScreen() {
           </View>
           <View style={styles.timelineGrid}>
             {routeNames.map((name, index) => (
-              <React.Fragment key={name + index}>
+              <View key={name + index} style={styles.timelineItem}>
                 <View style={styles.timelineStop}>
                   <View style={styles.timelineDot} />
                   <Text style={styles.timelineText} numberOfLines={3}>{name}</Text>
                 </View>
-                {index < routeNames.length - 1 ? <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.5)" /> : null}
-              </React.Fragment>
+                {index < routeNames.length - 1 ? <Ionicons name="arrow-forward" size={13} color="rgba(255,255,255,0.5)" /> : null}
+              </View>
             ))}
           </View>
         </View>
@@ -317,8 +317,9 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   metaBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.22)', borderWidth: 1, borderColor: 'rgba(147,197,253,0.32)' },
   metaText: { color: '#DBEAFE', fontSize: 10.5, fontWeight: '800' },
-  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 5, rowGap: 10 },
-  timelineStop: { width: 76, alignItems: 'center', gap: 5 },
+  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  timelineItem: { width: '31%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  timelineStop: { flex: 1, alignItems: 'center', gap: 5 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
