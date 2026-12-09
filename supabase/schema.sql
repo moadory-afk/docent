@@ -180,9 +180,13 @@ create table if not exists public.user_course_plans (
   user_id uuid not null references auth.users(id) on delete cascade,
   course_id text not null,
   status text not null default 'planned' check (status in ('planned', 'completed')),
+  route_order jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now(),
   primary key (user_id, course_id)
 );
+
+alter table public.user_course_plans
+  add column if not exists route_order jsonb not null default '[]'::jsonb;
 
 alter table public.user_course_plans enable row level security;
 
