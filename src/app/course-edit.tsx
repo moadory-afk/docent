@@ -91,6 +91,13 @@ export default function CourseEditScreen() {
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
 
+      <View style={styles.pageHeader}>
+        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="이전">
+          <Ionicons name="chevron-back" size={22} color="#1F2937" />
+        </Pressable>
+        <Text style={styles.pageTitle} numberOfLines={1}>나만의 답사 코스</Text>
+      </View>
+
       <View style={styles.mapWrap}>
         <MapErrorBoundary>
           <HeritageMap
@@ -108,12 +115,6 @@ export default function CourseEditScreen() {
           onSelectHeritage={(item) => setSelectedId(item.id)}
           />
         </MapErrorBoundary>
-        <View style={styles.topLeftOverlay}>
-          <Pressable onPress={() => router.navigate('/')} style={styles.homeButton} accessibilityLabel="홈으로">
-            <Ionicons name="home-outline" size={18} color="#FFFFFF" />
-          </Pressable>
-          <Text style={styles.mapTitle} numberOfLines={1}>나만의 답사 코스</Text>
-        </View>
         <Pressable
           onPress={save}
           style={[styles.saveFloating, saving && styles.saveButtonDisabled]}
@@ -140,6 +141,7 @@ export default function CourseEditScreen() {
               onSelect={() => setSelectedId(stop.id)}
               onMove={moveStop}
               onDelete={() => removeStop(stop.id)}
+              itemCount={draftStops.length}
               distanceLabel={getSafeDistanceLabel(
                 index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
                 stop?.coords
@@ -178,6 +180,7 @@ function SortableStopCard({
   onDelete,
   distanceLabel,
   walkMinutes,
+  itemCount,
 }: {
   item: HeritagePoint;
   index: number;
@@ -187,35 +190,47 @@ function SortableStopCard({
   onDelete: () => void;
   distanceLabel: string;
   walkMinutes: number;
+  itemCount: number;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const draggingRef = useRef(false);
+  const currentIndexRef = useRef(index);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    currentIndexRef.current = index;
+  }, [index]);
 
   const responder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: () => {
           longPressTimer.current = setTimeout(() => {
             draggingRef.current = true;
             setDragging(true);
-          }, 350);
+            setShowDelete(true);
+          }, 450);
         },
-        onPanResponderMove: () => undefined,
-        onPanResponderRelease: (_, gesture) => {
+        onPanResponderMove: (_, gesture) => {
+          if (!draggingRef.current) return;
+          const columnShift = Math.round(gesture.dx / 150);
+          const rowShift = Math.round(gesture.dy / 96);
+          const targetIndex = Math.max(
+            0,
+            Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
+          );
+          if (targetIndex !== currentIndexRef.current) {
+            onMove(currentIndexRef.current, targetIndex);
+            currentIndexRef.current = targetIndex;
+          }
+        },
+        onPanResponderRelease: () => {
           if (longPressTimer.current) {
             clearTimeout(longPressTimer.current);
             longPressTimer.current = null;
-          }
-          if (draggingRef.current) {
-            const columnShift = Math.round(gesture.dx / 112);
-            const rowShift = Math.round(gesture.dy / 76);
-            const targetIndex = Math.max(
-              0,
-              Math.min(index + rowShift * 3 + columnShift, 999)
-            );
-            onMove(index, targetIndex);
           }
           draggingRef.current = false;
           setDragging(false);
@@ -226,36 +241,37 @@ function SortableStopCard({
           setDragging(false);
         },
       }),
-    [index, onMove]
+    [itemCount, onMove]
   );
 
   return (
     <View style={styles.cardSlot}>
-      <Pressable
-        {...responder.panHandlers}
-        onPress={onSelect}
-        style={[
-          styles.stopCard,
-          { width: item.name.length > 8 ? 156 : 108 },
-          isSelected && styles.stopCardSelected,
-          dragging && styles.stopCardDragging,
-        ]}
-      >
-        <View style={styles.orderBadge}>
-          <Text style={styles.orderText}>{index + 1}</Text>
-        </View>
-        <Text style={styles.stopName} numberOfLines={2}>{item.name}</Text>
+      <View {...responder.panHandlers} style={styles.dragTarget}>
         <Pressable
-          onPress={onDelete}
-          style={styles.deleteButton}
-          accessibilityLabel={`${item.name} 삭제`}
-          hitSlop={6}
+          onPress={onSelect}
+          style={[
+            styles.stopCard,
+            { width: item.name.length > 8 ? 158 : 132 },
+            isSelected && styles.stopCardSelected,
+            dragging && styles.stopCardDragging,
+          ]}
         >
-          <Ionicons name="trash-outline" size={16} color="#FCA5A5" />
+          <Text style={styles.orderWatermark}>{index + 1}</Text>
+          <Text style={styles.stopName} numberOfLines={2}>{item.name}</Text>
+          {showDelete ? (
+            <Pressable
+              onPress={onDelete}
+              style={styles.deleteButton}
+              accessibilityLabel={`${item.name} 삭제`}
+              hitSlop={8}
+            >
+              <Ionicons name="trash-outline" size={17} color="#DC2626" />
+            </Pressable>
+          ) : null}
         </Pressable>
-      </Pressable>
+      </View>
       <View style={styles.routeConnector}>
-        <Ionicons name="arrow-down" size={14} color="#64748B" />
+        <Text style={styles.routeArrow}>╌╌╌➜</Text>
         <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
       </View>
     </View>
@@ -264,13 +280,14 @@ function SortableStopCard({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4EFE3' },
-  mapWrap: { height: 270, position: 'relative', backgroundColor: '#122531' },
+  pageHeader: { height: 58, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F4EFE3' },
+  backButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  pageTitle: { flex: 1, color: '#1F2937', fontSize: 18, fontWeight: '900' },
+  mapWrap: { height: 300, position: 'relative', backgroundColor: '#122531' },
   mapFallback: { height: 270, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 24, backgroundColor: '#E2E8F0' },
   mapFallbackTitle: { color: '#334155', fontSize: 15, fontWeight: '900' },
   mapFallbackText: { color: '#64748B', fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  topLeftOverlay: { position: 'absolute', top: 14, left: 14, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  homeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,10,18,0.78)' },
-  mapTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+ 
   saveFloating: {
     position: 'absolute',
     top: 14,
@@ -293,7 +310,8 @@ const styles = StyleSheet.create({
   listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
   listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
-  cardSlot: { minHeight: 92, alignItems: 'flex-start' },
+  cardSlot: { minHeight: 100, alignItems: 'flex-start' },
+  dragTarget: { zIndex: 2 },
   stopCard: {
     minHeight: 64,
     paddingHorizontal: 10,
@@ -308,11 +326,11 @@ const styles = StyleSheet.create({
   },
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
-  orderBadge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.primary },
-  orderText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  orderWatermark: { position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
   stopName: { flex: 1, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  routeConnector: { width: '100%', minHeight: 24, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  routeConnector: { width: '100%', minHeight: 28, alignItems: 'center', justifyContent: 'center', gap: 0 },
+  routeArrow: { color: '#94A3B8', fontSize: 16, letterSpacing: 1 },
   routeText: { color: '#64748B', fontSize: 9.5, fontWeight: '700' },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
   bottomSpace: { height: 40 },
