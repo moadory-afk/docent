@@ -228,7 +228,8 @@ function SortableStopCard({
     onLongPress();
     Animated.parallel([
       Animated.spring(dragScale, { toValue: 1.06, friction: 7, tension: 90, useNativeDriver: false }),
-      Animated.timing(dragOffset, { toValue: { x: 0, y: -8 }, duration: 160, useNativeDriver: false }),
+      Animated.timing(dragOffset.y, { toValue: -8, duration: 160, useNativeDriver: false }),
+      Animated.timing(dragOffset.x, { toValue: 0, duration: 160, useNativeDriver: false }),
     ]).start();
   };
 
@@ -237,7 +238,8 @@ function SortableStopCard({
     setDragging(false);
     Animated.parallel([
       Animated.spring(dragScale, { toValue: 1, friction: 8, tension: 90, useNativeDriver: false }),
-      Animated.spring(dragOffset, { toValue: { x: 0, y: 0 }, friction: 8, tension: 90, useNativeDriver: false }),
+      Animated.spring(dragOffset.x, { toValue: 0, friction: 8, tension: 90, useNativeDriver: false }),
+      Animated.spring(dragOffset.y, { toValue: 0, friction: 8, tension: 90, useNativeDriver: false }),
     ]).start();
   };
 
