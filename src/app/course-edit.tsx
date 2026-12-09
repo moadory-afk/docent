@@ -316,7 +316,7 @@ function SortableStopCard({
   }), [itemCount, onMove]);
 
   const displayName = truncateSpotName(item.name);
-  const cardWidth = Math.min(152, Math.max(84, displayName.length * 12 + (showDelete ? 24 : 0)));
+  const cardWidth = Math.min(108, Math.max(76, displayName.length * 10 + (showDelete ? 24 : 0)));
 
   return (
     <View style={styles.cardSlot}>
@@ -348,8 +348,7 @@ function SortableStopCard({
       {!isLast ? (
         <View style={styles.routeConnector}>
           <Text style={styles.routeArrow}>╌╌➜</Text>
-          <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
-        </View>
+          </View>
       ) : null}
     </View>
   );
@@ -386,7 +385,7 @@ const styles = StyleSheet.create({
   listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
   listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  cardSlot: { minHeight: 66, flexDirection: 'row', alignItems: 'center' },
+  cardSlot: { minHeight: 58, flexDirection: 'row', alignItems: 'center' },
   dragTarget: { zIndex: 2 },
   stopCard: {
     userSelect: 'none',
@@ -406,9 +405,8 @@ const styles = StyleSheet.create({
   orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: '50%', transform: [{ translateY: -26 }], color: 'rgba(37,99,235,0.16)', fontSize: 42, lineHeight: 52, fontWeight: '900' },
   stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  routeConnector: { width: 54, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 1 },
-  routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
-  routeText: { color: '#64748B', fontSize: 9.5, fontWeight: '700' },
+  routeConnector: { width: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  routeArrow: { color: '#94A3B8', fontSize: 10, letterSpacing: 0 },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
   bottomSpace: { height: 40 },
 });
