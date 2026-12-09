@@ -13,6 +13,7 @@ import { HeritageMap } from '@/components/HeritageMap';
 import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
+import { formatDistance, getDistanceMeters } from '@/utils/geo';
 
 export default function CourseEditScreen() {
   const {
@@ -77,6 +78,12 @@ export default function CourseEditScreen() {
           fitAllMarkers
           onSelectHeritage={(item) => setSelectedId(item.id)}
         />
+        <View style={styles.topLeftOverlay}>
+          <Pressable onPress={() => router.navigate('/')} style={styles.homeButton} accessibilityLabel="홈으로">
+            <Ionicons name="home-outline" size={18} color="#FFFFFF" />
+          </Pressable>
+          <Text style={styles.mapTitle} numberOfLines={1}>나만의 답사 코스</Text>
+        </View>
         <Pressable
           onPress={save}
           style={[styles.saveFloating, saving && styles.saveButtonDisabled]}
@@ -103,6 +110,11 @@ export default function CourseEditScreen() {
               onSelect={() => setSelectedId(stop.id)}
               onMove={moveStop}
               onDelete={() => removeStop(stop.id)}
+              distanceLabel={formatDistance(getDistanceMeters(
+                index === 0 ? activeBundle.intro.coords : draftStops[index - 1].coords,
+                stop.coords
+              ))}
+              walkMinutes={stop.walkMinutesFromPrev}
             />
           ))}
         </View>
@@ -122,6 +134,8 @@ function SortableStopCard({
   onSelect,
   onMove,
   onDelete,
+  distanceLabel,
+  walkMinutes,
 }: {
   item: HeritagePoint;
   index: number;
@@ -129,6 +143,8 @@ function SortableStopCard({
   onSelect: () => void;
   onMove: (from: number, to: number) => void;
   onDelete: () => void;
+  distanceLabel: string;
+  walkMinutes: number;
 }) {
   const [dragging, setDragging] = useState(false);
 
@@ -153,8 +169,9 @@ function SortableStopCard({
   );
 
   return (
-    <View {...responder.panHandlers} style={styles.cardSlot}>
+    <View style={styles.cardSlot}>
       <Pressable
+        {...responder.panHandlers}
         onPress={onSelect}
         onLongPress={() => setDragging(true)}
         delayLongPress={350}
@@ -168,7 +185,7 @@ function SortableStopCard({
         <View style={styles.orderBadge}>
           <Text style={styles.orderText}>{index + 1}</Text>
         </View>
-        <Text style={styles.stopName} numberOfLines={3}>{item.name}</Text>
+        <Text style={styles.stopName} numberOfLines={2}>{item.name}</Text>
         <Pressable
           onPress={onDelete}
           style={styles.deleteButton}
@@ -178,13 +195,20 @@ function SortableStopCard({
           <Ionicons name="trash-outline" size={16} color="#FCA5A5" />
         </Pressable>
       </Pressable>
+      <View style={styles.routeConnector}>
+        <Ionicons name="arrow-down" size={14} color="#64748B" />
+        <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#08131B' },
-  mapWrap: { height: 330, position: 'relative', backgroundColor: '#122531' },
+  screen: { flex: 1, backgroundColor: '#F4EFE3' },
+  mapWrap: { height: 270, position: 'relative', backgroundColor: '#122531' },
+  topLeftOverlay: { position: 'absolute', top: 14, left: 14, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  homeButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,10,18,0.78)' },
+  mapTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   saveFloating: {
     position: 'absolute',
     top: 14,
@@ -201,13 +225,13 @@ const styles = StyleSheet.create({
   },
   saveButtonDisabled: { opacity: 0.6 },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  list: { flex: 1 },
+  list: { flex: 1, backgroundColor: '#F4EFE3' },
   listContent: { padding: 14, gap: 12 },
   listHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  listTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '900' },
-  listMeta: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700' },
+  listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
+  listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
-  cardSlot: { minHeight: 66 },
+  cardSlot: { minHeight: 92, alignItems: 'flex-start' },
   stopCard: {
     minHeight: 64,
     paddingHorizontal: 10,
@@ -216,16 +240,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: 'rgba(255,255,255,0.09)',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: '#E2E8F0',
   },
-  stopCardSelected: { borderColor: '#60A5FA', backgroundColor: 'rgba(37,99,235,0.2)' },
-  stopCardDragging: { borderColor: '#93C5FD', backgroundColor: 'rgba(37,99,235,0.32)', transform: [{ scale: 1.03 }] },
+  stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
+  stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
   orderBadge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.primary },
   orderText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
-  stopName: { flex: 1, color: '#FFFFFF', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  stopName: { flex: 1, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  emptyText: { color: 'rgba(255,255,255,0.7)', textAlign: 'center', paddingVertical: 28 },
+  routeConnector: { width: '100%', minHeight: 24, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  routeText: { color: '#64748B', fontSize: 9.5, fontWeight: '700' },
+  emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
   bottomSpace: { height: 40 },
 });
