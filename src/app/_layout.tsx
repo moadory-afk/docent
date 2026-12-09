@@ -22,6 +22,8 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="course-start" options={{ headerShown: false }} />
+          <Stack.Screen name="course-edit" options={{ headerShown: false }} />
           <Stack.Screen
             name="explore"
             options={{
