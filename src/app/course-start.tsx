@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   speedRow: { flexDirection: 'row', gap: 4 },
   speedButton: {
     flex: 1,
-    height: 38,
+    height: 34,
     borderRadius: 10,
     backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
