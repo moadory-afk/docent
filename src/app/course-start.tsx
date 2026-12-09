@@ -216,13 +216,13 @@ function ChoiceButton({
   onPress,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
   active: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={[styles.choiceButton, active && styles.choiceButtonActive]}>
-      <Ionicons name={icon} size={17} color={active ? '#FFFFFF' : THEME.primary} />
+      {icon ? <Ionicons name={icon} size={16} color={active ? '#FFFFFF' : THEME.primary} /> : null}
       <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
     </Pressable>
   );
