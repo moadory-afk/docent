@@ -142,6 +142,7 @@ export default function CourseEditScreen() {
               onMove={moveStop}
               onDelete={() => removeStop(stop.id)}
               itemCount={draftStops.length}
+              isLast={index === draftStops.length - 1}
               distanceLabel={getSafeDistanceLabel(
                 index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
                 stop?.coords
@@ -181,6 +182,7 @@ function SortableStopCard({
   distanceLabel,
   walkMinutes,
   itemCount,
+  isLast,
 }: {
   item: HeritagePoint;
   index: number;
@@ -191,6 +193,7 @@ function SortableStopCard({
   distanceLabel: string;
   walkMinutes: number;
   itemCount: number;
+  isLast: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -270,10 +273,12 @@ function SortableStopCard({
           ) : null}
         </Pressable>
       </View>
-      <View style={styles.routeConnector}>
-        <Text style={styles.routeArrow}>╌╌╌➜</Text>
-        <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
-      </View>
+      {!isLast ? (
+        <View style={styles.routeConnector}>
+          <Text style={styles.routeArrow}>╌╌➜</Text>
+          <Text style={styles.routeText}>{distanceLabel} · 약 {walkMinutes || 0}분</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -309,8 +314,8 @@ const styles = StyleSheet.create({
   listHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
   listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
-  cardSlot: { minHeight: 100, alignItems: 'flex-start' },
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  cardSlot: { minHeight: 82, flexDirection: 'row', alignItems: 'center' },
   dragTarget: { zIndex: 2 },
   stopCard: {
     minHeight: 64,
@@ -329,8 +334,8 @@ const styles = StyleSheet.create({
   orderWatermark: { position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
   stopName: { flex: 1, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  routeConnector: { width: '100%', minHeight: 28, alignItems: 'center', justifyContent: 'center', gap: 0 },
-  routeArrow: { color: '#94A3B8', fontSize: 16, letterSpacing: 1 },
+  routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
   routeText: { color: '#64748B', fontSize: 9.5, fontWeight: '700' },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
   bottomSpace: { height: 40 },
