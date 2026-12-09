@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Dimensions,
   ImageBackground,
   Modal,
   Pressable,
@@ -99,17 +100,17 @@ export default function CourseStartScreen() {
             <View style={styles.metaBadge}><Ionicons name="time-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>약 {course.totalWalkMinutes || 90}분</Text></View>
             <View style={styles.metaBadge}><Ionicons name="trending-up-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>{course.difficulty || '보통'}</Text></View>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeline}>
+          <View style={styles.timelineGrid}>
             {routeNames.map((name, index) => (
               <React.Fragment key={name + index}>
                 <View style={styles.timelineStop}>
                   <View style={styles.timelineDot} />
-                  <Text style={styles.timelineText} numberOfLines={2}>{name}</Text>
+                  <Text style={styles.timelineText} numberOfLines={3}>{name}</Text>
                 </View>
                 {index < routeNames.length - 1 ? <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.5)" /> : null}
               </React.Fragment>
             ))}
-          </ScrollView>
+          </View>
         </View>
 
         <View style={styles.body}>
@@ -174,7 +175,7 @@ export default function CourseStartScreen() {
             </View>
 
             <View style={[styles.settingRow, styles.lastSettingRow]}>
-              <Text style={styles.settingLabel}>스팟 자동 안내</Text>
+              <Text style={styles.settingLabel}>자동안내</Text>
               <View style={styles.settingControl}>
                 <Switch
                   value={autoPlayOnApproach}
@@ -251,7 +252,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#1B2B25' },
   screenImage: { resizeMode: 'cover' },
   screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.24)' },
-  content: { paddingBottom: 124 },
+  content: { paddingBottom: 124, minHeight: Dimensions.get('window').height, justifyContent: 'space-between' },
   hero: { height: 300, justifyContent: 'flex-end' },
   heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.12)' },
   backButton: {
@@ -271,7 +272,7 @@ const styles = StyleSheet.create({
   title: { color: '#FFFFFF', fontSize: 27, lineHeight: 34, fontWeight: '900' },
   subtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 19 },
   meta: { color: 'rgba(255,255,255,0.86)', fontSize: 12, fontWeight: '700' },
-  body: { padding: 16, gap: 10 },
+  body: { padding: 16, gap: 10, width: '100%' },
   quickActions: {
     flexDirection: 'row',
     gap: 10,
@@ -316,8 +317,8 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   metaBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.22)', borderWidth: 1, borderColor: 'rgba(147,197,253,0.32)' },
   metaText: { color: '#DBEAFE', fontSize: 10.5, fontWeight: '800' },
-  timeline: { alignItems: 'flex-start', gap: 8, paddingRight: 10 },
-  timelineStop: { width: 82, alignItems: 'center', gap: 5 },
+  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 5, rowGap: 10 },
+  timelineStop: { width: 76, alignItems: 'center', gap: 5 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
   timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
