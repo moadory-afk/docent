@@ -44,10 +44,16 @@ export default function CourseStartScreen() {
     setSpeechRate,
     autoPlayOnApproach,
     setAutoPlayOnApproach,
+    coursePlans,
+    toggleCoursePlanned,
+    speakingId,
+    speakHeritage,
   } = useDocent();
 
   const course = activeBundle.course;
   const image = course.coverImageUrl || FALLBACK_IMAGE;
+  const isSaved = coursePlans[course.id] === 'planned';
+  const isPlayingIntro = speakingId === activeBundle.intro.id;
 
   return (
     <ImageBackground source={{ uri: image }} style={styles.screen} imageStyle={styles.screenImage}>
@@ -78,6 +84,35 @@ export default function CourseStartScreen() {
               {course.totalWalkMinutes || 60}분
             </Text>
           </View>
+        </View>
+
+        <View style={styles.quickActions}>
+          <Pressable
+            onPress={() => toggleCoursePlanned(course.id)}
+            style={[styles.quickAction, isSaved && styles.quickActionActive]}
+          >
+            <Ionicons
+              name={isSaved ? 'bookmark' : 'bookmark-outline'}
+              size={21}
+              color={isSaved ? '#FFFFFF' : THEME.primary}
+            />
+            <Text style={[styles.quickActionText, isSaved && styles.quickActionTextActive]}>
+              {isSaved ? '내 코스에 저장됨' : '나의 코스 저장'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => speakHeritage(activeBundle.intro)}
+            style={[styles.quickAction, isPlayingIntro && styles.quickActionActive]}
+          >
+            <Ionicons
+              name={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'}
+              size={21}
+              color={isPlayingIntro ? '#FFFFFF' : THEME.primary}
+            />
+            <Text style={[styles.quickActionText, isPlayingIntro && styles.quickActionTextActive]}>
+              {isPlayingIntro ? '코스 안내 멈추기' : '코스 안내 듣기'}
+            </Text>
+          </Pressable>
         </View>
 
         <View style={styles.body}>
@@ -217,10 +252,10 @@ function ChoiceButton({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#1B2B25' },
   screenImage: { resizeMode: 'cover' },
-  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.68)' },
+  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.38)' },
   content: { paddingBottom: 28 },
   hero: { height: 300, justifyContent: 'flex-end' },
-  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.22)' },
+  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.12)' },
   backButton: {
     position: 'absolute',
     top: 48,
@@ -239,6 +274,35 @@ const styles = StyleSheet.create({
   subtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 19 },
   meta: { color: 'rgba(255,255,255,0.86)', fontSize: 12, fontWeight: '700' },
   body: { padding: 16, gap: 12 },
+  quickActions: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  quickAction: {
+    flex: 1,
+    minHeight: 58,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  quickActionActive: {
+    backgroundColor: 'rgba(46,71,57,0.9)',
+    borderColor: 'rgba(255,255,255,0.9)',
+  },
+  quickActionText: {
+    color: THEME.primary,
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  quickActionTextActive: {
+    color: '#FFFFFF',
+  },
   sectionTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', marginBottom: 2 },
   settingCard: {
     backgroundColor: 'rgba(255,255,255,0.92)',
