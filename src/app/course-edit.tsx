@@ -140,10 +140,10 @@ export default function CourseEditScreen() {
               onSelect={() => setSelectedId(stop.id)}
               onMove={moveStop}
               onDelete={() => removeStop(stop.id)}
-              distanceLabel={formatDistance(getDistanceMeters(
-                index === 0 ? activeBundle.intro.coords : draftStops[index - 1].coords,
-                stop.coords
-              ))}
+              distanceLabel={getSafeDistanceLabel(
+                index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
+                stop?.coords
+              )}
               walkMinutes={stop.walkMinutesFromPrev}
             />
           ))}
@@ -155,6 +155,18 @@ export default function CourseEditScreen() {
       </ScrollView>
     </View>
   );
+}
+
+function getSafeDistanceLabel(
+  from: HeritagePoint['coords'] | undefined,
+  to: HeritagePoint['coords'] | undefined,
+): string {
+  if (!from || !to) return '거리 확인 중';
+  try {
+    return formatDistance(getDistanceMeters(from, to));
+  } catch {
+    return '거리 확인 중';
+  }
 }
 
 function SortableStopCard({
