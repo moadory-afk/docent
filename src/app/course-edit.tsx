@@ -52,11 +52,13 @@ export default function CourseEditScreen() {
 
   const [draftStops, setDraftStops] = useState<HeritagePoint[]>(activeBundle.stops);
   const [selectedId, setSelectedId] = useState(activeBundle.stops[0]?.id);
+  const [deleteVisibleId, setDeleteVisibleId] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setDraftStops(activeBundle.stops);
     setSelectedId(activeBundle.stops[0]?.id);
+    setDeleteVisibleId(undefined);
   }, [activeBundle.course.id]);
 
   const orderIds = useMemo(() => draftStops.map((stop) => stop.id), [draftStops]);
@@ -78,6 +80,7 @@ export default function CourseEditScreen() {
         .map((stop, index) => ({ ...stop, order: index + 1 }))
     );
     setSelectedId((current) => (current === id ? undefined : current));
+    setDeleteVisibleId(undefined);
   };
 
   const save = async () => {
@@ -96,6 +99,15 @@ export default function CourseEditScreen() {
           <Ionicons name="chevron-back" size={22} color="#1F2937" />
         </Pressable>
         <Text style={styles.pageTitle} numberOfLines={1}>나만의 답사 코스</Text>
+        <Pressable
+          onPress={save}
+          style={[styles.saveHeaderButton, saving && styles.saveButtonDisabled]}
+          disabled={saving}
+          accessibilityLabel="코스 순서 저장"
+        >
+          <Ionicons name="checkmark" size={17} color="#FFFFFF" />
+          <Text style={styles.saveButtonText}>{saving ? '저장 중' : '저장'}</Text>
+        </Pressable>
       </View>
 
       <View style={styles.mapWrap}>
@@ -116,15 +128,6 @@ export default function CourseEditScreen() {
           onSelectHeritage={(item) => setSelectedId(item.id)}
           />
         </MapErrorBoundary>
-        <Pressable
-          onPress={save}
-          style={[styles.saveFloating, saving && styles.saveButtonDisabled]}
-          disabled={saving}
-          accessibilityLabel="코스 순서 저장"
-        >
-          <Ionicons name="checkmark" size={17} color="#FFFFFF" />
-          <Text style={styles.saveButtonText}>{saving ? '저장 중' : '저장'}</Text>
-        </Pressable>
       </View>
 
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
@@ -139,7 +142,12 @@ export default function CourseEditScreen() {
               item={stop}
               index={index}
               isSelected={selectedId === stop.id}
-              onSelect={() => setSelectedId(stop.id)}
+              showDelete={deleteVisibleId === stop.id}
+              onSelect={() => {
+                setSelectedId(stop.id);
+                setDeleteVisibleId(undefined);
+              }}
+              onLongPress={() => setDeleteVisibleId(stop.id)}
               onMove={moveStop}
               onDelete={() => removeStop(stop.id)}
               itemCount={draftStops.length}
@@ -182,7 +190,9 @@ function SortableStopCard({
   item,
   index,
   isSelected,
+  showDelete,
   onSelect,
+  onLongPress,
   onMove,
   onDelete,
   distanceLabel,
@@ -193,7 +203,9 @@ function SortableStopCard({
   item: HeritagePoint;
   index: number;
   isSelected: boolean;
+  showDelete: boolean;
   onSelect: () => void;
+  onLongPress: () => void;
   onMove: (from: number, to: number) => void;
   onDelete: () => void;
   distanceLabel: string;
@@ -202,7 +214,6 @@ function SortableStopCard({
   isLast: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
-  const [showDelete, setShowDelete] = useState(false);
   const draggingRef = useRef(false);
   const currentIndexRef = useRef(index);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,7 +231,7 @@ function SortableStopCard({
           longPressTimer.current = setTimeout(() => {
             draggingRef.current = true;
             setDragging(true);
-            setShowDelete(true);
+            onLongPress();
           }, 450);
         },
         onPanResponderMove: (_, gesture) => {
@@ -276,7 +287,7 @@ function SortableStopCard({
       longPressTimer.current = setTimeout(() => {
         draggingRef.current = true;
         setDragging(true);
-        setShowDelete(true);
+        onLongPress();
       }, 450);
     },
     onPointerMove: (event: any) => {
@@ -350,11 +361,10 @@ const styles = StyleSheet.create({
   mapFallbackTitle: { color: '#334155', fontSize: 15, fontWeight: '900' },
   mapFallbackText: { color: '#64748B', fontSize: 12, fontWeight: '600', textAlign: 'center' },
  
-  saveFloating: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
+  saveHeaderButton: {
     minWidth: 72,
+    height: 38,
+    paddingHorizontal: 12,
     height: 38,
     paddingHorizontal: 12,
     borderRadius: 12,
@@ -375,6 +385,7 @@ const styles = StyleSheet.create({
   cardSlot: { minHeight: 82, flexDirection: 'row', alignItems: 'center' },
   dragTarget: { zIndex: 2 },
   stopCard: {
+    userSelect: 'none',
     minHeight: 64,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -388,8 +399,8 @@ const styles = StyleSheet.create({
   },
   stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
-  orderWatermark: { position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
-  stopName: { flex: 1, paddingLeft: 18, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
+  orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: 1, color: 'rgba(37,99,235,0.16)', fontSize: 48, lineHeight: 58, fontWeight: '900' },
+  stopName: { userSelect: 'none', flex: 1, paddingLeft: 18, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800' },
   deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   routeConnector: { width: 54, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 1 },
   routeArrow: { color: '#94A3B8', fontSize: 15, letterSpacing: 0 },
