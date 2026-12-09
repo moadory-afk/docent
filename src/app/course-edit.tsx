@@ -82,7 +82,7 @@ export default function CourseEditScreen() {
           <Pressable onPress={() => router.navigate('/')} style={styles.homeButton} accessibilityLabel="홈으로">
             <Ionicons name="home-outline" size={18} color="#FFFFFF" />
           </Pressable>
-          <Text style={styles.mapTitle} numberOfLines={1}>나만의 답사 코스</Text>
+          <Text style={styles.mapTitle} numberOfLines={1}>{activeBundle.course.title}</Text>
         </View>
         <Pressable
           onPress={save}
