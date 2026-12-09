@@ -273,6 +273,9 @@ export function HeritageMap({
   isSimMode,
   fullScreen = false,
   userHeading = null,
+  showUserLocation = true,
+  showMapControls = true,
+  fitAllMarkers = false,
   courseMarkers,
   onSelectCourseMarker,
   onSelectHeritage,
@@ -587,11 +590,32 @@ export function HeritageMap({
     };
   }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !fitAllMarkers || !map || items.length === 0) return;
+    const coords = [trailheadCoords, ...items.map((item) => item.coords)];
+    const lats = coords.map((coord) => coord.latitude);
+    const lngs = coords.map((coord) => coord.longitude);
+    const latSpan = Math.max(...lats) - Math.min(...lats);
+    const lngSpan = Math.max(...lngs) - Math.min(...lngs);
+    const span = Math.max(latSpan, lngSpan);
+    const zoom = span > 0.08 ? 11 : span > 0.04 ? 12 : span > 0.02 ? 13 : span > 0.01 ? 14 : 15;
+    map.setView([
+      (Math.min(...lats) + Math.max(...lats)) / 2,
+      (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    ], zoom, { animate: false });
+  }, [fitAllMarkers, items, mapReady, trailheadCoords]);
+
   // Update real-time user location marker & circle
   useEffect(() => {
     const L = mapLibraryRef.current;
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
+    if (!showUserLocation) {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      return;
+    }
 
     const latlng: [number, number] = [
       currentCoords.latitude,
@@ -638,6 +662,7 @@ export function HeritageMap({
     userHeading,
     compassHeading,
     followUser,
+    showUserLocation,
   ]);
 
   const handleCenterOnUser = () => {
@@ -671,7 +696,7 @@ export function HeritageMap({
         }}
       />
 
-      <View style={styles.zoomControls}>
+      {showMapControls ? <View style={styles.zoomControls}>
         <Pressable
           onPress={() => mapRef.current?.zoomIn()}
           style={styles.zoomBtn}
@@ -708,15 +733,15 @@ export function HeritageMap({
             color={followUser ? '#FFFFFF' : THEME.primary}
           />
         </Pressable>
-      </View>
+      </View> : null}
 
-      <View style={styles.legendBadge}>
+      {showMapControls ? <View style={styles.legendBadge}>
         <Text style={styles.legendText}>
           {isSimMode
             ? '가상 답사 · 지도 탭 이동 / 손가락 확대·드래그'
             : '실시간 GPS · 손가락 확대·드래그 가능'}
         </Text>
-      </View>
+      </View> : null}
     </View>
   );
 }
