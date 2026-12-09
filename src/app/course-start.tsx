@@ -54,6 +54,8 @@ export default function CourseStartScreen() {
   const image = course.coverImageUrl || FALLBACK_IMAGE;
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
+  const routeNames = activeBundle.stops.map((stop) => stop.name);
+  const distanceLabel = course.title.includes('불국사') ? '총 거리 1.8km' : `${activeBundle.stops.length}개 스팟`;
 
   return (
     <ImageBackground source={{ uri: image }} style={styles.screen} imageStyle={styles.screenImage}>
@@ -113,6 +115,32 @@ export default function CourseStartScreen() {
               {isPlayingIntro ? '코스 안내 멈추기' : '코스 안내 듣기'}
             </Text>
           </Pressable>
+        </View>
+
+        <View style={styles.overviewCard}>
+          <View style={styles.overviewHeader}>
+            <View style={styles.overviewTitleRow}>
+              <Ionicons name="compass-outline" size={18} color="#FFFFFF" />
+              <Text style={styles.overviewTitle}>코스 소개</Text>
+            </View>
+            <Text style={styles.overviewMeta}>도보 답사</Text>
+          </View>
+          <View style={styles.metaRow}>
+            <View style={styles.metaBadge}><Ionicons name="navigate-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>{distanceLabel}</Text></View>
+            <View style={styles.metaBadge}><Ionicons name="time-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>약 {course.totalWalkMinutes || 90}분</Text></View>
+            <View style={styles.metaBadge}><Ionicons name="trending-up-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>{course.difficulty || '보통'}</Text></View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeline}>
+            {routeNames.map((name, index) => (
+              <React.Fragment key={name + index}>
+                <View style={styles.timelineStop}>
+                  <View style={styles.timelineDot} />
+                  <Text style={styles.timelineText} numberOfLines={2}>{name}</Text>
+                </View>
+                {index < routeNames.length - 1 ? <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.5)" /> : null}
+              </React.Fragment>
+            ))}
+          </ScrollView>
         </View>
 
         <View style={styles.body}>
@@ -220,12 +248,19 @@ export default function CourseStartScreen() {
             ))}
           </View>
 
-          <Pressable onPress={() => router.replace('/live')} style={styles.startButton}>
-            <Ionicons name="play" size={18} color="#FFFFFF" />
-            <Text style={styles.startButtonText}>답사 시작하기</Text>
-          </Pressable>
         </View>
       </ScrollView>
+
+      <View style={styles.actionBar}>
+        <Pressable onPress={() => speakHeritage(activeBundle.intro)} style={styles.secondaryAction}>
+          <Ionicons name={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'} size={18} color="#FFFFFF" />
+          <Text style={styles.secondaryActionText}>{isPlayingIntro ? '안내 멈추기' : '코스 안내 듣기'}</Text>
+        </Pressable>
+        <Pressable onPress={() => router.replace('/live')} style={styles.primaryAction}>
+          <Ionicons name="play" size={18} color="#FFFFFF" />
+          <Text style={styles.primaryActionText}>탐방 시작하기</Text>
+        </Pressable>
+      </View>
     </ImageBackground>
   );
 }
@@ -252,8 +287,8 @@ function ChoiceButton({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#1B2B25' },
   screenImage: { resizeMode: 'cover' },
-  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.38)' },
-  content: { paddingBottom: 28 },
+  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.24)' },
+  content: { paddingBottom: 124 },
   hero: { height: 300, justifyContent: 'flex-end' },
   heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.12)' },
   backButton: {
@@ -284,7 +319,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 58,
     borderRadius: 15,
-    backgroundColor: 'rgba(255,255,255,0.88)',
+    backgroundColor: 'rgba(15,23,42,0.42)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.7)',
     alignItems: 'center',
@@ -296,7 +331,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.9)',
   },
   quickActionText: {
-    color: THEME.primary,
+    color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '800',
   },
@@ -304,8 +339,17 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   sectionTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', marginBottom: 2 },
+  overviewCard: { backgroundColor: 'rgba(48,30,18,0.5)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', padding: 15, gap: 14, marginHorizontal: 16 },
+  overviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  overviewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  overviewTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
+  overviewMeta: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700' },
+  timeline: { alignItems: 'flex-start', gap: 8, paddingRight: 10 },
+  timelineStop: { width: 82, alignItems: 'center', gap: 5 },
+  timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#60A5FA', borderWidth: 2, borderColor: '#DBEAFE' },
+  timelineText: { color: 'rgba(255,255,255,0.84)', fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
   settingCard: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(15,23,42,0.52)',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.72)',
@@ -314,15 +358,16 @@ const styles = StyleSheet.create({
   },
   settingHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   settingCopy: { flex: 1 },
-  settingTitle: { fontSize: 14, fontWeight: '800', color: THEME.ink },
-  settingHint: { marginTop: 3, fontSize: 11.5, lineHeight: 16, color: THEME.inkMuted },
+  settingTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+  settingHint: { marginTop: 3, fontSize: 11.5, lineHeight: 16, color: 'rgba(255,255,255,0.62)' },
   choiceRow: { flexDirection: 'row', gap: 8 },
   choiceButton: {
     flex: 1,
     minHeight: 42,
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -330,7 +375,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   choiceButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
-  choiceText: { color: THEME.ink, fontSize: 12, fontWeight: '700' },
+  choiceText: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontWeight: '700' },
   choiceTextActive: { color: '#FFFFFF' },
   personaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   speedRow: { flexDirection: 'row', gap: 8 },
@@ -345,15 +390,20 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
   },
   speedButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
-  speedText: { color: THEME.inkMuted, fontSize: 12, fontWeight: '800' },
+  speedText: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontWeight: '800' },
   speedTextActive: { color: '#FFFFFF' },
-  guideCard: { backgroundColor: 'rgba(255,248,236,0.94)', borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  guideCard: { backgroundColor: 'rgba(48,30,18,0.55)', borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
   guideHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  guideTitle: { color: THEME.ink, fontSize: 14, fontWeight: '800' },
+  guideTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   guideNumber: { width: 22, height: 22, borderRadius: 11, backgroundColor: THEME.primary, alignItems: 'center', justifyContent: 'center' },
   guideNumberText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
-  guideText: { flex: 1, color: THEME.ink, fontSize: 12, lineHeight: 18 },
+  guideText: { flex: 1, color: 'rgba(255,255,255,0.82)', fontSize: 12, lineHeight: 18 },
+  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, maxWidth: 430, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18, flexDirection: 'row', gap: 10, backgroundColor: 'rgba(3,7,18,0.72)', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)' },
+  secondaryAction: { flex: 0.9, minHeight: 52, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
+  secondaryActionText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
+  primaryAction: { flex: 1.2, minHeight: 52, borderRadius: 15, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
+  primaryActionText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' },
   startButton: {
     marginTop: 4,
     height: 54,
