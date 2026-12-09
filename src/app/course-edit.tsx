@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   Pressable,
@@ -147,25 +147,44 @@ function SortableStopCard({
   walkMinutes: number;
 }) {
   const [dragging, setDragging] = useState(false);
+  const draggingRef = useRef(false);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          dragging && Math.abs(gesture.dx) + Math.abs(gesture.dy) > 8,
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          longPressTimer.current = setTimeout(() => {
+            draggingRef.current = true;
+            setDragging(true);
+          }, 350);
+        },
+        onPanResponderMove: () => undefined,
         onPanResponderRelease: (_, gesture) => {
-          const columnShift = Math.round(gesture.dx / 112);
-          const rowShift = Math.round(gesture.dy / 76);
-          const targetIndex = Math.max(
-            0,
-            Math.min(index + rowShift * 3 + columnShift, 999)
-          );
-          onMove(index, targetIndex);
+          if (longPressTimer.current) {
+            clearTimeout(longPressTimer.current);
+            longPressTimer.current = null;
+          }
+          if (draggingRef.current) {
+            const columnShift = Math.round(gesture.dx / 112);
+            const rowShift = Math.round(gesture.dy / 76);
+            const targetIndex = Math.max(
+              0,
+              Math.min(index + rowShift * 3 + columnShift, 999)
+            );
+            onMove(index, targetIndex);
+          }
+          draggingRef.current = false;
           setDragging(false);
         },
-        onPanResponderTerminate: () => setDragging(false),
+        onPanResponderTerminate: () => {
+          if (longPressTimer.current) clearTimeout(longPressTimer.current);
+          draggingRef.current = false;
+          setDragging(false);
+        },
       }),
-    [dragging, index, onMove]
+    [index, onMove]
   );
 
   return (
@@ -173,8 +192,6 @@ function SortableStopCard({
       <Pressable
         {...responder.panHandlers}
         onPress={onSelect}
-        onLongPress={() => setDragging(true)}
-        delayLongPress={350}
         style={[
           styles.stopCard,
           { width: item.name.length > 8 ? 156 : 108 },
