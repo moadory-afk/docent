@@ -261,7 +261,7 @@ function SortableStopCard({
           setDragging(false);
         },
       }),
-    [itemCount, onMove]
+    [itemCount, onLongPress, onMove]
   );
 
   const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
@@ -310,7 +310,7 @@ function SortableStopCard({
       draggingRef.current = false;
       setDragging(false);
     },
-  }), [itemCount, onMove]);
+  }), [itemCount, onLongPress, onMove]);
 
   const displayName = truncateSpotName(item.name);
   const cardWidth = Math.min(198, Math.max(116, 58 + displayName.length * 13));
@@ -363,8 +363,6 @@ const styles = StyleSheet.create({
  
   saveHeaderButton: {
     minWidth: 72,
-    height: 38,
-    paddingHorizontal: 12,
     height: 38,
     paddingHorizontal: 12,
     borderRadius: 12,
