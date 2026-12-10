@@ -382,7 +382,20 @@ export default function LiveDocentScreen() {
             {focusHeritage.name} ({Math.round(nearestDistance)}m)
           </Text>
 
-          <Pressable onPress={moveToNextSimStop} style={styles.spotNavSideBtn}>
+          <Pressable
+            onPress={() => {
+              // Advance from the spot currently shown on screen, even if the
+              // simulated index is still at the trailhead sentinel (-1).
+              if (locationMode === 'sim' && currentStopIdx >= 0) {
+                setSimStopIndex(
+                  currentStopIdx >= activeStops.length - 1 ? -1 : currentStopIdx + 1
+                );
+              } else {
+                moveToNextSimStop();
+              }
+            }}
+            style={styles.spotNavSideBtn}
+          >
             <Text style={styles.spotNavSideText} numberOfLines={1}>
               {nextStop ? nextStop.name.split(' ')[0] : '마지막'}
             </Text>
