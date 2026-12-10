@@ -197,6 +197,7 @@ export default function LiveDocentScreen() {
             stamps={stamps}
             notifyRadiusMeters={notifyRadiusMeters}
             isSimMode={locationMode === 'sim'}
+            fitAllMarkers={locationMode === 'sim'}
             fullScreen
             userHeading={gpsHeading}
             onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
