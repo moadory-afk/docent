@@ -19,7 +19,7 @@ import { useDocent } from '@/context/DocentContext';
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const CARD_WIDTH = Math.min(404, Dimensions.get('window').width - 36);
+const CARD_WIDTH = Math.min(440, Dimensions.get('window').width);
 const PHOTO_CARD_WIDTH = Math.max(96, Math.floor((Dimensions.get('window').width - 60) / 3));
 
 const RECOMMEND_BADGES = [
@@ -111,6 +111,18 @@ export default function MainHomeScreen() {
 
   const recommended =
     allCourses.length > 0 ? allCourses.slice(0, 5) : [activeBundle];
+
+  useEffect(() => {
+    if (recommended.length < 2) return;
+    const timer = setInterval(() => {
+      setActiveSlide((current) => {
+        const next = (current + 1) % recommended.length;
+        carouselRef.current?.scrollTo({ x: next * CARD_WIDTH, animated: true });
+        return next;
+      });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [recommended.length]);
 
   const totalStampsCount = Object.keys(stamps).length;
   const plannedCount = Object.values(coursePlans).filter(
@@ -765,9 +777,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#2E4739',
   },
   featuredCard: {
-    borderRadius: 18,
+    borderRadius: 0,
     overflow: 'hidden',
-    height: 215,
+    height: 360,
   },
   featuredBg: {
     flex: 1,
@@ -1113,8 +1125,8 @@ const styles = StyleSheet.create({
   },
   carouselFrameWrap: {
     position: 'relative',
-    marginHorizontal: 18,
-    borderRadius: 18,
+    marginHorizontal: 0,
+    borderRadius: 0,
     overflow: 'hidden',
   },
   featuredBottomGradient: {
