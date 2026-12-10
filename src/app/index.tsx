@@ -20,6 +20,7 @@ const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
 const CARD_WIDTH = Math.min(404, Dimensions.get('window').width - 36);
+const PHOTO_CARD_WIDTH = Math.max(96, Math.floor((Dimensions.get('window').width - 60) / 3));
 
 const RECOMMEND_BADGES = [
   '남들도 다 걸어본 길',
@@ -137,15 +138,20 @@ export default function MainHomeScreen() {
       : null;
 
   const photoSpots = allSpotsFlat.slice(0, 6);
+  const photoSpotLabels = ['오늘의 문화유산', '요즘 핫플', 'Best photo spot'];
   useEffect(() => {
     if (photoSpots.length < 2) return;
     const timer = setInterval(() => {
       setPhotoSpotSlide((current) => {
-        const next = (current + 1) % photoSpots.length;
-        photoSpotRef.current?.scrollTo({ x: next * 232, animated: true });
+        const next = current + 1;
+        if (next >= photoSpots.length) {
+          photoSpotRef.current?.scrollTo({ x: 0, animated: false });
+          return 0;
+        }
+        photoSpotRef.current?.scrollTo({ x: next * (PHOTO_CARD_WIDTH + 8), animated: true });
         return next;
       });
-    }, 3500);
+    }, 3000);
     return () => clearInterval(timer);
   }, [photoSpots.length]);
 
@@ -485,67 +491,27 @@ export default function MainHomeScreen() {
           </View>
         </View>
 
-        {/* 2. Today's Heritage Pick */}
-        {dailySpotEntry ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>오늘의 문화유산 한 컷</Text>
-            </View>
-            <Pressable
-              onPress={() =>
-                router.push(`/heritage/${dailySpotEntry.spot.id}`)
-              }
-              style={styles.dailyCard}
-            >
-              <ImageBackground
-                source={{
-                  uri:
-                    dailySpotEntry.spot.imageUrl || FALLBACK_COURSE_IMAGE,
-                }}
-                style={styles.dailyThumb}
-                imageStyle={styles.dailyThumbImg}
-              />
-              <View style={styles.dailyInfo}>
-                <Text style={styles.dailyCourse} numberOfLines={1}>
-                  {dailySpotEntry.courseTitle}
-                </Text>
-                <Text style={styles.dailyTitle} numberOfLines={1}>
-                  {dailySpotEntry.spot.name}
-                </Text>
-                <Text style={styles.dailySummary} numberOfLines={2}>
-                  {dailySpotEntry.spot.summary}
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={THEME.inkMuted}
-              />
-            </Pressable>
-          </View>
-        ) : null}
-
         {photoSpots.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>최근 뜨는 Photo Spot</Text>
+              <Text style={styles.sectionTitle}>여기 주목</Text>
               <Ionicons name="camera-outline" size={18} color={THEME.primary} />
             </View>
             <ScrollView
               ref={photoSpotRef}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.photoSpotScroll}
               scrollEventThrottle={16}
+              contentContainerStyle={styles.photoSpotScroll}
               onMomentumScrollEnd={(event) => {
-                setPhotoSpotSlide(Math.round(event.nativeEvent.contentOffset.x / 232));
+                setPhotoSpotSlide(Math.round(event.nativeEvent.contentOffset.x / (PHOTO_CARD_WIDTH + 8)));
               }}
             >
-              {photoSpots.map(({ courseTitle, spot }) => (
+              {[...photoSpots, ...photoSpots].map(({ courseTitle, spot }, index) => (
                 <Pressable
-                  key={spot.id}
+                  key={`${spot.id}-${index}`}
                   onPress={() => router.push(`/heritage/${spot.id}`)}
-                  style={styles.photoSpotCard}
+                  style={[styles.photoSpotCard, { width: PHOTO_CARD_WIDTH }]}
                 >
                   <ImageBackground
                     source={{ uri: spot.imageUrl || FALLBACK_COURSE_IMAGE }}
@@ -553,6 +519,7 @@ export default function MainHomeScreen() {
                     imageStyle={styles.photoSpotImageStyle}
                   >
                     <View style={styles.photoSpotOverlay}>
+                      <Text style={styles.photoSpotLabel}>{photoSpotLabels[index % photoSpotLabels.length]}</Text>
                       <Text style={styles.photoSpotName} numberOfLines={1}>{spot.name}</Text>
                       <Text style={styles.photoSpotCourse} numberOfLines={1}>{courseTitle}</Text>
                     </View>
@@ -1072,10 +1039,9 @@ const styles = StyleSheet.create({
   },
   photoSpotScroll: {
     paddingHorizontal: 18,
-    gap: 12,
+    gap: 8,
   },
   photoSpotCard: {
-    width: 220,
     height: 142,
     borderRadius: 16,
     overflow: 'hidden',
@@ -1093,9 +1059,20 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: 'rgba(15, 23, 42, 0.2)',
   },
+  photoSpotLabel: {
+    alignSelf: 'flex-start',
+    color: '#FFFFFF',
+    backgroundColor: 'rgba(15,23,42,0.72)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    fontSize: 9,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
   photoSpotName: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '900',
   },
   photoSpotCourse: {
