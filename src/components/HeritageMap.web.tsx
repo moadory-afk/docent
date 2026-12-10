@@ -286,6 +286,7 @@ export function HeritageMap({
   const userMarkerRef = useRef<LeafletLayer | null>(null);
   const stopLayersRef = useRef<LeafletLayer[]>([]);
   const routeLayerRef = useRef<LeafletLayer | null>(null);
+  const routeSignatureRef = useRef('');
   const onSelectRef = useRef(onSelectHeritage);
   const onSelectCourseRef = useRef(onSelectCourseMarker);
   const onSimMoveRef = useRef(onSimMoveToCoords);
@@ -424,6 +425,8 @@ export function HeritageMap({
         mapRef.current.remove();
         mapRef.current = null;
       }
+      routeLayerRef.current = null;
+      routeSignatureRef.current = '';
       mapLibraryRef.current = null;
     };
   }, [domesticMap]);
@@ -434,10 +437,6 @@ export function HeritageMap({
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
-    if (routeLayerRef.current) {
-      routeLayerRef.current.remove();
-      routeLayerRef.current = null;
-    }
     for (const layer of stopLayersRef.current) {
       layer.remove();
     }
@@ -445,6 +444,7 @@ export function HeritageMap({
 
     // Overview mode: render each course as a soft circle + clickable course title pill
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
+      routeSignatureRef.current = '';
       courseMarkers.forEach((cm) => {
         const circle = L.circle([cm.coords.latitude, cm.coords.longitude], {
           radius: cm.radiusMeters ?? 450,
@@ -472,7 +472,12 @@ export function HeritageMap({
       return;
     }
 
-    if (items.length === 0) return;
+    if (items.length === 0) {
+      routeSignatureRef.current = '';
+      routeLayerRef.current?.remove();
+      routeLayerRef.current = null;
+      return;
+    }
 
     const routeCoords: [number, number][] = [
       [trailheadCoords.latitude, trailheadCoords.longitude],
@@ -493,6 +498,8 @@ export function HeritageMap({
         ]),
     ];
 
+    const routeSignature = JSON.stringify(routeCoords);
+    const routeChanged = routeSignatureRef.current !== routeSignature || !routeLayerRef.current;
     let routeCancelled = false;
     const drawRoute = (coords: [number, number][]) => {
       if (routeCancelled || !mapRef.current) return;
@@ -506,9 +513,15 @@ export function HeritageMap({
       }).addTo(map);
     };
 
-    // Draw direct line immediately, then upgrade to real walkable footpath via OSRM
-    drawRoute(routeCoords);
-    if (routeCoords.length >= 2) {
+    // Rebuild the route only when the actual course coordinates change.
+    // Active spot/stamp updates redraw markers without restarting OSRM routing.
+    if (routeChanged) {
+      routeSignatureRef.current = routeSignature;
+      routeLayerRef.current?.remove();
+      routeLayerRef.current = null;
+      drawRoute(routeCoords);
+    }
+    if (routeChanged && routeCoords.length >= 2) {
       const osrmCoords = routeCoords
         .map(([lat, lng]) => `${lng},${lat}`)
         .join(';');
@@ -548,9 +561,11 @@ export function HeritageMap({
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
-      const bg = isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
-      const fg = isActive || isStamped ? '#FFFFFF' : THEME.primary;
-      const border = isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      const simPalette = ['#2563EB', '#7C3AED', '#DB2777', '#EA580C', '#059669', '#0891B2'];
+      const simColor = simPalette[Math.max(0, item.order - 1) % simPalette.length];
+      const bg = isSimMode ? simColor : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
+      const fg = isSimMode || isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      const border = isSimMode || isActive || isStamped ? '#FFFFFF' : THEME.primary;
       const label = isStamped ? '✓' : String(item.order);
       const shortName = item.name.split(' ')[0];
 
@@ -588,7 +603,7 @@ export function HeritageMap({
     return () => {
       routeCancelled = true;
     };
-  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers]);
+  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, isSimMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -634,13 +649,15 @@ export function HeritageMap({
         ? Math.round(effectiveHeading)
         : 0;
 
+    const directionMarkup = isSimMode ? '' : `<svg width="22" height="22" viewBox="0 0 24 24" style="transform:rotate(${headingDeg}deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));">
+            <path d="M12 2L19.5 20.5L12 16.5L4.5 20.5L12 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+          </svg>`;
+
     const userIcon = L.divIcon({
       className: 'docent-user-pin',
       html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
         <div style="width:32px;height:32px;border-radius:16px;background:${isSimMode ? 'rgba(158,71,42,0.18)' : 'rgba(0,122,255,0.20)'};display:flex;align-items:center;justify-content:center;">
-          <svg width="22" height="22" viewBox="0 0 24 24" style="transform:rotate(${headingDeg}deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));">
-            <path d="M12 2L19.5 20.5L12 16.5L4.5 20.5L12 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
-          </svg>
+          ${directionMarkup}
         </div>
         <div style="margin-top:2px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>
       </div>`,
