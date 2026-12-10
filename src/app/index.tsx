@@ -229,16 +229,6 @@ export default function MainHomeScreen() {
 
         {/* Recommended Courses Carousel (max 5, horizontal swipe) */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>추천 답사 코스</Text>
-            <Pressable
-              onPress={() => router.push('/explore')}
-              style={styles.moreBtn}
-            >
-              <Text style={styles.moreText}>더보기</Text>
-              <Ionicons name="chevron-forward" size={14} color={THEME.inkMuted} />
-            </Pressable>
-          </View>
 
           <View style={styles.carouselFrameWrap}>
           <ScrollView
@@ -583,12 +573,17 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   topHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 12,
-    backgroundColor: THEME.bg,
+    paddingVertical: 14,
+    backgroundColor: 'transparent',
   },
   brandRow: {
     flexDirection: 'row',
@@ -599,14 +594,17 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#E8EFE9',
+    backgroundColor: 'rgba(255,255,255,0.78)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandTitle: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#1F2421',
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
     letterSpacing: -0.4,
   },
   headerActions: {
@@ -779,7 +777,7 @@ const styles = StyleSheet.create({
   featuredCard: {
     borderRadius: 0,
     overflow: 'hidden',
-    height: 360,
+    height: 430,
   },
   featuredBg: {
     flex: 1,
