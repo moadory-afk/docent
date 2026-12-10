@@ -184,7 +184,7 @@ export default function MainHomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <ScrollView
         style={styles.screen}
         contentContainerStyle={styles.content}
@@ -582,7 +582,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 14,
+    paddingTop: 34,
+    paddingBottom: 14,
     backgroundColor: 'transparent',
   },
   brandRow: {
@@ -777,7 +778,7 @@ const styles = StyleSheet.create({
   featuredCard: {
     borderRadius: 0,
     overflow: 'hidden',
-    height: 430,
+    height: 301,
   },
   featuredBg: {
     flex: 1,
@@ -809,7 +810,7 @@ const styles = StyleSheet.create({
   featuredTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: 8,
   },
   previewBtn: {
