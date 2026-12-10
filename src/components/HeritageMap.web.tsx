@@ -655,7 +655,7 @@ export function HeritageMap({
       userMarkerRef.current.setIcon?.(userIcon);
     }
 
-    if (followUser) {
+    if (followUser && !fitAllMarkers) {
       map.setView(latlng, undefined, { animate: true });
     }
   }, [
