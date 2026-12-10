@@ -161,7 +161,7 @@ export default function ExploreCoursesScreen() {
 
   const handleSelectCourse = (courseId: string) => {
     selectCourse(courseId);
-    router.push('/live');
+    router.push('/course-start');
   };
 
   const handleDeleteCustom = (courseId: string, title: string) => {
