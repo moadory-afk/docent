@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -95,6 +95,8 @@ export default function MainHomeScreen() {
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const photoSpotRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const [photoSpotSlide, setPhotoSpotSlide] = useState(0);
   const {
     allCourses,
     activeBundle,
@@ -133,6 +135,19 @@ export default function MainHomeScreen() {
     allSpotsFlat.length > 0
       ? allSpotsFlat[new Date().getDate() % allSpotsFlat.length]
       : null;
+
+  const photoSpots = allSpotsFlat.slice(0, 6);
+  useEffect(() => {
+    if (photoSpots.length < 2) return;
+    const timer = setInterval(() => {
+      setPhotoSpotSlide((current) => {
+        const next = (current + 1) % photoSpots.length;
+        photoSpotRef.current?.scrollTo({ x: next * 232, animated: true });
+        return next;
+      });
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [photoSpots.length]);
 
   const handleOpenCourse = (courseId: string) => {
     if (courseId && courseId !== 'loading') {
@@ -507,6 +522,44 @@ export default function MainHomeScreen() {
                 color={THEME.inkMuted}
               />
             </Pressable>
+          </View>
+        ) : null}
+
+        {photoSpots.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>최근 뜨는 Photo Spot</Text>
+              <Ionicons name="camera-outline" size={18} color={THEME.primary} />
+            </View>
+            <ScrollView
+              ref={photoSpotRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.photoSpotScroll}
+              scrollEventThrottle={16}
+              onMomentumScrollEnd={(event) => {
+                setPhotoSpotSlide(Math.round(event.nativeEvent.contentOffset.x / 232));
+              }}
+            >
+              {photoSpots.map(({ courseTitle, spot }) => (
+                <Pressable
+                  key={spot.id}
+                  onPress={() => router.push(`/heritage/${spot.id}`)}
+                  style={styles.photoSpotCard}
+                >
+                  <ImageBackground
+                    source={{ uri: spot.imageUrl || FALLBACK_COURSE_IMAGE }}
+                    style={styles.photoSpotImage}
+                    imageStyle={styles.photoSpotImageStyle}
+                  >
+                    <View style={styles.photoSpotOverlay}>
+                      <Text style={styles.photoSpotName} numberOfLines={1}>{spot.name}</Text>
+                      <Text style={styles.photoSpotCourse} numberOfLines={1}>{courseTitle}</Text>
+                    </View>
+                  </ImageBackground>
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         ) : null}
       </ScrollView>
@@ -1016,6 +1069,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: THEME.inkMuted,
+  },
+  photoSpotScroll: {
+    paddingHorizontal: 18,
+    gap: 12,
+  },
+  photoSpotCard: {
+    width: 220,
+    height: 142,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#D6D0C4',
+  },
+  photoSpotImage: {
+    flex: 1,
+  },
+  photoSpotImageStyle: {
+    resizeMode: 'cover',
+  },
+  photoSpotOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.2)',
+  },
+  photoSpotName: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  photoSpotCourse: {
+    color: 'rgba(255,255,255,0.82)',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 3,
   },
   featuredMetaSimple: {
     fontSize: 13,
