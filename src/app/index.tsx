@@ -189,7 +189,7 @@ export default function MainHomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
         style={styles.screen}
         contentContainerStyle={styles.content}
@@ -1183,9 +1183,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    height: 62,
-    paddingBottom: 8,
-    paddingTop: 6,
+    height: 58,
+    paddingBottom: 4,
+    paddingTop: 4,
+    marginBottom: 2,
   },
   bottomTabItem: {
     flex: 1,
