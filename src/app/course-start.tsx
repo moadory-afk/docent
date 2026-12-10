@@ -56,6 +56,7 @@ export default function CourseStartScreen() {
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
+  const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeNames = activeBundle.stops.map((stop) => stop.name);
   const distanceLabel = course.title.includes('불국사') ? '총 거리 1.8km' : `${activeBundle.stops.length}개 스팟`;
 
@@ -112,7 +113,21 @@ export default function CourseStartScreen() {
           </View>
         </View>
 
-        <View style={styles.body}>
+        <Modal
+          visible={isStartSettingsOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsStartSettingsOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={styles.startSettingsModal}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>답사 설정</Text>
+                <Pressable onPress={() => setIsStartSettingsOpen(false)} style={styles.modalClose} accessibilityLabel="설정 닫기">
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </Pressable>
+              </View>
+          <View style={styles.body}>
           <View style={styles.sectionHeading}>
             <Text style={styles.sectionTitle}>답사 설정</Text>
             <Pressable
@@ -189,6 +204,19 @@ export default function CourseStartScreen() {
 
 
         </View>
+              <Pressable
+                onPress={() => {
+                  setIsStartSettingsOpen(false);
+                  router.replace('/live');
+                }}
+                style={styles.modalStartButton}
+              >
+                <Ionicons name="play" size={18} color="#FFFFFF" />
+                <Text style={styles.modalStartButtonText}>이 설정으로 탐방 시작</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
 
       <Modal visible={isGuideOpen} transparent animationType="fade" onRequestClose={() => setIsGuideOpen(false)}>
@@ -219,7 +247,7 @@ export default function CourseStartScreen() {
           <Ionicons name={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'} size={18} color="#FFFFFF" />
           <Text style={styles.secondaryActionText}>{isPlayingIntro ? '안내 멈추기' : '코스 안내 듣기'}</Text>
         </Pressable>
-        <Pressable onPress={() => router.replace('/live')} style={styles.primaryAction}>
+        <Pressable onPress={() => setIsStartSettingsOpen(true)} style={styles.primaryAction}>
           <Ionicons name="play" size={18} color="#FFFFFF" />
           <Text style={styles.primaryActionText}>탐방 시작하기</Text>
         </Pressable>
@@ -361,6 +389,27 @@ const styles = StyleSheet.create({
   speedText: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontWeight: '800' },
   speedTextActive: { color: '#FFFFFF' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  startSettingsModal: {
+    width: '92%',
+    maxWidth: 420,
+    maxHeight: '82%',
+    borderRadius: 24,
+    padding: 4,
+    backgroundColor: 'rgba(40,29,23,0.96)',
+    overflow: 'hidden',
+  },
+  modalStartButton: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 7,
+  },
+  modalStartButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   guideModal: { width: '100%', maxWidth: 390, backgroundColor: 'rgba(40,28,22,0.98)', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', padding: 18, gap: 14 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   modalTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '900' },
