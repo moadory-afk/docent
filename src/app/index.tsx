@@ -19,8 +19,13 @@ import { useDocent } from '@/context/DocentContext';
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const CARD_WIDTH = Math.min(440, Dimensions.get('window').width);
-const PHOTO_CARD_WIDTH = Math.max(96, Math.floor((Dimensions.get('window').width - 60) / 3));
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const SCREEN_HEIGHT = Dimensions.get('window').height;
+const UI_SCALE = Math.min(1.2, Math.max(0.82, SCREEN_WIDTH / 390));
+const iconSize = (base: number) => Math.round(base * UI_SCALE);
+const HERO_HEIGHT = Math.round(SCREEN_HEIGHT / 3);
+const CARD_WIDTH = Math.min(440, SCREEN_WIDTH);
+const PHOTO_CARD_WIDTH = Math.max(96, Math.floor((SCREEN_WIDTH - 60) / 3));
 
 const RECOMMEND_BADGES = [
   '남들도 다 걸어본 길',
@@ -194,7 +199,7 @@ export default function MainHomeScreen() {
         <View style={styles.topHeader}>
           <View style={styles.brandRow}>
             <View style={styles.brandIconWrap}>
-              <Ionicons name="home" size={18} color="#2E4739" />
+              <Ionicons name="home" size={iconSize(18)} color="#2E4739" />
             </View>
             <Text style={styles.brandTitle}>문화유산 도슨트</Text>
           </View>
@@ -204,7 +209,7 @@ export default function MainHomeScreen() {
         {allCourses.length === 0 && remoteCoursesError ? (
           <View style={styles.dataErrorCard}>
             <View style={styles.dataErrorIcon}>
-              <Ionicons name="cloud-offline-outline" size={22} color="#9E472A" />
+              <Ionicons name="cloud-offline-outline" size={iconSize(22)} color="#9E472A" />
             </View>
             <View style={styles.dataErrorBody}>
               <Text style={styles.dataErrorTitle}>답사 코스를 불러오지 못했습니다</Text>
@@ -216,7 +221,7 @@ export default function MainHomeScreen() {
               >
                 <Ionicons
                   name="refresh"
-                  size={14}
+                  size={iconSize(14)}
                   color="#FFFFFF"
                 />
                 <Text style={styles.dataErrorRetryText}>
@@ -273,7 +278,7 @@ export default function MainHomeScreen() {
                     <View style={styles.featuredScrim}>
                       <View style={styles.featuredTopRow}>
                         <View style={styles.popularBadge}>
-                          <Ionicons name="star" size={12} color="#FFFFFF" />
+                          <Ionicons name="star" size={iconSize(12)} color="#FFFFFF" />
                           <Text style={styles.popularBadgeText}>
                             {badgeLabel}
                           </Text>
@@ -308,7 +313,7 @@ export default function MainHomeScreen() {
                 ]}
                 accessibilityLabel="이전 추천 코스"
               >
-                <Ionicons name="chevron-back" size={18} color="#FFFFFF" />
+                <Ionicons name="chevron-back" size={iconSize(18)} color="#FFFFFF" />
               </Pressable>
 
               <Pressable
@@ -322,7 +327,7 @@ export default function MainHomeScreen() {
                 ]}
                 accessibilityLabel="다음 추천 코스"
               >
-                <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+                <Ionicons name="chevron-forward" size={iconSize(18)} color="#FFFFFF" />
               </Pressable>
 
               <View style={styles.minimalDotsRow} pointerEvents="none">
@@ -355,7 +360,7 @@ export default function MainHomeScreen() {
               >
                 <Ionicons
                   name="location-outline"
-                  size={13}
+                  size={iconSize(13)}
                   color={browseMode === 'region' ? '#FFFFFF' : THEME.inkMuted}
                 />
                 <Text
@@ -376,7 +381,7 @@ export default function MainHomeScreen() {
               >
                 <Ionicons
                   name="color-palette-outline"
-                  size={13}
+                  size={iconSize(13)}
                   color={browseMode === 'theme' ? '#FFFFFF' : THEME.inkMuted}
                 />
                 <Text
@@ -400,7 +405,7 @@ export default function MainHomeScreen() {
               onPress={() => router.push('/nearby')}
               style={styles.nearbyTile}
             >
-              <Ionicons name="navigate" size={22} color="#FFFFFF" />
+              <Ionicons name="navigate" size={iconSize(22)} color="#FFFFFF" />
               <Text style={styles.nearbyTileLabel}>지금 여기</Text>
             </Pressable>
 
@@ -451,7 +456,7 @@ export default function MainHomeScreen() {
               </View>
               <View style={styles.resumeBtn}>
                 <Text style={styles.resumeBtnText}>이어 듣기</Text>
-                <Ionicons name="play" size={13} color="#FFFFFF" />
+                <Ionicons name="play" size={iconSize(13)} color="#FFFFFF" />
               </View>
             </Pressable>
 
@@ -497,7 +502,7 @@ export default function MainHomeScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>여기 주목</Text>
-              <Ionicons name="camera-outline" size={18} color={THEME.primary} />
+              <Ionicons name="camera-outline" size={iconSize(18)} color={THEME.primary} />
             </View>
             <ScrollView
               ref={photoSpotRef}
@@ -536,7 +541,7 @@ export default function MainHomeScreen() {
       {/* Bottom 3-Tab Bar matching (tabs)/_layout */}
       <View style={styles.bottomTabBar}>
         <Pressable style={styles.bottomTabItem}>
-          <Ionicons name="home" size={22} color={THEME.primary} />
+          <Ionicons name="home" size={iconSize(22)} color={THEME.primary} />
           <Text style={[styles.bottomTabLabel, styles.bottomTabLabelActive]}>
             홈
           </Text>
@@ -545,14 +550,14 @@ export default function MainHomeScreen() {
           onPress={() => router.push('/live')}
           style={styles.bottomTabItem}
         >
-          <Ionicons name="compass-outline" size={22} color={THEME.inkLight} />
+          <Ionicons name="compass-outline" size={iconSize(22)} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>투어 플레이</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push('/notes')}
           style={styles.bottomTabItem}
         >
-          <Ionicons name="journal-outline" size={22} color={THEME.inkLight} />
+          <Ionicons name="journal-outline" size={iconSize(22)} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>내 산책</Text>
         </Pressable>
       </View>
@@ -778,7 +783,7 @@ const styles = StyleSheet.create({
   featuredCard: {
     borderRadius: 0,
     overflow: 'hidden',
-    height: 301,
+    height: HERO_HEIGHT,
   },
   featuredBg: {
     flex: 1,
@@ -788,7 +793,7 @@ const styles = StyleSheet.create({
   },
   featuredScrim: {
     flex: 1,
-    padding: 16,
+    padding: Math.round(16 * UI_SCALE),
     justifyContent: 'space-between',
     backgroundColor: 'rgba(18, 24, 20, 0.36)',
   },
