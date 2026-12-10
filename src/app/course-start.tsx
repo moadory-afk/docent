@@ -128,17 +128,6 @@ export default function CourseStartScreen() {
                 </Pressable>
               </View>
           <View style={styles.body}>
-          <View style={styles.sectionHeading}>
-            <Text style={styles.sectionTitle}>답사 설정</Text>
-            <Pressable
-              onPress={() => setIsGuideOpen(true)}
-              style={styles.infoButton}
-              accessibilityLabel="답사 방법 안내"
-            >
-              <Text style={styles.infoButtonText}>!</Text>
-            </Pressable>
-          </View>
-
           <View style={styles.settingsPanel}>
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>진행 방식</Text>
@@ -354,7 +343,7 @@ const styles = StyleSheet.create({
   settingsPanel: { backgroundColor: 'rgba(15,23,42,0.52)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', overflow: 'hidden' },
   settingRow: { minHeight: 50, paddingHorizontal: 14, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
   lastSettingRow: { borderBottomWidth: 0 },
-  settingLabel: { width: 82, color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  settingLabel: { width: 70, color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   settingControl: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
   choiceRow: { flexDirection: 'row', gap: 6 },
   choiceButton: {
@@ -367,13 +356,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 4,
-    paddingHorizontal: 7,
+    gap: 2,
+    paddingHorizontal: 3,
+    minWidth: 0,
   },
   choiceButtonActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
-  choiceText: { color: 'rgba(255,255,255,0.82)', fontSize: 11.5, fontWeight: '700' },
+  choiceText: { color: 'rgba(255,255,255,0.82)', fontSize: 10.5, fontWeight: '700', flexShrink: 1 },
   choiceTextActive: { color: '#FFFFFF' },
-  personaGrid: { flexDirection: 'row', gap: 5 },
+  personaGrid: { flexDirection: 'row', gap: 3, alignItems: 'stretch' },
   speedRow: { flexDirection: 'row', gap: 4 },
   speedButton: {
     flex: 1,
