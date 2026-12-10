@@ -561,11 +561,10 @@ export function HeritageMap({
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
-      const simPalette = ['#2563EB', '#7C3AED', '#DB2777', '#EA580C', '#059669', '#0891B2'];
-      const simColor = simPalette[Math.max(0, item.order - 1) % simPalette.length];
-      const bg = isSimMode ? simColor : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
-      const fg = isSimMode || isActive || isStamped ? '#FFFFFF' : THEME.primary;
-      const border = isSimMode || isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      // Keep the normal marker palette; only the currently selected virtual spot is red.
+      const bg = isSimMode && isActive ? '#DC2626' : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
+      const fg = isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      const border = isActive || isStamped ? '#FFFFFF' : THEME.primary;
       const label = isStamped ? '✓' : String(item.order);
       const shortName = item.name.split(' ')[0];
 
@@ -641,7 +640,7 @@ export function HeritageMap({
       currentCoords.longitude,
     ];
     const color = isSimMode ? THEME.accent : '#007AFF';
-    const label = isSimMode ? '가상 위치' : '내 위치';
+    const label = '내 위치';
 
     const effectiveHeading = compassHeading ?? userHeading;
     const headingDeg =
@@ -653,13 +652,15 @@ export function HeritageMap({
             <path d="M12 2L19.5 20.5L12 16.5L4.5 20.5L12 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
           </svg>`;
 
+    const userLabelMarkup = isSimMode ? '' : `<div style="margin-top:2px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>`;
+
     const userIcon = L.divIcon({
       className: 'docent-user-pin',
       html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
         <div style="width:32px;height:32px;border-radius:16px;background:${isSimMode ? 'rgba(158,71,42,0.18)' : 'rgba(0,122,255,0.20)'};display:flex;align-items:center;justify-content:center;">
           ${directionMarkup}
         </div>
-        <div style="margin-top:2px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>
+        ${userLabelMarkup}
       </div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0],
