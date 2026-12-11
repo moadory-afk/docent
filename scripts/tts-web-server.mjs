@@ -465,8 +465,9 @@ async function fetchRealSpotPhotoCandidates({
   approachCue = '',
   excludeUrls = [],
   fallbackIndex = 0,
+  refreshToken = '',
 }) {
-  const cacheKey = JSON.stringify({ query, name, region, era, summary, approachCue });
+  const cacheKey = JSON.stringify({ query, name, region, era, summary, approachCue, refreshToken });
   let baseCandidates = photoSearchCache.get(cacheKey);
 
   if (!Array.isArray(baseCandidates) || baseCandidates.length === 0) {
@@ -1218,9 +1219,12 @@ const HTML_UI = `<!doctype html>
     .spot-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
     .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
     .manage-spot-visual { min-width: 0; }
-    .manage-spot-visual .photo-row { display: grid; grid-template-columns: 1fr; gap: 7px; }
+    .manage-spot-visual .photo-row { display: flex; flex-direction: column; gap: 7px; }
+    .manage-photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .manage-photo-actions button { min-width: 0; padding-left: 6px; padding-right: 6px; }
     .manage-spot-visual .thumb { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-top: 8px; }
     .manage-spot-info { min-width: 0; }
+    .manage-spot-info .photo-picker-wrap { margin-top: 10px; }
     @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .thumb { height: 180px; } }
     .walk-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .meta { font-size: 0.78rem; color: #64748b; }
@@ -3164,8 +3168,10 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   searchBtn.type = 'button';
   searchBtn.className = 'emerald';
   searchBtn.textContent = '🌐 썸네일 검색';
+  let searchAttempt = 0;
   searchBtn.addEventListener('click', async () => {
     const spotLabel = (sp.name || ('스팟 ' + (idx + 1))).trim();
+    searchAttempt += 1;
     searchBtn.disabled = true;
     appendLog('[썸네일 검색] "' + spotLabel + '" 후보 사진 조회 중...');
     try {
@@ -3175,6 +3181,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         era: sp.era || '',
         summary: sp.summary || '',
         approachCue: sp.approachCue || '',
+        refreshToken: displayMode === 'manage' ? String(searchAttempt) : '',
       });
       sp.photoCandidates = found.candidates || [];
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
@@ -3214,7 +3221,12 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     }
   });
 
-  photoRow.append(imgUrlInp, searchBtn, fileInp, upBtn);
+  const photoActions = document.createElement('div');
+  photoActions.className = 'manage-photo-actions';
+  photoActions.append(searchBtn, upBtn);
+  photoRow.append(imgUrlInp, fileInp);
+  if (displayMode === 'manage') photoRow.append(photoActions);
+  else photoRow.append(searchBtn, upBtn);
   if (displayMode === 'manage') {
     const split = document.createElement('div');
     split.className = 'manage-spot-split';
@@ -3222,8 +3234,8 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     visual.className = 'manage-spot-visual';
     const info = document.createElement('div');
     info.className = 'manage-spot-info';
-    visual.append(photoRow, previewImg, pickerWrap);
-    info.append(g);
+    visual.append(previewImg, photoRow);
+    info.append(g, pickerWrap);
     split.append(visual, info);
     box.append(top, split);
   } else {
