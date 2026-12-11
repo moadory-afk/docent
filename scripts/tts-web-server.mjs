@@ -1216,6 +1216,12 @@ const HTML_UI = `<!doctype html>
     .spot-item:first-child { border-top: none; padding-top: 0; }
     .spot-item:last-child { padding-bottom: 0; }
     .spot-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
+    .manage-spot-visual { min-width: 0; }
+    .manage-spot-visual .photo-row { display: grid; grid-template-columns: 1fr; gap: 7px; }
+    .manage-spot-visual .thumb { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-top: 8px; }
+    .manage-spot-info { min-width: 0; }
+    @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .thumb { height: 180px; } }
     .walk-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .meta { font-size: 0.78rem; color: #64748b; }
     .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 0.88rem; white-space: pre-wrap; }
@@ -3070,10 +3076,10 @@ document.getElementById('goTtsFromCreateBtn').addEventListener('click', async ()
 });
 
 // ================= 공통 스팟 좌표/실사 사진 편집 행 =================
-function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange) {
+function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange, displayMode = 'default') {
   if (!Array.isArray(sp.photoCandidates)) sp.photoCandidates = [];
   const box = document.createElement('div');
-  box.className = 'spot-item';
+  box.className = displayMode === 'manage' ? 'spot-item manage-spot-item' : 'spot-item';
 
   const top = document.createElement('div');
   top.className = 'spot-header';
@@ -3209,7 +3215,20 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   });
 
   photoRow.append(imgUrlInp, searchBtn, fileInp, upBtn);
-  box.append(top, g, photoRow, previewImg, pickerWrap);
+  if (displayMode === 'manage') {
+    const split = document.createElement('div');
+    split.className = 'manage-spot-split';
+    const visual = document.createElement('div');
+    visual.className = 'manage-spot-visual';
+    const info = document.createElement('div');
+    info.className = 'manage-spot-info';
+    visual.append(photoRow, previewImg, pickerWrap);
+    info.append(g);
+    split.append(visual, info);
+    box.append(top, split);
+  } else {
+    box.append(top, g, photoRow, previewImg, pickerWrap);
+  }
   if (sp.photoCandidates.length > 0) {
     renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
   }
@@ -3429,7 +3448,8 @@ function renderManageSpots() {
           refreshManageMap(false, true);
         },
         () => refreshManageMap(false, false),
-        () => refreshManageMap(false, true)
+        () => refreshManageMap(false, true),
+        'manage'
       )
     );
   });
