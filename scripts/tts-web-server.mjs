@@ -917,6 +917,7 @@ async function persistCourseBundleToDb(bundle) {
     trailhead_lat: baseLat,
     trailhead_lng: baseLng,
     intro_json: introToSave,
+    stamp_json: course.stamp || { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB' },
     is_published: true,
   });
   if (cErr) throw new Error(`courses 업서트 실패: ${cErr.message}`);
