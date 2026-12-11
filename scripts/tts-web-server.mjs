@@ -1269,6 +1269,18 @@ const HTML_UI = `<!doctype html>
         <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
       </div>
 
+      <div style="margin-top:14px;">
+        <label for="createStampImageInput">코스 스탬프 이미지</label>
+        <div class="photo-row">
+          <input id="createStampImageInput" type="url" placeholder="코스 대표 사진을 사용하거나 별도 이미지 URL을 입력하세요." />
+          <button id="createUseCoverAsStampBtn" class="secondary" type="button">대표 사진 사용</button>
+        </div>
+        <div class="stamp-preview-card">
+          <span>스탬프 미리보기</span>
+          <img id="createStampPreview" class="stamp-preview" alt="생성 코스 스탬프 미리보기" />
+        </div>
+      </div>
+
       <!-- 탭 1 지도 & 경로 추가 포인트 -->
       <div class="map-panel">
         <div class="map-top-bar">
@@ -1775,6 +1787,7 @@ function createFreshCreateState() {
     trailheadLat: 35.2112,
     trailheadLng: 129.0834,
     coverImageUrl: DEFAULT_COURSE_COVER,
+    stamp: { imageUrl: DEFAULT_COURSE_COVER },
     coverCandidates: [],
     routePoints: [],
     spots: [makeEmptySpot('spot-1', 0, 35.2112, 129.0834)],
@@ -1809,6 +1822,9 @@ const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
 const createResetCoverBtn = document.getElementById('createResetCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
+const createStampImageInput = document.getElementById('createStampImageInput');
+const createStampPreview = document.getElementById('createStampPreview');
+const createUseCoverAsStampBtn = document.getElementById('createUseCoverAsStampBtn');
 const createMapEngineBadge = document.getElementById('createMapEngineBadge');
 const createWalkStatsBadge = document.getElementById('createWalkStatsBadge');
 const createMapEngineOverride = document.getElementById('createMapEngineOverride');
@@ -2649,6 +2665,15 @@ createAddRoutePtBtn.addEventListener('click', () => {
   refreshCreateMap(false, true);
 });
 
+createStampImageInput.addEventListener('input', () => {
+  createState.stamp = { ...(createState.stamp || {}), imageUrl: createStampImageInput.value.trim() || createState.coverImageUrl || DEFAULT_COURSE_COVER };
+  updatePreviewImage(createStampPreview, createStampImageInput.value, DEFAULT_COURSE_COVER);
+});
+createUseCoverAsStampBtn.addEventListener('click', () => {
+  createStampImageInput.value = createCoverImageInput.value.trim() || DEFAULT_COURSE_COVER;
+  createStampImageInput.dispatchEvent(new Event('input'));
+});
+
 function syncCreateFromInputs() {
   createState.title = createTitleInput.value.trim();
   const rawId = createIdInput.value.trim();
@@ -2659,6 +2684,7 @@ function syncCreateFromInputs() {
   createState.theme = createThemeInput.value.trim() || '도보 문화유산';
   createState.totalWalkMinutes = Number(createWalkMinutesInput.value) || 60;
   createState.coverImageUrl = createCoverImageInput.value.trim() || DEFAULT_COURSE_COVER;
+  createState.stamp = { ...(createState.stamp || {}), imageUrl: createStampImageInput.value.trim() || createState.coverImageUrl };
 }
 
 function applyCreateStateToInputs() {
@@ -2669,7 +2695,9 @@ function applyCreateStateToInputs() {
   createThemeInput.value = createState.theme || '역사·문화유산 도보';
   createWalkMinutesInput.value = String(createState.totalWalkMinutes || 60);
   createCoverImageInput.value = createState.coverImageUrl || DEFAULT_COURSE_COVER;
+  createStampImageInput.value = createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER;
   updatePreviewImage(createCoverPreview, createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
+  updatePreviewImage(createStampPreview, createStampImageInput.value, DEFAULT_COURSE_COVER);
   renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, (url) => {
     createState.coverImageUrl = url;
     createCoverImageInput.value = url;
