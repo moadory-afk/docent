@@ -102,7 +102,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   persona: 'story',
   speechRate: 1.0,
   notifyRadiusMeters: 45,
-  autoPlayOnApproach: true,
+  autoPlayOnApproach: false,
   geminiApiKey: ENV_GEMINI_KEY,
 };
 
