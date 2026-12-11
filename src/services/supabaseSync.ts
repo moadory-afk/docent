@@ -228,7 +228,13 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           longitude: c.trailhead_lng,
         },
         isCustom: true,
-        stamp: c.stamp_json ?? undefined,
+        stamp: {
+          ...(c.stamp_json ?? {}),
+          label: c.stamp_json?.label ?? `${c.title} 완주`,
+          icon: c.stamp_json?.icon ?? '✦',
+          color: c.stamp_json?.color ?? '#2563EB',
+          imageUrl: c.stamp_json?.imageUrl ?? c.cover_image_url ?? undefined,
+        },
       },
       intro: c.intro_json,
       stops,
@@ -263,7 +269,7 @@ export async function saveRemoteCourse(
     trailhead_lat: course.trailheadCoords.latitude,
     trailhead_lng: course.trailheadCoords.longitude,
     intro_json: intro,
-    stamp_json: course.stamp ?? null,
+    stamp_json: course.stamp ?? { label: `${course.title} 완주`, icon: '✦', color: '#2563EB', imageUrl: course.coverImageUrl },
     is_published: true,
     created_by: userId,
   });
