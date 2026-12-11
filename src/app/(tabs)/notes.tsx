@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
@@ -41,9 +41,13 @@ export default function NotesAndSettingsScreen() {
           }}
         >
           <View style={[styles.courseStampIcon, { borderColor: stamp?.color || THEME.primary }]}>
-            <Text style={[styles.courseStampIconText, { color: stamp?.color || THEME.primary }]}>
-              {stamp?.icon || '✦'}
-            </Text>
+            {stamp?.imageUrl ? (
+              <Image source={{ uri: stamp.imageUrl }} style={styles.courseStampImage} resizeMode="cover" />
+            ) : (
+              <Text style={[styles.courseStampIconText, { color: stamp?.color || THEME.primary }]}>
+                {stamp?.icon || '✦'}
+              </Text>
+            )}
           </View>
           <View style={styles.courseStampInfo}>
             <Text style={styles.courseStampTitle} numberOfLines={1}>{bundle.course.title}</Text>
@@ -523,6 +527,11 @@ const styles = StyleSheet.create({
   courseStampIconText: {
     fontSize: 17,
     fontWeight: '900',
+  },
+  courseStampImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 17,
   },
   courseStampInfo: {
     flex: 1,
