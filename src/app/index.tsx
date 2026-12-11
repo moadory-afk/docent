@@ -146,6 +146,8 @@ export default function MainHomeScreen() {
     0
   );
 
+  const progressPercent = totalSpotsCount > 0 ? Math.round((totalStampsCount / totalSpotsCount) * 100) : 0;
+
   const allSpotsFlat = allCourses.flatMap((b) =>
     b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
   );
@@ -444,55 +446,37 @@ export default function MainHomeScreen() {
             <Text style={styles.sectionTitle}>내 답사 현황</Text>
           </View>
           <View style={styles.statusCard}>
-            <Pressable
-              onPress={() => router.push('/live')}
-              style={styles.resumeRow}
-            >
+            <Pressable onPress={() => router.push('/live')} style={styles.resumeRow}>
               <View style={styles.resumeTextCol}>
-                <Text style={styles.resumeLabel}>진행 중인 코스 이어하기</Text>
+                <Text style={styles.resumeLabel}>진행 중인 코스</Text>
                 <Text style={styles.resumeTitle} numberOfLines={1}>
                   {activeBundle.course.title}
                 </Text>
               </View>
               <View style={styles.resumeBtn}>
-                <Text style={styles.resumeBtnText}>이어 듣기</Text>
+                <Text style={styles.resumeBtnText}>이어하기</Text>
                 <Ionicons name="play" size={iconSize(13)} color="#FFFFFF" />
               </View>
             </Pressable>
-
+            <View style={styles.compactProgressHeader}>
+              <Text style={styles.compactProgressLabel}>답사 진행률</Text>
+              <Text style={styles.compactProgressValue}>{progressPercent}%</Text>
+            </View>
+            <View style={styles.compactProgressTrack}>
+              <View style={[styles.compactProgressFill, { width: `${progressPercent}%` }]} />
+            </View>
             <View style={styles.statsRow}>
-              <Pressable
-                onPress={() => router.push('/notes')}
-                style={styles.statBox}
-              >
-                <Text style={styles.statNum}>
-                  {totalStampsCount}/{totalSpotsCount}
-                </Text>
-                <Text style={styles.statLabel}>찍은 스탬프</Text>
+              <Pressable onPress={() => router.push('/notes')} style={styles.compactStatBox}>
+                <Text style={styles.statNum}>{totalStampsCount}/{totalSpotsCount}</Text>
+                <Text style={styles.statLabel}>스탬프</Text>
               </Pressable>
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: '/explore',
-                    params: { status: 'planned' },
-                  })
-                }
-                style={styles.statBox}
-              >
+              <Pressable onPress={() => router.push({ pathname: '/explore', params: { status: 'planned' } })} style={styles.compactStatBox}>
                 <Text style={styles.statNum}>{plannedCount}</Text>
-                <Text style={styles.statLabel}>예정 코스</Text>
+                <Text style={styles.statLabel}>예정</Text>
               </Pressable>
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: '/explore',
-                    params: { status: 'completed' },
-                  })
-                }
-                style={styles.statBox}
-              >
+              <Pressable onPress={() => router.push({ pathname: '/explore', params: { status: 'completed' } })} style={styles.compactStatBox}>
                 <Text style={styles.statNum}>{completedCount}</Text>
-                <Text style={styles.statLabel}>완주 코스</Text>
+                <Text style={styles.statLabel}>완주</Text>
               </Pressable>
             </View>
           </View>
@@ -946,11 +930,37 @@ const styles = StyleSheet.create({
   statusCard: {
     marginHorizontal: 18,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: THEME.border,
-    gap: 12,
+    gap: 7,
+  },
+  compactProgressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  compactProgressLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  compactProgressValue: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.primary,
+  },
+  compactProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: THEME.primarySoft,
+    overflow: 'hidden',
+  },
+  compactProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: THEME.primary,
   },
   resumeRow: {
     flexDirection: 'row',
@@ -993,6 +1003,15 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  compactStatBox: {
+    flex: 1,
+    backgroundColor: '#FAF8F3',
+    borderRadius: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: THEME.border,
   },
   statBox: {
     flex: 1,
