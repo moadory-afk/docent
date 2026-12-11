@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -34,7 +33,6 @@ const PERSONA_ICONS: Record<DocentPersona, keyof typeof Ionicons.glyphMap> = {
 };
 
 const SPEEDS = [0.8, 1.0, 1.2, 1.5];
-const RADIUS_OPTIONS = [35, 50, 80];
 
 export default function CourseStartScreen() {
   const {
@@ -182,29 +180,31 @@ export default function CourseStartScreen() {
 
             <View style={[styles.settingRow, styles.lastSettingRow]}>
               <Text style={styles.settingLabel}>자동안내</Text>
-              <View style={styles.settingControl}>
-                <Switch
-                  value={autoPlayOnApproach}
-                  onValueChange={setAutoPlayOnApproach}
-                  trackColor={{ false: 'rgba(255,255,255,0.22)', true: '#2563EB' }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-            </View>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>자동해설 반경</Text>
               <View style={[styles.settingControl, styles.speedRow]}>
-                {RADIUS_OPTIONS.map((radius) => (
-                  <Pressable
-                    key={radius}
-                    onPress={() => setNotifyRadiusMeters(radius)}
-                    style={[styles.speedButton, notifyRadiusMeters === radius && styles.speedButtonActive]}
-                  >
-                    <Text style={[styles.speedText, notifyRadiusMeters === radius && styles.speedTextActive]}>
-                      {radius}m
-                    </Text>
-                  </Pressable>
-                ))}
+                {[
+                  { label: '수동', radius: 0 },
+                  { label: '10m', radius: 10 },
+                  { label: '30m', radius: 30 },
+                  { label: '50m', radius: 50 },
+                ].map((option) => {
+                  const active = option.radius === 0
+                    ? !autoPlayOnApproach
+                    : autoPlayOnApproach && notifyRadiusMeters === option.radius;
+                  return (
+                    <Pressable
+                      key={option.label}
+                      onPress={() => {
+                        setAutoPlayOnApproach(option.radius > 0);
+                        if (option.radius > 0) setNotifyRadiusMeters(option.radius);
+                      }}
+                      style={[styles.speedButton, active && styles.speedButtonActive]}
+                    >
+                      <Text style={[styles.speedText, active && styles.speedTextActive]}>
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
