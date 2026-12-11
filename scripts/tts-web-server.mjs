@@ -1147,6 +1147,19 @@ const HTML_UI = `<!doctype html>
       width: 64px; height: 64px; object-fit: cover; border-radius: 50%;
       border: 3px solid #2563eb; background: #e2e8f0;
     }
+    .manage-course-summary {
+      display: flex; align-items: center; gap: 18px; margin-bottom: 18px;
+      padding: 16px; border-radius: 14px; border: 1px solid #cbd5e1;
+      background: linear-gradient(135deg, #f8fafc, #eef6ff);
+    }
+    .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
+    .manage-course-cover { width: 132px; height: 86px; object-fit: cover; border-radius: 10px; border: 1px solid #cbd5e1; background: #e2e8f0; }
+    .manage-course-stamp { width: 66px; height: 66px; object-fit: cover; border-radius: 50%; border: 3px solid #2563eb; background: #fff; }
+    .manage-course-summary-text { min-width: 0; }
+    .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
+    .manage-course-summary h2 { margin: 0; color: #0f172a; font-size: 1.25rem; }
+    .manage-course-summary p { margin: 5px 0 8px; color: #475569; font-size: .88rem; }
+    .manage-course-summary-meta { color: #2563eb; font-size: .78rem; font-weight: 700; }
     .photo-picker-wrap {
       margin-top: 10px; padding: 10px; border-radius: 10px;
       border: 1px solid #cbd5e1; background: #f8fafc;
@@ -1314,9 +1327,8 @@ const HTML_UI = `<!doctype html>
         <div class="photo-row">
           <input id="createCoverImageInput" type="text" placeholder="대표 사진 URL을 입력하거나 실사 검색을 누르세요." />
           <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
-          <button id="createSearchCoverBtn" class="emerald" type="button">🌐 실사 검색</button>
+          <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
           <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
-          <button id="createResetCoverBtn" class="secondary" type="button">기본 사진 복원</button>
         </div>
         <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
         <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
@@ -1412,6 +1424,18 @@ const HTML_UI = `<!doctype html>
       </div>
 
       <div id="manageEditorFields" class="hidden" style="margin-top:16px;">
+        <div class="manage-course-summary">
+          <div class="manage-course-visuals">
+            <img id="manageCourseCoverSummary" class="manage-course-cover" alt="코스 대표 이미지" />
+            <img id="manageCourseStampSummary" class="manage-course-stamp" alt="코스 스탬프" />
+          </div>
+          <div class="manage-course-summary-text">
+            <div class="manage-course-summary-kicker">선택한 코스</div>
+            <h2 id="manageCourseSummaryTitle">코스명</h2>
+            <p id="manageCourseSummarySubtitle">부제</p>
+            <div id="manageCourseSummaryMeta" class="manage-course-summary-meta"></div>
+          </div>
+        </div>
         <div class="grid-2">
           <div>
             <label for="editCourseTitleInput">코스명</label>
@@ -1437,7 +1461,7 @@ const HTML_UI = `<!doctype html>
             <label for="editCourseCoverInput">코스 대표 사진 URL</label>
             <div class="photo-row" style="margin-top:0;">
               <input id="editCourseCoverInput" type="text" />
-              <button id="editSearchCoverBtn" class="emerald" type="button">🌐 실사 검색</button>
+              <button id="editSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
             </div>
           </div>
           <div>
@@ -1886,7 +1910,6 @@ const createCoverImageInput = document.getElementById('createCoverImageInput');
 const createCoverFileInput = document.getElementById('createCoverFileInput');
 const createSearchCoverBtn = document.getElementById('createSearchCoverBtn');
 const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
-const createResetCoverBtn = document.getElementById('createResetCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
 const createWizardStatus = document.getElementById('createWizardStatus');
 const createWizardProgress = document.getElementById('createWizardProgress');
@@ -1946,6 +1969,11 @@ const editCourseStampImageInput = document.getElementById('editCourseStampImageI
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
 const editCourseCoverPreview = document.getElementById('editCourseCoverPreview');
 const editCourseStampPreview = document.getElementById('editCourseStampPreview');
+const manageCourseCoverSummary = document.getElementById('manageCourseCoverSummary');
+const manageCourseStampSummary = document.getElementById('manageCourseStampSummary');
+const manageCourseSummaryTitle = document.getElementById('manageCourseSummaryTitle');
+const manageCourseSummarySubtitle = document.getElementById('manageCourseSummarySubtitle');
+const manageCourseSummaryMeta = document.getElementById('manageCourseSummaryMeta');
 const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPickerWrap');
 const manageMapEngineBadge = document.getElementById('manageMapEngineBadge');
 const manageWalkStatsBadge = document.getElementById('manageWalkStatsBadge');
@@ -2857,14 +2885,6 @@ createSearchCoverBtn.addEventListener('click', async () => {
   }
 });
 
-createResetCoverBtn.addEventListener('click', () => {
-  createState.coverImageUrl = DEFAULT_COURSE_COVER;
-  createState.coverCandidates = [];
-  createCoverImageInput.value = DEFAULT_COURSE_COVER;
-  updatePreviewImage(createCoverPreview, DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
-  createCoverPickerWrap.classList.add('hidden');
-});
-
 createUploadCoverBtn.addEventListener('click', () => createCoverFileInput.click());
 createCoverFileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -3147,11 +3167,11 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const searchBtn = document.createElement('button');
   searchBtn.type = 'button';
   searchBtn.className = 'emerald';
-  searchBtn.textContent = '🌐 특성 실사 검색';
+  searchBtn.textContent = '🌐 썸네일 검색';
   searchBtn.addEventListener('click', async () => {
     const spotLabel = (sp.name || ('스팟 ' + (idx + 1))).trim();
     searchBtn.disabled = true;
-    appendLog('[특성 실사 검색] "' + spotLabel + '" 후보 사진 조회 중...');
+    appendLog('[썸네일 검색] "' + spotLabel + '" 후보 사진 조회 중...');
     try {
       const found = await postJson('/api/photo/search', {
         name: spotLabel,
@@ -3163,7 +3183,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       sp.photoCandidates = found.candidates || [];
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
       renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
-      appendLog('[특성 실사 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
+      appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
     } catch (err) {
       appendLog('! 스팟 사진 조회 오류: ' + err.message);
     } finally {
@@ -3182,15 +3202,6 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   upBtn.textContent = '📷 사진 업로드';
   upBtn.addEventListener('click', () => fileInp.click());
 
-  const restoreBtn = document.createElement('button');
-  restoreBtn.type = 'button';
-  restoreBtn.className = 'secondary';
-  restoreBtn.textContent = '기본 사진 복원';
-  restoreBtn.addEventListener('click', () => {
-    selectSpotPhotoUrl(makeDefaultSpotPhoto(idx, sp.name));
-    pickerWrap.classList.add('hidden');
-  });
-
   fileInp.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -3207,7 +3218,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     }
   });
 
-  photoRow.append(imgUrlInp, searchBtn, fileInp, upBtn, restoreBtn);
+  photoRow.append(imgUrlInp, searchBtn, fileInp, upBtn);
   box.append(top, g, photoRow, previewImg, pickerWrap);
   if (sp.photoCandidates.length > 0) {
     renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
@@ -3358,6 +3369,15 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseStampIconInput.value = stamp.icon || '✦';
   editCourseStampColorInput.value = stamp.color || '#2563EB';
   editCourseStampImageInput.value = stamp.imageUrl || editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER;
+  manageCourseSummaryTitle.textContent = editingBundle.course.title || '코스명 없음';
+  manageCourseSummarySubtitle.textContent = editingBundle.course.subtitle || '부제가 없습니다.';
+  manageCourseSummaryMeta.textContent = [
+    editingBundle.course.region || '지역 미지정',
+    editingBundle.course.theme || '테마 미지정',
+    editingBundle.stops.length + '개 스팟 · 약 ' + (editingBundle.course.totalWalkMinutes || 60) + '분',
+  ].join('  ·  ');
+  updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
+  updatePreviewImage(manageCourseStampSummary, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
   updatePreviewImage(editCourseCoverPreview, editCourseCoverInput.value, DEFAULT_COURSE_COVER);
   updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
@@ -3369,6 +3389,7 @@ editCourseCoverInput.addEventListener('input', () => {
   if (!editingBundle) return;
   editingBundle.course.coverImageUrl = editCourseCoverInput.value.trim();
   updatePreviewImage(editCourseCoverPreview, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
+  updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
 });
 
 editCourseStampImageInput.addEventListener('input', () => {
@@ -3378,6 +3399,7 @@ editCourseStampImageInput.addEventListener('input', () => {
     imageUrl: editCourseStampImageInput.value.trim() || editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
   };
   updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
+  updatePreviewImage(manageCourseStampSummary, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
 });
 
 editSearchCoverBtn.addEventListener('click', async () => {
