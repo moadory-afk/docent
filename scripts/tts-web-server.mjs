@@ -470,15 +470,12 @@ async function fetchRealSpotPhotoCandidates({
     const cleanName = String(name || '').trim();
     const cleanRegion = String(region || '').trim();
     const cleanQuery = String(query || '').trim();
-    const shortFeature = String(summary || approachCue || '').split(/[,.·()]/)[0].trim().slice(0, 18);
-
     const queries = [
-      cleanQuery,
+      cleanQuery || cleanName,
       cleanRegion && cleanName && !cleanName.includes(cleanRegion) ? `${cleanRegion} ${cleanName}` : '',
-      cleanName,
-      cleanName && shortFeature ? `${cleanName} ${shortFeature}` : '',
+      cleanName ? `${cleanName} 문화유산` : '',
+      cleanName ? `${cleanName} 관광지` : '',
       cleanName && era ? `${cleanName} ${era}` : '',
-      cleanRegion ? `${cleanRegion} 명소` : '',
     ]
       .map((q) => q.trim())
       .filter((q, idx, arr) => q && arr.indexOf(q) === idx);
@@ -516,7 +513,21 @@ async function fetchRealSpotPhotoCandidates({
       }
     }
 
-    baseCandidates = collected;
+    const relevanceTerms = [cleanName, cleanQuery, cleanRegion]
+      .map((term) => term.toLowerCase().replace(/\\s+/g, ''))
+      .filter((term) => term.length >= 2);
+    const ranked = collected
+      .map((item) => {
+        const haystack = `${item.title || ''} ${item.url || ''}`.toLowerCase().replace(/\\s+/g, '');
+        const score = relevanceTerms.reduce((total, term, index) => {
+          if (!term || !haystack.includes(term)) return total;
+          return total + (index === 0 ? 10 : index === 1 ? 7 : 3);
+        }, 0);
+        return { item, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .map(({ item }) => item);
+    baseCandidates = ranked.slice(0, 10);
     if (baseCandidates.length > 0) photoSearchCache.set(cacheKey, baseCandidates);
   }
 
