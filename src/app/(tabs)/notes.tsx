@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Alert, Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
@@ -8,6 +8,9 @@ import { useDocent } from '@/context/DocentContext';
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'other' | 'account'>('stampbook');
+  const [bookPageIndex, setBookPageIndex] = useState(0);
+  const [bookTurnDirection, setBookTurnDirection] = useState(1);
+  const bookTurn = useRef(new Animated.Value(1)).current;
 
   const allStops = allCourses.flatMap((bundle) => bundle.stops);
   const stampedList = allStops.filter((item) => stamps[item.id]);
@@ -153,6 +156,44 @@ export default function NotesAndSettingsScreen() {
     );
   };
 
+  const changeBookPage = (delta: number) => {
+    const nextIndex = bookPageIndex + delta;
+    if (nextIndex < 0 || nextIndex >= courseStatuses.length) return;
+    setBookTurnDirection(delta > 0 ? 1 : -1);
+    Animated.timing(bookTurn, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      setBookPageIndex(nextIndex);
+      bookTurn.setValue(0);
+      Animated.spring(bookTurn, {
+        toValue: 1,
+        friction: 8,
+        tension: 70,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
+
+  const bookAnimatedStyle = {
+    opacity: bookTurn,
+    transform: [
+      {
+        translateX: bookTurn.interpolate({
+          inputRange: [0, 1],
+          outputRange: [bookTurnDirection * 22, 0],
+        }),
+      },
+      {
+        rotateY: bookTurn.interpolate({
+          inputRange: [0, 1],
+          outputRange: [`${bookTurnDirection * 4}deg`, '0deg'],
+        }),
+      },
+    ],
+  };
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.sectionTitle}>📒 나의 답사 기록장</Text>
@@ -170,8 +211,32 @@ export default function NotesAndSettingsScreen() {
           <View style={[styles.bookmark, { backgroundColor: '#6B7280' }]}><Text style={styles.bookmarkText}>답사 예정</Text></View>
           <View style={[styles.bookmark, { backgroundColor: THEME.primary }]}><Text style={styles.bookmarkText}>답사 완료</Text></View>
         </View>
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={styles.bookPager}>{courseStatuses.map(renderBookSpread)}</ScrollView>
-        {courseStatuses.length === 0 && <Text style={styles.emptyHint}>등록된 코스가 없습니다.</Text>}
+        {courseStatuses.length > 0 ? (
+          <View style={styles.bookFrame}>
+            <Animated.View style={[styles.bookAnimatedPage, bookAnimatedStyle]}>
+              {renderBookSpread(courseStatuses[bookPageIndex] || courseStatuses[0])}
+            </Animated.View>
+            <View style={styles.bookControls}>
+              <Pressable
+                style={[styles.bookArrowButton, bookPageIndex === 0 && styles.bookArrowDisabled]}
+                onPress={() => changeBookPage(-1)}
+                disabled={bookPageIndex === 0}
+                accessibilityLabel="이전 코스 페이지"
+              >
+                <Ionicons name="chevron-back" size={18} color={THEME.ink} />
+              </Pressable>
+              <Text style={styles.bookPageIndicator}>{bookPageIndex + 1} / {courseStatuses.length}</Text>
+              <Pressable
+                style={[styles.bookArrowButton, bookPageIndex === courseStatuses.length - 1 && styles.bookArrowDisabled]}
+                onPress={() => changeBookPage(1)}
+                disabled={bookPageIndex === courseStatuses.length - 1}
+                accessibilityLabel="다음 코스 페이지"
+              >
+                <Ionicons name="chevron-forward" size={18} color={THEME.ink} />
+              </Pressable>
+            </View>
+          </View>
+        ) : <Text style={styles.emptyHint}>등록된 코스가 없습니다.</Text>}
       </>}
       {activeTab === 'other' && <View style={styles.card}>
         <Text style={styles.cardHeading}>답사 기록</Text>
@@ -205,6 +270,40 @@ const styles = StyleSheet.create({
   bookmarkRow: { flexDirection: 'row', gap: 8 },
   bookmark: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
   bookmarkText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  bookFrame: {
+    overflow: 'hidden',
+    borderRadius: 16,
+    backgroundColor: '#EDE4D0',
+    borderWidth: 1,
+    borderColor: '#D6C7A8',
+  },
+  bookAnimatedPage: {
+    width: '100%',
+  },
+  bookControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#E4D7BC',
+  },
+  bookArrowButton: {
+    width: 40,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: '#FFFDF7',
+  },
+  bookArrowDisabled: {
+    opacity: 0.35,
+  },
+  bookPageIndicator: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.inkMuted,
+  },
   bookPager: { marginHorizontal: -16 },
   bookSpread: { width: 360, flexDirection: 'row', paddingHorizontal: 16, minHeight: 360 },
   bookPage: { flex: 1, minHeight: 340, padding: 16, backgroundColor: '#FFFDF7', borderWidth: 1, borderColor: '#E5D9BF', justifyContent: 'flex-start', gap: 8 },
