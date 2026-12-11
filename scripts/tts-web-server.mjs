@@ -501,10 +501,6 @@ async function fetchRealSpotPhotoCandidates({
         ...queries,
         cleanName ? `${cleanName} Busan` : '',
         cleanName ? `${cleanName} Korea` : '',
-        cleanRegion ? `${cleanRegion} Busan landmark` : '',
-        'Busan landmark',
-        'Busan tourism',
-        'Korea heritage',
       ]
         .map((q) => q.trim())
         .filter((q, idx, arr) => q && arr.indexOf(q) === idx);
