@@ -56,8 +56,8 @@ export default function NotesAndSettingsScreen() {
     return (
       <View style={[styles.bookPage, styles.bookPageLeft]}>
         <Text style={styles.bookKicker}>COURSE RECORD</Text>
-        <Text style={styles.bookCourseTitle} numberOfLines={3}>{bundle.course.title}</Text>
-        <Text style={styles.bookOverview} numberOfLines={3}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
+        <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>{bundle.course.title}</Text>
+        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
         <View style={styles.bookDivider} />
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>답사 스팟</Text>
@@ -103,7 +103,7 @@ export default function NotesAndSettingsScreen() {
             <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
           )}
         </View>
-        <Text style={[styles.bookStampLabel, { color: meta.color }]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
+        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
         <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : '아직 스탬프가 없어요'}</Text>
         <View style={styles.bookOpenButton}>
           <Text style={styles.bookOpenButtonText}>코스 보기</Text>
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
   bookStampImage: { width: '100%', height: '100%' },
   bookStampIcon: { fontSize: 58, fontWeight: '900' },
   bookStampLabel: { textAlign: 'center', fontSize: 13, lineHeight: 17, fontWeight: '900', marginTop: 16, paddingHorizontal: 4 },
-  bookStampDate: { fontSize: 11, fontWeight: '700', color: THEME.inkLight, textAlign: 'center' },
+  bookStampDate: { fontSize: 11, fontWeight: '700', color: THEME.inkMuted, textAlign: 'center' },
   bookOpenButton: {
     marginTop: 'auto',
     flexDirection: 'row',
