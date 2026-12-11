@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +7,7 @@ import { useDocent } from '@/context/DocentContext';
 
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
+  const [activeTab, setActiveTab] = useState<'stampbook' | 'other' | 'account'>('stampbook');
 
   const allStops = allCourses.flatMap((bundle) => bundle.stops);
   const stampedList = allStops.filter((item) => stamps[item.id]);
@@ -29,171 +30,81 @@ export default function NotesAndSettingsScreen() {
   const renderCourseStamps = (items: typeof courseStatuses, emptyLabel: string) => {
     if (items.length === 0) return <Text style={styles.emptyStampText}>{emptyLabel}</Text>;
     return (
-      <View style={styles.courseStampGrid}>
-        {items.map(({ bundle, total, done, status }) => {
-          const stamp = bundle.course.stamp;
-          const progress = total > 0 ? Math.min(1, done / total) : 0;
-          const isPlanned = status === 'planned';
-          const isInProgress = status === 'inProgress';
-          const stampColor = stamp?.color || THEME.primary;
-          return (
-            <Pressable
-              key={bundle.course.id}
-              style={styles.courseStampTile}
-              accessibilityLabel={bundle.course.title}
-              onPress={() => {
-                selectCourse(bundle.course.id);
-                router.push('/course-start');
-              }}
-            >
-              <View
-                style={[
-                  styles.courseStampIcon,
-                  {
-                    borderColor: isPlanned ? '#777777' : stampColor,
-                    opacity: isInProgress ? 0.48 : isPlanned ? 0.76 : 1,
-                  },
-                ]}
-              >
-                {stamp?.imageUrl ? (
-                  <Image
-                    source={{ uri: stamp.imageUrl }}
-                    style={[
-                      styles.courseStampImage,
-                      isPlanned ? ({ filter: 'grayscale(100%)' } as any) : null,
-                    ]}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Text
-                    style={[
-                      styles.courseStampIconText,
-                      { color: isPlanned ? '#6B7280' : stampColor },
-                    ]}
-                  >
-                    {stamp?.icon || '✦'}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.courseStampTitle} numberOfLines={1}>
-                {bundle.course.title}
-              </Text>
-              {isInProgress && (
-                <View style={styles.courseProgressLine}>
-                  <View style={styles.courseProgressTrack}>
-                    <View
-                      style={[
-                        styles.courseProgressFill,
-                        { width: `${progress * 100}%`, backgroundColor: stampColor },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.courseProgressText}>{done}/{total}</Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  };
-
-  const handleReset = () => {
-    Alert.alert(
-      '답사 기록 초기화',
-      '저장된 스탬프, 체크리스트, 답사 메모를 모두 초기화할까요? (API 키는 유지됩니다)',
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '초기화',
-          style: 'destructive',
-          onPress: () => {
-            resetAllProgress();
-          },
-        },
-      ]
-    );
-  };
-
-  return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Journal Summary */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>📒 나의 답사 기록장</Text>
-        <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{stampedList.length}</Text>
-            <Text style={styles.statLabel}>방문 스탬프</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{checkedCount}</Text>
-            <Text style={styles.statLabel}>감상 포인트</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{notedList.length}</Text>
-            <Text style={styles.statLabel}>답사 메모</Text>
-          </View>
-        </View>
-
-        {stampedList.length === 0 && notedList.length === 0 ? (
-          <Text style={styles.emptyHint}>
-            아직 남긴 스탬프나 답사 메모가 없습니다. 코스에서 문화유산을 눌러 현장
-            체크리스트와 한 줄 감상을 남겨 보세요!
-          </Text>
-        ) : (
-          <View style={styles.journalList}>
-            {allStops.filter(
-              (item) => stamps[item.id] || (notes[item.id] ?? '').trim()
-            ).map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => router.push(`/heritage/${item.id}`)}
-                style={styles.journalItem}
-              >
-                <View style={styles.journalTop}>
-                  <Text style={styles.journalName}>
-                    {item.order}. {item.name}
-                  </Text>
-                  {stamps[item.id] && (
-                    <View style={styles.stampTag}>
-                      <Text style={styles.stampTagText}>스탬프 완료</Text>
-                    </View>
-                  )}
-                </View>
-                {(notes[item.id] ?? '').trim().length > 0 && (
-                  <Text style={styles.journalNote}>{notes[item.id]}</Text>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        )}
+      <Text style={styles.sectionTitle}>📒 나의 답사 기록장</Text>
+      <View style={styles.tabBar}>
+        {([
+          ['stampbook', '스탬프북'],
+          ['other', '기타'],
+          ['account', '계정관리'],
+        ] as const).map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => setActiveTab(key)}
+            style={[styles.tabButton, activeTab === key && styles.tabButtonActive]}
+          >
+            <Text style={[styles.tabButtonText, activeTab === key && styles.tabButtonTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
       </View>
 
-      <View style={styles.courseStampBoard}>
-        <Text style={styles.stampBoardTitle}>코스 스탬프</Text>
-        <View style={styles.stampGroup}>
-          <Text style={styles.stampGroupTitle}>답사중</Text>
-          {renderCourseStamps(inProgressCourses, '진행 중인 코스가 없습니다.')}
-        </View>
-        <View style={styles.stampGroup}>
-          <Text style={styles.stampGroupTitle}>답사 예정</Text>
-          {renderCourseStamps(plannedCourses, '예정된 코스가 없습니다.')}
-        </View>
-        <View style={styles.stampGroup}>
-          <Text style={styles.stampGroupTitle}>답사 완료</Text>
-          {renderCourseStamps(completedCourses, '완료한 코스가 없습니다.')}
-        </View>
-      </View>
+      {activeTab === 'stampbook' && (
+        <>
+          <View style={styles.bookHeader}>
+            <Text style={styles.bookTitle}>나의 코스 스탬프북</Text>
+            <Text style={styles.bookHint}>좌우로 넘겨 코스별 기록을 확인하세요</Text>
+          </View>
+          <View style={styles.bookmarkRow}>
+            <View style={[styles.bookmark, { backgroundColor: '#9CA3AF' }]}><Text style={styles.bookmarkText}>답사중</Text></View>
+            <View style={[styles.bookmark, { backgroundColor: '#6B7280' }]}><Text style={styles.bookmarkText}>답사 예정</Text></View>
+            <View style={[styles.bookmark, { backgroundColor: THEME.primary }]}><Text style={styles.bookmarkText}>답사 완료</Text></View>
+          </View>
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={styles.bookPager}>
+            {courseStatuses.map(renderBookSpread)}
+          </ScrollView>
+          {courseStatuses.length === 0 && <Text style={styles.emptyHint}>등록된 코스가 없습니다.</Text>}
+        </>
+      )}
 
-      {/* Reset Button */}
-      <Pressable onPress={handleReset} style={styles.resetBtn}>
-        <Ionicons name="trash-outline" size={16} color={THEME.danger} />
-        <Text style={styles.resetBtnText}>스탬프 · 체크 · 메모 초기화</Text>
-      </Pressable>
+      {activeTab === 'other' && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>답사 기록</Text>
+            <View style={styles.statsRow}>
+              <View style={styles.statBox}><Text style={styles.statValue}>{stampedList.length}</Text><Text style={styles.statLabel}>방문 스탬프</Text></View>
+              <View style={styles.statBox}><Text style={styles.statValue}>{checkedCount}</Text><Text style={styles.statLabel}>감상 포인트</Text></View>
+              <View style={styles.statBox}><Text style={styles.statValue}>{notedList.length}</Text><Text style={styles.statLabel}>답사 메모</Text></View>
+            </View>
+            {stampedList.length === 0 && notedList.length === 0 ? (
+              <Text style={styles.emptyHint}>아직 남긴 스탬프나 답사 메모가 없습니다.</Text>
+            ) : (
+              <View style={styles.journalList}>
+                {allStops.filter((item) => stamps[item.id] || (notes[item.id] ?? '').trim()).map((item) => (
+                  <Pressable key={item.id} onPress={() => router.push(`/heritage/${item.id}`)} style={styles.journalItem}>
+                    <Text style={styles.journalName}>{item.order}. {item.name}</Text>
+                    {(notes[item.id] ?? '').trim().length > 0 && <Text style={styles.journalNote}>{notes[item.id]}</Text>}
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        </>
+      )}
+
+      {activeTab === 'account' && (
+        <View style={styles.card}>
+          <Text style={styles.cardHeading}>계정관리</Text>
+          <Text style={styles.helperText}>현재 기기에 저장된 답사 기록과 설정을 관리합니다.</Text>
+          <Pressable onPress={handleReset} style={styles.resetBtn}>
+            <Ionicons name="trash-outline" size={16} color={THEME.danger} />
+            <Text style={styles.resetBtnText}>스탬프 · 체크 · 메모 초기화</Text>
+          </Pressable>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -208,6 +119,161 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingBottom: 32,
   },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: THEME.cardWarm,
+    borderRadius: 14,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    gap: 4,
+  },
+  tabButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  tabButtonActive: {
+    backgroundColor: THEME.primary,
+  },
+  tabButtonText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: THEME.inkMuted,
+  },
+  tabButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  bookHeader: {
+    gap: 3,
+  },
+  bookTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: THEME.ink,
+  },
+  bookHint: {
+    fontSize: 12,
+    color: THEME.inkMuted,
+  },
+  bookmarkRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  bookmark: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+  },
+  bookmarkText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  bookPager: {
+    marginHorizontal: -16,
+  },
+  bookSpread: {
+    width: 360,
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    minHeight: 360,
+  },
+  bookPage: {
+    flex: 1,
+    minHeight: 340,
+    padding: 16,
+    backgroundColor: '#FFFDF7',
+    borderWidth: 1,
+    borderColor: '#E5D9BF',
+    justifyContent: 'flex-start',
+    gap: 8,
+  },
+  bookGutter: {
+    width: 5,
+    backgroundColor: '#D6C7A8',
+  },
+  bookKicker: {
+    fontSize: 10,
+    letterSpacing: 1.2,
+    fontWeight: '900',
+    color: THEME.inkMuted,
+  },
+  bookCourseTitle: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '900',
+    color: THEME.ink,
+  },
+  bookOverview: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: THEME.inkMuted,
+  },
+  bookDivider: {
+    height: 1,
+    backgroundColor: '#E5D9BF',
+    marginVertical: 4,
+  },
+  bookMeta: {
+    fontSize: 10,
+    color: THEME.inkMuted,
+    marginTop: 2,
+  },
+  bookMetaValue: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  bookBookmark: {
+    alignSelf: 'flex-start',
+    marginTop: 'auto',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+  },
+  bookBookmarkText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  bookStampRing: {
+    alignSelf: 'center',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    marginTop: 24,
+  },
+  bookStampImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 75,
+  },
+  bookStampIcon: {
+    fontSize: 72,
+    fontWeight: '900',
+  },
+  bookStampLabel: {
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '900',
+    marginTop: 14,
+  },
+  tapHint: {
+    fontSize: 10,
+    color: THEME.inkLight,
+    textAlign: 'center',
+  },
   card: {
     backgroundColor: THEME.card,
     borderRadius: 18,
@@ -215,6 +281,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
     gap: 12,
+  },
+  cardHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: THEME.ink,
   },
   sectionTitle: {
     fontSize: 16,
