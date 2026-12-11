@@ -286,10 +286,10 @@ function ChoiceButton({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#1B2B25' },
   screenImage: { resizeMode: 'cover' },
-  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.10)' },
+  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
   content: { paddingBottom: 124, minHeight: Dimensions.get('window').height, justifyContent: 'space-between' },
   hero: { height: 300, justifyContent: 'flex-start' },
-  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.06)' },
+  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
   backButton: {
     position: 'absolute',
     top: 48,
