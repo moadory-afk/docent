@@ -28,44 +28,72 @@ export default function NotesAndSettingsScreen() {
 
   const renderCourseStamps = (items: typeof courseStatuses, emptyLabel: string) => {
     if (items.length === 0) return <Text style={styles.emptyStampText}>{emptyLabel}</Text>;
-    return items.map(({ bundle, total, done, status }) => {
-      const stamp = bundle.course.stamp;
-      const progress = total > 0 ? Math.min(1, done / total) : 0;
-      return (
-        <Pressable
-          key={bundle.course.id}
-          style={styles.courseStampRow}
-          onPress={() => {
-            selectCourse(bundle.course.id);
-            router.push('/course-start');
-          }}
-        >
-          <View style={[styles.courseStampIcon, { borderColor: stamp?.color || THEME.primary }]}>
-            {stamp?.imageUrl ? (
-              <Image source={{ uri: stamp.imageUrl }} style={styles.courseStampImage} resizeMode="cover" />
-            ) : (
-              <Text style={[styles.courseStampIconText, { color: stamp?.color || THEME.primary }]}>
-                {stamp?.icon || '✦'}
-              </Text>
-            )}
-          </View>
-          <View style={styles.courseStampInfo}>
-            <Text style={styles.courseStampTitle} numberOfLines={1}>{bundle.course.title}</Text>
-            {status === 'inProgress' ? (
-              <View style={styles.courseProgressLine}>
-                <View style={styles.courseProgressTrack}>
-                  <View style={[styles.courseProgressFill, { width: `${progress * 100}%`, backgroundColor: stamp?.color || THEME.primary }]} />
-                </View>
-                <Text style={styles.courseProgressText}>{done}/{total}</Text>
+    return (
+      <View style={styles.courseStampGrid}>
+        {items.map(({ bundle, total, done, status }) => {
+          const stamp = bundle.course.stamp;
+          const progress = total > 0 ? Math.min(1, done / total) : 0;
+          const isPlanned = status === 'planned';
+          const isInProgress = status === 'inProgress';
+          const stampColor = stamp?.color || THEME.primary;
+          return (
+            <Pressable
+              key={bundle.course.id}
+              style={styles.courseStampTile}
+              accessibilityLabel={bundle.course.title}
+              onPress={() => {
+                selectCourse(bundle.course.id);
+                router.push('/course-start');
+              }}
+            >
+              <View
+                style={[
+                  styles.courseStampIcon,
+                  {
+                    borderColor: isPlanned ? '#777777' : stampColor,
+                    opacity: isInProgress ? 0.48 : isPlanned ? 0.76 : 1,
+                  },
+                ]}
+              >
+                {stamp?.imageUrl ? (
+                  <Image
+                    source={{ uri: stamp.imageUrl }}
+                    style={styles.courseStampImage}
+                    resizeMode="cover"
+                    tintColor={isPlanned ? '#6B7280' : undefined}
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.courseStampIconText,
+                      { color: isPlanned ? '#6B7280' : stampColor },
+                    ]}
+                  >
+                    {stamp?.icon || '✦'}
+                  </Text>
+                )}
               </View>
-            ) : (
-              <Text style={styles.courseStampLabel}>{status === 'completed' ? '답사 완료' : (stamp?.label || '답사 예정')}</Text>
-            )}
-          </View>
-          <Ionicons name={status === 'completed' ? 'checkmark-circle' : 'chevron-forward'} size={18} color={status === 'completed' ? (stamp?.color || THEME.primary) : THEME.inkLight} />
-        </Pressable>
-      );
-    });
+              <Text style={styles.courseStampTitle} numberOfLines={1}>
+                {bundle.course.title}
+              </Text>
+              {isInProgress && (
+                <View style={styles.courseProgressLine}>
+                  <View style={styles.courseProgressTrack}>
+                    <View
+                      style={[
+                        styles.courseProgressFill,
+                        { width: `${progress * 100}%`, backgroundColor: stampColor },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.courseProgressText}>{done}/{total}</Text>
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    );
   };
 
   const handleReset = () => {
@@ -504,21 +532,26 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: THEME.inkMuted,
   },
-  courseStampRow: {
+  courseStampGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  courseStampTile: {
+    width: 92,
     alignItems: 'center',
-    gap: 9,
+    gap: 5,
     paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    paddingHorizontal: 4,
+    borderRadius: 14,
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
   },
   courseStampIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -531,21 +564,12 @@ const styles = StyleSheet.create({
   courseStampImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 17,
-  },
-  courseStampInfo: {
-    flex: 1,
-    gap: 4,
+    borderRadius: 34,
   },
   courseStampTitle: {
     fontSize: 12.5,
     fontWeight: '800',
     color: THEME.ink,
-  },
-  courseStampLabel: {
-    fontSize: 11,
-    color: THEME.inkMuted,
-    fontWeight: '600',
   },
   courseProgressLine: {
     flexDirection: 'row',
