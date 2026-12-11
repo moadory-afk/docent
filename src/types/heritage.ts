@@ -77,6 +77,8 @@ export interface CourseStamp {
   label: string;
   icon: string;
   color: string;
+  /** Optional course-specific stamp artwork URL. */
+  imageUrl?: string;
 }
 
 export interface CourseInfo {
