@@ -73,6 +73,12 @@ export type CourseTheme =
   | '서원·유교'
   | '성곽·마을';
 
+export interface CourseStamp {
+  label: string;
+  icon: string;
+  color: string;
+}
+
 export interface CourseInfo {
   id: string;
   title: string;
@@ -87,6 +93,7 @@ export interface CourseInfo {
   trailheadName: string;
   trailheadCoords: Coordinates;
   isCustom?: boolean;
+  stamp?: CourseStamp;
 }
 
 export interface HeritageCourseBundle {
