@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
   },
   pocketOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    backgroundColor: 'rgba(15, 23, 42, 0.24)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
