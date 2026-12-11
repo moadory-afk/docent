@@ -1604,6 +1604,8 @@ const HTML_UI = `<!doctype html>
 
       <div class="toolbar">
         <span id="scenarioDirtyBadge" class="badge">DB 동기화됨</span>
+        <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
+        <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
         <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
         <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 무료 보이스 동기화</button>
       </div>
@@ -1994,6 +1996,8 @@ const scenarioLengthSelect = document.getElementById('scenarioLengthSelect');
 const scenarioToneSelect = document.getElementById('scenarioToneSelect');
 const scenarioExtraPromptInput = document.getElementById('scenarioExtraPromptInput');
 const scenarioDirtyBadge = document.getElementById('scenarioDirtyBadge');
+const saveScenarioDbTopBtn = document.getElementById('saveScenarioDbTopBtn');
+const batchGenerateTopBtn = document.getElementById('batchGenerateTopBtn');
 const overwriteCheck = document.getElementById('overwriteCheck');
 const spotsContainer = document.getElementById('spotsContainer');
 const charSummary = document.getElementById('charSummary');
@@ -3771,6 +3775,9 @@ async function saveScenariosToDb() {
   } finally {
   }
 }
+
+batchGenerateTopBtn.addEventListener('click', batchGenerateAllScenarios);
+saveScenarioDbTopBtn.addEventListener('click', saveScenariosToDb);
 
 
 function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
