@@ -25,7 +25,7 @@ const UI_SCALE = Math.min(1.2, Math.max(0.82, SCREEN_WIDTH / 390));
 const iconSize = (base: number) => Math.round(base * UI_SCALE);
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT / 3);
 const CARD_WIDTH = Math.min(440, SCREEN_WIDTH);
-const PHOTO_CARD_WIDTH = Math.max(96, Math.floor((SCREEN_WIDTH - 60) / 3));
+const PHOTO_CARD_WIDTH = Math.max(220, SCREEN_WIDTH - 60);
 
 const RECOMMEND_BADGES = [
   '남들도 다 걸어본 길',
@@ -1058,7 +1058,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   photoSpotCard: {
-    height: 142,
+    height: 100,
     borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: '#D6D0C4',
