@@ -3188,6 +3188,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         era: sp.era || '',
         summary: sp.summary || '',
         approachCue: sp.approachCue || '',
+        excludeUrls: (sp.photoCandidates || []).map((candidate) => candidate.url).filter(Boolean),
         refreshToken: displayMode === 'manage' ? String(searchAttempt) : '',
       });
       sp.photoCandidates = found.candidates || [];
