@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     marginTop: 14,
   },
-  tapHint: {
+  bookTapHint: {
     fontSize: 10,
     color: THEME.inkLight,
     textAlign: 'center',
