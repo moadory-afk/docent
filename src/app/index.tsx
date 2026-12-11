@@ -178,7 +178,7 @@ export default function MainHomeScreen() {
     if (courseId && courseId !== 'loading') {
       selectCourse(courseId);
     }
-    router.push('/course-start');
+    router.push({ pathname: '/course-start', params: { courseId } });
   };
 
   const goToSlide = (index: number) => {
