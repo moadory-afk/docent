@@ -1,6 +1,7 @@
 import { getSupabase } from '@/services/supabaseClient';
 import {
   CourseRegionCategory,
+  CourseStamp,
   CourseTheme,
   DocentPersona,
   HeritageCourseBundle,
@@ -30,6 +31,7 @@ interface CourseRow {
   trailhead_lat: number;
   trailhead_lng: number;
   intro_json: HeritagePoint;
+  stamp_json: CourseStamp | null;
 }
 
 interface SpotRow {
@@ -226,6 +228,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           longitude: c.trailhead_lng,
         },
         isCustom: true,
+        stamp: c.stamp_json ?? undefined,
       },
       intro: c.intro_json,
       stops,
@@ -260,6 +263,7 @@ export async function saveRemoteCourse(
     trailhead_lat: course.trailheadCoords.latitude,
     trailhead_lng: course.trailheadCoords.longitude,
     intro_json: intro,
+    stamp_json: course.stamp ?? null,
     is_published: true,
     created_by: userId,
   });
