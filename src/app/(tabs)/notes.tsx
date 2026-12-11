@@ -6,7 +6,7 @@ import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 
 export default function NotesAndSettingsScreen() {
-  const { allCourses, stamps, notes, checkedItems, resetAllProgress } = useDocent();
+  const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
 
   const allStops = allCourses.flatMap((bundle) => bundle.stops);
   const stampedList = allStops.filter((item) => stamps[item.id]);
@@ -14,6 +14,55 @@ export default function NotesAndSettingsScreen() {
     (notes[item.id] ?? '').trim().length > 0
   );
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
+
+  const courseStatuses = allCourses.map((bundle) => {
+    const total = bundle.stops.length;
+    const done = bundle.stops.filter((stop) => stamps[stop.id]).length;
+    const isCompleted = coursePlans[bundle.course.id] === 'completed' || (total > 0 && done >= total);
+    const status = isCompleted ? 'completed' : done > 0 ? 'inProgress' : 'planned';
+    return { bundle, total, done, status };
+  });
+  const inProgressCourses = courseStatuses.filter((item) => item.status === 'inProgress');
+  const plannedCourses = courseStatuses.filter((item) => item.status === 'planned');
+  const completedCourses = courseStatuses.filter((item) => item.status === 'completed');
+
+  const renderCourseStamps = (items: typeof courseStatuses, emptyLabel: string) => {
+    if (items.length === 0) return <Text style={styles.emptyStampText}>{emptyLabel}</Text>;
+    return items.map(({ bundle, total, done, status }) => {
+      const stamp = bundle.course.stamp;
+      const progress = total > 0 ? Math.min(1, done / total) : 0;
+      return (
+        <Pressable
+          key={bundle.course.id}
+          style={styles.courseStampRow}
+          onPress={() => {
+            selectCourse(bundle.course.id);
+            router.push('/course-start');
+          }}
+        >
+          <View style={[styles.courseStampIcon, { borderColor: stamp?.color || THEME.primary }]}>
+            <Text style={[styles.courseStampIconText, { color: stamp?.color || THEME.primary }]}>
+              {stamp?.icon || '✦'}
+            </Text>
+          </View>
+          <View style={styles.courseStampInfo}>
+            <Text style={styles.courseStampTitle} numberOfLines={1}>{bundle.course.title}</Text>
+            {status === 'inProgress' ? (
+              <View style={styles.courseProgressLine}>
+                <View style={styles.courseProgressTrack}>
+                  <View style={[styles.courseProgressFill, { width: `${progress * 100}%`, backgroundColor: stamp?.color || THEME.primary }]} />
+                </View>
+                <Text style={styles.courseProgressText}>{done}/{total}</Text>
+              </View>
+            ) : (
+              <Text style={styles.courseStampLabel}>{status === 'completed' ? '답사 완료' : (stamp?.label || '답사 예정')}</Text>
+            )}
+          </View>
+          <Ionicons name={status === 'completed' ? 'checkmark-circle' : 'chevron-forward'} size={18} color={status === 'completed' ? (stamp?.color || THEME.primary) : THEME.inkLight} />
+        </Pressable>
+      );
+    });
+  };
 
   const handleReset = () => {
     Alert.alert(
@@ -88,6 +137,22 @@ export default function NotesAndSettingsScreen() {
             ))}
           </View>
         )}
+      </View>
+
+      <View style={styles.courseStampBoard}>
+        <Text style={styles.stampBoardTitle}>코스 스탬프</Text>
+        <View style={styles.stampGroup}>
+          <Text style={styles.stampGroupTitle}>답사중</Text>
+          {renderCourseStamps(inProgressCourses, '진행 중인 코스가 없습니다.')}
+        </View>
+        <View style={styles.stampGroup}>
+          <Text style={styles.stampGroupTitle}>답사 예정</Text>
+          {renderCourseStamps(plannedCourses, '예정된 코스가 없습니다.')}
+        </View>
+        <View style={styles.stampGroup}>
+          <Text style={styles.stampGroupTitle}>답사 완료</Text>
+          {renderCourseStamps(completedCourses, '완료한 코스가 없습니다.')}
+        </View>
       </View>
 
       {/* Reset Button */}
@@ -417,6 +482,87 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  courseStampBoard: {
+    gap: 10,
+    paddingTop: 2,
+  },
+  stampBoardTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  stampGroup: {
+    gap: 6,
+  },
+  stampGroupTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.inkMuted,
+  },
+  courseStampRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    backgroundColor: THEME.cardWarm,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  courseStampIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  courseStampIconText: {
+    fontSize: 17,
+    fontWeight: '900',
+  },
+  courseStampInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  courseStampTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: THEME.ink,
+  },
+  courseStampLabel: {
+    fontSize: 11,
+    color: THEME.inkMuted,
+    fontWeight: '600',
+  },
+  courseProgressLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  courseProgressTrack: {
+    flex: 1,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: THEME.primarySoft,
+    overflow: 'hidden',
+  },
+  courseProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  courseProgressText: {
+    fontSize: 10.5,
+    color: THEME.inkMuted,
+    fontWeight: '700',
+  },
+  emptyStampText: {
+    fontSize: 11,
+    color: THEME.inkLight,
+    paddingVertical: 3,
   },
   resetBtn: {
     flexDirection: 'row',
