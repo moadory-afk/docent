@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { PERSONA_META, THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
@@ -35,6 +35,7 @@ const PERSONA_ICONS: Record<DocentPersona, keyof typeof Ionicons.glyphMap> = {
 const SPEEDS = [0.8, 1.0, 1.2, 1.5];
 
 export default function CourseStartScreen() {
+  const { courseId } = useLocalSearchParams<{ courseId?: string }>();
   const {
     activeBundle,
     locationMode,
@@ -50,7 +51,14 @@ export default function CourseStartScreen() {
     coursePlans,
     speakingId,
     speakHeritage,
+    selectCourse,
   } = useDocent();
+
+  useEffect(() => {
+    if (typeof courseId === 'string' && courseId && courseId !== activeBundle.course.id) {
+      selectCourse(courseId);
+    }
+  }, [courseId, activeBundle.course.id, selectCourse]);
 
   const course = activeBundle.course;
   const image = course.coverImageUrl || FALLBACK_IMAGE;
