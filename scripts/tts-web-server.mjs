@@ -1229,6 +1229,8 @@ const HTML_UI = `<!doctype html>
     .wizard-step { animation: wizardFade .18s ease-out; }
     .wizard-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; }
     .wizard-nav button { min-width:120px; }
+    .wizard-nav-links { display:flex; justify-content:center; gap:8px; flex:1; }
+    .wizard-nav-links button { min-width:150px; }
     @keyframes wizardFade { from { opacity:.5; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
     .hidden { display: none; }
     #log {
@@ -1395,12 +1397,14 @@ const HTML_UI = `<!doctype html>
       <div class="toolbar">
         <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
         <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
-        <button id="goManageFromCreateBtn" class="emerald" type="button">2. 지도·좌표·실사 사진 수정으로 →</button>
-        <button id="goTtsFromCreateBtn" class="secondary" type="button">해설·TTS로 이동</button>
       </div>
       </div>
       <div class="wizard-nav">
         <button id="createWizardPrevBtn" class="secondary" type="button">← 이전</button>
+        <div class="wizard-nav-links">
+          <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
+          <button id="goTtsFromCreateBtn" class="secondary" type="button">해설·TTS로 이동</button>
+        </div>
         <button id="createWizardNextBtn" class="emerald" type="button">다음 단계 →</button>
       </div>
     </div>
