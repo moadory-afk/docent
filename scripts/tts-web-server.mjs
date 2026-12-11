@@ -1364,6 +1364,15 @@ const HTML_UI = `<!doctype html>
             <label for="editCourseStampColorInput">스탬프 색상</label>
             <input id="editCourseStampColorInput" type="color" value="#2563EB" />
           </div>
+          <div>
+            <label for="editCourseStampImageInput">스탬프 이미지 URL</label>
+            <input id="editCourseStampImageInput" type="url" placeholder="코스 특성을 보여주는 이미지 URL" />
+            <small>비워두면 코스 대표 사진을 스탬프 이미지로 사용합니다.</small>
+          </div>
+        </div>
+        <div class="stamp-preview-card">
+          <span>스탬프 미리보기</span>
+          <img id="editCourseStampPreview" class="stamp-preview" alt="코스 스탬프 미리보기" />
         </div>
         <img id="editCourseCoverPreview" class="thumb" alt="수정 코스 대표 사진" />
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
