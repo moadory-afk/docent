@@ -1352,6 +1352,18 @@ const HTML_UI = `<!doctype html>
               <button id="editSearchCoverBtn" class="emerald" type="button">🌐 실사 검색</button>
             </div>
           </div>
+          <div>
+            <label for="editCourseStampLabelInput">코스 스탬프 이름</label>
+            <input id="editCourseStampLabelInput" type="text" placeholder="예: 부산 근대산업길 완주" />
+          </div>
+          <div>
+            <label for="editCourseStampIconInput">스탬프 아이콘</label>
+            <input id="editCourseStampIconInput" type="text" maxlength="4" placeholder="✦" />
+          </div>
+          <div>
+            <label for="editCourseStampColorInput">스탬프 색상</label>
+            <input id="editCourseStampColorInput" type="color" value="#2563EB" />
+          </div>
         </div>
         <img id="editCourseCoverPreview" class="thumb" alt="수정 코스 대표 사진" />
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
@@ -1800,6 +1812,9 @@ const editCourseRegionInput = document.getElementById('editCourseRegionInput');
 const editCourseThemeInput = document.getElementById('editCourseThemeInput');
 const editCourseWalkMinInput = document.getElementById('editCourseWalkMinInput');
 const editCourseCoverInput = document.getElementById('editCourseCoverInput');
+const editCourseStampLabelInput = document.getElementById('editCourseStampLabelInput');
+const editCourseStampIconInput = document.getElementById('editCourseStampIconInput');
+const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
 const editCourseCoverPreview = document.getElementById('editCourseCoverPreview');
 const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPickerWrap');
@@ -2803,7 +2818,7 @@ document.getElementById('resetCreateBtn').addEventListener('click', () => {
   applyCreateStateToInputs();
 });
 
-function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, spots, routePoints, intro }) {
+function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, stamp, spots, routePoints, intro }) {
   ensureDistinctSpotCoords(spots, 35.2112, 129.0834);
   const maxSpotOrder = spots.length;
   const cleanRoutePoints = (Array.isArray(routePoints) ? routePoints : []).map((rp, idx) => ({
@@ -2852,6 +2867,7 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       difficulty: '보통',
       coverImageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER,
       totalWalkMinutes: Number(totalWalkMinutes) || 60,
+      stamp: stamp || { label: (title || '코스') + ' 완주', icon: '✦', color: '#2563EB' },
       trailheadName: normalizedStops[0]?.name || title,
       trailheadCoords: { latitude: firstLat, longitude: firstLng },
       routePoints: cleanRoutePoints,
@@ -3195,6 +3211,11 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseThemeInput.value = editingBundle.course.theme || '';
   editCourseWalkMinInput.value = String(editingBundle.course.totalWalkMinutes || 60);
   editCourseCoverInput.value = editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER;
+  const stamp = editingBundle.course.stamp || { label: (editingBundle.course.title || '코스') + ' 완주', icon: '✦', color: '#2563EB' };
+  editingBundle.course.stamp = stamp;
+  editCourseStampLabelInput.value = stamp.label || '';
+  editCourseStampIconInput.value = stamp.icon || '✦';
+  editCourseStampColorInput.value = stamp.color || '#2563EB';
   updatePreviewImage(editCourseCoverPreview, editCourseCoverInput.value, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
   renderManageSpots();
@@ -3296,6 +3317,11 @@ async function handleSaveEditedCourse() {
     theme: editCourseThemeInput.value,
     totalWalkMinutes: editCourseWalkMinInput.value,
     coverImageUrl: editCourseCoverInput.value,
+    stamp: {
+      label: editCourseStampLabelInput.value.trim() || (editCourseTitleInput.value.trim() + ' 완주'),
+      icon: editCourseStampIconInput.value.trim() || '✦',
+      color: editCourseStampColorInput.value || '#2563EB',
+    },
     spots: editingBundle.stops,
     routePoints: editingBundle.routePoints,
     intro: editingBundle.intro,
