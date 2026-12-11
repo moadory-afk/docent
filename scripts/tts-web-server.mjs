@@ -346,7 +346,7 @@ const photoSearchCache = new Map();
 async function fetchNaverImageCandidates(query, excludeSet) {
   if (!naverClientId || !naverClientSecret) return [];
 
-  const qs = `query=${encodeURIComponent(query)}&display=12&start=1&sort=sim&filter=large`;
+  const qs = `query=${encodeURIComponent(query)}&display=20&start=1&sort=sim&filter=large`;
   const endpoints = [
     {
       url: `https://naverapihub.apigw.ntruss.com/search/v1/image?${qs}&format=json`,
@@ -374,17 +374,19 @@ async function fetchNaverImageCandidates(query, excludeSet) {
 
       for (const item of items) {
         const link = String(item.link || '').trim();
-        const lower = link.toLowerCase();
+        const thumbnail = String(item.thumbnail || '').trim();
+        const imageUrl = link.startsWith('http') ? link : thumbnail;
+        const lower = imageUrl.toLowerCase();
         const w = Number(item.sizewidth) || 0;
         const h = Number(item.sizeheight) || 0;
-        if (!link.startsWith('http') || excludeSet.has(link)) continue;
+        if (!imageUrl.startsWith('http') || excludeSet.has(imageUrl)) continue;
         if (/\.(svg|gif|ico)(\?|$)/i.test(lower)) continue;
-        if (/logo|icon|banner|button|badge|qr|map_icon/.test(lower)) continue;
-        if ((w > 0 && w < 400) || (h > 0 && h < 260)) continue;
+        if (/logo|icon|banner|button|badge|qr|map_icon|sprite|emoticon/.test(lower)) continue;
+        if ((w > 0 && w < 320) || (h > 0 && h < 220)) continue;
 
         results.push({
-          url: link,
-          thumbUrl: String(item.thumbnail || link).trim(),
+          url: imageUrl,
+          thumbUrl: thumbnail.startsWith('http') ? thumbnail : imageUrl,
           title: stripHtmlTags(item.title || query) || query,
           source: 'Naver',
         });
@@ -404,7 +406,7 @@ async function fetchWikimediaFallbackCandidates(query, excludeSet) {
       generator: 'search',
       gsrsearch: query,
       gsrnamespace: '6',
-      gsrlimit: '8',
+      gsrlimit: '20',
       prop: 'imageinfo',
       iiprop: 'url|mime|size',
       format: 'json',
@@ -498,7 +500,7 @@ async function fetchRealSpotPhotoCandidates({
     }
 
     if (collected.length < 4) {
-      for (const q of queries.slice(0, 2)) {
+      for (const q of queries) {
         if (pushUnique(await fetchWikimediaFallbackCandidates(q, excludeSet))) break;
       }
     }
@@ -511,20 +513,12 @@ async function fetchRealSpotPhotoCandidates({
     (Array.isArray(excludeUrls) ? excludeUrls : []).map((u) => String(u || '').trim()).filter(Boolean)
   );
   const filtered = baseCandidates.filter((c) => !excludeSet.has(c.url));
-  const candidates =
-    filtered.length > 0
-      ? filtered
-      : baseCandidates.length > 0
-        ? baseCandidates
-        : [{
-            url: getDefaultSpotPhoto(fallbackIndex, name || query),
-            thumbUrl: getDefaultSpotPhoto(fallbackIndex, name || query),
-            title: '기본 사진',
-            source: 'Default',
-          }];
-
+  const candidates = filtered.length > 0 ? filtered : baseCandidates;
   const picked = candidates[fallbackIndex % candidates.length] || candidates[0];
-  return { imageUrl: picked.url, candidates };
+  return {
+    imageUrl: picked?.url || getDefaultSpotPhoto(fallbackIndex, name || query),
+    candidates,
+  };
 }
 
 // 5. Gemini 호출 공통 헬퍼
