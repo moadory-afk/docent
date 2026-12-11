@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Alert, Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Easing, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
@@ -9,8 +9,15 @@ export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'other' | 'account'>('stampbook');
   const [bookPageIndex, setBookPageIndex] = useState(0);
-  const [bookTurnDirection, setBookTurnDirection] = useState(1);
-  const bookTurn = useRef(new Animated.Value(1)).current;
+  const [flipping, setFlipping] = useState<{ dir: 1 | -1; from: number; to: number } | null>(null);
+  const flippingRef = useRef<{ dir: 1 | -1; from: number; to: number } | null>(null);
+  const [flipProgress] = useState(() => new Animated.Value(0));
+  const flipProgressValue = useRef(0);
+  const bookPageIndexRef = useRef(0);
+  const courseCountRef = useRef(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const bookWidth = Math.min(windowWidth - 32, 440);
+  const pageWidth = bookWidth / 2;
 
   const allStops = allCourses.flatMap((bundle) => bundle.stops);
   const stampedList = allStops.filter((item) => stamps[item.id]);
@@ -26,81 +33,6 @@ export default function NotesAndSettingsScreen() {
     const status = isCompleted ? 'completed' : done > 0 ? 'inProgress' : 'planned';
     return { bundle, total, done, status };
   });
-  const inProgressCourses = courseStatuses.filter((item) => item.status === 'inProgress');
-  const plannedCourses = courseStatuses.filter((item) => item.status === 'planned');
-  const completedCourses = courseStatuses.filter((item) => item.status === 'completed');
-
-  const renderCourseStamps = (items: typeof courseStatuses, emptyLabel: string) => {
-    if (items.length === 0) return <Text style={styles.emptyStampText}>{emptyLabel}</Text>;
-    return (
-      <View style={styles.courseStampGrid}>
-        {items.map(({ bundle, total, done, status }) => {
-          const stamp = bundle.course.stamp;
-          const progress = total > 0 ? Math.min(1, done / total) : 0;
-          const isPlanned = status === 'planned';
-          const isInProgress = status === 'inProgress';
-          const stampColor = stamp?.color || THEME.primary;
-          return (
-            <Pressable
-              key={bundle.course.id}
-              style={styles.courseStampTile}
-              accessibilityLabel={bundle.course.title}
-              onPress={() => {
-                selectCourse(bundle.course.id);
-                router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } });
-              }}
-            >
-              <View
-                style={[
-                  styles.courseStampIcon,
-                  {
-                    borderColor: isPlanned ? '#777777' : stampColor,
-                    opacity: isInProgress ? 0.48 : isPlanned ? 0.76 : 1,
-                  },
-                ]}
-              >
-                {stamp?.imageUrl ? (
-                  <Image
-                    source={{ uri: stamp.imageUrl }}
-                    style={[
-                      styles.courseStampImage,
-                      isPlanned ? ({ filter: 'grayscale(100%)' } as any) : null,
-                    ]}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Text
-                    style={[
-                      styles.courseStampIconText,
-                      { color: isPlanned ? '#6B7280' : stampColor },
-                    ]}
-                  >
-                    {stamp?.icon || '✦'}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.courseStampTitle} numberOfLines={1}>
-                {bundle.course.title}
-              </Text>
-              {isInProgress && (
-                <View style={styles.courseProgressLine}>
-                  <View style={styles.courseProgressTrack}>
-                    <View
-                      style={[
-                        styles.courseProgressFill,
-                        { width: `${progress * 100}%`, backgroundColor: stampColor },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.courseProgressText}>{done}/{total}</Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  };
 
   const formatStampDate = (value?: string) => {
     if (!value) return '—';
@@ -108,36 +40,97 @@ export default function NotesAndSettingsScreen() {
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('ko-KR');
   };
 
-  const renderBookSpread = ({ bundle, total, done, status }: (typeof courseStatuses)[number]) => {
+  const statusMeta = (status: string, color: string) =>
+    status === 'completed'
+      ? { label: '답사 완료', color }
+      : status === 'inProgress'
+        ? { label: '답사중', color: THEME.primary }
+        : { label: '답사 예정', color: '#94A3B8' };
+
+  const renderLeftPage = ({ bundle, total, done, status }: (typeof courseStatuses)[number]) => {
     const stamp = bundle.course.stamp;
     const color = stamp?.color || THEME.primary;
+    const meta = statusMeta(status, color);
     const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
-    const statusLabel = status === 'completed' ? '답사 완료' : status === 'inProgress' ? '답사중' : '답사 예정';
-    const statusColor = status === 'completed' ? color : '#8B8F98';
+    const progress = total > 0 ? Math.min(1, done / total) : 0;
     return (
-      <View key={bundle.course.id} style={styles.bookSpread}>
-        <View style={styles.bookPage}>
-          <Text style={styles.bookKicker}>답사 정보</Text>
-          <Text style={styles.bookCourseTitle} numberOfLines={3}>{bundle.course.title}</Text>
-          <Text style={styles.bookOverview} numberOfLines={4}>{bundle.course.subtitle || '코스 개요'}</Text>
-          <View style={styles.bookDivider} />
-          <Text style={styles.bookMeta}>답사 스팟</Text><Text style={styles.bookMetaValue}>{done}/{total}</Text>
-          <Text style={styles.bookMeta}>시작일</Text><Text style={styles.bookMetaValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text>
-          <Text style={styles.bookMeta}>완료일</Text><Text style={styles.bookMetaValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text>
-          <View style={[styles.bookBookmark, { backgroundColor: statusColor }]}><Text style={styles.bookBookmarkText}>{statusLabel}</Text></View>
+      <View style={[styles.bookPage, styles.bookPageLeft]}>
+        <Text style={styles.bookKicker}>COURSE RECORD</Text>
+        <Text style={styles.bookCourseTitle} numberOfLines={3}>{bundle.course.title}</Text>
+        <Text style={styles.bookOverview} numberOfLines={3}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
+        <View style={styles.bookDivider} />
+        <View style={styles.bookProgressHead}>
+          <Text style={styles.bookMeta}>답사 스팟</Text>
+          <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>
         </View>
-        <View style={styles.bookGutter} />
-        <Pressable style={styles.bookPage} onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}>
-          <Text style={styles.bookKicker}>COURSE STAMP</Text>
-          <View style={[styles.bookStampRing, { borderColor: statusColor, opacity: status === 'inProgress' ? 0.62 : 1 }]}>
-            {stamp?.imageUrl ? <Image source={{ uri: stamp.imageUrl }} style={[styles.bookStampImage, status === 'planned' ? ({ filter: 'grayscale(100%)' } as any) : null]} resizeMode="cover" /> : <Text style={[styles.bookStampIcon, { color: statusColor }]}>{stamp?.icon || '✦'}</Text>}
+        <View style={styles.bookProgressTrack}>
+          <View style={[styles.bookProgressFill, { width: `${progress * 100}%`, backgroundColor: meta.color }]} />
+        </View>
+        <View style={styles.bookDateRow}>
+          <View style={styles.bookDateCol}>
+            <Text style={styles.bookMeta}>시작일</Text>
+            <Text style={styles.bookDateValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text>
           </View>
-          <Text style={[styles.bookStampLabel, { color: statusColor }]}>{stamp?.label || bundle.course.title}</Text>
-          <Text style={styles.bookTapHint}>스탬프를 눌러 코스 보기</Text>
-        </Pressable>
+          <View style={styles.bookDateCol}>
+            <Text style={styles.bookMeta}>완료일</Text>
+            <Text style={styles.bookDateValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text>
+          </View>
+        </View>
+        <View style={[styles.bookStatusPill, { backgroundColor: meta.color }]}>
+          <Text style={styles.bookStatusText}>{meta.label}</Text>
+        </View>
       </View>
     );
   };
+
+  const renderRightPage = ({ bundle, status }: (typeof courseStatuses)[number], interactive = true) => {
+    const stamp = bundle.course.stamp;
+    const color = stamp?.color || THEME.primary;
+    const meta = statusMeta(status, color);
+    const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
+    const content = (
+      <>
+        <Text style={styles.bookKicker}>COURSE STAMP</Text>
+        <View style={[styles.bookStampRing, { borderColor: meta.color }]}>
+          <View style={[styles.bookStampInnerRing, { borderColor: meta.color }]} />
+          {stamp?.imageUrl ? (
+            <Image
+              source={{ uri: stamp.imageUrl }}
+              style={[styles.bookStampImage, status === 'planned' ? ({ filter: 'grayscale(100%)', opacity: 0.55 } as any) : null]}
+              resizeMode="cover"
+            />
+          ) : (
+            <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
+          )}
+        </View>
+        <Text style={[styles.bookStampLabel, { color: meta.color }]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
+        <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : '아직 스탬프가 없어요'}</Text>
+        <View style={styles.bookOpenButton}>
+          <Text style={styles.bookOpenButtonText}>코스 보기</Text>
+          <Ionicons name="arrow-forward" size={13} color={THEME.primary} />
+        </View>
+      </>
+    );
+    if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight]}>{content}</View>;
+    return (
+      <Pressable
+        style={[styles.bookPage, styles.bookPageRight]}
+        onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}
+        accessibilityLabel={`${bundle.course.title} 코스 보기`}
+      >
+        {content}
+      </Pressable>
+    );
+  };
+
+  const renderBookSpread = (item: (typeof courseStatuses)[number], interactive = true) => (
+    <View style={styles.bookSpread}>
+      {renderLeftPage(item)}
+      {renderRightPage(item, interactive)}
+      <View style={styles.bookSpineShadow} pointerEvents="none" />
+      <View style={styles.bookSpineLine} pointerEvents="none" />
+    </View>
+  );
 
   const handleReset = () => {
     Alert.alert(
@@ -156,42 +149,115 @@ export default function NotesAndSettingsScreen() {
     );
   };
 
-  const changeBookPage = (delta: number) => {
-    const nextIndex = bookPageIndex + delta;
-    if (nextIndex < 0 || nextIndex >= courseStatuses.length) return;
-    setBookTurnDirection(delta > 0 ? 1 : -1);
-    Animated.timing(bookTurn, {
-      toValue: 0,
-      duration: 150,
+  useEffect(() => { bookPageIndexRef.current = bookPageIndex; }, [bookPageIndex]);
+  useEffect(() => { courseCountRef.current = courseStatuses.length; }, [courseStatuses.length]);
+
+  const setFlipState = (flip: { dir: 1 | -1; from: number; to: number } | null) => {
+    flippingRef.current = flip;
+    setFlipping(flip);
+  };
+
+  const animateFlipTo = (value: number, duration: number, done: () => void) => {
+    Animated.timing(flipProgress, {
+      toValue: value,
+      duration,
+      easing: Easing.inOut(Easing.cubic),
       useNativeDriver: true,
-    }).start(() => {
-      setBookPageIndex(nextIndex);
-      bookTurn.setValue(0);
-      Animated.spring(bookTurn, {
-        toValue: 1,
-        friction: 8,
-        tension: 70,
-        useNativeDriver: true,
-      }).start();
+    }).start(({ finished }) => { if (finished) done(); });
+  };
+
+  const completeFlip = (flip: { dir: 1 | -1; from: number; to: number }) => {
+    const remaining = 1 - flipProgressValue.current;
+    animateFlipTo(1, Math.max(180, remaining * 620), () => {
+      setBookPageIndex(flip.to);
+      flipProgress.setValue(0);
+      flipProgressValue.current = 0;
+      setFlipState(null);
     });
   };
 
-  const bookAnimatedStyle = {
-    opacity: bookTurn,
-    transform: [
-      {
-        translateX: bookTurn.interpolate({
-          inputRange: [0, 1],
-          outputRange: [bookTurnDirection * 22, 0],
-        }),
-      },
-      {
-        rotateY: bookTurn.interpolate({
-          inputRange: [0, 1],
-          outputRange: [`${bookTurnDirection * 4}deg`, '0deg'],
-        }),
-      },
-    ],
+  const cancelFlip = () => {
+    animateFlipTo(0, Math.max(160, flipProgressValue.current * 420), () => {
+      flipProgress.setValue(0);
+      flipProgressValue.current = 0;
+      setFlipState(null);
+    });
+  };
+
+  const startFlip = (dir: 1 | -1) => {
+    if (flippingRef.current) return;
+    const to = bookPageIndex + dir;
+    if (to < 0 || to >= courseStatuses.length) return;
+    const flip = { dir, from: bookPageIndex, to };
+    flipProgress.setValue(0);
+    flipProgressValue.current = 0;
+    setFlipState(flip);
+    requestAnimationFrame(() => completeFlip(flip));
+  };
+
+  // PanResponder callbacks run on gestures, not during render; refs there are intentional.
+  // eslint-disable-next-line react-hooks/refs
+  const [bookPanResponder] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_evt, gesture) =>
+      Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
+    onPanResponderMove: (_evt, gesture) => {
+      const dir: 1 | -1 = gesture.dx < 0 ? 1 : -1;
+      let flip = flippingRef.current;
+      if (!flip) {
+        const to = bookPageIndexRef.current + dir;
+        if (to < 0 || to >= courseCountRef.current) return;
+        flip = { dir, from: bookPageIndexRef.current, to };
+        setFlipState(flip);
+      }
+      if (flip.dir !== dir) return;
+      const value = Math.min(1, Math.abs(gesture.dx) / (bookWidth * 0.55));
+      flipProgressValue.current = value;
+      flipProgress.setValue(value);
+    },
+    onPanResponderRelease: (_evt, gesture) => {
+      const flip = flippingRef.current;
+      if (!flip) return;
+      const velocityInDirection = flip.dir === 1 ? -gesture.vx : gesture.vx;
+      if (flipProgressValue.current > 0.32 || velocityInDirection > 0.45) completeFlip(flip);
+      else cancelFlip();
+    },
+    onPanResponderTerminate: () => { if (flippingRef.current) cancelFlip(); },
+  }));
+
+  const renderFlippingLeaf = () => {
+    if (!flipping) return null;
+    const fromItem = courseStatuses[flipping.from];
+    const toItem = courseStatuses[flipping.to];
+    if (!fromItem || !toItem) return null;
+    const rotateY = flipProgress.interpolate({
+      inputRange: [0, 1],
+      outputRange: flipping.dir === 1 ? ['0deg', '-180deg'] : ['0deg', '180deg'],
+    });
+    const frontShade = flipProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.22, 0] });
+    const backShade = flipProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.22, 0] });
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.bookLeaf,
+          {
+            width: pageWidth,
+            left: flipping.dir === 1 ? pageWidth : 0,
+            transformOrigin: flipping.dir === 1 ? '0% 50%' : '100% 50%',
+            transform: [{ perspective: 1400 }, { rotateY }],
+          } as any,
+        ]}
+      >
+        <View style={[styles.bookLeafFace, styles.bookLeafFront]}>
+          {flipping.dir === 1 ? renderRightPage(fromItem, false) : renderLeftPage(fromItem)}
+          <Animated.View style={[styles.bookLeafShade, { opacity: frontShade }]} />
+        </View>
+        <View style={[styles.bookLeafFace, styles.bookLeafBack]}>
+          {flipping.dir === 1 ? renderLeftPage(toItem) : renderRightPage(toItem, false)}
+          <Animated.View style={[styles.bookLeafShade, { opacity: backShade }]} />
+        </View>
+      </Animated.View>
+    );
   };
 
   return (
@@ -205,31 +271,46 @@ export default function NotesAndSettingsScreen() {
         ))}
       </View>
       {activeTab === 'stampbook' && <>
-        <View style={styles.bookHeader}><Text style={styles.bookTitle}>나의 코스 스탬프북</Text><Text style={styles.bookHint}>좌우로 넘겨 코스별 기록을 확인하세요</Text></View>
-        <View style={styles.bookmarkRow}>
-          <View style={[styles.bookmark, { backgroundColor: '#9CA3AF' }]}><Text style={styles.bookmarkText}>답사중</Text></View>
-          <View style={[styles.bookmark, { backgroundColor: '#6B7280' }]}><Text style={styles.bookmarkText}>답사 예정</Text></View>
-          <View style={[styles.bookmark, { backgroundColor: THEME.primary }]}><Text style={styles.bookmarkText}>답사 완료</Text></View>
+        <View style={styles.bookHeader}>
+          <Text style={styles.bookTitle}>나의 코스 스탬프북</Text>
+          <Text style={styles.bookHint}>페이지를 끌어 넘겨보세요</Text>
         </View>
         {courseStatuses.length > 0 ? (
-          <View style={styles.bookFrame}>
-            <Animated.View style={[styles.bookAnimatedPage, bookAnimatedStyle]}>
-              {renderBookSpread(courseStatuses[bookPageIndex] || courseStatuses[0])}
-            </Animated.View>
-            <View style={styles.bookControls}>
+          <View style={styles.bookWrap}>
+            <View style={[styles.bookCover, { width: bookWidth + 16 }]} {...bookPanResponder.panHandlers}>
+              <View style={[styles.bookInner, { width: bookWidth }]}>
+                {renderBookSpread(
+                  courseStatuses[flipping ? flipping.to : bookPageIndex] || courseStatuses[0],
+                  !flipping
+                )}
+                {flipping ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.bookBaseShade, { opacity: flipProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.16, 0] }) }]}
+                  />
+                ) : null}
+                {renderFlippingLeaf()}
+              </View>
+            </View>
+            <View style={[styles.bookControls, { width: bookWidth + 16 }]}>
               <Pressable
                 style={[styles.bookArrowButton, bookPageIndex === 0 && styles.bookArrowDisabled]}
-                onPress={() => changeBookPage(-1)}
-                disabled={bookPageIndex === 0}
+                onPress={() => startFlip(-1)}
+                disabled={bookPageIndex === 0 || !!flipping}
                 accessibilityLabel="이전 코스 페이지"
               >
                 <Ionicons name="chevron-back" size={18} color={THEME.ink} />
               </Pressable>
-              <Text style={styles.bookPageIndicator}>{bookPageIndex + 1} / {courseStatuses.length}</Text>
+              <View style={styles.bookIndicatorWrap}>
+                <Text style={styles.bookPageIndicator}>{(flipping ? flipping.to : bookPageIndex) + 1} / {courseStatuses.length}</Text>
+                <View style={styles.bookIndicatorTrack}>
+                  <View style={[styles.bookIndicatorFill, { width: `${(((flipping ? flipping.to : bookPageIndex) + 1) / courseStatuses.length) * 100}%` }]} />
+                </View>
+              </View>
               <Pressable
                 style={[styles.bookArrowButton, bookPageIndex === courseStatuses.length - 1 && styles.bookArrowDisabled]}
-                onPress={() => changeBookPage(1)}
-                disabled={bookPageIndex === courseStatuses.length - 1}
+                onPress={() => startFlip(1)}
+                disabled={bookPageIndex === courseStatuses.length - 1 || !!flipping}
                 accessibilityLabel="다음 코스 페이지"
               >
                 <Ionicons name="chevron-forward" size={18} color={THEME.ink} />
@@ -265,62 +346,181 @@ const styles = StyleSheet.create({
   tabButtonText: { fontSize: 13, fontWeight: '800', color: THEME.inkMuted },
   tabButtonTextActive: { color: '#FFFFFF' },
   bookHeader: { gap: 3 },
-  bookTitle: { fontSize: 18, fontWeight: '900', color: THEME.ink },
+  bookTitle: { fontSize: 19, fontWeight: '900', color: THEME.ink, letterSpacing: -0.3 },
   bookHint: { fontSize: 12, color: THEME.inkMuted },
-  bookmarkRow: { flexDirection: 'row', gap: 8 },
-  bookmark: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
-  bookmarkText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  bookFrame: {
+  bookWrap: { alignItems: 'center', gap: 12 },
+  bookCover: {
+    alignSelf: 'center',
+    backgroundColor: '#17365D',
+    borderRadius: 18,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
+  },
+  bookInner: {
+    position: 'relative',
+    height: 408,
+    alignSelf: 'center',
+  },
+  bookSpread: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 10,
     overflow: 'hidden',
-    borderRadius: 16,
-    backgroundColor: '#EDE4D0',
-    borderWidth: 1,
-    borderColor: '#D6C7A8',
+    backgroundColor: '#FFFBF0',
   },
-  bookAnimatedPage: {
-    width: '100%',
+  bookPage: {
+    flex: 1,
+    height: 408,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    backgroundColor: '#FFFBF0',
+    gap: 8,
   },
+  bookPageLeft: { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 },
+  bookPageRight: { borderTopRightRadius: 10, borderBottomRightRadius: 10, alignItems: 'center' },
+  bookSpineShadow: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '50%',
+    width: 30,
+    marginLeft: -15,
+    backgroundColor: 'rgba(120, 84, 40, 0.13)',
+  },
+  bookSpineLine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '50%',
+    width: 1,
+    backgroundColor: 'rgba(120, 84, 40, 0.35)',
+  },
+  bookBaseShade: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#3B2A16',
+    borderRadius: 10,
+    zIndex: 3,
+  },
+  bookLeaf: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    zIndex: 6,
+  },
+  bookLeafFace: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backfaceVisibility: 'hidden',
+    overflow: 'hidden',
+    backgroundColor: '#FFFBF0',
+    shadowColor: '#3B2A16',
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  bookLeafFront: {},
+  bookLeafBack: { transform: [{ rotateY: '180deg' }] },
+  bookLeafShade: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#3B2A16',
+  },
+  bookKicker: { fontSize: 9, letterSpacing: 1.6, fontWeight: '900', color: '#B08A4A' },
+  bookCourseTitle: { fontSize: 18, lineHeight: 24, fontWeight: '900', color: THEME.ink, letterSpacing: -0.3 },
+  bookOverview: { fontSize: 11.5, lineHeight: 16, color: THEME.inkMuted },
+  bookDivider: { height: 1, backgroundColor: '#EADFC6', marginVertical: 6 },
+  bookMeta: { fontSize: 10, fontWeight: '700', color: THEME.inkLight },
+  bookMetaValue: { fontSize: 15, fontWeight: '900', color: THEME.ink },
+  bookMetaTotal: { fontSize: 11, fontWeight: '700', color: THEME.inkLight },
+  bookProgressHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  bookProgressTrack: { height: 6, borderRadius: 999, backgroundColor: '#EFE6D2', overflow: 'hidden' },
+  bookProgressFill: { height: '100%', borderRadius: 999 },
+  bookDateRow: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  bookDateCol: { flex: 1, gap: 3 },
+  bookDateValue: { fontSize: 11.5, fontWeight: '800', color: THEME.ink },
+  bookStatusPill: { alignSelf: 'flex-start', marginTop: 'auto', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  bookStatusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  bookStampRing: {
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    marginTop: 26,
+    transform: [{ rotate: '-4deg' }],
+  },
+  bookStampInnerRing: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    bottom: 6,
+    left: 6,
+    borderRadius: 60,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    opacity: 0.65,
+    zIndex: 2,
+  },
+  bookStampImage: { width: '100%', height: '100%' },
+  bookStampIcon: { fontSize: 58, fontWeight: '900' },
+  bookStampLabel: { textAlign: 'center', fontSize: 13, lineHeight: 17, fontWeight: '900', marginTop: 16, paddingHorizontal: 4 },
+  bookStampDate: { fontSize: 11, fontWeight: '700', color: THEME.inkLight, textAlign: 'center' },
+  bookOpenButton: {
+    marginTop: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: THEME.primarySoft,
+  },
+  bookOpenButtonText: { fontSize: 12, fontWeight: '900', color: THEME.primary },
   bookControls: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#E4D7BC',
+    gap: 14,
+    alignSelf: 'center',
   },
   bookArrowButton: {
-    width: 40,
-    height: 36,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: '#FFFDF7',
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
-  bookArrowDisabled: {
-    opacity: 0.35,
-  },
-  bookPageIndicator: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: THEME.inkMuted,
-  },
-  bookPager: { marginHorizontal: -16 },
-  bookSpread: { width: 360, flexDirection: 'row', paddingHorizontal: 16, minHeight: 360 },
-  bookPage: { flex: 1, minHeight: 340, padding: 16, backgroundColor: '#FFFDF7', borderWidth: 1, borderColor: '#E5D9BF', justifyContent: 'flex-start', gap: 8 },
-  bookGutter: { width: 5, backgroundColor: '#D6C7A8' },
-  bookKicker: { fontSize: 10, letterSpacing: 1.2, fontWeight: '900', color: THEME.inkMuted },
-  bookCourseTitle: { fontSize: 17, lineHeight: 23, fontWeight: '900', color: THEME.ink },
-  bookOverview: { fontSize: 11, lineHeight: 16, color: THEME.inkMuted },
-  bookDivider: { height: 1, backgroundColor: '#E5D9BF', marginVertical: 4 },
-  bookMeta: { fontSize: 10, color: THEME.inkMuted, marginTop: 2 },
-  bookMetaValue: { fontSize: 13, fontWeight: '800', color: THEME.ink },
-  bookBookmark: { alignSelf: 'flex-start', marginTop: 'auto', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
-  bookBookmarkText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  bookStampRing: { alignSelf: 'center', width: 150, height: 150, borderRadius: 75, borderWidth: 7, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#FFFFFF', marginTop: 24 },
-  bookStampImage: { width: '100%', height: '100%', borderRadius: 75 },
-  bookStampIcon: { fontSize: 72, fontWeight: '900' },
-  bookStampLabel: { textAlign: 'center', fontSize: 13, fontWeight: '900', marginTop: 14 },
-  bookTapHint: { fontSize: 10, color: THEME.inkLight, textAlign: 'center' },
+  bookArrowDisabled: { opacity: 0.35 },
+  bookIndicatorWrap: { flex: 1, alignItems: 'center', gap: 6 },
+  bookPageIndicator: { fontSize: 12, fontWeight: '900', color: THEME.inkMuted },
+  bookIndicatorTrack: { width: 110, height: 4, borderRadius: 999, backgroundColor: THEME.border, overflow: 'hidden' },
+  bookIndicatorFill: { height: '100%', borderRadius: 999, backgroundColor: THEME.primary },
   card: {
     backgroundColor: THEME.card,
     borderRadius: 18,
