@@ -1895,6 +1895,7 @@ createWizardNextBtn.addEventListener('click', () => {
   if (createWizardStep < 5) setCreateWizardStep(createWizardStep + 1);
   else saveNewCourseBtn.click();
 });
+setCreateWizardStep(1);
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
 const createStampImageInput = document.getElementById('createStampImageInput');
 const createStampPreview = document.getElementById('createStampPreview');
