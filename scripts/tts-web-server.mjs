@@ -1113,6 +1113,15 @@ const HTML_UI = `<!doctype html>
       width: 140px; height: 88px; object-fit: cover; border-radius: 8px;
       border: 1px solid #cbd5e1; background: #e2e8f0; margin-top: 8px; display: block;
     }
+    .stamp-preview-card {
+      margin-top: 10px; display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 12px; border: 1px solid #cbd5e1;
+      background: #f8fafc; font-size: 0.8rem; font-weight: 700; color: #334155;
+    }
+    .stamp-preview {
+      width: 64px; height: 64px; object-fit: cover; border-radius: 50%;
+      border: 3px solid #2563eb; background: #e2e8f0;
+    }
     .photo-picker-wrap {
       margin-top: 10px; padding: 10px; border-radius: 10px;
       border: 1px solid #cbd5e1; background: #f8fafc;
