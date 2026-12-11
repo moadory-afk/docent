@@ -142,6 +142,25 @@ export default function LiveDocentScreen() {
         ? activeStops[0]
         : null;
 
+  const pocketPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          locationMode === 'sim' &&
+          Math.abs(gesture.dx) > 12 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderRelease: (_, gesture) => {
+          if (locationMode !== 'sim' || Math.abs(gesture.dx) < 40) return;
+          const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
+          const nextIndex = gesture.dx < 0
+            ? Math.min(activeStops.length - 1, baseIndex + 1)
+            : Math.max(-1, baseIndex - 1);
+          setSimStopIndex(nextIndex);
+        },
+      }),
+    [activeStops.length, currentStopIdx, locationMode, simStopIndex, setSimStopIndex]
+  );
+
   const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
   const bgImage =
     focusHeritage.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG;
@@ -184,6 +203,7 @@ export default function LiveDocentScreen() {
             source={{ uri: bgImage }}
             style={styles.pocketBg}
             imageStyle={styles.pocketBgImg}
+            {...pocketPanResponder.panHandlers}
           >
             <View style={styles.pocketOverlay} />
           </ImageBackground>
