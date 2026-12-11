@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: Math.round(16 * UI_SCALE),
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(18, 24, 20, 0.36)',
+    backgroundColor: 'rgba(18, 24, 20, 0.18)',
   },
   popularBadge: {
     alignSelf: 'flex-start',
@@ -933,7 +933,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(18, 24, 20, 0.34)',
+    backgroundColor: 'rgba(18, 24, 20, 0.16)',
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 8,
@@ -1073,7 +1073,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     padding: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.2)',
+    backgroundColor: 'rgba(15, 23, 42, 0.12)',
   },
   photoSpotLabel: {
     alignSelf: 'flex-start',
