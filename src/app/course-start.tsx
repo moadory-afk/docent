@@ -190,6 +190,7 @@ export default function CourseStartScreen() {
                   thumbColor="#FFFFFF"
                 />
               </View>
+            </View>
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>자동해설 반경</Text>
               <View style={[styles.settingControl, styles.speedRow]}>
@@ -205,8 +206,6 @@ export default function CourseStartScreen() {
                   </Pressable>
                 ))}
               </View>
-            </View>
-
             </View>
           </View>
 
