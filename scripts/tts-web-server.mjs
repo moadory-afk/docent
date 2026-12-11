@@ -1833,8 +1833,10 @@ const editCourseCoverInput = document.getElementById('editCourseCoverInput');
 const editCourseStampLabelInput = document.getElementById('editCourseStampLabelInput');
 const editCourseStampIconInput = document.getElementById('editCourseStampIconInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
+const editCourseStampImageInput = document.getElementById('editCourseStampImageInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
 const editCourseCoverPreview = document.getElementById('editCourseCoverPreview');
+const editCourseStampPreview = document.getElementById('editCourseStampPreview');
 const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPickerWrap');
 const manageMapEngineBadge = document.getElementById('manageMapEngineBadge');
 const manageWalkStatsBadge = document.getElementById('manageWalkStatsBadge');
@@ -2885,7 +2887,7 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       difficulty: '보통',
       coverImageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER,
       totalWalkMinutes: Number(totalWalkMinutes) || 60,
-      stamp: stamp || { label: (title || '코스') + ' 완주', icon: '✦', color: '#2563EB' },
+      stamp: stamp || { label: (title || '코스') + ' 완주', icon: '✦', color: '#2563EB', imageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER },
       trailheadName: normalizedStops[0]?.name || title,
       trailheadCoords: { latitude: firstLat, longitude: firstLng },
       routePoints: cleanRoutePoints,
@@ -3234,7 +3236,9 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseStampLabelInput.value = stamp.label || '';
   editCourseStampIconInput.value = stamp.icon || '✦';
   editCourseStampColorInput.value = stamp.color || '#2563EB';
+  editCourseStampImageInput.value = stamp.imageUrl || editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER;
   updatePreviewImage(editCourseCoverPreview, editCourseCoverInput.value, DEFAULT_COURSE_COVER);
+  updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
   renderManageSpots();
   refreshManageMap(true, true);
@@ -3244,6 +3248,15 @@ editCourseCoverInput.addEventListener('input', () => {
   if (!editingBundle) return;
   editingBundle.course.coverImageUrl = editCourseCoverInput.value.trim();
   updatePreviewImage(editCourseCoverPreview, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
+});
+
+editCourseStampImageInput.addEventListener('input', () => {
+  if (!editingBundle) return;
+  editingBundle.course.stamp = {
+    ...(editingBundle.course.stamp || {}),
+    imageUrl: editCourseStampImageInput.value.trim() || editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
+  };
+  updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
 });
 
 editSearchCoverBtn.addEventListener('click', async () => {
@@ -3339,6 +3352,7 @@ async function handleSaveEditedCourse() {
       label: editCourseStampLabelInput.value.trim() || (editCourseTitleInput.value.trim() + ' 완주'),
       icon: editCourseStampIconInput.value.trim() || '✦',
       color: editCourseStampColorInput.value || '#2563EB',
+      imageUrl: editCourseStampImageInput.value.trim() || editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
     },
     spots: editingBundle.stops,
     routePoints: editingBundle.routePoints,
