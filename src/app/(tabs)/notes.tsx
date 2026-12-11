@@ -127,7 +127,7 @@ export default function NotesAndSettingsScreen() {
           <View style={[styles.bookBookmark, { backgroundColor: statusColor }]}><Text style={styles.bookBookmarkText}>{statusLabel}</Text></View>
         </View>
         <View style={styles.bookGutter} />
-        <Pressable style={styles.bookPage} onPress={() => { selectCourse(bundle.course.id); router.push('/course-start'); }}>
+        <Pressable style={styles.bookPage} onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}>
           <Text style={styles.bookKicker}>COURSE STAMP</Text>
           <View style={[styles.bookStampRing, { borderColor: statusColor, opacity: status === 'inProgress' ? 0.62 : 1 }]}>
             {stamp?.imageUrl ? <Image source={{ uri: stamp.imageUrl }} style={[styles.bookStampImage, status === 'planned' ? ({ filter: 'grayscale(100%)' } as any) : null]} resizeMode="cover" /> : <Text style={[styles.bookStampIcon, { color: statusColor }]}>{stamp?.icon || '✦'}</Text>}
