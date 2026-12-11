@@ -1476,17 +1476,7 @@ const HTML_UI = `<!doctype html>
             <label for="editCourseStampColorInput">스탬프 색상</label>
             <input id="editCourseStampColorInput" type="color" value="#2563EB" />
           </div>
-          <div>
-            <label for="editCourseStampImageInput">스탬프 이미지 URL</label>
-            <input id="editCourseStampImageInput" type="url" placeholder="코스 특성을 보여주는 이미지 URL" />
-            <small>비워두면 코스 대표 사진을 스탬프 이미지로 사용합니다.</small>
-          </div>
         </div>
-        <div class="stamp-preview-card">
-          <span>스탬프 미리보기</span>
-          <img id="editCourseStampPreview" class="stamp-preview" alt="코스 스탬프 미리보기" />
-        </div>
-        <img id="editCourseCoverPreview" class="thumb" alt="수정 코스 대표 사진" />
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
 
         <!-- 탭 2 지도 & 경로 추가 포인트 -->
@@ -1526,7 +1516,6 @@ const HTML_UI = `<!doctype html>
         </div>
         <div id="manageSpotsList"></div>
         <div class="toolbar">
-          <button id="saveEditedCourseBtnBottom" class="emerald" type="button">수정 내용 DB 저장</button>
         </div>
       </div>
     </div>
@@ -1965,10 +1954,7 @@ const editCourseCoverInput = document.getElementById('editCourseCoverInput');
 const editCourseStampLabelInput = document.getElementById('editCourseStampLabelInput');
 const editCourseStampIconInput = document.getElementById('editCourseStampIconInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
-const editCourseStampImageInput = document.getElementById('editCourseStampImageInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
-const editCourseCoverPreview = document.getElementById('editCourseCoverPreview');
-const editCourseStampPreview = document.getElementById('editCourseStampPreview');
 const manageCourseCoverSummary = document.getElementById('manageCourseCoverSummary');
 const manageCourseStampSummary = document.getElementById('manageCourseStampSummary');
 const manageCourseSummaryTitle = document.getElementById('manageCourseSummaryTitle');
@@ -3368,7 +3354,6 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseStampLabelInput.value = stamp.label || '';
   editCourseStampIconInput.value = stamp.icon || '✦';
   editCourseStampColorInput.value = stamp.color || '#2563EB';
-  editCourseStampImageInput.value = stamp.imageUrl || editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER;
   manageCourseSummaryTitle.textContent = editingBundle.course.title || '코스명 없음';
   manageCourseSummarySubtitle.textContent = editingBundle.course.subtitle || '부제가 없습니다.';
   manageCourseSummaryMeta.textContent = [
@@ -3377,9 +3362,7 @@ function loadCourseIntoManageEditor(courseId) {
     editingBundle.stops.length + '개 스팟 · 약 ' + (editingBundle.course.totalWalkMinutes || 60) + '분',
   ].join('  ·  ');
   updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
-  updatePreviewImage(manageCourseStampSummary, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
-  updatePreviewImage(editCourseCoverPreview, editCourseCoverInput.value, DEFAULT_COURSE_COVER);
-  updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
+  updatePreviewImage(manageCourseStampSummary, stamp.imageUrl || editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
   renderManageSpots();
   refreshManageMap(true, true);
@@ -3388,18 +3371,7 @@ function loadCourseIntoManageEditor(courseId) {
 editCourseCoverInput.addEventListener('input', () => {
   if (!editingBundle) return;
   editingBundle.course.coverImageUrl = editCourseCoverInput.value.trim();
-  updatePreviewImage(editCourseCoverPreview, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
   updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
-});
-
-editCourseStampImageInput.addEventListener('input', () => {
-  if (!editingBundle) return;
-  editingBundle.course.stamp = {
-    ...(editingBundle.course.stamp || {}),
-    imageUrl: editCourseStampImageInput.value.trim() || editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
-  };
-  updatePreviewImage(editCourseStampPreview, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
-  updatePreviewImage(manageCourseStampSummary, editCourseStampImageInput.value, DEFAULT_COURSE_COVER);
 });
 
 editSearchCoverBtn.addEventListener('click', async () => {
@@ -3419,7 +3391,6 @@ editSearchCoverBtn.addEventListener('click', async () => {
     renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editCourseCoverInput.value.trim(), (url) => {
       editingBundle.course.coverImageUrl = url;
       editCourseCoverInput.value = url;
-      updatePreviewImage(editCourseCoverPreview, url, DEFAULT_COURSE_COVER);
     });
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
@@ -3495,7 +3466,7 @@ async function handleSaveEditedCourse() {
       label: editCourseStampLabelInput.value.trim() || (editCourseTitleInput.value.trim() + ' 완주'),
       icon: editCourseStampIconInput.value.trim() || '✦',
       color: editCourseStampColorInput.value || '#2563EB',
-      imageUrl: editCourseStampImageInput.value.trim() || editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
+      imageUrl: editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
     },
     spots: editingBundle.stops,
     routePoints: editingBundle.routePoints,
@@ -3514,7 +3485,6 @@ async function handleSaveEditedCourse() {
 }
 
 document.getElementById('saveEditedCourseBtn').addEventListener('click', handleSaveEditedCourse);
-document.getElementById('saveEditedCourseBtnBottom').addEventListener('click', handleSaveEditedCourse);
 
 document.getElementById('deleteCourseDbBtn').addEventListener('click', async () => {
   if (!editingBundle?.course?.id) return;
