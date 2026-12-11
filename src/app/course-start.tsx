@@ -98,7 +98,11 @@ export default function CourseStartScreen() {
           </View>
           {course.stamp ? (
             <View style={[styles.courseStampBadge, { backgroundColor: course.stamp.color || '#2563EB' }]}>
-              <Text style={styles.courseStampIcon}>{course.stamp.icon || '✦'}</Text>
+              {course.stamp.imageUrl ? (
+                <Image source={{ uri: course.stamp.imageUrl }} style={styles.courseStampImage} resizeMode="cover" />
+              ) : (
+                <Text style={styles.courseStampIcon}>{course.stamp.icon || '✦'}</Text>
+              )}
               <Text style={styles.courseStampText}>{course.stamp.label || '코스 스탬프'}</Text>
             </View>
           ) : null}
@@ -358,6 +362,11 @@ const styles = StyleSheet.create({
   saveCourseButtonActive: { backgroundColor: 'rgba(37,99,235,0.78)', borderColor: 'rgba(191,219,254,0.8)' },
   saveCourseText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   courseStampBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
+  courseStampImage: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+  },
   courseStampIcon: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   courseStampText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
