@@ -17,8 +17,13 @@ const BUILDER_DEFAULT_LNG = 129.0834;
 
 // 1. .env.local 환경변수 로더
 function loadEnvLocal() {
-  const envPath = path.resolve('.env.local');
-  if (!fs.existsSync(envPath)) return {};
+  const candidates = [
+    path.resolve('.env.local'),
+    path.resolve(process.cwd(), '..', '.env.local'),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '.env.local'),
+  ];
+  const envPath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!envPath) return {};
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
   const env = {};
   for (const line of lines) {
