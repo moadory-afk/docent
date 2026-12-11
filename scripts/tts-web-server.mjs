@@ -514,11 +514,11 @@ async function fetchRealSpotPhotoCandidates({
     }
 
     const relevanceTerms = [cleanName, cleanQuery, cleanRegion]
-      .map((term) => term.toLowerCase().replace(/\\s+/g, ''))
+      .map((term) => term.toLowerCase().replace(/\s+/g, ''))
       .filter((term) => term.length >= 2);
     const ranked = collected
       .map((item) => {
-        const haystack = `${item.title || ''} ${item.url || ''}`.toLowerCase().replace(/\\s+/g, '');
+        const haystack = `${item.title || ''} ${item.url || ''}`.toLowerCase().replace(/\s+/g, '');
         const score = relevanceTerms.reduce((total, term, index) => {
           if (!term || !haystack.includes(term)) return total;
           return total + (index === 0 ? 10 : index === 1 ? 7 : 3);
