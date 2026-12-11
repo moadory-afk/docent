@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import {
   Dimensions,
+  Image,
   ImageBackground,
   Modal,
   Pressable,
@@ -304,10 +305,10 @@ function ChoiceButton({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#1B2B25' },
   screenImage: { resizeMode: 'cover' },
-  screenScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
+  screenScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'transparent' },
   content: { paddingBottom: 124, minHeight: Dimensions.get('window').height, justifyContent: 'space-between' },
   hero: { height: 300, justifyContent: 'flex-start' },
-  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
+  heroScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'transparent' },
   backButton: {
     position: 'absolute',
     top: 48,

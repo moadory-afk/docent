@@ -76,6 +76,7 @@ interface LeafletGlobal {
 declare global {
   interface Window {
     L?: LeafletGlobal;
+    naver?: NaverMapsApi;
   }
 }
 

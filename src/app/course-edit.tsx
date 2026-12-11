@@ -53,7 +53,7 @@ export default function CourseEditScreen() {
   } = useDocent();
 
   const [draftStops, setDraftStops] = useState<HeritagePoint[]>(activeBundle.stops);
-  const [selectedId, setSelectedId] = useState(activeBundle.stops[0]?.id);
+  const [selectedId, setSelectedId] = useState<string | undefined>(activeBundle.stops[0]?.id);
   const [deleteVisibleId, setDeleteVisibleId] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
@@ -366,8 +366,6 @@ const styles = StyleSheet.create({
  
   saveHeaderButton: {
     minWidth: 72,
-    height: 38,
-    paddingHorizontal: 12,
     height: 38,
     paddingHorizontal: 12,
     borderRadius: 12,
