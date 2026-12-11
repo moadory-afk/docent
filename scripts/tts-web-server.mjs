@@ -499,8 +499,19 @@ async function fetchRealSpotPhotoCandidates({
       if (pushUnique(await fetchNaverImageCandidates(q, excludeSet))) break;
     }
 
-    if (collected.length < 4) {
-      for (const q of queries) {
+    if (collected.length < 10) {
+      const fallbackQueries = [
+        ...queries,
+        cleanName ? `${cleanName} Busan` : '',
+        cleanName ? `${cleanName} Korea` : '',
+        cleanRegion ? `${cleanRegion} Busan landmark` : '',
+        'Busan landmark',
+        'Busan tourism',
+        'Korea heritage',
+      ]
+        .map((q) => q.trim())
+        .filter((q, idx, arr) => q && arr.indexOf(q) === idx);
+      for (const q of fallbackQueries) {
         if (pushUnique(await fetchWikimediaFallbackCandidates(q, excludeSet))) break;
       }
     }
