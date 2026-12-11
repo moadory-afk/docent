@@ -45,7 +45,7 @@ export const PERSONA_META = {
   },
   architecture: {
     label: '건축·역사 심화',
-    shortLabel: '건축심화',
+    shortLabel: '심층',
     avatar: '🏛️',
     characterName: '수석 큐레이터',
     description: '구조·시대·현판과 양식을 짚어주는 해설',
