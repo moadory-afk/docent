@@ -147,10 +147,14 @@ export default function LiveDocentScreen() {
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, gesture) =>
           locationMode === 'sim' &&
-          Math.abs(gesture.dx) > 12 &&
+          Math.abs(gesture.dx) > 8 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          locationMode === 'sim' &&
+          Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderRelease: (_, gesture) => {
-          if (locationMode !== 'sim' || Math.abs(gesture.dx) < 40) return;
+          if (locationMode !== 'sim' || Math.abs(gesture.dx) < 30) return;
           const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
           const nextIndex = gesture.dx < 0
             ? Math.min(activeStops.length - 1, baseIndex + 1)
@@ -199,14 +203,15 @@ export default function LiveDocentScreen() {
       {/* Main Stage: Full-bleed Map Mode OR Pocket Mode */}
       <View style={styles.stageWrap}>
         {pocketMode ? (
-          <ImageBackground
-            source={{ uri: bgImage }}
-            style={styles.pocketBg}
-            imageStyle={styles.pocketBgImg}
-            {...pocketPanResponder.panHandlers}
-          >
-            <View style={styles.pocketOverlay} />
-          </ImageBackground>
+          <View style={styles.pocketGestureArea} {...pocketPanResponder.panHandlers}>
+            <ImageBackground
+              source={{ uri: bgImage }}
+              style={styles.pocketBg}
+              imageStyle={styles.pocketBgImg}
+            >
+              <View pointerEvents="none" style={styles.pocketOverlay} />
+            </ImageBackground>
+          </View>
         ) : (
           <HeritageMap
             items={activeStops}
@@ -609,6 +614,9 @@ const styles = StyleSheet.create({
   stageWrap: {
     flex: 1,
     position: 'relative',
+  },
+  pocketGestureArea: {
+    flex: 1,
   },
   pocketBg: {
     flex: 1,
