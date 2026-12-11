@@ -96,6 +96,12 @@ export default function CourseStartScreen() {
               <Text style={styles.saveCourseText}>{isSaved ? '내 코스 편집' : '나만의 코스 만들기'}</Text>
             </Pressable>
           </View>
+          {course.stamp ? (
+            <View style={[styles.courseStampBadge, { backgroundColor: course.stamp.color || '#2563EB' }]}>
+              <Text style={styles.courseStampIcon}>{course.stamp.icon || '✦'}</Text>
+              <Text style={styles.courseStampText}>{course.stamp.label || '코스 스탬프'}</Text>
+            </View>
+          ) : null}
           <View style={styles.metaRow}>
             <View style={styles.metaBadge}><Ionicons name="navigate-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>{distanceLabel}</Text></View>
             <View style={styles.metaBadge}><Ionicons name="time-outline" size={14} color="#BFDBFE" /><Text style={styles.metaText}>약 {course.totalWalkMinutes || 90}분</Text></View>
@@ -351,6 +357,9 @@ const styles = StyleSheet.create({
   saveCourseButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.48)', backgroundColor: 'rgba(255,255,255,0.1)' },
   saveCourseButtonActive: { backgroundColor: 'rgba(37,99,235,0.78)', borderColor: 'rgba(191,219,254,0.8)' },
   saveCourseText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  courseStampBadge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
+  courseStampIcon: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  courseStampText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   metaBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(37,99,235,0.22)', borderWidth: 1, borderColor: 'rgba(147,197,253,0.32)' },
   metaText: { color: '#DBEAFE', fontSize: 10.5, fontWeight: '800' },
