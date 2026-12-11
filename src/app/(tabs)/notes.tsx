@@ -47,7 +47,7 @@ export default function NotesAndSettingsScreen() {
               accessibilityLabel={bundle.course.title}
               onPress={() => {
                 selectCourse(bundle.course.id);
-                router.push('/course-start');
+                router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } });
               }}
             >
               <View
