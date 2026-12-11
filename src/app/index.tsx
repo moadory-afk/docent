@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: Math.round(16 * UI_SCALE),
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(18, 24, 20, 0.18)',
+    backgroundColor: 'transparent',
   },
   popularBadge: {
     alignSelf: 'flex-start',
