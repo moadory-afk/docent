@@ -34,6 +34,7 @@ const PERSONA_ICONS: Record<DocentPersona, keyof typeof Ionicons.glyphMap> = {
 };
 
 const SPEEDS = [0.8, 1.0, 1.2, 1.5];
+const RADIUS_OPTIONS = [35, 50, 80];
 
 export default function CourseStartScreen() {
   const {
@@ -46,6 +47,8 @@ export default function CourseStartScreen() {
     setSpeechRate,
     autoPlayOnApproach,
     setAutoPlayOnApproach,
+    notifyRadiusMeters,
+    setNotifyRadiusMeters,
     coursePlans,
     speakingId,
     speakHeritage,
@@ -187,6 +190,23 @@ export default function CourseStartScreen() {
                   thumbColor="#FFFFFF"
                 />
               </View>
+            <View style={styles.settingRow}>
+              <Text style={styles.settingLabel}>자동해설 반경</Text>
+              <View style={[styles.settingControl, styles.speedRow]}>
+                {RADIUS_OPTIONS.map((radius) => (
+                  <Pressable
+                    key={radius}
+                    onPress={() => setNotifyRadiusMeters(radius)}
+                    style={[styles.speedButton, notifyRadiusMeters === radius && styles.speedButtonActive]}
+                  >
+                    <Text style={[styles.speedText, notifyRadiusMeters === radius && styles.speedTextActive]}>
+                      {radius}m
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
             </View>
           </View>
 
