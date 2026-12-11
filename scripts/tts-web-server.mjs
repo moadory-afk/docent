@@ -463,7 +463,7 @@ async function fetchRealSpotPhotoCandidates({
   const cacheKey = JSON.stringify({ query, name, region, era, summary, approachCue });
   let baseCandidates = photoSearchCache.get(cacheKey);
 
-  if (!baseCandidates) {
+  if (!Array.isArray(baseCandidates) || baseCandidates.length === 0) {
     const excludeSet = new Set(
       (Array.isArray(excludeUrls) ? excludeUrls : []).map((u) => String(u || '').trim()).filter(Boolean)
     );
@@ -506,7 +506,7 @@ async function fetchRealSpotPhotoCandidates({
     }
 
     baseCandidates = collected;
-    photoSearchCache.set(cacheKey, baseCandidates);
+    if (baseCandidates.length > 0) photoSearchCache.set(cacheKey, baseCandidates);
   }
 
   const excludeSet = new Set(
