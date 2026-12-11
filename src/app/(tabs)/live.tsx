@@ -62,6 +62,7 @@ export default function LiveDocentScreen() {
   } = useDocent();
 
   const [pocketMode, setPocketMode] = useState(false);
+  const pocketSwipeX = useRef(new Animated.Value(0)).current;
   const [expanded, setExpanded] = useState(false);
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -156,10 +157,29 @@ export default function LiveDocentScreen() {
         onPanResponderRelease: (_, gesture) => {
           if (locationMode !== 'sim' || Math.abs(gesture.dx) < 30) return;
           const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
-          const nextIndex = gesture.dx < 0
+          const isNext = gesture.dx < 0;
+          const nextIndex = isNext
             ? Math.min(activeStops.length - 1, baseIndex + 1)
             : Math.max(-1, baseIndex - 1);
-          setSimStopIndex(nextIndex);
+          const width = Math.max(280, Dimensions.get('window').width);
+          const direction = isNext ? -1 : 1;
+
+          // Slide the current card away, update the spot, then spring the new
+          // card in from the opposite side for a hero-card-like transition.
+          Animated.timing(pocketSwipeX, {
+            toValue: direction * width,
+            duration: 180,
+            useNativeDriver: true,
+          }).start(() => {
+            setSimStopIndex(nextIndex);
+            pocketSwipeX.setValue(-direction * width);
+            Animated.spring(pocketSwipeX, {
+              toValue: 0,
+              useNativeDriver: true,
+              tension: 70,
+              friction: 11,
+            }).start();
+          });
         },
       }),
     [activeStops.length, currentStopIdx, locationMode, simStopIndex, setSimStopIndex]
@@ -203,7 +223,10 @@ export default function LiveDocentScreen() {
       {/* Main Stage: Full-bleed Map Mode OR Pocket Mode */}
       <View style={styles.stageWrap}>
         {pocketMode ? (
-          <View style={styles.pocketGestureArea} {...pocketPanResponder.panHandlers}>
+          <Animated.View
+            style={[styles.pocketGestureArea, { transform: [{ translateX: pocketSwipeX }] }]}
+            {...pocketPanResponder.panHandlers}
+          >
             <ImageBackground
               source={{ uri: bgImage }}
               style={styles.pocketBg}
@@ -211,7 +234,7 @@ export default function LiveDocentScreen() {
             >
               <View pointerEvents="none" style={styles.pocketOverlay} />
             </ImageBackground>
-          </View>
+          </Animated.View>
         ) : (
           <HeritageMap
             items={activeStops}
