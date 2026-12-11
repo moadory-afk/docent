@@ -71,7 +71,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="notes"
         options={{
-          title: '내 산책',
+          title: 'My course',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'journal' : 'journal-outline'}
