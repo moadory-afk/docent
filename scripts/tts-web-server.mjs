@@ -839,6 +839,13 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
       theme: dbCourse.theme || '도보 문화유산',
       difficulty: dbCourse.difficulty || '보통',
       coverImageUrl: dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
+      stamp: {
+        ...(dbCourse.stamp_json || {}),
+        label: dbCourse.stamp_json?.label || `${dbCourse.title} 완주`,
+        icon: dbCourse.stamp_json?.icon || '✦',
+        color: dbCourse.stamp_json?.color || '#2563EB',
+        imageUrl: dbCourse.stamp_json?.imageUrl || dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
+      },
       totalWalkMinutes: Number(dbCourse.total_walk_minutes) || 60,
       referenceBook: dbCourse.reference_book || '',
       trailheadName: dbCourse.trailhead_name || dbCourse.title,
@@ -917,7 +924,7 @@ async function persistCourseBundleToDb(bundle) {
     trailhead_lat: baseLat,
     trailhead_lng: baseLng,
     intro_json: introToSave,
-    stamp_json: course.stamp || { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB' },
+    stamp_json: course.stamp || { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB', imageUrl: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL },
     is_published: true,
   });
   if (cErr) throw new Error(`courses 업서트 실패: ${cErr.message}`);
