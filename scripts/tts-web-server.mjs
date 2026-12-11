@@ -1225,6 +1225,8 @@ const HTML_UI = `<!doctype html>
     .manage-spot-visual .thumb { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-top: 8px; }
     .manage-spot-info { min-width: 0; }
     .manage-spot-info .photo-picker-wrap { margin-top: 10px; }
+    .spot-header-actions { display: flex; align-items: center; gap: 7px; }
+    .spot-insert-btn { padding: 7px 10px; }
     @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .thumb { height: 180px; } }
     .walk-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .meta { font-size: 0.78rem; color: #64748b; }
@@ -1526,7 +1528,6 @@ const HTML_UI = `<!doctype html>
 
         <div class="section-head-row">
           <span class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
-          <button id="manageAddSpotBtn" class="emerald" type="button">+ 스팟 추가</button>
         </div>
         <div id="manageSpotsList"></div>
         <div class="toolbar">
@@ -1603,8 +1604,6 @@ const HTML_UI = `<!doctype html>
 
       <div class="toolbar">
         <span id="scenarioDirtyBadge" class="badge">DB 동기화됨</span>
-        <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
-        <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
         <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
         <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 무료 보이스 동기화</button>
       </div>
@@ -1622,10 +1621,6 @@ const HTML_UI = `<!doctype html>
     <div class="card">
       <div class="section-head-row" style="margin-top:0;">
         <span class="section-title" style="margin-bottom:0;">지점별 시나리오 수정 및 TTS 대상 목록</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="batchGenerateBottomBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
-          <button id="saveScenarioDbBottomBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
-        </div>
       </div>
       <div id="spotsContainer">코스를 불러오는 중...</div>
     </div>
@@ -1999,10 +1994,6 @@ const scenarioLengthSelect = document.getElementById('scenarioLengthSelect');
 const scenarioToneSelect = document.getElementById('scenarioToneSelect');
 const scenarioExtraPromptInput = document.getElementById('scenarioExtraPromptInput');
 const scenarioDirtyBadge = document.getElementById('scenarioDirtyBadge');
-const saveScenarioDbTopBtn = document.getElementById('saveScenarioDbTopBtn');
-const saveScenarioDbBottomBtn = document.getElementById('saveScenarioDbBottomBtn');
-const batchGenerateTopBtn = document.getElementById('batchGenerateTopBtn');
-const batchGenerateBottomBtn = document.getElementById('batchGenerateBottomBtn');
 const overwriteCheck = document.getElementById('overwriteCheck');
 const spotsContainer = document.getElementById('spotsContainer');
 const charSummary = document.getElementById('charSummary');
@@ -3080,7 +3071,7 @@ document.getElementById('goTtsFromCreateBtn').addEventListener('click', async ()
 });
 
 // ================= 공통 스팟 좌표/실사 사진 편집 행 =================
-function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange, displayMode = 'default') {
+function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange, onInsert, displayMode = 'default') {
   if (!Array.isArray(sp.photoCandidates)) sp.photoCandidates = [];
   const box = document.createElement('div');
   box.className = displayMode === 'manage' ? 'spot-item manage-spot-item' : 'spot-item';
@@ -3096,7 +3087,19 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   delBtn.textContent = '삭제';
   delBtn.disabled = spotsArray.length <= 1;
   delBtn.addEventListener('click', onRemove);
-  top.append(titleSpan, delBtn);
+  if (displayMode === 'manage' && typeof onInsert === 'function') {
+    const insertBtn = document.createElement('button');
+    insertBtn.type = 'button';
+    insertBtn.className = 'secondary spot-insert-btn';
+    insertBtn.textContent = '+ 스팟 추가';
+    insertBtn.addEventListener('click', onInsert);
+    const actions = document.createElement('div');
+    actions.className = 'spot-header-actions';
+    actions.append(insertBtn, delBtn);
+    top.append(titleSpan, actions);
+  } else {
+    top.append(titleSpan, delBtn);
+  }
 
   const g = document.createElement('div');
   g.className = 'grid-2';
@@ -3461,29 +3464,27 @@ function renderManageSpots() {
         },
         () => refreshManageMap(false, false),
         () => refreshManageMap(false, true),
+        () => {
+          const current = editingBundle.stops[idx];
+          const next = editingBundle.stops[idx + 1];
+          const baseLat = Number(current?.lat) || 35.1796;
+          const baseLng = Number(current?.lng) || 129.0756;
+          const nextLat = Number(next?.lat) || baseLat + 0.0014;
+          const nextLng = Number(next?.lng) || baseLng + 0.0016;
+          editingBundle.stops.splice(idx + 1, 0, makeEmptySpot(
+            editingBundle.course.id + '-spot-' + Date.now().toString().slice(-6),
+            idx + 1,
+            Number(((baseLat + nextLat) / 2).toFixed(6)),
+            Number(((baseLng + nextLng) / 2).toFixed(6))
+          ));
+          renderManageSpots();
+          refreshManageMap(false, true);
+        },
         'manage'
       )
     );
   });
 }
-
-document.getElementById('manageAddSpotBtn').addEventListener('click', () => {
-  if (!editingBundle) return;
-  const nextIdx = editingBundle.stops.length + 1;
-  const prev = editingBundle.stops[editingBundle.stops.length - 1];
-  const baseLat = Number(prev?.lat) || 35.1796;
-  const baseLng = Number(prev?.lng) || 129.0756;
-  editingBundle.stops.push(
-    makeEmptySpot(
-      editingBundle.course.id + '-spot-' + nextIdx + '-' + Date.now().toString().slice(-3),
-      nextIdx - 1,
-      Number((baseLat + 0.0014).toFixed(6)),
-      Number((baseLng + 0.0016).toFixed(6))
-    )
-  );
-  renderManageSpots();
-  refreshManageMap(false, true);
-});
 
 async function handleSaveEditedCourse() {
   if (!editingBundle) return;
@@ -3734,8 +3735,6 @@ async function batchGenerateAllScenarios() {
     ...activeCourseBundle.stops.map((sp, idx) => ({ obj: sp, isIntro: false, idx })),
   ];
 
-  batchGenerateTopBtn.disabled = true;
-  batchGenerateBottomBtn.disabled = true;
   appendLog('[시나리오 일괄생성] 인트로 포함 총 ' + targets.length + '개 항목 생성 시작...');
   try {
     for (const item of targets) {
@@ -3744,13 +3743,9 @@ async function batchGenerateAllScenarios() {
     renderTtsAndScenarios();
     appendLog('[시나리오 일괄생성 완료] 수정 내용을 확인한 뒤 [시나리오 DB 저장]을 눌러 반영하세요.');
   } finally {
-    batchGenerateTopBtn.disabled = false;
-    batchGenerateBottomBtn.disabled = false;
   }
 }
 
-batchGenerateTopBtn.addEventListener('click', batchGenerateAllScenarios);
-batchGenerateBottomBtn.addEventListener('click', batchGenerateAllScenarios);
 
 async function saveScenariosToDb() {
   if (!activeCourseBundle) return appendLog('! 저장할 코스가 없습니다.');
@@ -3765,8 +3760,6 @@ async function saveScenariosToDb() {
     intro: activeCourseBundle.intro,
   });
 
-  saveScenarioDbTopBtn.disabled = true;
-  saveScenarioDbBottomBtn.disabled = true;
   appendLog('[시나리오 DB 저장] "' + payload.course.title + '" 시나리오 저장 중...');
   try {
     await postJson('/api/courses/save', payload);
@@ -3776,13 +3769,9 @@ async function saveScenariosToDb() {
   } catch (e) {
     appendLog('! 시나리오 DB 저장 오류: ' + e.message);
   } finally {
-    saveScenarioDbTopBtn.disabled = false;
-    saveScenarioDbBottomBtn.disabled = false;
   }
 }
 
-saveScenarioDbTopBtn.addEventListener('click', saveScenariosToDb);
-saveScenarioDbBottomBtn.addEventListener('click', saveScenariosToDb);
 
 function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
   const sum = getTtsPointSummary(pointObj, persona, isIntro, idx);
