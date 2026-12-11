@@ -58,9 +58,11 @@ export default function NotesAndSettingsScreen() {
                 {stamp?.imageUrl ? (
                   <Image
                     source={{ uri: stamp.imageUrl }}
-                    style={styles.courseStampImage}
+                    style={[
+                      styles.courseStampImage,
+                      isPlanned ? ({ filter: 'grayscale(100%)' } as any) : null,
+                    ]}
                     resizeMode="cover"
-                    tintColor={isPlanned ? '#6B7280' : undefined}
                   />
                 ) : (
                   <Text
