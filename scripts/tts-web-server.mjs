@@ -52,8 +52,9 @@ if (env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.GOOGLE_APPLICATION_CREDEN
 const supabaseUrl = (env.EXPO_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || '').trim();
 const secretKey = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const geminiApiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '').trim();
-const naverClientId = (env.NAVER_CLIENT_ID || env.X_NCP_APIGW_API_KEY_ID || '').trim();
-const naverClientSecret = (env.NAVER_CLIENT_SECRET || env.X_NCP_APIGW_API_KEY || '').trim();
+const naverMapClientId = (env.EXPO_PUBLIC_NAVER_MAP_CLIENT_ID || '').trim();
+const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || '').trim();
+const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || '').trim();
 
 if (!supabaseUrl || !secretKey) {
   console.error('.env.local에 EXPO_PUBLIC_SUPABASE_URL 과 SUPABASE_SECRET_KEY가 필요합니다.');
@@ -349,22 +350,22 @@ async function fetchPedestrianWalkingRoute(waypoints = []) {
 const photoSearchCache = new Map();
 
 async function fetchNaverImageCandidates(query, excludeSet) {
-  if (!naverClientId || !naverClientSecret) return [];
+  if (!naverImageClientId || !naverImageClientSecret) return [];
 
   const qs = `query=${encodeURIComponent(query)}&display=20&start=1&sort=sim&filter=large`;
   const endpoints = [
     {
       url: `https://naverapihub.apigw.ntruss.com/search/v1/image?${qs}&format=json`,
       headers: {
-        'X-NCP-APIGW-API-KEY-ID': naverClientId,
-        'X-NCP-APIGW-API-KEY': naverClientSecret,
+        'X-NCP-APIGW-API-KEY-ID': naverImageClientId,
+        'X-NCP-APIGW-API-KEY': naverImageClientSecret,
       },
     },
     {
       url: `https://openapi.naver.com/v1/search/image?${qs}`,
       headers: {
-        'X-Naver-Client-Id': naverClientId,
-        'X-Naver-Client-Secret': naverClientSecret,
+        'X-Naver-Client-Id': naverImageClientId,
+        'X-Naver-Client-Secret': naverImageClientSecret,
       },
     },
   ];
@@ -1225,7 +1226,7 @@ const HTML_UI = `<!doctype html>
     audio { height: 34px; margin-top: 10px; width: 100%; }
   </style>
   <script>
-    window.__NAVER_MAP_CLIENT_ID__ = ${JSON.stringify(naverClientId)};
+    window.__NAVER_MAP_CLIENT_ID__ = ${JSON.stringify(naverMapClientId)};
   </script>
 </head>
 <body>
@@ -2177,7 +2178,7 @@ async function renderInteractiveCourseMap({
     if (currentSeq !== ctrl.renderSeq) return;
     if (!ok) {
       engine = 'leaflet';
-      noticeMsg = '네이버 지도 Client ID(NAVER_CLIENT_ID)가 미설정되었거나 SDK 로드에 실패해 Leaflet(OSM)으로 표시 중입니다.';
+      noticeMsg = '네이버 지도 Client ID(EXPO_PUBLIC_NAVER_MAP_CLIENT_ID)가 미설정되었거나 SDK 로드에 실패해 Leaflet(OSM)으로 표시 중입니다.';
     } else {
       noticeMsg = '국내 지도: 네이버 지도(Naver Maps v3) 활성 · 실제 도보 도로·보행로 경로 탐색 적용됨';
     }
@@ -4244,5 +4245,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n도슨트 코스 빌더 & TTS 스튜디오 실행 중: http://127.0.0.1:${PORT}\n`);
-  console.log(`네이버 실사 검색 API: ${naverClientId && naverClientSecret ? '활성화됨' : '미설정 (Wikimedia 폴백)'}`);
+  console.log(`네이버 실사 검색 API: ${naverImageClientId && naverImageClientSecret ? '활성화됨' : '미설정 (Wikimedia 폴백)'}`);
 });
