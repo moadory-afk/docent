@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import {
   Image,
-  ImageBackground,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, PhotoScrim, SegmentedControl } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
@@ -68,6 +68,7 @@ export default function CourseStartScreen() {
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeNames = activeBundle.stops.map((stop) => stop.name);
+  const insets = useSafeAreaInsets();
 
   const goBack = () => {
     if (router.canGoBack()) {
@@ -96,17 +97,19 @@ export default function CourseStartScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <ImageBackground
-          source={{ uri: image }}
-          style={styles.hero}
-          imageStyle={styles.heroImage}
-        >
-          <PhotoScrim height="78%" />
+        <View style={styles.hero}>
+          <Image
+            source={{ uri: image }}
+            style={styles.heroImage}
+            resizeMode="cover"
+            accessibilityLabel={`${course.title} 대표 사진`}
+          />
+          <PhotoScrim height="55%" />
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
             accessibilityLabel="뒤로가기"
-            style={({ pressed }) => [styles.heroButton, styles.backButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.heroButton, styles.backButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
           </Pressable>
@@ -114,17 +117,17 @@ export default function CourseStartScreen() {
             onPress={() => setIsGuideOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="답사 방법 안내 열기"
-            style={({ pressed }) => [styles.heroButton, styles.guideButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.heroButton, styles.guideButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="information-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.heroText}>
-            <Text style={styles.title}>{course.title}</Text>
+            <Text style={[styles.title, { wordBreak: 'keep-all' } as any]}>{course.title}</Text>
             {course.subtitle ? (
-              <Text style={styles.subtitle}>{course.subtitle}</Text>
+              <Text style={[styles.subtitle, { wordBreak: 'keep-all' } as any]}>{course.subtitle}</Text>
             ) : null}
           </View>
-        </ImageBackground>
+        </View>
 
         <Card style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
@@ -186,7 +189,7 @@ export default function CourseStartScreen() {
                   <View style={styles.timelineDot}>
                     <Text style={styles.timelineNumber}>{index + 1}</Text>
                   </View>
-                  <Text style={styles.timelineText} numberOfLines={3}>
+                  <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>
                     {name}
                   </Text>
                 </View>
@@ -346,14 +349,22 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: 320,
+    height: 300,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
+    overflow: 'hidden',
   },
-  heroImage: { resizeMode: 'cover' },
+  heroImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
   heroButton: {
     position: 'absolute',
-    top: 48,
     width: 44,
     height: 44,
     borderRadius: RADIUS.pill,
@@ -495,6 +506,8 @@ const styles = StyleSheet.create({
   },
   timelineText: {
     ...TYPE.body,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.ink,

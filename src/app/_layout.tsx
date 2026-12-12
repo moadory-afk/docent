@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { FONT, THEME } from '@/constants/theme';
+import { CURRENT_FONT, FONT, THEME } from '@/constants/theme';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
 
@@ -15,8 +15,9 @@ function useWebFonts() {
     style.id = 'field-note-fonts';
     style.textContent = `
       @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+      @import url('https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/variable/woff2/SUIT-Variable.css');
       @import url('https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css');
-      @import url('https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Serif+KR:wght@400;600;700;900&display=swap');
       body, input, textarea, button { font-family: ${FONT.sans}; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
     `;
     document.head.appendChild(style);
@@ -33,7 +34,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: THEME.bg },
             headerTintColor: THEME.ink,
-            headerTitleStyle: { fontWeight: '700', fontFamily: FONT.serif, color: THEME.ink },
+            headerTitleStyle: { fontWeight: CURRENT_FONT.headingWeight, fontFamily: FONT.serif, color: THEME.ink },
             contentStyle: { backgroundColor: THEME.bg },
           }}
         >

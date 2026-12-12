@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
+import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Button, Card, EmptyState, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
@@ -62,7 +62,7 @@ export default function NotesAndSettingsScreen() {
       <View style={[styles.bookPage, styles.bookPageLeft]}>
         <Text style={styles.bookKicker}>코스 기록</Text>
         <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>{bundle.course.title}</Text>
-        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
+        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={4}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
         <View style={styles.bookDivider} />
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>답사 스팟</Text>
@@ -108,7 +108,7 @@ export default function NotesAndSettingsScreen() {
             <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
           )}
         </View>
-        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
+        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={3}>{stamp?.label || bundle.course.title}</Text>
         <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : '아직 스탬프가 없어요'}</Text>
         <View style={styles.bookOpenButton}>
           <Text style={styles.bookOpenButtonText}>코스 보기</Text>
@@ -267,7 +267,7 @@ export default function NotesAndSettingsScreen() {
         options={[
           { value: 'stampbook', label: '스탬프북' },
           { value: 'journal', label: '답사 기록' },
-          { value: 'manage', label: '기록 관리' },
+          { value: 'manage', label: '설정' },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -402,6 +402,57 @@ export default function NotesAndSettingsScreen() {
       )}
 
       {activeTab === 'manage' && (
+        <>
+        <Card style={styles.cardGap}>
+          <Text style={styles.cardHeading}>글꼴</Text>
+          <Text style={styles.helperText}>
+            앱 전체 제목과 본문에 적용됩니다. 고르면 화면이 새로고침돼요.
+          </Text>
+          {FONT_OPTIONS.map((option) => {
+            const selected = option.id === CURRENT_FONT.id;
+            return (
+              <Pressable
+                key={option.id}
+                onPress={() => {
+                  if (!selected) applyFontSelection(option.id);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`글꼴 ${option.label}${selected ? ', 현재 선택됨' : ''}`}
+                style={({ pressed }) => [
+                  styles.fontOption,
+                  selected && styles.fontOptionSelected,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.fontOptionHead}>
+                  <Text style={[styles.fontOptionLabel, { fontFamily: option.sans }]}>
+                    {option.label}
+                  </Text>
+                  {selected ? (
+                    <View style={styles.fontCheck}>
+                      <Ionicons name="checkmark" size={14} color={THEME.onPrimary} />
+                    </View>
+                  ) : null}
+                </View>
+                <Text
+                  style={[
+                    styles.fontPreviewTitle,
+                    { fontFamily: option.serif, fontWeight: option.headingWeight },
+                  ]}
+                >
+                  불국사 심층 도보 탐방
+                </Text>
+                <Text style={[styles.fontPreviewBody, { fontFamily: option.sans }]}>
+                  천년 고찰의 돌계단 아래, 신라인의 시간을 천천히 걸어봅니다.
+                </Text>
+                <Text style={[styles.fontOptionDesc, { fontFamily: option.sans }]}>
+                  {option.description}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </Card>
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>기록 관리</Text>
           <Text style={styles.helperText}>
@@ -417,6 +468,7 @@ export default function NotesAndSettingsScreen() {
             <Text style={styles.resetBtnText}>스탬프 · 체크 · 메모 초기화</Text>
           </Pressable>
         </Card>
+        </>
       )}
 
       <Modal
@@ -501,26 +553,32 @@ const styles = StyleSheet.create({
   bookPage: {
     flex: 1,
     height: 408,
-    paddingHorizontal: SPACE.lg,
+    paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.lg,
     backgroundColor: THEME.card,
     gap: SPACE.sm,
   },
-  bookPageLeft: { borderTopLeftRadius: RADIUS.sm, borderBottomLeftRadius: RADIUS.sm },
+  // 책등 그림자에 글자가 가려지지 않도록 안쪽 여백을 더 준다
+  bookPageLeft: {
+    borderTopLeftRadius: RADIUS.sm,
+    borderBottomLeftRadius: RADIUS.sm,
+    paddingRight: SPACE.xl,
+  },
   bookPageRight: {
     borderTopRightRadius: RADIUS.sm,
     borderBottomRightRadius: RADIUS.sm,
     alignItems: 'center',
+    paddingLeft: SPACE.xl,
   },
   bookSpineShadow: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: '50%',
-    width: 30,
-    marginLeft: -15,
+    width: 16,
+    marginLeft: -8,
     backgroundColor: THEME.scrim,
-    opacity: 0.28,
+    opacity: 0.16,
   },
   bookSpineLine: {
     position: 'absolute',
@@ -570,12 +628,14 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     color: THEME.accent,
   },
-  bookCourseTitle: { ...TYPE.heading, fontFamily: FONT.serif, color: THEME.ink },
-  bookOverview: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  bookCourseTitle: { ...TYPE.heading, fontSize: 18, lineHeight: 26, fontFamily: FONT.serif, color: THEME.ink },
+  bookOverview: { ...TYPE.body, fontSize: 13, lineHeight: 20, fontFamily: FONT.sans, color: THEME.inkMuted },
   bookDivider: { height: 1, backgroundColor: THEME.border, marginVertical: SPACE.sm },
   bookMeta: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '600', color: THEME.inkMuted },
   bookMetaValue: {
     ...TYPE.title,
+    fontSize: 15,
+    lineHeight: 20,
     fontFamily: FONT.serif,
     letterSpacing: 0.4,
     color: THEME.ink,
@@ -611,15 +671,15 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   bookStampRing: {
-    width: 132,
-    height: 132,
+    width: 116,
+    height: 116,
     borderRadius: RADIUS.pill,
     borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     backgroundColor: THEME.card,
-    marginTop: SPACE.xl,
+    marginTop: SPACE.lg,
     transform: [{ rotate: '-4deg' }],
   },
   bookStampInnerRing: {
@@ -638,9 +698,11 @@ const styles = StyleSheet.create({
   bookStampIcon: { ...TYPE.display, fontFamily: FONT.serif },
   bookStampLabel: {
     ...TYPE.title,
+    fontSize: 15,
+    lineHeight: 21,
     fontFamily: FONT.serif,
     textAlign: 'center',
-    marginTop: SPACE.lg,
+    marginTop: SPACE.md,
     paddingHorizontal: SPACE.xs,
   },
   bookStampDate: {
@@ -735,6 +797,29 @@ const styles = StyleSheet.create({
   },
   journalNote: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   helperText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  fontOption: {
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.bg,
+    padding: SPACE.md,
+    gap: SPACE.xs,
+    minHeight: 44,
+  },
+  fontOptionSelected: { borderColor: THEME.primary, borderWidth: 2, backgroundColor: THEME.primarySoft },
+  fontOptionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fontOptionLabel: { ...TYPE.caption, fontWeight: '700', color: THEME.primary },
+  fontCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontPreviewTitle: { fontSize: 20, lineHeight: 28, letterSpacing: -0.4, color: THEME.ink },
+  fontPreviewBody: { ...TYPE.body, color: THEME.inkMuted },
+  fontOptionDesc: { ...TYPE.caption, color: THEME.inkLight },
   resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',

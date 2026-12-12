@@ -31,11 +31,110 @@ export const PHOTO_SCRIM = [
   'rgba(24,28,24,0.78)',
 ] as const;
 
+// 글꼴 선택지 — 설정(내 산책 > 설정)에서 사용자가 고른다.
+// serif = 제목/기록 요소, sans = 본문/UI. 고딕 하나로 가는 안은 둘 다 같은 패밀리.
+const PRETENDARD =
+  "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+const SUIT = "'SUIT Variable', SUIT, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+const PLEX = "'IBM Plex Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+
+export const FONT_OPTIONS = [
+  {
+    id: 'pretendard',
+    label: 'Pretendard 하나로',
+    description: '제목·본문 모두 Pretendard, 깔끔한 요즘 앱 느낌',
+    serif: PRETENDARD,
+    sans: PRETENDARD,
+    headingWeight: '800',
+  },
+  {
+    id: 'noto-serif',
+    label: '본명조 + Pretendard',
+    description: '제목은 단단한 본명조, 본문은 Pretendard',
+    serif: "'Noto Serif KR', 'Nanum Myeongjo', serif",
+    sans: PRETENDARD,
+    headingWeight: '900',
+  },
+  {
+    id: 'gowun-batang',
+    label: '고운바탕 + Pretendard',
+    description: '제목은 부드러운 고운바탕, 본문은 Pretendard',
+    serif: "'Gowun Batang', 'Nanum Myeongjo', serif",
+    sans: PRETENDARD,
+    headingWeight: '700',
+  },
+  {
+    id: 'suit',
+    label: 'SUIT 하나로',
+    description: '제목·본문 모두 SUIT, 또렷하고 현대적인 고딕',
+    serif: SUIT,
+    sans: SUIT,
+    headingWeight: '800',
+  },
+  {
+    id: 'plex',
+    label: 'IBM Plex Sans KR 하나로',
+    description: '제목·본문 모두 Plex, 차분한 기록물 느낌',
+    serif: PLEX,
+    sans: PLEX,
+    headingWeight: '700',
+  },
+  {
+    id: 'nanum-myeongjo',
+    label: '나눔명조 + Pretendard',
+    description: '제목은 익숙한 나눔명조, 본문은 Pretendard',
+    serif: "'Nanum Myeongjo', serif",
+    sans: PRETENDARD,
+    headingWeight: '800',
+  },
+  {
+    id: 'maruburi',
+    label: '마루부리 + Pretendard',
+    description: '제목은 마루부리 명조, 본문은 Pretendard',
+    serif: "'MaruBuri', 'Nanum Myeongjo', 'Apple SD Gothic Neo', serif",
+    sans: PRETENDARD,
+    headingWeight: '700',
+  },
+] as const;
+
+export type FontOptionId = (typeof FONT_OPTIONS)[number]['id'];
+
+export const FONT_STORAGE_KEY = 'docent-font';
+export const DEFAULT_FONT_ID: FontOptionId = 'pretendard';
+
+// 웹에서는 모듈 초기화 시 저장된 선택을 읽어 토큰을 확정한다.
+// 네이티브/SSR에서는 기본값 폴백 (빌드 안전).
+function resolveFontOption() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem(FONT_STORAGE_KEY);
+      const found = FONT_OPTIONS.find((option) => option.id === saved);
+      if (found) return found;
+    }
+  } catch {
+    // localStorage 접근 불가 환경은 기본값 사용
+  }
+  return FONT_OPTIONS.find((option) => option.id === DEFAULT_FONT_ID) ?? FONT_OPTIONS[0];
+}
+
+export const CURRENT_FONT = resolveFontOption();
+
 export const FONT = {
-  // 마루부리: 나눔명조보다 획 대비가 부드럽고 현대적이라 답사 노트 무드에 맞음
-  serif: "'MaruBuri', 'Nanum Myeongjo', 'Apple SD Gothic Neo', serif",
-  sans: "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
+  serif: CURRENT_FONT.serif,
+  sans: CURRENT_FONT.sans,
 } as const;
+
+// 선택 저장 후 웹 리로드 — 전 화면 스타일이 모듈 토큰 기준이라 가장 확실한 적용 방식.
+export function applyFontSelection(id: FontOptionId) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(FONT_STORAGE_KEY, id);
+      window.location.reload();
+    }
+  } catch {
+    // 저장 실패 시 아무것도 하지 않음
+  }
+}
 
 // 타이포 스케일 12/14/16/20/28, 굵기 400/600/800
 export const TYPE = {
@@ -43,9 +142,10 @@ export const TYPE = {
   body: { fontSize: 14, lineHeight: 22, fontWeight: '400', letterSpacing: -0.2 },
   bodyStrong: { fontSize: 14, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
   title: { fontSize: 16, lineHeight: 24, fontWeight: '600', letterSpacing: -0.3 },
-  // 명조 제목: 자간 살짝 음수, 행간 넉넉히
-  heading: { fontSize: 20, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 },
-  display: { fontSize: 28, lineHeight: 38, fontWeight: '700', letterSpacing: -0.7 },
+  // 제목: 자간 살짝 음수, 행간 넉넉히. 굵기는 선택한 글꼴에 맞춤
+  // (명조 700~900, 고딕 800 등 — FONT_OPTIONS.headingWeight)
+  heading: { fontSize: 20, lineHeight: 29, fontWeight: CURRENT_FONT.headingWeight, letterSpacing: -0.4 },
+  display: { fontSize: 28, lineHeight: 38, fontWeight: CURRENT_FONT.headingWeight, letterSpacing: -0.7 },
   // 숫자/날짜/스탬프 기록 요소 포인트
   record: { fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: 0.4 },
 } as const;

@@ -1061,9 +1061,9 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.card,
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    height: 62,
-    paddingBottom: SPACE.sm,
-    paddingTop: SPACE.xs + 2,
+    height: 68,
+    paddingBottom: 12,
+    paddingTop: SPACE.sm,
   },
   bottomTabItem: {
     flex: 1,
@@ -1074,6 +1074,7 @@ const styles = StyleSheet.create({
   },
   bottomTabLabel: {
     ...TYPE.caption,
+    lineHeight: 15,
     fontFamily: FONT.sans,
     color: THEME.inkLight,
   },

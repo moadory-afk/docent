@@ -612,7 +612,7 @@ export default function LiveDocentScreen() {
           >
             <Ionicons name="chevron-back" size={18} color={THEME.onPrimary} />
             <Text style={styles.spotNavSideText} numberOfLines={1}>
-              {prevStop ? prevStop.name.split(' ')[0] : '처음'}
+              {prevStop ? '이전 스팟' : '처음'}
             </Text>
           </Pressable>
 
@@ -644,7 +644,7 @@ export default function LiveDocentScreen() {
             }
           >
             <Text style={styles.spotNavSideText} numberOfLines={1}>
-              {nextStop ? nextStop.name.split(' ')[0] : '마지막'}
+              {nextStop ? '다음 스팟' : '마지막'}
             </Text>
             <Ionicons name="chevron-forward" size={18} color={THEME.onPrimary} />
           </Pressable>
