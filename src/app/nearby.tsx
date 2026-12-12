@@ -160,7 +160,14 @@ export default function NearbyHeritageScreen() {
         return {
           id: bundle.course.id,
           title: bundle.course.title,
-          sealLabel: Array.from(bundle.course.title.trim())[0] ?? '길',
+          // 도장 안은 글자가 아니라 이미지: 스탬프 이미지 → 코스 커버 →
+          // 인트로/스팟 사진 순으로 첫 번째로 있는 것을 쓴다.
+          imageUrl:
+            bundle.course.stamp?.imageUrl ||
+            bundle.course.coverImageUrl ||
+            bundle.intro.imageUrl ||
+            bundle.stops.find((s) => s.imageUrl)?.imageUrl ||
+            undefined,
           coords: center,
           radiusMeters: Math.max(250, Math.round(maxDist + 120)),
         };

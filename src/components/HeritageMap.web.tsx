@@ -98,6 +98,21 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+// 도장 안 이미지 폴백: 앱 아이콘 모티프(지붕선 + 테라코타 해 + 발자국).
+// 대표 이미지가 없거나 로딩에 실패하면 이 그래픽이 드러난다.
+function sealMotifSvg(): string {
+  return `<svg viewBox="0 0 1024 1024" style="position:absolute;inset:0;width:100%;height:100%;display:block;" aria-hidden="true"><rect width="1024" height="1024" fill="#FAF6EE"/><circle cx="716" cy="300" r="86" fill="#9E472A"/><path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/><ellipse cx="428" cy="726" rx="62" ry="96" fill="#9E472A" transform="rotate(-14 428 726)"/><ellipse cx="606" cy="826" rx="62" ry="96" fill="#2E4739" transform="rotate(-14 606 826)"/></svg>`;
+}
+
+// 도장 안쪽(사진) HTML. 모티프를 깔고 그 위에 대표 이미지를 덮어,
+// 이미지 로딩 실패 시 onerror로 이미지만 숨겨 모티프가 보이게 한다.
+function sealPhotoHtml(imageUrl: string | undefined, innerBorder: string): string {
+  const img = imageUrl
+    ? `<img src="${escapeHtml(imageUrl)}" alt="" loading="lazy" draggable="false" onerror="this.style.display='none'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"/>`
+    : '';
+  return `<div style="position:relative;width:100%;height:100%;border-radius:5px;overflow:hidden;background:#FAF6EE;">${sealMotifSvg()}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:5px;pointer-events:none;"></div></div>`;
+}
+
 function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
   return coords.latitude >= 33 && coords.latitude <= 39.8 &&
     coords.longitude >= 124 && coords.longitude <= 132;
@@ -477,8 +492,8 @@ export function HeritageMap({
     }
     stopLayersRef.current = [];
 
-    // Overview mode: 코스마다 부드러운 원 + 낙관 도장 마커. 긴 코스명을
-    // 알약으로 펼치면 서로 겹치므로, 도장 안에 코스명 첫 글자만 넣고
+    // Overview mode: 코스마다 부드러운 원 + 낙관 도장 마커. 도장 안에는
+    // 글자가 아니라 코스 대표 이미지를 넣고(없으면 지붕선+발자국 모티프),
     // 도장을 눌러 강조된 코스만 위에 코스명을 표시한다.
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
       routeSignatureRef.current = '';
@@ -494,18 +509,15 @@ export function HeritageMap({
         stopLayersRef.current.push(circle);
 
         const isActiveCourse = cm.id === activeCourseMarkerId;
-        const sealLabel = escapeHtml(
-          cm.sealLabel ?? Array.from(cm.title.trim())[0] ?? '길'
-        );
         const courseNameLabel = isActiveCourse
-          ? `<div style="position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
+          ? `<div style="position:absolute;left:50%;bottom:56px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
           : '';
         const courseIcon = L.divIcon({
           className: 'docent-course-pin',
-          html: `<div style="position:relative;width:48px;height:48px;transform:translate(-50%,-50%);cursor:pointer;">
+          html: `<div style="position:relative;width:52px;height:52px;transform:translate(-50%,-50%);cursor:pointer;">
             ${courseNameLabel}
-            <div style="position:absolute;left:50%;top:50%;width:38px;height:38px;border-radius:9px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};color:${isActiveCourse ? '#FFFFFF' : THEME.accent};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActiveCourse ? 1.12 : 1});">
-              <div style="width:28px;height:28px;border:1px solid ${isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)'};border-radius:5px;display:flex;align-items:center;justify-content:center;">${sealLabel}</div>
+            <div style="position:absolute;left:50%;top:50%;width:44px;height:44px;border-radius:10px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:3px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActiveCourse ? 1.12 : 1});">
+              ${sealPhotoHtml(cm.imageUrl, isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)')}
             </div>
           </div>`,
           iconSize: [0, 0],
@@ -610,9 +622,10 @@ export function HeritageMap({
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
-      // 스팟 마커는 낙관 도장 모양으로 표시한다. 찍은 스팟은 테라코타로
-      // 채우고, 안 찍은 스팟은 종이색 빈 도장으로 구분한다. 선택된
-      // 스팟은 딥그린 링과 스팟명 라벨을 함께 보여준다.
+      // 스팟 마커는 낙관 도장 모양으로 표시한다. 도장 안에는 글자 대신
+      // 스팟 사진을 넣고(없으면 지붕선+발자국 모티프), 순서는 우하단
+      // 작은 배지로 구분한다. 찍은 스팟은 테라코타 테두리+✓ 배지,
+      // 선택된 스팟은 딥그린 링과 스팟명 라벨을 함께 보여준다.
       const bg = isSimMode && isActive
         ? THEME.danger
         : isStamped
@@ -620,20 +633,24 @@ export function HeritageMap({
           : isActive
             ? THEME.primary
             : 'rgba(255,253,248,0.94)';
-      const fg = isStamped || isActive ? '#FFFFFF' : THEME.accent;
       const sealBorder = isStamped || isActive ? bg : THEME.accent;
       const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
-      const label = isStamped ? '✓' : String(item.order);
+      const orderBadge = `<div style="position:absolute;right:-5px;bottom:-5px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:9px;font-weight:900;line-height:12px;text-align:center;pointer-events:none;">${item.order}</div>`;
+      const stampedBadge = isStamped
+        ? `<div style="position:absolute;left:-5px;top:-5px;width:15px;height:15px;border-radius:8px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:9px;font-weight:900;line-height:12px;text-align:center;pointer-events:none;">✓</div>`
+        : '';
       const activeNameLabel = isActive
-        ? `<div style="position:absolute;left:50%;bottom:47px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
+        ? `<div style="position:absolute;left:50%;bottom:50px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
         : '';
 
       const icon = L.divIcon({
         className: 'docent-stop-pin',
-        html: `<div style="position:relative;width:44px;height:44px;transform:translate(-50%,-50%);">
+        html: `<div style="position:relative;width:48px;height:48px;transform:translate(-50%,-50%);">
           ${activeNameLabel}
-          <div style="position:absolute;left:50%;top:50%;width:31px;height:31px;border-radius:7px;background:${bg};color:${fg};border:2px solid ${sealBorder};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActive ? 1.1 : 1});">
-            <div style="width:23px;height:23px;border:1px solid ${innerBorder};border-radius:4px;display:flex;align-items:center;justify-content:center;">${label}</div>
+          <div style="position:absolute;left:50%;top:50%;width:36px;height:36px;border-radius:8px;background:${bg};border:2px solid ${sealBorder};padding:2px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActive ? 1.1 : 1});">
+            ${sealPhotoHtml(item.imageUrl || undefined, innerBorder)}
+            ${stampedBadge}
+            ${orderBadge}
           </div>
         </div>`,
         iconSize: [0, 0],

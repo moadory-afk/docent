@@ -5,8 +5,11 @@ export interface CourseMapMarker {
   title: string;
   coords: Coordinates;
   radiusMeters?: number;
-  /** 낙관 도장 안에 표시할 한 글자. 없으면 코스명 첫 글자를 쓴다. */
-  sealLabel?: string;
+  /**
+   * 낙관 도장 안에 넣을 대표 이미지 URL (스탬프 이미지 → 코스 커버 순).
+   * 없거나 로딩에 실패하면 지붕선+발자국 모티프 그래픽으로 폴백한다.
+   */
+  imageUrl?: string;
 }
 
 export interface HeritageMapProps {

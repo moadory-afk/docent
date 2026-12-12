@@ -1,9 +1,43 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
 import { HeritageMapProps } from './HeritageMap.types';
+
+// 도장 안쪽 사진. 대표 이미지가 없거나 로딩에 실패하면 지붕선+발자국
+// 모티프(홈 아이콘)가 드러난다. 글자는 넣지 않는다.
+function SealPhoto({
+  imageUrl,
+  size,
+  lightBorder,
+}: {
+  imageUrl?: string;
+  size: number;
+  lightBorder?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <View
+      style={[
+        styles.sealPhoto,
+        { width: size, height: size },
+        lightBorder && styles.markerSealInnerLight,
+      ]}
+    >
+      <DocentIcon name="home" size={Math.round(size * 0.82)} />
+      {imageUrl && !failed ? (
+        <Image
+          source={{ uri: imageUrl }}
+          style={styles.sealPhotoImg}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export function HeritageMap({
   items,
@@ -210,21 +244,11 @@ export function HeritageMap({
                         isActiveCourse && styles.courseSealActive,
                       ]}
                     >
-                      <View
-                        style={[
-                          styles.courseSealInner,
-                          isActiveCourse && styles.markerSealInnerLight,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.courseSealLabel,
-                            isActiveCourse && styles.markerNumberLight,
-                          ]}
-                        >
-                          {cm.sealLabel ?? Array.from(cm.title.trim())[0] ?? '길'}
-                        </Text>
-                      </View>
+                      <SealPhoto
+                        imageUrl={cm.imageUrl}
+                        size={36}
+                        lightBorder={isActiveCourse}
+                      />
                     </View>
                     <Callout tooltip>
                       <View style={styles.markerCallout}>
@@ -269,20 +293,23 @@ export function HeritageMap({
                   isActive && styles.markerSelected,
                 ]}
               >
+                <SealPhoto
+                  imageUrl={item.imageUrl || undefined}
+                  size={30}
+                  lightBorder={isStamped || isActive}
+                />
+                {isStamped ? (
+                  <View style={styles.stampedBadge}>
+                    <Text style={styles.badgeText}>✓</Text>
+                  </View>
+                ) : null}
                 <View
                   style={[
-                    styles.markerSealInner,
-                    (isStamped || isActive) && styles.markerSealInnerLight,
+                    styles.orderBadge,
+                    isActive && styles.orderBadgeActive,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.markerNumber,
-                      (isActive || isStamped) && styles.markerNumberLight,
-                    ]}
-                  >
-                    {isStamped ? '✓' : item.order}
-                  </Text>
+                  <Text style={styles.badgeText}>{item.order}</Text>
                 </View>
               </View>
               <Callout tooltip>
@@ -369,8 +396,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   markerSeal: {
-    width: 32,
-    height: 32,
+    width: 38,
+    height: 38,
     borderRadius: 7,
     backgroundColor: 'rgba(255,253,248,0.94)',
     borderWidth: 2,
@@ -383,14 +410,57 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
   },
-  markerSealInner: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
+  sealPhoto: {
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: 'rgba(158,71,42,0.55)',
+    backgroundColor: THEME.bg,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  sealPhotoImg: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  orderBadge: {
+    position: 'absolute',
+    right: -5,
+    bottom: -5,
+    minWidth: 15,
+    height: 15,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    backgroundColor: THEME.ink,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderBadgeActive: {
+    backgroundColor: THEME.primary,
+  },
+  stampedBadge: {
+    position: 'absolute',
+    left: -5,
+    top: -5,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: THEME.accent,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
+    lineHeight: 11,
   },
   markerSealInnerLight: {
     borderColor: 'rgba(255,255,255,0.78)',
@@ -407,14 +477,6 @@ const styles = StyleSheet.create({
     borderColor: THEME.primary,
     transform: [{ rotate: '-5deg' }, { scale: 1.1 }],
   },
-  markerNumber: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: THEME.accent,
-  },
-  markerNumberLight: {
-    color: '#FFFFFF',
-  },
   markerCallout: {
     backgroundColor: 'rgba(31,36,33,0.92)',
     borderRadius: 7,
@@ -422,8 +484,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   courseSeal: {
-    width: 40,
-    height: 40,
+    width: 46,
+    height: 46,
     borderRadius: 9,
     backgroundColor: 'rgba(255,253,248,0.96)',
     borderWidth: 2,
@@ -440,20 +502,6 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
     transform: [{ rotate: '-5deg' }, { scale: 1.12 }],
-  },
-  courseSealInner: {
-    width: 30,
-    height: 30,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(158,71,42,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  courseSealLabel: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: THEME.accent,
   },
   courseCalloutHint: {
     color: 'rgba(255,255,255,0.75)',
