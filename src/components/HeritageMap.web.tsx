@@ -4,7 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
 import { HeritagePoint } from '@/types/heritage';
-import { HeritageMapProps } from './HeritageMap.types';
+import {
+  clampSealZoom,
+  HeritageMapProps,
+  SEAL_COURSE_MAX_SIZE,
+  SEAL_SPOT_MAX_SIZE,
+  sealMarkerSizesForZoom,
+} from './HeritageMap.types';
 
 
 interface NaverMapPoint {
@@ -56,6 +62,7 @@ interface LeafletMap {
   dragging?: { enable: () => void; disable: () => void };
   zoomIn: () => void;
   zoomOut: () => void;
+  getZoom?: () => number;
   remove: () => void;
   on: (event: string, fn: (e: { latlng: LeafletLatLng }) => void) => void;
   __nativeMap?: NaverMapInstance;
@@ -209,12 +216,15 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
         setDraggable: (enabled) => instance.setOptions({ draggable: enabled }),
         zoomIn: () => instance.setZoom(instance.getZoom() + 1),
         zoomOut: () => instance.setZoom(instance.getZoom() - 1),
+        getZoom: () => instance.getZoom(),
         remove: () => {
           maps.Event.clearInstanceListeners(instance);
           el.replaceChildren();
         },
         on: (event, callback) => {
-          maps.Event.addListener(instance, event, (e) => {
+          // Leaflet식 이벤트명을 네이버 지도 이벤트명으로 옮긴다.
+          const naverEvent = event === 'zoomend' ? 'zoom_changed' : event;
+          maps.Event.addListener(instance, naverEvent, (e) => {
             const coord = e.coord;
             if (coord) callback({ latlng: { lat: coord.lat(), lng: coord.lng() } });
             else callback({ latlng: { lat: 0, lng: 0 } });
@@ -328,6 +338,9 @@ export function HeritageMap({
   const onSimMoveRef = useRef(onSimMoveToCoords);
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
+  // 스탬프 마커 크기용 줌. 14~18로 눌러 두어 크기가 실제로 변하는
+  // 정수 줌 단계에서만 상태가 바뀌고 마커가 다시 그려진다.
+  const [sealZoom, setSealZoom] = useState(16);
   const [followUser, setFollowUser] = useState(true);
   const hasCenteredOnUserRef = useRef(false);
   const wasFollowingGpsRef = useRef(false);
@@ -462,6 +475,17 @@ export function HeritageMap({
           setFollowUser(false);
         });
 
+        // 확대하면 스탬프 마커도 커지게(최대 크기 제한) 줌을 추적한다.
+        // 핀치 중 연속 이벤트가 아니라 줌 종료 시점에만 갱신한다.
+        const syncSealZoom = () => {
+          const zoom = map.getZoom?.();
+          if (typeof zoom !== 'number') return;
+          const next = clampSealZoom(zoom);
+          setSealZoom((prev) => (prev === next ? prev : next));
+        };
+        map.on('zoomend', syncSealZoom);
+        syncSealZoom();
+
         mapRef.current = map;
         setMapReady(true);
       })
@@ -487,6 +511,9 @@ export function HeritageMap({
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
 
+    // 줌 연동 스탬프 크기. 선택 강조 배율까지 포함해 최대 크기를 넘지 않는다.
+    const sealSizes = sealMarkerSizesForZoom(sealZoom);
+
     for (const layer of stopLayersRef.current) {
       layer.remove();
     }
@@ -509,14 +536,20 @@ export function HeritageMap({
         stopLayersRef.current.push(circle);
 
         const isActiveCourse = cm.id === activeCourseMarkerId;
+        const courseSize = sealSizes.course;
+        const courseWrap = courseSize + 16;
+        const courseLabelBottom = Math.round(courseWrap / 2 + courseSize / 2 + 8);
+        const courseScale = isActiveCourse
+          ? Math.min(1.12, SEAL_COURSE_MAX_SIZE / courseSize)
+          : 1;
         const courseNameLabel = isActiveCourse
-          ? `<div style="position:absolute;left:50%;bottom:56px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
+          ? `<div style="position:absolute;left:50%;bottom:${courseLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
           : '';
         const courseIcon = L.divIcon({
           className: 'docent-course-pin',
-          html: `<div style="position:relative;width:52px;height:52px;transform:translate(-50%,-50%);cursor:pointer;">
+          html: `<div style="position:relative;width:${courseWrap}px;height:${courseWrap}px;transform:translate(-50%,-50%);cursor:pointer;">
             ${courseNameLabel}
-            <div style="position:absolute;left:50%;top:50%;width:44px;height:44px;border-radius:10px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:3px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActiveCourse ? 1.12 : 1});">
+            <div style="position:absolute;left:50%;top:50%;width:${courseSize}px;height:${courseSize}px;border-radius:${Math.round(courseSize * 0.22)}px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:3px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${courseScale});">
               ${sealPhotoHtml(cm.imageUrl, isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)')}
             </div>
           </div>`,
@@ -635,19 +668,27 @@ export function HeritageMap({
             : 'rgba(255,253,248,0.94)';
       const sealBorder = isStamped || isActive ? bg : THEME.accent;
       const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
-      const orderBadge = `<div style="position:absolute;right:-5px;bottom:-5px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:9px;font-weight:900;line-height:12px;text-align:center;pointer-events:none;">${item.order}</div>`;
+      const spotSize = sealSizes.spot;
+      const spotWrap = spotSize + 16;
+      const badgeSize = Math.min(21, Math.max(15, Math.round(spotSize * 0.36)));
+      const badgeFont = Math.round(badgeSize * 0.6);
+      const orderBadge = `<div style="position:absolute;right:-5px;bottom:-5px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
       const stampedBadge = isStamped
-        ? `<div style="position:absolute;left:-5px;top:-5px;width:15px;height:15px;border-radius:8px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:9px;font-weight:900;line-height:12px;text-align:center;pointer-events:none;">✓</div>`
+        ? `<div style="position:absolute;left:-5px;top:-5px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
         : '';
+      const spotLabelBottom = Math.round(spotWrap / 2 + spotSize / 2 + 8);
+      const spotScale = isActive
+        ? Math.min(1.1, SEAL_SPOT_MAX_SIZE / spotSize)
+        : 1;
       const activeNameLabel = isActive
-        ? `<div style="position:absolute;left:50%;bottom:50px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
+        ? `<div style="position:absolute;left:50%;bottom:${spotLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
         : '';
 
       const icon = L.divIcon({
         className: 'docent-stop-pin',
-        html: `<div style="position:relative;width:48px;height:48px;transform:translate(-50%,-50%);">
+        html: `<div style="position:relative;width:${spotWrap}px;height:${spotWrap}px;transform:translate(-50%,-50%);">
           ${activeNameLabel}
-          <div style="position:absolute;left:50%;top:50%;width:36px;height:36px;border-radius:8px;background:${bg};border:2px solid ${sealBorder};padding:2px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActive ? 1.1 : 1});">
+          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:${bg};border:2px solid ${sealBorder};padding:2px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
             ${sealPhotoHtml(item.imageUrl || undefined, innerBorder)}
             ${stampedBadge}
             ${orderBadge}
@@ -684,7 +725,7 @@ export function HeritageMap({
     return () => {
       routeCancelled = true;
     };
-  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode]);
+  }, [mapReady, sealZoom, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode]);
 
   useEffect(() => {
     const map = mapRef.current;

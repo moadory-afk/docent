@@ -3,7 +3,13 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
-import { HeritageMapProps } from './HeritageMap.types';
+import {
+  clampSealZoom,
+  HeritageMapProps,
+  SEAL_COURSE_MAX_SIZE,
+  SEAL_SPOT_MAX_SIZE,
+  sealMarkerSizesForZoom,
+} from './HeritageMap.types';
 
 // 도장 안쪽 사진. 대표 이미지가 없거나 로딩에 실패하면 지붕선+발자국
 // 모티프(홈 아이콘)가 드러난다. 글자는 넣지 않는다.
@@ -65,6 +71,10 @@ export function HeritageMap({
   const wasFollowingGpsRef = useRef(false);
   // 사용자가 맞춰 둔 줌을 따라가기 중에도 유지한다.
   const regionDeltaRef = useRef({ latitudeDelta: 0.0038, longitudeDelta: 0.0038 });
+  // 스탬프 마커 크기용 줌(14~18). longitudeDelta 0.0038을 줌 16으로 보고
+  // 환산하며, 크기가 실제로 변하는 단계에서만 상태가 바뀐다.
+  const [sealZoom, setSealZoom] = useState(16);
+  const sealSizes = sealMarkerSizesForZoom(sealZoom);
 
   const routeCoordinates = [trailheadCoords, ...items.map((item) => item.coords)];
   // 주변 화면 개요: 스팟 대신 코스 도장 마커를 보여준다.
@@ -184,6 +194,13 @@ export function HeritageMap({
             latitudeDelta: region.latitudeDelta,
             longitudeDelta: region.longitudeDelta,
           };
+          // 제스처가 끝난 시점에만 마커 크기를 갱신해 연속 재렌더를 막는다.
+          if (region.longitudeDelta > 0) {
+            const equivalentZoom =
+              16 + Math.log2(0.0038 / region.longitudeDelta);
+            const next = clampSealZoom(equivalentZoom);
+            setSealZoom((prev) => (prev === next ? prev : next));
+          }
         }}
         onPress={(e) => {
           if (isSimMode && onSimMoveToCoords) {
@@ -242,11 +259,27 @@ export function HeritageMap({
                       style={[
                         styles.courseSeal,
                         isActiveCourse && styles.courseSealActive,
+                        {
+                          width: sealSizes.course,
+                          height: sealSizes.course,
+                          borderRadius: Math.round(sealSizes.course * 0.22),
+                          transform: [
+                            { rotate: '-5deg' },
+                            {
+                              scale: isActiveCourse
+                                ? Math.min(
+                                    1.12,
+                                    SEAL_COURSE_MAX_SIZE / sealSizes.course
+                                  )
+                                : 1,
+                            },
+                          ],
+                        },
                       ]}
                     >
                       <SealPhoto
                         imageUrl={cm.imageUrl}
-                        size={36}
+                        size={sealSizes.course - 10}
                         lightBorder={isActiveCourse}
                       />
                     </View>
@@ -277,6 +310,11 @@ export function HeritageMap({
         {items.map((item) => {
           const isActive = item.id === activeId;
           const isStamped = Boolean(stamps[item.id]);
+          const badgeSize = Math.min(
+            21,
+            Math.max(15, Math.round(sealSizes.spot * 0.36))
+          );
+          const badgeFont = Math.round(badgeSize * 0.6);
           return (
             <Marker
               key={item.id}
@@ -285,31 +323,69 @@ export function HeritageMap({
               onPress={() => onSelectHeritage(item)}
               anchor={{ x: 0.5, y: 0.5 }}
             >
-              <View
-                style={[
-                  styles.markerSeal,
-                  isStamped && styles.markerStamped,
-                  isActive && !isStamped && styles.markerActive,
-                  isActive && styles.markerSelected,
-                ]}
-              >
-                <SealPhoto
-                  imageUrl={item.imageUrl || undefined}
-                  size={30}
-                  lightBorder={isStamped || isActive}
-                />
-                {isStamped ? (
-                  <View style={styles.stampedBadge}>
-                    <Text style={styles.badgeText}>✓</Text>
-                  </View>
-                ) : null}
+              <View style={styles.markerSealWrap}>
                 <View
                   style={[
-                    styles.orderBadge,
-                    isActive && styles.orderBadgeActive,
+                    styles.markerSeal,
+                    isStamped && styles.markerStamped,
+                    isActive && !isStamped && styles.markerActive,
+                    isActive && styles.markerSelected,
+                    {
+                      width: sealSizes.spot,
+                      height: sealSizes.spot,
+                      borderRadius: Math.round(sealSizes.spot * 0.22),
+                      transform: [
+                        { rotate: '-5deg' },
+                        {
+                          scale: isActive
+                            ? Math.min(
+                                1.1,
+                                SEAL_SPOT_MAX_SIZE / sealSizes.spot
+                              )
+                            : 1,
+                        },
+                      ],
+                    },
                   ]}
                 >
-                  <Text style={styles.badgeText}>{item.order}</Text>
+                  <SealPhoto
+                    imageUrl={item.imageUrl || undefined}
+                    size={sealSizes.spot - 8}
+                    lightBorder={isStamped || isActive}
+                  />
+                  {isStamped ? (
+                    <View
+                      style={[
+                        styles.stampedBadge,
+                        {
+                          width: badgeSize,
+                          height: badgeSize,
+                          borderRadius: Math.ceil(badgeSize / 2),
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.badgeText, { fontSize: badgeFont }]}
+                      >
+                        ✓
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View
+                    style={[
+                      styles.orderBadge,
+                      isActive && styles.orderBadgeActive,
+                      {
+                        minWidth: badgeSize,
+                        height: badgeSize,
+                        borderRadius: Math.ceil(badgeSize / 2),
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.badgeText, { fontSize: badgeFont }]}>
+                      {item.order}
+                    </Text>
+                  </View>
                 </View>
               </View>
               <Callout tooltip>
@@ -394,6 +470,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
+  },
+  markerSealWrap: {
+    padding: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   markerSeal: {
     width: 38,
