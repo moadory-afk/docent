@@ -12,10 +12,12 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
-import { Button, CoverImage, PageTitle, PhotoScrim, TitleIcon } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, TitleIcon } from '@/components/ui';
+import { DocentIcon } from '@/components/icons';
 import {
   FONT,
   PERSONA_META,
@@ -74,6 +76,7 @@ export default function LiveDocentScreen() {
     notes,
     saveNote,
   } = useDocent();
+  const insets = useSafeAreaInsets();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -231,46 +234,6 @@ export default function LiveDocentScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header Row: Home + Title + Right GPS/가상 Button */}
-      <View style={styles.customHeader}>
-        <View style={styles.headerLeftRow}>
-          <Pressable
-            onPress={() => router.navigate('/')}
-            style={({ pressed }) => [styles.homeIconBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="홈으로"
-          >
-            <Ionicons name="home-outline" size={22} color={THEME.primary} />
-          </Pressable>
-          <PageTitle title="투어 플레이" icon="tour" />
-        </View>
-        <Pressable
-          onPress={() =>
-            setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
-          }
-          style={({ pressed }) => [
-            styles.gpsChip,
-            locationMode === 'gps' ? styles.gpsChipGps : styles.gpsChipSim,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            locationMode === 'gps'
-              ? 'GPS 모드, 눌러서 가상 모드로 전환'
-              : '가상 모드, 눌러서 GPS 모드로 전환'
-          }
-        >
-          <Ionicons
-            name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
-            size={16}
-            color={locationMode === 'gps' ? THEME.primary : THEME.accent}
-          />
-          <Text style={styles.gpsChipText}>
-            {locationMode === 'gps' ? 'GPS' : '가상'}
-          </Text>
-        </Pressable>
-      </View>
-
       {/* Main Stage: Full-bleed Map Mode OR Pocket Mode */}
       <View style={styles.stageWrap}>
         {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다 */}
@@ -287,6 +250,7 @@ export default function LiveDocentScreen() {
             followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
             fitAllMarkers={locationMode === 'sim'}
             fullScreen
+            controlsTopInset={insets.top + 124}
             userHeading={gpsHeading}
             onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
             onSimMoveToCoords={setCustomSimCoords}
@@ -296,7 +260,7 @@ export default function LiveDocentScreen() {
           <View style={styles.courseLayer}>
             <CourseModePanel
               currentStopId={focusHeritage.id}
-              topInset={76}
+              topInset={insets.top + 76}
               onMoveToStop={(stopIdx) => {
                 setSimStopIndex(stopIdx);
                 setMode('map');
@@ -367,7 +331,8 @@ export default function LiveDocentScreen() {
         ) : null}
 
         {/* Floating Mode Switch (지도 모드 | 포켓 모드) + Horizontal Controls (이야기 | 속도 | 해설보기) */}
-        <View style={styles.floatingTopStack}>
+        <View style={[styles.floatingTopStack, { top: insets.top + SPACE.sm }]}>
+          <View style={styles.floatingTopRow}>
           <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
               onPress={() => setMode('map')}
@@ -445,6 +410,42 @@ export default function LiveDocentScreen() {
               </Text>
             </Pressable>
           </View>
+          {/* GPS/가상 모드 토글: 지도 위 플로팅, GPS 활성은 딥그린 채움 */}
+          <Pressable
+            onPress={() =>
+              setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
+            }
+            style={({ pressed }) => [
+              styles.gpsChip,
+              locationMode === 'gps' ? styles.gpsChipGps : styles.gpsChipSim,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              locationMode === 'gps'
+                ? 'GPS 모드, 눌러서 가상 모드로 전환'
+                : '가상 모드, 눌러서 GPS 모드로 전환'
+            }
+            accessibilityState={{ selected: locationMode === 'gps' }}
+          >
+            <DocentIcon
+              name="gps"
+              size={20}
+              filled={locationMode === 'gps'}
+              color={locationMode === 'gps' ? THEME.onPrimary : THEME.accent}
+              accentColor={locationMode === 'gps' ? THEME.accentSoft : THEME.primary}
+            />
+            <Text
+              style={[
+                styles.gpsChipText,
+                locationMode === 'gps' && styles.gpsChipTextGps,
+              ]}
+            >
+              {locationMode === 'gps' ? 'GPS' : '가상'}
+            </Text>
+          </Pressable>
+          </View>
+
 
 
           {!courseMode ? (
@@ -626,7 +627,7 @@ export default function LiveDocentScreen() {
 
         {/* 해설 글 오버레이 */}
         {showLyrics ? (
-          <View style={styles.lyricsOverlay}>
+          <View style={[styles.lyricsOverlay, { top: insets.top + 120 }]}>
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
                 {focusHeritage.scripts[persona].title}
@@ -831,48 +832,33 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.bg,
   },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
-  customHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    backgroundColor: THEME.card,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-  },
-  headerLeftRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-  },
-  homeIconBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   gpsChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: SPACE.xs,
-    minHeight: 44,
+    height: 52,
+    minWidth: 84,
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    ...SHADOW.floating,
   },
   gpsChipGps: {
-    backgroundColor: THEME.primarySoft,
+    backgroundColor: THEME.primary,
     borderColor: THEME.primary,
   },
   gpsChipSim: {
-    backgroundColor: THEME.accentSoft,
-    borderColor: THEME.accent,
+    backgroundColor: THEME.card,
+    borderColor: THEME.border,
   },
   gpsChipText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
     color: THEME.ink,
+  },
+  gpsChipTextGps: {
+    color: THEME.onPrimary,
   },
   stageWrap: {
     flex: 1,
@@ -952,13 +938,19 @@ const styles = StyleSheet.create({
   },
   floatingTopStack: {
     position: 'absolute',
-    top: SPACE.md,
+    // top은 안전영역(insets.top) 기준으로 인라인 지정 — 지도는 최상단까지 채운다
     left: SPACE.md,
-    right: 54,
+    right: SPACE.md,
     zIndex: 1000,
     gap: SPACE.sm,
   },
+  floatingTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
   topSwitchPill: {
+    flex: 1,
     flexDirection: 'row',
     backgroundColor: THEME.cardWarm,
     borderRadius: RADIUS.pill,
@@ -1053,7 +1045,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SPACE.md,
     right: SPACE.md,
-    top: 128,
     bottom: 96,
     zIndex: 950,
     backgroundColor: THEME.scrim,

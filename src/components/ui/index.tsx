@@ -270,8 +270,8 @@ export function BottomTabBar({
       style={[
         styles.bottomTabBar,
         {
-          height: 56 + Math.max(0, insets.bottom - 6),
-          paddingBottom: Math.max(insets.bottom, 6),
+          height: 52 + Math.max(0, insets.bottom - 2),
+          paddingBottom: Math.max(insets.bottom, 2),
         },
       ]}
     >

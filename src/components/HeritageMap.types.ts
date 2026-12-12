@@ -27,6 +27,8 @@ export interface HeritageMapProps {
    */
   followUserLocation?: boolean;
   showMapControls?: boolean;
+  /** 지도 컨트롤(줌·내 위치) 상단 오프셋. 전체화면 지도에서 플로팅 UI 아래로 내릴 때 사용 */
+  controlsTopInset?: number;
   fitAllMarkers?: boolean;
   courseMarkers?: CourseMapMarker[];
   onSelectCourseMarker?: (courseId: string) => void;

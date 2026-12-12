@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
+import { RADIUS, SHADOW, THEME } from '@/constants/theme';
+import { DocentIcon } from './icons';
 import { HeritagePoint } from '@/types/heritage';
 import { HeritageMapProps } from './HeritageMap.types';
 
@@ -277,6 +278,7 @@ export function HeritageMap({
   showUserLocation = true,
   followUserLocation = false,
   showMapControls = true,
+  controlsTopInset = 10,
   fitAllMarkers = false,
   courseMarkers,
   onSelectCourseMarker,
@@ -758,7 +760,7 @@ export function HeritageMap({
         }}
       />
 
-      {showMapControls ? <View style={styles.zoomControls}>
+      {showMapControls ? <View style={[styles.zoomControls, { top: controlsTopInset }]}>
         <Pressable
           onPress={() => mapRef.current?.zoomIn()}
           style={styles.zoomBtn}
@@ -786,14 +788,21 @@ export function HeritageMap({
         </Pressable>
         <Pressable
           onPress={handleCenterOnUser}
-          style={[styles.zoomBtn, followUser && styles.zoomBtnActive]}
+          style={({ pressed }) => [
+            styles.zoomBtn,
+            followUser && styles.zoomBtnActive,
+            pressed && styles.zoomBtnPressed,
+          ]}
+          accessibilityRole="button"
           accessibilityLabel="내 위치로 이동하고 따라가기"
           accessibilityState={{ selected: followUser }}
         >
-          <Ionicons
-            name="locate"
-            size={16}
-            color={followUser ? '#FFFFFF' : THEME.primary}
+          <DocentIcon
+            name="gps"
+            size={22}
+            filled={followUser}
+            color={followUser ? THEME.onPrimary : THEME.primary}
+            accentColor={followUser ? THEME.accentSoft : THEME.accent}
           />
         </Pressable>
       </View> : null}
@@ -826,21 +835,22 @@ const styles = StyleSheet.create({
   },
   zoomControls: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    gap: 6,
+    right: 12,
+    gap: 8,
     zIndex: 1000,
   },
   zoomBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.card,
     borderWidth: 1,
     borderColor: THEME.border,
     alignItems: 'center',
     justifyContent: 'center',
+    ...SHADOW.floating,
   },
+  zoomBtnPressed: { opacity: 0.82, transform: [{ scale: 0.96 }] },
   zoomBtnActive: {
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
