@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
-  Image,
-  ImageBackground,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -302,12 +300,9 @@ export default function MainHomeScreen() {
                         pressed && styles.pressed,
                       ]}
                     >
-                      <ImageBackground
-                        source={{ uri: img }}
-                        style={styles.featuredBg}
-                        imageStyle={styles.featuredBgImage}
-                      >
-                        <PhotoScrim height="72%" />
+                      <View style={styles.featuredBg}>
+                        <CoverImage source={{ uri: img }} />
+                        <PhotoScrim height="58%" />
                         <View style={styles.featuredContent}>
                           <View style={styles.popularBadge}>
                             <Ionicons
@@ -332,7 +327,7 @@ export default function MainHomeScreen() {
                             </Text>
                           </View>
                         </View>
-                      </ImageBackground>
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -454,12 +449,8 @@ export default function MainHomeScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Image
-                    source={tile.image}
-                    style={styles.regionImg}
-                    resizeMode="cover"
-                  />
-                  <PhotoScrim height="70%" />
+                  <CoverImage source={tile.image} />
+                  <PhotoScrim height="58%" />
                   <View style={styles.regionLabelWrap}>
                     <Text style={styles.regionLabel}>{tile.label}</Text>
                   </View>
@@ -601,14 +592,13 @@ export default function MainHomeScreen() {
                         pressed && styles.pressed,
                       ]}
                     >
-                      <ImageBackground
-                        source={{
-                          uri: spot.imageUrl || FALLBACK_COURSE_IMAGE,
-                        }}
-                        style={styles.photoSpotImage}
-                        imageStyle={styles.photoSpotImageStyle}
-                      >
-                        <PhotoScrim height="78%" />
+                      <View style={styles.photoSpotImage}>
+                        <CoverImage
+                          source={{
+                            uri: spot.imageUrl || FALLBACK_COURSE_IMAGE,
+                          }}
+                        />
+                        <PhotoScrim height="60%" />
                         <View style={styles.photoSpotOverlay}>
                           <View style={styles.photoSpotBadge}>
                             <Ionicons
@@ -634,7 +624,7 @@ export default function MainHomeScreen() {
                             {courseTitle}
                           </Text>
                         </View>
-                      </ImageBackground>
+                      </View>
                     </Pressable>
                   )
                 )}
@@ -789,11 +779,12 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.cardWarm,
     ...SHADOW.card,
   },
-  featuredBg: { flex: 1, position: 'relative' },
-  featuredBgImage: { resizeMode: 'cover' },
+  featuredBg: { flex: 1, position: 'relative', overflow: 'hidden' },
   featuredContent: {
     flex: 1,
+    zIndex: 2,
     padding: SPACE.lg,
+    paddingRight: 56,
     justifyContent: 'space-between',
   },
   popularBadge: {
@@ -879,17 +870,9 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.cardWarm,
     ...SHADOW.card,
   },
-  regionImg: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-  },
   regionLabelWrap: {
     position: 'absolute',
+    zIndex: 2,
     left: 0,
     right: 0,
     bottom: 0,
@@ -1007,10 +990,10 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.cardWarm,
     ...SHADOW.card,
   },
-  photoSpotImage: { flex: 1, position: 'relative' },
-  photoSpotImageStyle: { resizeMode: 'cover' },
+  photoSpotImage: { flex: 1, position: 'relative', overflow: 'hidden' },
   photoSpotOverlay: {
     flex: 1,
+    zIndex: 2,
     justifyContent: 'flex-end',
     padding: SPACE.md,
     gap: SPACE.xs,

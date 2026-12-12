@@ -387,7 +387,9 @@ function HeritageDetailContent({
                   ? '이동 이야기 준비 중'
                   : isWalkSpeaking
                     ? '이동 이야기 멈추기'
-                    : `걸어가며 듣기 (${heritage.walkingInterlude.durationLabel})`
+                    : heritage.walkingInterlude.durationLabel
+                      ? `걸어가며 듣기 (${heritage.walkingInterlude.durationLabel})`
+                      : '걸어가며 듣기'
               }
               icon={isWalkSpeaking ? 'stop' : 'walk'}
               variant={isWalkSpeaking || isWalkLoading ? 'solid' : 'accent'}

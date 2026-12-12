@@ -1,10 +1,13 @@
 import React from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type ImageSourcePropType,
+  type ImageStyle,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -219,6 +222,46 @@ export function EmptyState({
   );
 }
 
+
+/**
+ * 카드/히어로 배경 사진. 부모는 position relative + overflow hidden 필요.
+ * ImageBackground는 RN Web에서 내부 이미지 zIndex -1 쌓임이 불안정해 쓰지 않는다.
+ * 콘텐츠는 zIndex 2, PhotoScrim은 zIndex 1로 이 위에 얹는다.
+ */
+export function CoverImage({
+  source,
+  style,
+  accessibilityLabel,
+  onLoad,
+  onLoadEnd,
+  onError,
+}: {
+  source: ImageSourcePropType;
+  style?: StyleProp<ImageStyle>;
+  accessibilityLabel?: string;
+  onLoad?: () => void;
+  onLoadEnd?: () => void;
+  onError?: () => void;
+}) {
+  return (
+    <Image
+      source={source}
+      resizeMode="cover"
+      accessibilityLabel={accessibilityLabel}
+      onLoad={onLoad}
+      onLoadEnd={onLoadEnd}
+      onError={onError}
+      style={[
+        styles.coverImage,
+        Platform.OS === 'web'
+          ? ({ objectFit: 'cover' } as ImageStyle)
+          : null,
+        style,
+      ]}
+    />
+  );
+}
+
 /** 사진 위 텍스트용 하단 그라데이션 스크림. 부모는 position relative 필요. */
 export function PhotoScrim({ height = '62%' }: { height?: number | `${number}%` }) {
   if (Platform.OS === 'web') {
@@ -231,7 +274,7 @@ export function PhotoScrim({ height = '62%' }: { height?: number | `${number}%` 
           {
             // RN 웹 전용 CSS 그라데이션
             backgroundImage:
-              'linear-gradient(to bottom, rgba(24,28,24,0) 0%, rgba(24,28,24,0.45) 55%, rgba(24,28,24,0.8) 100%)',
+              'linear-gradient(to bottom, rgba(24,28,24,0) 0%, rgba(24,28,24,0.35) 55%, rgba(24,28,24,0.62) 100%)',
           } as ViewStyle,
         ]}
       />
@@ -354,5 +397,16 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    zIndex: 1,
+  },
+  coverImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    zIndex: 0,
   },
 });

@@ -11,7 +11,7 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, PhotoScrim, SegmentedControl } from '@/components/ui';
+import { Button, Card, CoverImage, PhotoScrim, SegmentedControl } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
@@ -98,13 +98,11 @@ export default function CourseStartScreen() {
         contentContainerStyle={styles.content}
       >
         <View style={styles.hero}>
-          <Image
+          <CoverImage
             source={{ uri: image }}
-            style={styles.heroImage}
-            resizeMode="cover"
             accessibilityLabel={`${course.title} 대표 사진`}
           />
-          <PhotoScrim height="55%" />
+          <PhotoScrim height="52%" />
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
@@ -354,15 +352,6 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     overflow: 'hidden',
   },
-  heroImage: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-  },
   heroButton: {
     position: 'absolute',
     width: 44,
@@ -377,6 +366,7 @@ const styles = StyleSheet.create({
   backButton: { left: SPACE.lg },
   guideButton: { right: SPACE.lg },
   heroText: {
+    zIndex: 2,
     paddingHorizontal: SPACE.xl,
     paddingBottom: SPACE.xl,
     gap: SPACE.sm,

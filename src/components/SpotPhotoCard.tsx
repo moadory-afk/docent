@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -10,7 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
-import { PhotoScrim } from '@/components/ui';
+import { CoverImage, PhotoScrim } from '@/components/ui';
 
 interface SpotPhotoCardProps {
   imageUrl: string;
@@ -55,10 +54,8 @@ export function SpotPhotoCard({
   const content = (
     <View style={[styles.container, { height }]}>
       {!isFailed ? (
-        <Image
+        <CoverImage
           source={source}
-          style={styles.image}
-          resizeMode="cover"
           onLoad={() => setLoadedUrl(imageUrl)}
           onLoadEnd={() => setLoadedUrl(imageUrl)}
           onError={() => {
@@ -79,7 +76,7 @@ export function SpotPhotoCard({
         </View>
       ) : null}
 
-      <PhotoScrim height="45%" />
+      <PhotoScrim height="42%" />
       <View style={styles.captionBar}>
         <Ionicons name="camera-outline" size={14} color={THEME.onPrimary} />
         <Text style={styles.captionText} numberOfLines={1}>
@@ -115,9 +112,9 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
     position: 'relative',
   },
-  image: { width: '100%', height: '100%' },
   loadingOverlay: {
     position: 'absolute',
+    zIndex: 2,
     top: 0,
     right: 0,
     bottom: 0,
@@ -135,6 +132,7 @@ const styles = StyleSheet.create({
   fallbackText: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted, textAlign: 'center' },
   captionBar: {
     position: 'absolute',
+    zIndex: 2,
     left: 0,
     right: 0,
     bottom: 0,

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
-  ImageBackground,
   PanResponder,
   Pressable,
   ScrollView,
@@ -15,7 +14,7 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
-import { Button, PhotoScrim } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim } from '@/components/ui';
 import {
   FONT,
   PERSONA_META,
@@ -266,12 +265,9 @@ export default function LiveDocentScreen() {
             style={[styles.pocketGestureArea, { transform: [{ translateX: pocketSwipeX }] }]}
             {...pocketPanResponder.panHandlers}
           >
-            <ImageBackground
-              source={{ uri: bgImage }}
-              style={styles.pocketBg}
-              imageStyle={styles.pocketBgImg}
-            >
-              <PhotoScrim height="72%" />
+            <View style={styles.pocketBg}>
+              <CoverImage source={{ uri: bgImage }} />
+              <PhotoScrim height="58%" />
               <View style={styles.pocketInfo}>
                 <Text style={styles.pocketSpotSub}>
                   {formatDistance(nearestDistance)} · {bearingLabel}
@@ -313,7 +309,7 @@ export default function LiveDocentScreen() {
                   </Text>
                 </View>
               </View>
-            </ImageBackground>
+            </View>
           </Animated.View>
         ) : (
           <HeritageMap
@@ -833,12 +829,12 @@ const styles = StyleSheet.create({
   },
   pocketBg: {
     flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
     justifyContent: 'flex-end',
   },
-  pocketBgImg: {
-    resizeMode: 'cover',
-  },
   pocketInfo: {
+    zIndex: 2,
     paddingHorizontal: SPACE.xl,
     // 하단 스팟 내비게이션 바 위로 띄운다
     paddingBottom: 92,

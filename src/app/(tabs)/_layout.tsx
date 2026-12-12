@@ -23,17 +23,18 @@ const TAB_ITEMS: {
  * 홈(index)은 (tabs) 밖 라우트라 기본 탭바에는 홈 탭이 없다.
  * 홈 수제 탭바와 동일한 4개 구성으로 맞추기 위해 커스텀 탭바를 쓴다.
  */
-function FieldNoteTabBar({ state, navigation }: any) {
+function FieldNoteTabBar({ state }: any) {
   const insets = useSafeAreaInsets();
   const activeRoute: string | undefined = state?.routes?.[state.index]?.name;
 
   const onPress = (key: TabKey) => {
+    // navigation.navigate(key)는 expo-router 탭 라우트명과 어긋나 무반응이라 경로로 이동한다.
     if (key === 'home') {
       router.navigate('/');
       return;
     }
     if (key !== activeRoute) {
-      navigation.navigate(key);
+      router.navigate(`/${key}`);
     }
   };
 
