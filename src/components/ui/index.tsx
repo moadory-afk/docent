@@ -479,8 +479,10 @@ const styles = StyleSheet.create({
   // compact 토글은 제목 줄에서 눌려 줄어들면 라벨이 한 자씩 꺾이므로 너비를 고정한다
   segmentCompact: { flexShrink: 0 },
   segmentItemCompact: {
-    flex: 0,
+    // flex:0은 웹에서 flexBasis 0%가 돼 라벨이 사라지므로 basis auto로 고정
+    flexGrow: 0,
     flexShrink: 0,
+    flexBasis: 'auto',
     minHeight: 36,
     paddingHorizontal: SPACE.md,
   },
