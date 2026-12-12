@@ -275,6 +275,18 @@ const dict: TranslationDict = {
     zh: 'Kakao 登录即将推出，请先使用账号或邮箱开始。',
     fr: "La connexion Kakao arrive bientôt. Commencez d'abord par identifiant ou e-mail.",
   },
+  '구글로 계속하기': {
+    en: 'Continue with Google',
+    ja: 'Googleで続ける',
+    zh: '使用 Google 继续',
+    fr: 'Continuer avec Google',
+  },
+  '구글 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.': {
+    en: 'Google login is coming soon. Please start with a username or email for now.',
+    ja: 'Googleログインは準備中です。まずはIDまたはメールで始めてください。',
+    zh: 'Google 登录即将推出，请先使用账号或邮箱开始。',
+    fr: "La connexion Google arrive bientôt. Commencez d'abord par identifiant ou e-mail.",
+  },
 };
 
 export default dict;

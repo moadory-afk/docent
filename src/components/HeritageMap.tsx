@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
@@ -13,8 +13,13 @@ import {
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
 
-// 도장 안쪽 사진. 대표 이미지가 없거나 로딩에 실패하면 지붕선+발자국
-// 모티프(홈 아이콘)가 드러난다. 글자는 넣지 않는다.
+// 한 번 로딩된 마커 썸네일은 기억해, 마커가 재생성돼도
+// 아이콘 모티프에서 사진으로 깜빡이며 바뀌지 않게 한다.
+const sealLoadedThumbs = new Set<string>();
+
+// 도장 안쪽 사진. 로딩 중에는 종이 배경만 보이고 사진이 페이드인되며,
+// 대표 이미지가 없거나 로딩에 실패했을 때만 지붕선+발자국 모티프가
+// 드러난다. 글자는 넣지 않는다.
 function SealPhoto({
   imageUrl,
   size,
@@ -30,6 +35,8 @@ function SealPhoto({
   const [failed, setFailed] = useState(false);
   const [proxyFailed, setProxyFailed] = useState(false);
   const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : undefined;
+  const knownLoaded = thumbUrl ? sealLoadedThumbs.has(thumbUrl) : false;
+  const [opacity] = useState(() => new Animated.Value(knownLoaded ? 1 : 0));
   return (
     <View
       style={[
@@ -42,12 +49,22 @@ function SealPhoto({
         lightBorder && styles.markerSealInnerLight,
       ]}
     >
-      <DocentIcon name="home" size={Math.round(size * 0.82)} />
+      {!imageUrl || failed ? (
+        <DocentIcon name="home" size={Math.round(size * 0.82)} />
+      ) : null}
       {imageUrl && !failed ? (
-        <Image
+        <Animated.Image
           source={{ uri: proxyFailed ? imageUrl : thumbUrl }}
-          style={styles.sealPhotoImg}
+          style={[styles.sealPhotoImg, { opacity }]}
           resizeMode="cover"
+          onLoad={() => {
+            if (thumbUrl) sealLoadedThumbs.add(thumbUrl);
+            Animated.timing(opacity, {
+              toValue: 1,
+              duration: knownLoaded ? 0 : 250,
+              useNativeDriver: true,
+            }).start();
+          }}
           onError={() => {
             if (!proxyFailed && thumbUrl !== imageUrl) setProxyFailed(true);
             else setFailed(true);

@@ -77,6 +77,11 @@ const pwaHead = `
         if ('serviceWorker' in navigator) {
           window.addEventListener('load', function () {
             navigator.serviceWorker.register('/sw.js').catch(function () {});
+            // 사진 캐시가 저장 공간 압박으로 통째로 지워지지 않게
+            // 영구 저장을 요청한다. 허용 여부는 브라우저가 정한다.
+            if (navigator.storage && navigator.storage.persist) {
+              navigator.storage.persist().catch(function () {});
+            }
           });
         }
       })();

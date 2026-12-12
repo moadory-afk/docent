@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,10 +17,12 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
 import {
   isEmailIdentifier,
+  isGoogleAuthEnabled,
   isSupabaseConfigured,
   isValidUsername,
   markWelcomeShown,
   resetPassword,
+  signInWithGoogle,
   signInWithIdentifier,
   signUpWithIdentifier,
 } from '@/services/auth';
@@ -46,6 +48,17 @@ export default function AuthScreen() {
   );
 
   const configured = isSupabaseConfigured();
+  // 구글 provider가 대시보드에서 켜지기 전에는 「준비 중」 배지를 보인다.
+  const [googleReady, setGoogleReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    isGoogleAuthEnabled().then((enabled) => {
+      if (alive) setGoogleReady(enabled);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const isSignup = mode === 'signup';
 
   const switchMode = (next: AuthMode) => {
@@ -102,6 +115,26 @@ export default function AuthScreen() {
       }
       await enterApp();
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const continueWithGoogle = async () => {
+    if (busy) return;
+    setMessage(null);
+    setBusy(true);
+    try {
+      const result = await signInWithGoogle();
+      if (!result.ok) {
+        setMessage({ kind: 'info', text: t(result.messageKey) });
+        setBusy(false);
+      }
+      // 성공 시 웹에서는 구글 로그인 페이지로 이동하므로 busy를 유지한다.
+    } catch {
+      setMessage({
+        kind: 'error',
+        text: t('문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.'),
+      });
       setBusy(false);
     }
   };
@@ -259,6 +292,32 @@ export default function AuthScreen() {
                 <Text style={styles.dividerText}>{t('또는')}</Text>
                 <View style={styles.dividerLine} />
               </View>
+
+              {/* 구글 OAuth — 대시보드에서 provider를 켜기 전에는 준비 중 배지 표시 */}
+              <Pressable
+                onPress={continueWithGoogle}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  googleReady
+                    ? t('구글로 계속하기')
+                    : `${t('구글로 계속하기')} · ${t('준비 중')}`
+                }
+                style={({ pressed }) => [
+                  styles.googleButton,
+                  (pressed || busy) && styles.buttonDimmed,
+                ]}
+              >
+                <View style={styles.googleMark}>
+                  <Text style={styles.googleMarkText}>G</Text>
+                </View>
+                <Text style={styles.googleButtonText}>{t('구글로 계속하기')}</Text>
+                {!googleReady && (
+                  <View style={styles.googleBadge}>
+                    <Text style={styles.googleBadgeText}>{t('준비 중')}</Text>
+                  </View>
+                )}
+              </Pressable>
 
               {/* 카카오 OAuth는 대시보드 설정 후 연동 예정 — 지금은 외형만 */}
               <Pressable
@@ -462,6 +521,53 @@ const styles = StyleSheet.create({
   dividerText: {
     fontSize: 13,
     color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+  },
+  googleButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 15,
+    paddingHorizontal: SPACE.lg,
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.sm,
+    marginBottom: SPACE.md,
+  },
+  googleMark: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#E7DFCE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleMarkText: {
+    color: '#4285F4',
+    fontSize: 14,
+    fontWeight: '800',
+    fontFamily: FONT.sans,
+  },
+  googleButtonText: {
+    color: THEME.ink,
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+  },
+  googleBadge: {
+    backgroundColor: THEME.accent,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  googleBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
     fontFamily: FONT.sans,
   },
   kakaoButton: {

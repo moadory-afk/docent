@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
 export { isSupabaseConfigured };
@@ -57,10 +58,15 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user) return null;
-    const metaName =
+    const metaName = (
       typeof user.user_metadata?.display_name === 'string'
-        ? user.user_metadata.display_name.trim()
-        : '';
+        ? user.user_metadata.display_name
+        : typeof user.user_metadata?.full_name === 'string'
+          ? user.user_metadata.full_name
+          : typeof user.user_metadata?.name === 'string'
+            ? user.user_metadata.name
+            : ''
+    ).trim();
     const email = user.email ?? '';
     const username =
       typeof user.user_metadata?.username === 'string'
@@ -163,5 +169,52 @@ export async function signOutAccount(): Promise<AuthResult> {
   if (!supabase) return { ok: true };
   const { error } = await supabase.auth.signOut();
   if (error) return { ok: false, messageKey: '로그아웃에 실패했어요. 잠시 뒤 다시 시도해 주세요.' };
+  return { ok: true };
+}
+
+// 구글 OAuth: Supabase 대시보드에서 Google provider를 켜기 전에는 준비 중으로 안내한다.
+// /auth/v1/settings의 external.google 값으로 활성화 여부를 확인한다.
+export async function isGoogleAuthEnabled(): Promise<boolean> {
+  const url = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
+  const anonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+  if (!url || !anonKey) return false;
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: anonKey },
+    });
+    if (!res.ok) return false;
+    const settings = (await res.json()) as { external?: { google?: boolean } };
+    return settings.external?.google === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function signInWithGoogle(): Promise<AuthResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  if (!(await isGoogleAuthEnabled())) {
+    return {
+      ok: false,
+      messageKey: '구글 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.',
+    };
+  }
+  if (Platform.OS !== 'web') {
+    // 네이티브는 딥링크 세션 교환이 필요해 아직 준비 중으로 안내한다.
+    return {
+      ok: false,
+      messageKey: '구글 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.',
+    };
+  }
+  const redirectTo =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/`
+      : undefined;
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo },
+  });
+  if (error) return { ok: false, messageKey: mapAuthError(error.message) };
+  // 웹에서는 구글 로그인 페이지로 이동하므로 여기 도달하면 리다이렉트 중이다.
   return { ok: true };
 }

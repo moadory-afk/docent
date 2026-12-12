@@ -92,6 +92,8 @@ declare global {
   interface Window {
     L?: LeafletGlobal;
     naver?: NaverMapsApi;
+    __docentSealLoaded?: Set<string>;
+    __docentSealFailed?: Set<string>;
   }
 }
 
@@ -108,13 +110,51 @@ function escapeHtml(value: string): string {
 }
 
 // 도장 안 이미지 폴백: 앱 아이콘 모티프(지붕선 + 테라코타 해 + 발자국).
-// 대표 이미지가 없거나 로딩에 실패하면 이 그래픽이 드러난다.
-function sealMotifSvg(): string {
-  return `<svg viewBox="0 0 1024 1024" style="position:absolute;inset:0;width:100%;height:100%;display:block;" aria-hidden="true"><rect width="1024" height="1024" fill="#FAF6EE"/><circle cx="716" cy="300" r="86" fill="#9E472A"/><path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/><ellipse cx="428" cy="726" rx="62" ry="96" fill="#9E472A" transform="rotate(-14 428 726)"/><ellipse cx="606" cy="826" rx="62" ry="96" fill="#2E4739" transform="rotate(-14 606 826)"/></svg>`;
+// 대표 이미지가 없거나 로딩에 실패했을 때만 드러난다. 로딩 중에는
+// 모티프를 숨겨 두어 아이콘→사진으로 깜빡이며 바뀌지 않게 한다.
+function sealMotifSvg(visible: boolean): string {
+  return `<svg viewBox="0 0 1024 1024" style="position:absolute;inset:0;width:100%;height:100%;display:block;opacity:${visible ? 1 : 0};" aria-hidden="true"><rect width="1024" height="1024" fill="#FAF6EE"/><circle cx="716" cy="300" r="86" fill="#9E472A"/><path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/><ellipse cx="428" cy="726" rx="62" ry="96" fill="#9E472A" transform="rotate(-14 428 726)"/><ellipse cx="606" cy="826" rx="62" ry="96" fill="#2E4739" transform="rotate(-14 606 826)"/></svg>`;
 }
 
-// 마커 안쪽(사진) HTML. 모티프를 깔고 그 위에 대표 이미지를 덮어,
-// 이미지 로딩 실패 시 onerror로 이미지만 숨겨 모티프가 보이게 한다.
+// 한 번 로딩된 마커 썸네일은 기억해 둔다. 선택·줌 변경으로 마커 DOM이
+// 재생성돼도 사진을 처음부터 투명하게 다시 띄우지 않아 깜빡임이 없다.
+function sealLoadedSet(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  window.__docentSealLoaded ??= new Set();
+  return window.__docentSealLoaded;
+}
+function sealFailedSet(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  window.__docentSealFailed ??= new Set();
+  return window.__docentSealFailed;
+}
+
+// 마커가 그려지기 전에 썸네일을 미리 받아 둔다(프록시 콜드 스타트 포함).
+function preloadSealImages(imageUrls: (string | undefined)[]): void {
+  if (typeof window === 'undefined') return;
+  const loaded = sealLoadedSet();
+  const failed = sealFailedSet();
+  for (const imageUrl of imageUrls) {
+    if (!imageUrl) continue;
+    const thumbUrl = optimizedImageUrl(imageUrl, 160);
+    if (loaded.has(thumbUrl) || failed.has(thumbUrl)) continue;
+    const probe = new Image();
+    probe.onload = () => loaded.add(thumbUrl);
+    probe.onerror = () => {
+      // 프록시 실패 시 원본으로 한 번 더 시도한다.
+      if (thumbUrl !== imageUrl && probe.src.indexOf(imageUrl) === -1) {
+        probe.src = imageUrl;
+      } else {
+        failed.add(thumbUrl);
+      }
+    };
+    probe.src = thumbUrl;
+  }
+}
+
+// 마커 안쪽(사진) HTML. 로딩 중에는 종이 배경만 보이고 사진이 부드럽게
+// 페이드인되며, 실패했을 때만 모티프가 드러난다. 이미 로딩된 사진은
+// 처음부터 불투명하게 그려 재생성 시에도 깜빡이지 않는다.
 // radius: 코스 마커는 원형('50%'), 스팟 마커는 둥근 사각(px 값).
 function sealPhotoHtml(
   imageUrl: string | undefined,
@@ -124,10 +164,13 @@ function sealPhotoHtml(
   // 마커는 48~58px 도장이라 160px 썸네일이면 충분하다. 프록시 실패 시
   // 원본으로 한 번 더 시도하고, 그래도 실패하면 모티프만 남긴다.
   const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : '';
-  const img = imageUrl
-    ? `<img src="${escapeHtml(thumbUrl)}" data-original="${escapeHtml(imageUrl)}" alt="" loading="lazy" draggable="false" onerror="if(this.dataset.original&&this.src.indexOf(this.dataset.original)===-1){this.src=this.dataset.original}else{this.style.display='none'}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"/>`
+  const knownLoaded = thumbUrl !== '' && sealLoadedSet().has(thumbUrl);
+  const knownFailed = thumbUrl !== '' && sealFailedSet().has(thumbUrl);
+  const img = imageUrl && !knownFailed
+    ? `<img src="${escapeHtml(thumbUrl)}" data-thumb="${escapeHtml(thumbUrl)}" data-original="${escapeHtml(imageUrl)}" alt="" loading="eager" decoding="async" draggable="false" onload="(window.__docentSealLoaded??=new Set()).add(this.dataset.thumb);this.style.opacity='1'" onerror="if(this.dataset.original&&this.src.indexOf(this.dataset.original)===-1){this.src=this.dataset.original}else{(window.__docentSealFailed??=new Set()).add(this.dataset.thumb);this.style.display='none';if(this.previousElementSibling)this.previousElementSibling.style.opacity='1'}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;opacity:${knownLoaded ? 1 : 0};transition:opacity 0.25s ease;"/>`
     : '';
-  return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:#FAF6EE;">${sealMotifSvg()}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:${radius};pointer-events:none;"></div></div>`;
+  const motifVisible = !imageUrl || knownFailed;
+  return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:#FAF6EE;">${sealMotifSvg(motifVisible)}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:${radius};pointer-events:none;"></div></div>`;
 }
 
 function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
@@ -371,6 +414,15 @@ export function HeritageMap({
   } | null>(null);
   const suppressMapClickUntilRef = useRef(0);
   const domesticMap = isDomesticMapCoords(trailheadCoords);
+
+  // 마커 썸네일을 지도 준비와 병렬로 미리 받아, 마커가 뜰 때
+  // 아이콘 모티프에서 사진으로 바뀌는 깜빡임을 줄인다.
+  useEffect(() => {
+    preloadSealImages([
+      ...items.map((item) => item.imageUrl || undefined),
+      ...(courseMarkers ?? []).map((cm) => cm.imageUrl),
+    ]);
+  }, [items, courseMarkers]);
 
   // Listen to device compass orientation on web so arrow rotates even when standing still
   useEffect(() => {
