@@ -661,7 +661,7 @@ export default function MainHomeScreen() {
         </View>
       </ScrollView>
 
-      {/* 하단 탭바: (tabs) 체계와 이름·아이콘 통일 (홈/투어 플레이/답사 코스/내 산책) */}
+      {/* 하단 탭바: (tabs) 체계와 이름·아이콘 통일 (홈/투어 플레이/내 산책) */}
       <View style={styles.bottomTabBar}>
         <Pressable
           onPress={() =>
@@ -692,19 +692,6 @@ export default function MainHomeScreen() {
         >
           <DocentIcon name="tour" size={24} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>투어 플레이</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/course')}
-          accessibilityRole="tab"
-          accessibilityLabel="답사 코스"
-          accessibilityState={{ selected: false }}
-          style={({ pressed }) => [
-            styles.bottomTabItem,
-            pressed && styles.pressed,
-          ]}
-        >
-          <DocentIcon name="route" size={24} color={THEME.inkLight} />
-          <Text style={styles.bottomTabLabel}>답사 코스</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push('/notes')}

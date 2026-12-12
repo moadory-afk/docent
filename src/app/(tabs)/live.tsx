@@ -11,9 +11,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
+import { CourseModePanel } from '@/components/CourseModePanel';
 import { Button, CoverImage, PhotoScrim } from '@/components/ui';
 import {
   FONT,
@@ -74,7 +75,18 @@ export default function LiveDocentScreen() {
     saveNote,
   } = useDocent();
 
-  const [pocketMode, setPocketMode] = useState(false);
+  // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState<'map' | 'pocket' | 'course'>(
+    params.mode === 'course' ? 'course' : params.mode === 'pocket' ? 'pocket' : 'map'
+  );
+  useEffect(() => {
+    if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
+      setMode(params.mode);
+    }
+  }, [params.mode]);
+  const pocketMode = mode === 'pocket';
+  const courseMode = mode === 'course';
   const pocketSwipeX = useRef(new Animated.Value(0)).current;
   const [expanded, setExpanded] = useState(false);
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
@@ -261,7 +273,37 @@ export default function LiveDocentScreen() {
 
       {/* Main Stage: Full-bleed Map Mode OR Pocket Mode */}
       <View style={styles.stageWrap}>
-        {pocketMode ? (
+        {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다 */}
+        <View style={styles.mapLayer} pointerEvents={mode === 'map' ? 'auto' : 'none'}>
+          <HeritageMap
+            items={activeStops}
+            routePoints={activeBundle.routePoints}
+            trailheadCoords={activeCourse.trailheadCoords}
+            currentCoords={currentCoords}
+            activeId={focusHeritage.id}
+            stamps={stamps}
+            notifyRadiusMeters={notifyRadiusMeters}
+            isSimMode={locationMode === 'sim'}
+            followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
+            fitAllMarkers={locationMode === 'sim'}
+            fullScreen
+            userHeading={gpsHeading}
+            onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
+            onSimMoveToCoords={setCustomSimCoords}
+          />
+        </View>
+        {courseMode ? (
+          <View style={styles.courseLayer}>
+            <CourseModePanel
+              currentStopId={focusHeritage.id}
+              topInset={76}
+              onMoveToStop={(stopIdx) => {
+                setSimStopIndex(stopIdx);
+                setMode('map');
+              }}
+            />
+          </View>
+        ) : pocketMode ? (
           <Animated.View
             style={[styles.pocketGestureArea, { transform: [{ translateX: pocketSwipeX }] }]}
             {...pocketPanResponder.panHandlers}
@@ -312,24 +354,7 @@ export default function LiveDocentScreen() {
               </View>
             </View>
           </Animated.View>
-        ) : (
-          <HeritageMap
-            items={activeStops}
-            routePoints={activeBundle.routePoints}
-            trailheadCoords={activeCourse.trailheadCoords}
-            currentCoords={currentCoords}
-            activeId={focusHeritage.id}
-            stamps={stamps}
-            notifyRadiusMeters={notifyRadiusMeters}
-            isSimMode={locationMode === 'sim'}
-            followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
-            fitAllMarkers={locationMode === 'sim'}
-            fullScreen
-            userHeading={gpsHeading}
-            onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
-            onSimMoveToCoords={setCustomSimCoords}
-          />
-        )}
+        ) : null}
 
         {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
         {menuOpen ? (
@@ -345,32 +370,32 @@ export default function LiveDocentScreen() {
         <View style={styles.floatingTopStack}>
           <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
-              onPress={() => setPocketMode(false)}
+              onPress={() => setMode('map')}
               style={({ pressed }) => [
                 styles.topSwitchBtn,
-                !pocketMode && styles.topSwitchBtnActive,
+                mode === 'map' && styles.topSwitchBtnActive,
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
               accessibilityLabel="지도 모드"
-              accessibilityState={{ selected: !pocketMode }}
+              accessibilityState={{ selected: mode === 'map' }}
             >
               <Ionicons
                 name="map-outline"
                 size={16}
-                color={!pocketMode ? THEME.onPrimary : THEME.inkMuted}
+                color={mode === 'map' ? THEME.onPrimary : THEME.inkMuted}
               />
               <Text
                 style={[
                   styles.topSwitchText,
-                  !pocketMode && styles.topSwitchTextActive,
+                  mode === 'map' && styles.topSwitchTextActive,
                 ]}
               >
                 지도 모드
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => setPocketMode(true)}
+              onPress={() => setMode('pocket')}
               style={({ pressed }) => [
                 styles.topSwitchBtn,
                 pocketMode && styles.topSwitchBtnActive,
@@ -394,8 +419,35 @@ export default function LiveDocentScreen() {
                 포켓 모드
               </Text>
             </Pressable>
+<Pressable
+              onPress={() => setMode('course')}
+              style={({ pressed }) => [
+                styles.topSwitchBtn,
+                courseMode && styles.topSwitchBtnActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="tab"
+              accessibilityLabel="코스 모드"
+              accessibilityState={{ selected: courseMode }}
+            >
+              <Ionicons
+                name="list-outline"
+                size={16}
+                color={courseMode ? THEME.onPrimary : THEME.inkMuted}
+              />
+              <Text
+                style={[
+                  styles.topSwitchText,
+                  courseMode && styles.topSwitchTextActive,
+                ]}
+              >
+                코스 모드
+              </Text>
+            </Pressable>
           </View>
 
+
+          {!courseMode ? (
           <View style={styles.horizontalControlsRow}>
             <View style={styles.controlWrap}>
               <Pressable
@@ -569,6 +621,7 @@ export default function LiveDocentScreen() {
               </Text>
             </Pressable>
           </View>
+          ) : null}
         </View>
 
         {/* 해설 글 오버레이 */}
@@ -599,6 +652,7 @@ export default function LiveDocentScreen() {
         ) : null}
 
         {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (거리) | 다음스팟 > */}
+        {!courseMode ? (
         <View style={styles.bottomSpotNav}>
           <Pressable
             onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
@@ -647,9 +701,11 @@ export default function LiveDocentScreen() {
             <Ionicons name="chevron-forward" size={18} color={THEME.onPrimary} />
           </Pressable>
         </View>
+        ) : null}
       </View>
 
-      {/* Swipe-up Bottom Sheet for Current Spot Info */}
+      {/* Swipe-up Bottom Sheet for Current Spot Info (코스 모드에서는 목록이 주인공) */}
+      {!courseMode ? (
       <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
         <View {...panResponder.panHandlers} style={styles.sheetHeader}>
           <Pressable
@@ -764,6 +820,7 @@ export default function LiveDocentScreen() {
           </View>
         </ScrollView>
       </Animated.View>
+      ) : null}
     </View>
   );
 }
@@ -826,8 +883,25 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
-  pocketGestureArea: {
+  mapLayer: {
     flex: 1,
+  },
+  courseLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 500,
+    backgroundColor: THEME.bg,
+  },
+  pocketGestureArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 500,
   },
   pocketBg: {
     flex: 1,

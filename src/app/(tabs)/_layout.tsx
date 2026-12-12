@@ -5,7 +5,7 @@ import { DocentIcon, type IconName } from '@/components/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, THEME, TYPE } from '@/constants/theme';
 
-type TabKey = 'home' | 'live' | 'course' | 'notes';
+type TabKey = 'home' | 'live' | 'notes';
 
 const TAB_ITEMS: {
   key: TabKey;
@@ -14,13 +14,13 @@ const TAB_ITEMS: {
 }[] = [
   { key: 'home', label: '홈', icon: 'home' },
   { key: 'live', label: '투어 플레이', icon: 'tour' },
-  { key: 'course', label: '답사 코스', icon: 'route' },
   { key: 'notes', label: '내 산책', icon: 'notebook' },
 ];
 
 /**
  * 홈(index)은 (tabs) 밖 라우트라 기본 탭바에는 홈 탭이 없다.
- * 홈 수제 탭바와 동일한 4개 구성으로 맞추기 위해 커스텀 탭바를 쓴다.
+ * 홈 수제 탭바와 동일한 3개 구성으로 맞추기 위해 커스텀 탭바를 쓴다.
+ * 답사 코스는 투어 플레이 '코스 모드'로 통합돼 탭에서 빠졌다.
  */
 function FieldNoteTabBar({ state }: any) {
   const insets = useSafeAreaInsets();
@@ -103,7 +103,8 @@ export default function TabLayout() {
         name="live"
         options={{ title: '투어 플레이', headerShown: false }}
       />
-      <Tabs.Screen name="course" options={{ title: '답사 코스' }} />
+      {/* /course 딥링크는 투어 플레이 코스 모드로 리다이렉트 (탭에는 없음) */}
+      <Tabs.Screen name="course" options={{ title: '답사 코스', headerShown: false }} />
       <Tabs.Screen name="notes" options={{ title: '내 산책' }} />
     </Tabs>
   );
