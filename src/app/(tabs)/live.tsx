@@ -92,6 +92,7 @@ function LiveDocentScreenInner() {
     speakingId,
     audioLoadingId,
     speakHeritage,
+    stopSpeech,
     persona,
     setPersona,
     speechRate,
@@ -205,6 +206,24 @@ function LiveDocentScreenInner() {
     setWallDraft(notes[focusHeritage.id] ?? '');
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
+
+  // 스팟이 바뀌면 재생 중이던 해설을 멈춘다. 이전/다음 버튼·포켓
+  // 스와이프는 아래에서 이동 확정 시점에 바로 멈추고, 이 효과는 GPS
+  // 진입·지도 탭 이동처럼 포커스가 저절로 바뀌는 경우까지 덮는다.
+  // 새 스팟 해설이 자동 재생되는 경우(autoPlayOnApproach)는 이 효과
+  // 뒤에 시작되므로 막히지 않는다.
+  const prevFocusIdRef = useRef(focusHeritage.id);
+  useEffect(() => {
+    const prevFocusId = prevFocusIdRef.current;
+    prevFocusIdRef.current = focusHeritage.id;
+    if (prevFocusId === focusHeritage.id) return;
+    if (mode === 'course') return;
+    if (speakingId || audioLoadingId) stopSpeech();
+  }, [focusHeritage.id, mode, speakingId, audioLoadingId, stopSpeech]);
+
+  const stopNarrationOnMove = React.useCallback(() => {
+    if (speakingId || audioLoadingId) stopSpeech();
+  }, [speakingId, audioLoadingId, stopSpeech]);
 
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
@@ -381,6 +400,9 @@ function LiveDocentScreenInner() {
   const goToStop = React.useCallback(
     (index: number) => {
       const clamped = Math.max(-1, Math.min(activeStops.length - 1, index));
+      // 다른 스팟으로 이동하면 재생 중 해설을 즉시 멈춘다
+      // (포켓 스냅 애니메이션이 끝나길 기다리지 않는다).
+      if (clamped !== currentStopIdx) stopNarrationOnMove();
       if (pocketMode && Math.abs(clamped - currentStopIdx) === 1) {
         if (pocketAnimatingRef.current) return;
         settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
@@ -397,6 +419,7 @@ function LiveDocentScreenInner() {
       pocketWidth,
       settlePocket,
       cancelPocketSnap,
+      stopNarrationOnMove,
     ]
   );
 
@@ -446,6 +469,8 @@ function LiveDocentScreenInner() {
           const nextIndex = isNext
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
+          // 스와이프로 스팟 이동이 확정되면 해설을 바로 멈춘다.
+          stopNarrationOnMove();
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
         onPanResponderTerminate: () => {
@@ -460,6 +485,7 @@ function LiveDocentScreenInner() {
       nextStop,
       pocketDrag,
       settlePocket,
+      stopNarrationOnMove,
     ]
   );
 
