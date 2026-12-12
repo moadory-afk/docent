@@ -35,8 +35,8 @@ import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
 
-// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(48) + 상하 여백(10)
-const COLLAPSED_HEIGHT = 68;
+// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(56) + 상하 여백(10)
+const COLLAPSED_HEIGHT = 76;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -183,6 +183,27 @@ export default function LiveDocentScreen() {
       : currentStopIdx === -1 && activeStops.length > 0
         ? activeStops[0]
         : null;
+
+  // 통합 바 표시: 시작/마지막 배지와 이전·다음 스팟명
+  const isFirstStop = currentStopIdx === 0;
+  const isLastStop =
+    activeStops.length > 0 && currentStopIdx === activeStops.length - 1;
+  const spotBadge =
+    currentStopIdx === -1
+      ? '출발점'
+      : isFirstStop && isLastStop
+        ? '시작 · 마지막'
+        : isFirstStop
+          ? '시작 스팟'
+          : isLastStop
+            ? '마지막 스팟'
+            : null;
+  const prevSpotName = prevStop
+    ? isFirstStop
+      ? '출발점'
+      : prevStop.name
+    : '없음';
+  const nextSpotName = nextStop ? nextStop.name : '없음';
 
   const pocketPanResponder = useMemo(
     () =>
@@ -816,9 +837,15 @@ export default function LiveDocentScreen() {
                 prevStop ? `이전 스팟 ${prevStop.name}으로 이동` : '처음 스팟입니다'
               }
             >
-              <Ionicons name="chevron-back" size={18} color={THEME.primary} />
-              <Text style={styles.sheetNavText} numberOfLines={1}>
-                {prevStop ? '이전' : '처음'}
+              <View style={styles.sheetNavDirRow}>
+                <Ionicons name="chevron-back" size={16} color={THEME.primary} />
+                <Text style={styles.sheetNavText}>이전</Text>
+              </View>
+              <Text
+                style={[styles.sheetNavSpotName, styles.sheetNavSpotNamePrev]}
+                numberOfLines={1}
+              >
+                {prevSpotName}
               </Text>
             </Pressable>
 
@@ -846,12 +873,18 @@ export default function LiveDocentScreen() {
               <Text style={styles.sheetCourseTitle} numberOfLines={1}>
                 {focusHeritage.name}
               </Text>
-              <Text style={styles.sheetCourseMeta} numberOfLines={1}>
-                {formatDistance(nearestDistance)} · {bearingLabel}
-                {currentStopIdx >= 0
-                  ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
-                  : ' · 답사 출발점'}
-              </Text>
+              <View style={styles.sheetMetaRow}>
+                {spotBadge ? (
+                  <View style={styles.sheetSpotBadge}>
+                    <Text style={styles.sheetSpotBadgeText}>{spotBadge}</Text>
+                  </View>
+                ) : null}
+                <Text style={styles.sheetCourseMeta} numberOfLines={1}>
+                  {currentStopIdx >= 0
+                    ? `${currentStopIdx + 1} / ${activeStops.length} · ${formatDistance(nearestDistance)} · ${bearingLabel}`
+                    : `전체 ${activeStops.length}개 스팟 · ${formatDistance(nearestDistance)}`}
+                </Text>
+              </View>
             </Pressable>
 
             <Pressable
@@ -876,10 +909,16 @@ export default function LiveDocentScreen() {
                 nextStop ? `다음 스팟 ${nextStop.name}으로 이동` : '마지막 스팟입니다'
               }
             >
-              <Text style={styles.sheetNavText} numberOfLines={1}>
-                {nextStop ? '다음' : '마지막'}
+              <View style={[styles.sheetNavDirRow, styles.sheetNavDirRowNext]}>
+                <Text style={styles.sheetNavText}>다음</Text>
+                <Ionicons name="chevron-forward" size={16} color={THEME.primary} />
+              </View>
+              <Text
+                style={[styles.sheetNavSpotName, styles.sheetNavSpotNameNext]}
+                numberOfLines={1}
+              >
+                {nextSpotName}
               </Text>
-              <Ionicons name="chevron-forward" size={18} color={THEME.primary} />
             </Pressable>
           </View>
         </View>
@@ -1290,42 +1329,89 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
-    minHeight: 48,
+    minHeight: 56,
   },
   sheetNavBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    // 이전/다음 스팟명까지 보여주되 중앙 제목을 밀어내지 않게 폭 제한
+    flexBasis: '23%',
+    flexGrow: 0,
+    flexShrink: 1,
+    maxWidth: 104,
+    minWidth: 64,
+    minHeight: 52,
     justifyContent: 'center',
-    gap: 2,
-    minWidth: 56,
-    minHeight: 44,
-    paddingHorizontal: SPACE.xs,
+    gap: 1,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
     borderRadius: RADIUS.md,
     backgroundColor: THEME.primarySoft,
   },
   sheetNavBtnDim: { opacity: 0.45 },
+  sheetNavDirRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+  },
+  sheetNavDirRowNext: { justifyContent: 'flex-end' },
   sheetNavText: {
-    ...TYPE.bodyStrong,
+    ...TYPE.caption,
+    fontWeight: '700',
     fontFamily: FONT.sans,
     color: THEME.primary,
   },
+  sheetNavSpotName: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    width: '100%',
+  },
+  sheetNavSpotNamePrev: { textAlign: 'left' },
+  sheetNavSpotNameNext: { textAlign: 'right' },
   sheetPlaySpacer: { width: 48, height: 48 },
   sheetTitleWrap: {
     flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: 52,
   },
   sheetCourseTitle: {
     ...TYPE.title,
     fontWeight: '700',
     fontFamily: FONT.serif,
     color: THEME.ink,
+    textAlign: 'center',
+    width: '100%',
+  },
+  sheetMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.xs,
+    maxWidth: '100%',
+  },
+  sheetSpotBadge: {
+    backgroundColor: THEME.accent,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  sheetSpotBadgeText: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
   sheetCourseMeta: {
     ...TYPE.caption,
     lineHeight: 15,
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   sheetScroll: {
     flex: 1,

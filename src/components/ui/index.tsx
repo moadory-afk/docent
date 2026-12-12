@@ -318,8 +318,9 @@ export function TitleIcon({
       <DocentIcon
         name={name}
         size={size}
-        color={THEME.accent}
-        accentColor={THEME.primary}
+        // 홈(나길동) 아이콘만 앱 아이콘 색 그대로: 딥그린 지붕 + 테라코타 해·발자국
+        color={name === 'home' ? THEME.primary : THEME.accent}
+        accentColor={name === 'home' ? THEME.accent : THEME.primary}
       />
     </View>
   );
@@ -395,7 +396,7 @@ const BOTTOM_TABS: { key: BottomTabKey; label: string; icon: DocentIconName }[] 
 /**
  * 하단 메뉴 공용 컴포넌트. 홈 수제 탭바와 (tabs) 커스텀 탭바가
  * 이 하나를 공유해 높이·패딩·아이콘·라벨이 전환 시 1px도 바뀌지 않는다.
- * 높이 공식: 68 + 안전영역 초과분(max(0, insets.bottom - 12)).
+ * 높이 공식: 58 + 안전영역 초과분(max(0, insets.bottom - 4)). 아이콘 32 + 라벨 11.
  */
 export function BottomTabBar({
   active,
@@ -418,8 +419,8 @@ export function BottomTabBar({
       style={[
         styles.bottomTabBar,
         {
-          height: 44 + Math.max(0, insets.bottom - 2),
-          paddingBottom: Math.max(insets.bottom, 2),
+          height: 58 + Math.max(0, insets.bottom - 4),
+          paddingBottom: Math.max(insets.bottom, 4),
         },
       ]}
     >
@@ -436,9 +437,10 @@ export function BottomTabBar({
           >
             <DocentIcon
               name={item.icon}
-              size={21}
+              size={32}
               filled={focused}
               color={focused ? THEME.primary : THEME.inkLight}
+              strokeWidth={1.6}
             />
             <Text
               numberOfLines={1}
@@ -705,14 +707,14 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.card,
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    paddingTop: 2,
+    paddingTop: 4,
   },
   bottomTabItem: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
+    gap: 2,
   },
   bottomTabLabel: {
     ...TYPE.caption,

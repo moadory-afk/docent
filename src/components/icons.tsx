@@ -74,26 +74,29 @@ type IconElement =
       stroke?: 'none';
       transform?: string;
     }
-  | { t: 'circle'; cx: number; cy: number; r: number; fill?: FillKind }
+  | { t: 'circle'; cx: number; cy: number; r: number; fill?: FillKind; stroke?: 'none' }
   | { t: 'rect'; x: number; y: number; w: number; h: number; rx?: number; fill?: FillKind };
 
 const ICON_PATHS: Record<IconName, IconElement[]> = {
-  // 기와지붕 곡선 + 발자국 두 개 (나길동: 지붕 아래 길동무)
+  // 앱 아이콘(assets/icon-roof.svg)과 동일 구성: 지붕선 + 지붕 위 테라코타 해
+  // + 발자국 두 개(왼쪽 테라코타, 오른쪽 딥그린). 색은 color=딥그린,
+  // accentColor=테라코타일 때 앱 아이콘 그대로 재현된다.
   home: [
-    { t: 'path', d: 'M2.6 10.6 Q12 3.8 21.4 10.6' },
+    { t: 'circle', cx: 16.8, cy: 6, r: 2.1, fill: 'accent', stroke: 'none' },
+    { t: 'path', d: 'M2.4 12.6 Q12 5.2 21.6 12.6' },
     {
       t: 'path',
       d: 'M0 -2.7 C1.5 -2.7 2.3 -1.2 2.3 0.4 C2.3 1.9 1.3 2.7 0 2.7 C-1.3 2.7 -2.3 1.9 -2.3 0.4 C-2.3 -1.2 -1.5 -2.7 0 -2.7 Z',
       fill: 'accent',
       stroke: 'none',
-      transform: 'translate(9.2 15.8) rotate(-14)',
+      transform: 'translate(9.6 17) rotate(-14)',
     },
     {
       t: 'path',
       d: 'M0 -2.7 C1.5 -2.7 2.3 -1.2 2.3 0.4 C2.3 1.9 1.3 2.7 0 2.7 C-1.3 2.7 -2.3 1.9 -2.3 0.4 C-2.3 -1.2 -1.5 -2.7 0 -2.7 Z',
       fill: 'color',
       stroke: 'none',
-      transform: 'translate(15 18.4) rotate(-14)',
+      transform: 'translate(15.2 19.6) rotate(-14)',
     },
   ],
   // 헤드폰 (투어 플레이)
@@ -348,7 +351,7 @@ export function DocentIcon({
     const fillOpacity = el.fill === 'soft' && filled ? 0.16 : 1;
     // 낙관(seal) 내부 획은 테라코타 바탕 위 흰 선
     const stroke =
-      el.t === 'path' && el.stroke === 'none'
+      (el.t === 'path' || el.t === 'circle') && el.stroke === 'none'
         ? 'none'
         : name === 'seal' && el.t === 'path'
           ? '#FFFDF8'
