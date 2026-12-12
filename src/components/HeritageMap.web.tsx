@@ -152,13 +152,13 @@ function preloadSealImages(imageUrls: (string | undefined)[]): void {
   }
 }
 
-// 마커 안쪽(사진) HTML. 로딩 중에는 종이 배경만 보이고 사진이 부드럽게
-// 페이드인되며, 실패했을 때만 모티프가 드러난다. 이미 로딩된 사진은
-// 처음부터 불투명하게 그려 재생성 시에도 깜빡이지 않는다.
+// 마커 안쪽(사진) HTML. 사진이 테두리 안쪽까지 여백 없이 꽉 차며,
+// 로딩 중에는 배경을 비워 하얀 공백이 보이지 않게 한다. 실패했을 때만
+// 모티프가 드러나고, 이미 로딩된 사진은 처음부터 불투명하게 그려
+// 재생성 시에도 깜빡이지 않는다.
 // radius: 코스 마커는 원형('50%'), 스팟 마커는 둥근 사각(px 값).
 function sealPhotoHtml(
   imageUrl: string | undefined,
-  innerBorder: string,
   radius: string
 ): string {
   // 마커는 48~58px 도장이라 160px 썸네일이면 충분하다. 프록시 실패 시
@@ -170,7 +170,7 @@ function sealPhotoHtml(
     ? `<img src="${escapeHtml(thumbUrl)}" data-thumb="${escapeHtml(thumbUrl)}" data-original="${escapeHtml(imageUrl)}" alt="" loading="eager" decoding="async" draggable="false" onload="(window.__docentSealLoaded??=new Set()).add(this.dataset.thumb);this.style.opacity='1'" onerror="if(this.dataset.original&&this.src.indexOf(this.dataset.original)===-1){this.src=this.dataset.original}else{(window.__docentSealFailed??=new Set()).add(this.dataset.thumb);this.style.display='none';if(this.previousElementSibling)this.previousElementSibling.style.opacity='1'}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;opacity:${knownLoaded ? 1 : 0};transition:opacity 0.25s ease;"/>`
     : '';
   const motifVisible = !imageUrl || knownFailed;
-  return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:#FAF6EE;">${sealMotifSvg(motifVisible)}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:${radius};pointer-events:none;"></div></div>`;
+  return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:transparent;">${sealMotifSvg(motifVisible)}${img}</div>`;
 }
 
 function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
@@ -582,22 +582,13 @@ export function HeritageMap({
     }
     stopLayersRef.current = [];
 
-    // Overview mode: 코스마다 부드러운 원 + 원형 사진 마커. 마커 안에는
-    // 글자가 아니라 코스 대표 이미지를 넣고(없으면 지붕선+발자국 모티프),
-    // 마커를 눌러 강조된 코스만 위에 코스명을 표시한다.
+    // Overview mode: 코스마다 원형 사진 마커만 표시한다(넓은 반경 음영
+    // 원은 그리지 않는다). 마커 안에는 글자가 아니라 코스 대표 이미지를
+    // 넣고(없으면 지붕선+발자국 모티프), 마커를 눌러 강조된 코스만
+    // 위에 코스명을 표시한다.
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
       routeSignatureRef.current = '';
       courseMarkers.forEach((cm) => {
-        const circle = L.circle([cm.coords.latitude, cm.coords.longitude], {
-          radius: cm.radiusMeters ?? 450,
-          color: THEME.primary,
-          fillColor: THEME.primary,
-          fillOpacity: 0.12,
-          weight: 1.5,
-        }).addTo(map);
-        circle.on?.('click', () => onSelectCourseRef.current?.(cm.id));
-        stopLayersRef.current.push(circle);
-
         const isActiveCourse = cm.id === activeCourseMarkerId;
         const courseSize = sealSizes.course;
         const courseWrap = courseSize + 16;
@@ -612,8 +603,8 @@ export function HeritageMap({
           className: 'docent-course-pin',
           html: `<div style="position:relative;width:${courseWrap}px;height:${courseWrap}px;transform:translate(-50%,-50%);cursor:pointer;">
             ${courseNameLabel}
-            <div style="position:absolute;left:50%;top:50%;width:${courseSize}px;height:${courseSize}px;border-radius:50%;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:3px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:5px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) scale(${courseScale});">
-              ${sealPhotoHtml(cm.imageUrl, isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)', '50%')}
+            <div style="position:absolute;left:50%;top:50%;width:${courseSize}px;height:${courseSize}px;border-radius:50%;background:transparent;border:3px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:0;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) scale(${courseScale});">
+              ${sealPhotoHtml(cm.imageUrl, '50%')}
             </div>
           </div>`,
           iconSize: [0, 0],
@@ -722,15 +713,13 @@ export function HeritageMap({
       // 스팟 사진을 넣고(없으면 지붕선+발자국 모티프), 순서는 우하단
       // 작은 배지로 구분한다. 찍은 스팟은 테라코타 테두리+✓ 배지,
       // 선택된 스팟은 딥그린 링과 스팟명 라벨을 함께 보여준다.
-      const bg = isSimMode && isActive
+      const sealBorder = isSimMode && isActive
         ? THEME.danger
         : isStamped
           ? THEME.accent
           : isActive
             ? THEME.primary
-            : 'rgba(255,253,248,0.94)';
-      const sealBorder = isStamped || isActive ? bg : THEME.accent;
-      const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
+            : THEME.accent;
       const spotSize = sealSizes.spot;
       const spotWrap = spotSize + 16;
       const badgeSize = Math.min(30, Math.max(16, Math.round(spotSize * 0.3)));
@@ -751,8 +740,8 @@ export function HeritageMap({
         className: 'docent-stop-pin',
         html: `<div style="position:relative;width:${spotWrap}px;height:${spotWrap}px;transform:translate(-50%,-50%);">
           ${activeNameLabel}
-          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:${bg};border:3px solid ${sealBorder};padding:4px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
-            ${sealPhotoHtml(item.imageUrl || undefined, innerBorder, `${Math.round(spotSize * 0.18)}px`)}
+          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:transparent;border:3px solid ${sealBorder};padding:0;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
+            ${sealPhotoHtml(item.imageUrl || undefined, `${Math.max(0, Math.round(spotSize * 0.22) - 3)}px`)}
             ${stampedBadge}
             ${orderBadge}
           </div>
@@ -810,7 +799,7 @@ export function HeritageMap({
     ], zoom, { animate: false });
   }, [fitAllMarkers, items, routePoints, mapReady, trailheadCoords]);
 
-  // Update real-time user location marker & circle
+  // Update real-time user location marker (반경 음영 원은 그리지 않는다)
   useEffect(() => {
     const L = mapLibraryRef.current;
     const map = mapRef.current;

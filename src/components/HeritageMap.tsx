@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
+import MapView, { Callout, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
 import { optimizedImageUrl } from '@/utils/imageProxy';
@@ -17,20 +17,20 @@ import { useT } from '@/i18n';
 // 아이콘 모티프에서 사진으로 깜빡이며 바뀌지 않게 한다.
 const sealLoadedThumbs = new Set<string>();
 
-// 도장 안쪽 사진. 로딩 중에는 종이 배경만 보이고 사진이 페이드인되며,
-// 대표 이미지가 없거나 로딩에 실패했을 때만 지붕선+발자국 모티프가
-// 드러난다. 글자는 넣지 않는다.
+// 도장 안쪽 사진. 사진이 테두리 안쪽까지 여백 없이 꽉 차며, 로딩 중에는
+// 배경을 비워 하얀 공백이 보이지 않게 한다. 대표 이미지가 없거나 로딩에
+// 실패했을 때만 지붕선+발자국 모티프가 드러난다. 글자는 넣지 않는다.
 function SealPhoto({
   imageUrl,
   size,
-  lightBorder,
   circular = false,
+  borderRadius,
 }: {
   imageUrl?: string;
   size: number;
-  lightBorder?: boolean;
   /** 코스 마커는 원형, 스팟 마커는 둥근 사각 */
   circular?: boolean;
+  borderRadius?: number;
 }) {
   const [failed, setFailed] = useState(false);
   const [proxyFailed, setProxyFailed] = useState(false);
@@ -44,9 +44,8 @@ function SealPhoto({
         {
           width: size,
           height: size,
-          borderRadius: circular ? size / 2 : Math.round(size * 0.18),
+          borderRadius: circular ? size / 2 : (borderRadius ?? Math.round(size * 0.18)),
         },
-        lightBorder && styles.markerSealInnerLight,
       ]}
     >
       {!imageUrl || failed ? (
@@ -82,7 +81,8 @@ export function HeritageMap({
   currentCoords,
   activeId,
   stamps,
-  notifyRadiusMeters,
+  // notifyRadiusMeters는 알림 판정용 prop으로만 유지하고, 지도에
+  // 반경 음영 원은 그리지 않는다.
   isSimMode,
   showUserLocation = true,
   followUserLocation = false,
@@ -247,15 +247,7 @@ export function HeritageMap({
           lineDashPattern={[6, 4]}
         /> : null}
 
-        {/* Current position & notification radius */}
-        {showUserLocation ? <Circle
-          center={currentCoords}
-          radius={notifyRadiusMeters}
-          fillColor="rgba(45, 90, 76, 0.12)"
-          strokeColor="rgba(45, 90, 76, 0.45)"
-          strokeWidth={1.5}
-        /> : null}
-
+        {/* Current position (반경 음영 원은 그리지 않는다) */}
         {showUserLocation && isSimMode && (
           <Marker
             coordinate={currentCoords}
@@ -273,15 +265,8 @@ export function HeritageMap({
           ? courseMarkers!.map((cm) => {
               const isActiveCourse = cm.id === activeCourseMarkerId;
               return (
-                <React.Fragment key={cm.id}>
-                  <Circle
-                    center={cm.coords}
-                    radius={cm.radiusMeters ?? 450}
-                    fillColor="rgba(46, 71, 57, 0.12)"
-                    strokeColor={THEME.primary}
-                    strokeWidth={1.5}
-                  />
                   <Marker
+                    key={cm.id}
                     coordinate={cm.coords}
                     title={cm.title}
                     onPress={() => onSelectCourseMarker?.(cm.id)}
@@ -310,8 +295,7 @@ export function HeritageMap({
                     >
                       <SealPhoto
                         imageUrl={cm.imageUrl}
-                        size={sealSizes.course - 16}
-                        lightBorder={isActiveCourse}
+                        size={sealSizes.course - 6}
                         circular
                       />
                     </View>
@@ -324,7 +308,6 @@ export function HeritageMap({
                       </View>
                     </Callout>
                   </Marker>
-                </React.Fragment>
               );
             })
           : null}
@@ -382,8 +365,11 @@ export function HeritageMap({
                 >
                   <SealPhoto
                     imageUrl={item.imageUrl || undefined}
-                    size={sealSizes.spot - 14}
-                    lightBorder={isStamped || isActive}
+                    size={sealSizes.spot - 6}
+                    borderRadius={Math.max(
+                      0,
+                      Math.round(sealSizes.spot * 0.22) - 3
+                    )}
                   />
                   {isStamped ? (
                     <View
@@ -512,7 +498,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 7,
-    backgroundColor: 'rgba(255,253,248,0.94)',
+    backgroundColor: 'transparent',
     borderWidth: 3,
     borderColor: THEME.accent,
     alignItems: 'center',
@@ -525,9 +511,7 @@ const styles = StyleSheet.create({
   },
   sealPhoto: {
     borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(158,71,42,0.55)',
-    backgroundColor: THEME.bg,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -575,15 +559,12 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     lineHeight: 11,
   },
-  markerSealInnerLight: {
-    borderColor: 'rgba(255,255,255,0.78)',
-  },
   markerStamped: {
-    backgroundColor: THEME.accent,
+    backgroundColor: 'transparent',
     borderColor: THEME.accent,
   },
   markerActive: {
-    backgroundColor: THEME.primary,
+    backgroundColor: 'transparent',
     borderColor: THEME.primary,
   },
   markerSelected: {
@@ -600,7 +581,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 9,
-    backgroundColor: 'rgba(255,253,248,0.96)',
+    backgroundColor: 'transparent',
     borderWidth: 3,
     borderColor: THEME.accent,
     alignItems: 'center',
@@ -611,7 +592,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
   },
   courseSealActive: {
-    backgroundColor: THEME.primary,
+    backgroundColor: 'transparent',
     borderColor: THEME.primary,
     transform: [{ scale: 1.12 }],
   },
