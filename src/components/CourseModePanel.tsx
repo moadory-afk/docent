@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Chip, EmptyState, SectionTitle } from '@/components/ui';
+import { Button, Card, Chip, EmptyState, PlayButton, SectionTitle } from '@/components/ui';
 import {
   FONT,
   PERSONA_META,
@@ -45,6 +45,7 @@ export function CourseModePanel({
     distancesById,
     stamps,
     speakingId,
+    audioLoadingId,
     speakHeritage,
     locationMode,
     setSimStopIndex,
@@ -376,29 +377,21 @@ export function CourseModePanel({
                   </View>
                 </View>
 
-                <Pressable
+                <PlayButton
+                  playing={isSpeaking}
+                  loading={audioLoadingId === item.id}
                   onPress={(e) => {
                     e.stopPropagation();
                     speakHeritage(item);
                   }}
-                  style={({ pressed }) => [
-                    styles.audioIconBtn,
-                    isSpeaking && styles.audioIconBtnActive,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
                   accessibilityLabel={
-                    isSpeaking
-                      ? `${item.name} 해설 정지`
-                      : `${item.name} 해설 재생`
+                    audioLoadingId === item.id
+                      ? `${item.name} 해설 불러오는 중, 눌러서 취소`
+                      : isSpeaking
+                        ? `${item.name} 해설 정지`
+                        : `${item.name} 해설 재생`
                   }
-                >
-                  <Ionicons
-                    name={isSpeaking ? 'stop' : 'volume-high'}
-                    size={20}
-                    color={isSpeaking ? THEME.onAccent : THEME.primary}
-                  />
-                </Pressable>
+                />
               </View>
 
               <Text style={styles.stopSummary}>{item.summary}</Text>
@@ -795,18 +788,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
     marginTop: 2,
-  },
-  audioIconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // 재생 중(진행) = 테라코타
-  audioIconBtnActive: {
-    backgroundColor: THEME.accent,
   },
   stopSummary: {
     ...TYPE.body,

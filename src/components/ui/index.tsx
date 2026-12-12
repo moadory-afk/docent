@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Animated,
   Image,
   Platform,
   Pressable,
@@ -62,6 +64,126 @@ export function Button({
     >
       {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
       <Text style={[styles.btnLabel, { color: fg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 투어 플레이 공용 재생 버튼 (지도/포켓/코스 모드 동일 규격).
+ * 48px 원형, 대기=딥그린+재생 삼각형, 재생 중=테라코타 채움+
+ * 이퀄라이저 막대 애니메이션+맥동 링으로 "재생되고 있음"을 표시한다.
+ * 로딩 중=테라코타+스피너. 다시 누르면 정지하는 토글 전제.
+ */
+export function PlayButton({
+  playing,
+  loading,
+  onPress,
+  accessibilityLabel,
+}: {
+  playing?: boolean;
+  loading?: boolean;
+  onPress?: (event: any) => void;
+  accessibilityLabel: string;
+}) {
+  const [bars] = useState(() => [
+    new Animated.Value(0.45),
+    new Animated.Value(1),
+    new Animated.Value(0.65),
+  ]);
+  const [ring] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!playing) return;
+    const loops = bars.map((bar, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(bar, {
+            toValue: [1, 0.4, 0.9][i],
+            duration: 340 + i * 110,
+            useNativeDriver: true,
+          }),
+          Animated.timing(bar, {
+            toValue: [0.4, 1, 0.45][i],
+            duration: 340 + i * 110,
+            useNativeDriver: true,
+          }),
+        ])
+      )
+    );
+    const ringLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(ring, {
+          toValue: 1,
+          duration: 1100,
+          useNativeDriver: true,
+        }),
+        Animated.timing(ring, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loops.forEach((loop) => loop.start());
+    ringLoop.start();
+    return () => {
+      loops.forEach((loop) => loop.stop());
+      ringLoop.stop();
+      ring.setValue(0);
+    };
+  }, [playing, bars, ring]);
+
+  const active = playing || loading;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy: !!loading, selected: !!playing }}
+      style={({ pressed }) => [
+        styles.playBtn,
+        active && styles.playBtnActive,
+        pressed && styles.pressed,
+      ]}
+    >
+      {playing ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.playRing,
+            {
+              opacity: ring.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.55, 0],
+              }),
+              transform: [
+                {
+                  scale: ring.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.28],
+                  }),
+                },
+              ],
+            },
+          ]}
+        />
+      ) : null}
+      {loading ? (
+        <ActivityIndicator size="small" color={THEME.onAccent} />
+      ) : playing ? (
+        <View style={styles.equalizer}>
+          {bars.map((bar, i) => (
+            <Animated.View
+              key={i}
+              style={[styles.equalizerBar, { transform: [{ scaleY: bar }] }]}
+            />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.playIconOffset}>
+          <DocentIcon name="play" size={22} color={THEME.onPrimary} filled />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -447,6 +569,40 @@ const styles = StyleSheet.create({
   },
   btnText: { minHeight: 44, paddingHorizontal: SPACE.sm },
   btnLabel: { ...TYPE.bodyStrong, fontFamily: FONT.sans },
+  playBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOW.floating,
+  },
+  // 재생 중/로딩 = 테라코타 (진행 상태)
+  playBtnActive: { backgroundColor: THEME.accent },
+  playRing: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: RADIUS.pill,
+    borderWidth: 2,
+    borderColor: THEME.accent,
+  },
+  playIconOffset: { marginLeft: 2 },
+  equalizer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 18,
+  },
+  equalizerBar: {
+    width: 3.5,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: THEME.onAccent,
+  },
   chip: {
     minHeight: 36,
     borderRadius: RADIUS.pill,

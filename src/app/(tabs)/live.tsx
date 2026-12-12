@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Dimensions,
   PanResponder,
@@ -10,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
-import { Button, CoverImage, PageTitle, PhotoScrim, TitleIcon } from '@/components/ui';
+import { Button, CoverImage, PageTitle, PhotoScrim, PlayButton, TitleIcon } from '@/components/ui';
 import { DocentIcon } from '@/components/icons';
 import {
   FONT,
@@ -30,13 +30,13 @@ import {
 } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
-import { formatDistance, getBearingDirection } from '@/utils/geo';
+import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
 
-// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(44) + 상하 여백(10)
-const COLLAPSED_HEIGHT = 64;
+// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(48) + 상하 여백(10)
+const COLLAPSED_HEIGHT = 68;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -94,6 +94,10 @@ export default function LiveDocentScreen() {
   const pocketMode = mode === 'pocket';
   const courseMode = mode === 'course';
   const pocketSwipeX = useRef(new Animated.Value(0)).current;
+  const pocketAnimatingRef = useRef(false);
+  // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
+  const windowWidth = useWindowDimensions().width;
+  const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
   const [expanded, setExpanded] = useState(false);
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -187,40 +191,70 @@ export default function LiveDocentScreen() {
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        // 캐러셀: 손가락을 따라 트랙이 실시간으로 움직이고, 이전/다음
+        // 사진이 옆에 붙어 함께 보인다. 경계(첫/마지막)에서는 저항감만 준다.
+        onPanResponderMove: (_, gesture) => {
+          if (pocketAnimatingRef.current) return;
+          const atBoundary =
+            (gesture.dx < 0 && !nextStop) || (gesture.dx > 0 && !prevStop);
+          pocketSwipeX.setValue(atBoundary ? gesture.dx * 0.35 : gesture.dx);
+        },
         onPanResponderRelease: (_, gesture) => {
-          if (Math.abs(gesture.dx) < 30) return;
-          const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
+          if (pocketAnimatingRef.current) return;
+          const width = Math.max(280, pocketWidth);
           const isNext = gesture.dx < 0;
-          const nextIndex = isNext
-            ? Math.min(activeStops.length - 1, baseIndex + 1)
-            : Math.max(-1, baseIndex - 1);
-          const width = Math.max(280, Dimensions.get('window').width);
-          const direction = isNext ? -1 : 1;
-
-          // Slide the current card away, update the spot, then spring the new
-          // card in from the opposite side for a hero-card-like transition.
-          Animated.timing(pocketSwipeX, {
-            toValue: direction * width,
-            duration: 180,
-            useNativeDriver: true,
-          }).start(() => {
-            setSimStopIndex(nextIndex);
-            pocketSwipeX.setValue(-direction * width);
+          const committed =
+            (Math.abs(gesture.dx) > 60 || Math.abs(gesture.vx) > 0.45) &&
+            (isNext ? !!nextStop : !!prevStop);
+          if (!committed) {
             Animated.spring(pocketSwipeX, {
               toValue: 0,
               useNativeDriver: true,
-              tension: 70,
-              friction: 11,
+              tension: 90,
+              friction: 12,
             }).start();
+            return;
+          }
+          const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
+          const nextIndex = isNext
+            ? Math.min(activeStops.length - 1, baseIndex + 1)
+            : Math.max(-1, baseIndex - 1);
+          pocketAnimatingRef.current = true;
+          // 인접 페이지가 화면을 다 채우는 지점까지 밀고, 그 자리에서
+          // 현재 스팟을 교체한 뒤 오프셋을 0으로 되돌리면 이음새가 없다.
+          Animated.timing(pocketSwipeX, {
+            toValue: isNext ? -width : width,
+            duration: 200,
+            useNativeDriver: true,
+          }).start(() => {
+            setSimStopIndex(nextIndex);
+            pocketSwipeX.setValue(0);
+            pocketAnimatingRef.current = false;
           });
         },
+        onPanResponderTerminate: () => {
+          if (pocketAnimatingRef.current) return;
+          Animated.spring(pocketSwipeX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 90,
+            friction: 12,
+          }).start();
+        },
       }),
-    [activeStops.length, currentStopIdx, simStopIndex, setSimStopIndex, pocketSwipeX]
+    [
+      activeStops.length,
+      currentStopIdx,
+      simStopIndex,
+      setSimStopIndex,
+      pocketSwipeX,
+      pocketWidth,
+      prevStop,
+      nextStop,
+    ]
   );
 
   const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
-  const bgImage =
-    focusHeritage.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG;
 
   // 재생 상태: speakHeritage는 재생 중 다시 누르면 정지하는 토글이다.
   const isSpeaking = speakingId === focusHeritage.id;
@@ -328,56 +362,82 @@ export default function LiveDocentScreen() {
             />
           </View>
         ) : pocketMode ? (
-          <Animated.View
-            style={[styles.pocketGestureArea, { transform: [{ translateX: pocketSwipeX }] }]}
+          <View
+            style={styles.pocketGestureArea}
+            onLayout={(e) => setPocketWidth(e.nativeEvent.layout.width)}
             {...pocketPanResponder.panHandlers}
           >
-            <View style={styles.pocketBg}>
-              <CoverImage source={{ uri: bgImage }} />
-              <PhotoScrim height="58%" />
-              <View style={styles.pocketInfo}>
-                <Text style={styles.pocketSpotSub}>
-                  {formatDistance(nearestDistance)} · {bearingLabel}
-                  {currentStopIdx >= 0
-                    ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
-                    : ' · 답사 출발점'}
-                </Text>
-                <Text style={styles.pocketSpotTitle} numberOfLines={2}>
-                  {focusHeritage.name}
-                </Text>
-                <View style={styles.pocketPlayRow}>
-                  <Pressable
-                    onPress={() => speakHeritage(focusHeritage)}
-                    style={({ pressed }) => [
-                      styles.pocketPlayBtn,
-                      (isSpeaking || isAudioLoading) && styles.playBtnActive,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={playLabel}
-                    accessibilityState={{ busy: isAudioLoading }}
+            {/* 캐러셀 트랙: 이전 | 현재 | 다음 페이지를 붙여 두고
+                손가락 따라 함께 움직인다. 인접 스팟만 렌더한다. */}
+            <Animated.View
+              style={[
+                styles.pocketTrack,
+                {
+                  width: pocketWidth * 3,
+                  marginLeft: -pocketWidth,
+                  transform: [{ translateX: pocketSwipeX }],
+                },
+              ]}
+            >
+              {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
+                const isCenter = pageIdx === 1;
+                if (!page) {
+                  return (
+                    <View
+                      key={`empty-${pageIdx}`}
+                      style={[styles.pocketBg, { width: pocketWidth }]}
+                    />
+                  );
+                }
+                const pageStopIdx = activeStops.findIndex((stop) => stop.id === page.id);
+                return (
+                  <View
+                    key={`${pageIdx}-${page.id}`}
+                    style={[styles.pocketBg, { width: pocketWidth }]}
                   >
-                    {isAudioLoading ? (
-                      <ActivityIndicator size="small" color={THEME.onAccent} />
-                    ) : (
-                      <Ionicons
-                        name={isSpeaking ? 'stop' : 'play'}
-                        size={26}
-                        color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
-                      />
-                    )}
-                  </Pressable>
-                  <Text style={styles.pocketPlayText}>
-                    {isAudioLoading
-                      ? '해설을 불러오는 중…'
-                      : isSpeaking
-                        ? `${PERSONA_META[persona].shortLabel} 해설 재생 중`
-                        : `${PERSONA_META[persona].shortLabel} 해설 듣기`}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </Animated.View>
+                    <CoverImage
+                      source={{
+                        uri: page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
+                      }}
+                    />
+                    <PhotoScrim height="58%" />
+                    <View style={styles.pocketInfo}>
+                      <Text style={styles.pocketSpotSub}>
+                        {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
+                        {getBearingDirection(currentCoords, page.coords)}
+                        {pageStopIdx >= 0
+                          ? ` · ${pageStopIdx + 1} / ${activeStops.length}번째 스팟`
+                          : ' · 답사 출발점'}
+                      </Text>
+                      <Text style={styles.pocketSpotTitle} numberOfLines={2}>
+                        {page.name}
+                      </Text>
+                      {isCenter ? (
+                        <View style={styles.pocketPlayRow}>
+                          <PlayButton
+                            playing={isSpeaking}
+                            loading={isAudioLoading}
+                            onPress={() => speakHeritage(focusHeritage)}
+                            accessibilityLabel={playLabel}
+                          />
+                          <Text style={styles.pocketPlayText}>
+                            {isAudioLoading
+                              ? '해설을 불러오는 중…'
+                              : isSpeaking
+                                ? `${PERSONA_META[persona].shortLabel} 해설 재생 중`
+                                : `${PERSONA_META[persona].shortLabel} 해설 듣기`}
+                          </Text>
+                        </View>
+                      ) : (
+                        // 재생 버튼은 현재 페이지에만. 제목 높이를 맞추는 여백
+                        <View style={styles.pocketPlaySpacer} />
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </Animated.View>
+          </View>
         ) : null}
 
         {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
@@ -712,27 +772,18 @@ export default function LiveDocentScreen() {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => speakHeritage(focusHeritage)}
-              style={({ pressed }) => [
-                styles.sheetPlayBtn,
-                (isSpeaking || isAudioLoading) && styles.playBtnActive,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={playLabel}
-              accessibilityState={{ busy: isAudioLoading }}
-            >
-              {isAudioLoading ? (
-                <ActivityIndicator size="small" color={THEME.onAccent} />
-              ) : (
-                <Ionicons
-                  name={isSpeaking ? 'stop' : 'play'}
-                  size={20}
-                  color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
-                />
-              )}
-            </Pressable>
+            {/* 펼친 상세창에는 재생 버튼을 두지 않는다(접힌 통합 바 재생으로 충분).
+                자리만 비워 제목 위치가 흔들리지 않게 한다 */}
+            {expanded ? (
+              <View style={styles.sheetPlaySpacer} />
+            ) : (
+              <PlayButton
+                playing={isSpeaking}
+                loading={isAudioLoading}
+                onPress={() => speakHeritage(focusHeritage)}
+                accessibilityLabel={playLabel}
+              />
+            )}
 
             <Pressable
               {...panResponder.panHandlers}
@@ -936,9 +987,14 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 500,
+    overflow: 'hidden',
+  },
+  pocketTrack: {
+    flex: 1,
+    flexDirection: 'row',
   },
   pocketBg: {
-    flex: 1,
+    flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
     justifyContent: 'flex-end',
@@ -967,15 +1023,7 @@ const styles = StyleSheet.create({
     gap: SPACE.md,
     marginTop: SPACE.xs,
   },
-  pocketPlayBtn: {
-    width: 60,
-    height: 60,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...SHADOW.floating,
-  },
+  pocketPlaySpacer: { height: 48, marginTop: SPACE.xs },
   pocketPlayText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
@@ -1156,7 +1204,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
-    minHeight: 44,
+    minHeight: 48,
   },
   sheetNavBtn: {
     flexDirection: 'row',
@@ -1175,18 +1223,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.primary,
   },
-  sheetPlayBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // 재생 중(진행) = 테라코타
-  playBtnActive: {
-    backgroundColor: THEME.accent,
-  },
+  sheetPlaySpacer: { width: 48, height: 48 },
   sheetTitleWrap: {
     flex: 1,
     justifyContent: 'center',
