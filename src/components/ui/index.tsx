@@ -270,7 +270,7 @@ export function BottomTabBar({
       style={[
         styles.bottomTabBar,
         {
-          height: 52 + Math.max(0, insets.bottom - 2),
+          height: 44 + Math.max(0, insets.bottom - 2),
           paddingBottom: Math.max(insets.bottom, 2),
         },
       ]}
@@ -288,7 +288,7 @@ export function BottomTabBar({
           >
             <DocentIcon
               name={item.icon}
-              size={24}
+              size={21}
               filled={focused}
               color={focused ? THEME.primary : THEME.inkLight}
             />
@@ -515,18 +515,19 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.card,
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    paddingTop: 4,
+    paddingTop: 2,
   },
   bottomTabItem: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 1,
   },
   bottomTabLabel: {
     ...TYPE.caption,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 13,
     fontFamily: FONT.sans,
     color: THEME.inkLight,
   },
