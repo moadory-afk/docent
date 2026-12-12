@@ -14,6 +14,17 @@ import {
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
 
+// 네이버 지도 SDK는 핀치·휠 줌 민감도를 조절하는 옵션이 없고
+// (pinchZoom/scrollWheel on·off만 제공) 줌 레벨도 정수 단계뿐이라,
+// SDK 기본 핀치·휠을 끄고 아래 값으로 직접 제스처를 처리한다.
+// - 핀치: 손가락 간격 변화량을 0.65배로 눌러 반영한다. 한 단계
+//   확대하려면 기존(간격 1.41배)보다 넓게(1.7배) 벌려야 해서
+//   조금씩 세밀하게 맞출 수 있다. 제스처 중에는 CSS 배율로
+//   미리 보여 주고, 손을 떼면 가장 가까운 정수 레벨로 스냅한다.
+// - 휠: 누적 220px마다 한 단계씩만 움직인다(트랙패드 핀치 포함).
+const PINCH_ZOOM_DAMPING = 0.65;
+const WHEEL_PX_PER_ZOOM_LEVEL = 220;
+const PINCH_SNAP_MS = 180;
 
 interface NaverMapPoint {
   lat: () => number;
@@ -30,8 +41,10 @@ interface NaverOverlay {
 }
 interface NaverMapInstance {
   setCenter: (center: unknown) => void;
-  setZoom: (zoom: number) => void;
+  setZoom: (zoom: number, effect?: boolean) => void;
   getZoom: () => number;
+  getMinZoom?: () => number;
+  getMaxZoom?: () => number;
   panTo: (center: unknown) => void;
   panBy: (offset: unknown) => void;
   setOptions: (options: Record<string, unknown>) => void;
@@ -64,7 +77,10 @@ interface LeafletMap {
   dragging?: { enable: () => void; disable: () => void };
   zoomIn: () => void;
   zoomOut: () => void;
+  setZoom?: (zoom: number, effect?: boolean) => void;
   getZoom?: () => number;
+  getMinZoom?: () => number;
+  getMaxZoom?: () => number;
   remove: () => void;
   on: (event: string, fn: (e: { latlng: LeafletLatLng }) => void) => void;
   __nativeMap?: NaverMapInstance;
@@ -256,6 +272,11 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
         scaleControl: false,
         logoControl: true,
         mapDataControl: false,
+        // 핀치·휠은 민감도를 세밀하게 조절하려고 컴포넌트에서 직접
+        // 처리한다(PINCH_ZOOM_DAMPING 등). 더블 탭 확대/두 손가락
+        // 탭 축소는 의도적인 동작이라 SDK 기본값을 유지한다.
+        pinchZoom: false,
+        scrollWheel: false,
       });
       const wrappedMap: LeafletMap = {
         __nativeMap: instance,
@@ -267,9 +288,12 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
         },
         panBy: ([x, y]) => instance.panBy(new maps.Point(x, y)),
         setDraggable: (enabled) => instance.setOptions({ draggable: enabled }),
-        zoomIn: () => instance.setZoom(instance.getZoom() + 1),
-        zoomOut: () => instance.setZoom(instance.getZoom() - 1),
+        zoomIn: () => instance.setZoom(instance.getZoom() + 1, true),
+        zoomOut: () => instance.setZoom(instance.getZoom() - 1, true),
+        setZoom: (zoom, effect) => instance.setZoom(zoom, effect ?? true),
         getZoom: () => instance.getZoom(),
+        getMinZoom: () => instance.getMinZoom?.() ?? 6,
+        getMaxZoom: () => instance.getMaxZoom?.() ?? 21,
         remove: () => {
           maps.Event.clearInstanceListeners(instance);
           el.replaceChildren();
@@ -404,6 +428,113 @@ export function HeritageMap({
   const mapHeadingRef = useRef<number | null>(null);
   const mapLibraryRef = useRef<LeafletGlobal | null>(null);
   const activePointersRef = useRef<Set<number>>(new Set());
+  // 커스텀 핀치 줌(네이버 지도 전용) 상태. 포인터 위치를 들고 있다가
+  // 두 손가락이 되면 감쇠된 배율을 CSS transform으로 미리 보여 준다.
+  const pointerPositionsRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  );
+  const pinchRef = useRef<{
+    pointerIds: [number, number];
+    startDistance: number;
+    appliedZoom: number;
+    lastMidX: number;
+    lastMidY: number;
+    lastPreviewScale: number;
+  } | null>(null);
+  const [pinchPreviewScale, setPinchPreviewScale] = useState(1);
+  const pinchPreviewScaleRef = useRef(1);
+  const pinchSnapRef = useRef<{ raf: number; finish: () => void } | null>(
+    null
+  );
+  const wheelAccumRef = useRef({ delta: 0, lastAt: 0 });
+
+  const normalizedMapHeading = ((smoothMapHeading % 360) + 360) % 360;
+  const isMapRotationActive =
+    rotateMap && normalizedMapHeading > 1 && normalizedMapHeading < 359;
+
+  const suppressMapClickBriefly = () => {
+    suppressMapClickUntilRef.current = Date.now() + 350;
+  };
+
+  const clampZoomLevel = (map: LeafletMap, zoom: number): number => {
+    const min = map.getMinZoom?.() ?? 6;
+    const max = map.getMaxZoom?.() ?? 21;
+    return Math.min(max, Math.max(min, zoom));
+  };
+
+  const applyPinchPreviewScale = (scale: number) => {
+    if (Math.abs(scale - pinchPreviewScaleRef.current) < 0.0005) return;
+    pinchPreviewScaleRef.current = scale;
+    setPinchPreviewScale(scale);
+  };
+
+  // 진행 중인 스냅 애니메이션을 최종 상태로 즉시 확정한다.
+  const flushPinchSnap = () => {
+    const snap = pinchSnapRef.current;
+    if (!snap) return;
+    pinchSnapRef.current = null;
+    cancelAnimationFrame(snap.raf);
+    snap.finish();
+  };
+
+  // 손을 뗀 뒤 미리보기 배율을 최종 배율까지 짧게 애니메이션하고,
+  // 끝나는 순간 정수 줌 레벨을 적용해 화면이 튀지 않게 한다.
+  const animatePinchSnap = (toScale: number, onDone: () => void) => {
+    flushPinchSnap();
+    const fromScale = pinchPreviewScaleRef.current;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || Math.abs(toScale - fromScale) < 0.001) {
+      applyPinchPreviewScale(toScale);
+      onDone();
+      return;
+    }
+    const startedAt = performance.now();
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      applyPinchPreviewScale(toScale);
+      onDone();
+    };
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / PINCH_SNAP_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      applyPinchPreviewScale(fromScale + (toScale - fromScale) * eased);
+      if (progress < 1) {
+        const raf = requestAnimationFrame(tick);
+        pinchSnapRef.current = { raf, finish };
+      } else {
+        pinchSnapRef.current = null;
+        finish();
+      }
+    };
+    const raf = requestAnimationFrame(tick);
+    pinchSnapRef.current = { raf, finish };
+  };
+
+  const finishPinch = (commit: boolean) => {
+    const pinch = pinchRef.current;
+    if (!pinch) return;
+    pinchRef.current = null;
+    const map = mapRef.current;
+    map?.setDraggable?.(!isMapRotationActive);
+    // 핀치 종료 직후 클릭으로 가상 위치가 튀지 않게 막는다.
+    suppressMapClickBriefly();
+    if (!map || !commit) {
+      animatePinchSnap(1, () => {});
+      return;
+    }
+    const remainingDelta = Math.log2(pinchPreviewScaleRef.current);
+    const step = remainingDelta >= 0.5 ? 1 : remainingDelta <= -0.5 ? -1 : 0;
+    const targetZoom = clampZoomLevel(map, pinch.appliedZoom + step);
+    const effectiveStep = targetZoom - pinch.appliedZoom;
+    animatePinchSnap(2 ** effectiveStep, () => {
+      if (effectiveStep !== 0) map.setZoom?.(targetZoom, false);
+      applyPinchPreviewScale(1);
+    });
+  };
   const rotatedDragRef = useRef<{
     pointerId: number;
     lastX: number;
@@ -500,6 +631,8 @@ export function HeritageMap({
     setMapReady(false);
     mapLibraryRef.current = null;
     let cancelled = false;
+    const pointerPositions = pointerPositionsRef.current;
+    const activePointers = activePointersRef.current;
 
     (domesticMap ? loadNaverMaps().catch(() => loadLeaflet()) : loadLeaflet())
       .then((L) => {
@@ -514,6 +647,12 @@ export function HeritageMap({
           touchZoom: true,
           dragging: true,
           scrollWheelZoom: true,
+          // 해외 지도(Leaflet 폴백)도 같은 감각으로: 0.25단계씩
+          // 세밀하게 멈추고, 휠은 더 굴려야 한 단계 움직인다.
+          // 네이버 어댑터는 이 옵션들을 무시한다.
+          zoomSnap: 0.25,
+          zoomDelta: 0.5,
+          wheelPxPerZoomLevel: WHEEL_PX_PER_ZOOM_LEVEL,
         });
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -558,6 +697,14 @@ export function HeritageMap({
 
     return () => {
       cancelled = true;
+      if (pinchSnapRef.current) {
+        cancelAnimationFrame(pinchSnapRef.current.raf);
+        pinchSnapRef.current = null;
+      }
+      pinchRef.current = null;
+      pointerPositions.clear();
+      activePointers.clear();
+      applyPinchPreviewScale(1);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -895,10 +1042,6 @@ export function HeritageMap({
     isSimMode,
   ]);
 
-  const normalizedMapHeading = ((smoothMapHeading % 360) + 360) % 360;
-  const isMapRotationActive =
-    rotateMap && normalizedMapHeading > 1 && normalizedMapHeading < 359;
-
   // 지도 컨테이너를 CSS로 회전시키면 지도 SDK는 화면 좌표 이동량을
   // 회전되지 않은 지도 좌표로 해석해, 남쪽을 볼 때 드래그가 정반대로
   // 느껴진다. 회전 중에는 SDK 기본 드래그를 끄고 아래 포인터 핸들러가
@@ -915,14 +1058,84 @@ export function HeritageMap({
     }
   }, [isMapRotationActive, mapReady]);
 
+  // 휠·트랙패드 핀치는 누적량이 임계값을 넘을 때만 한 단계씩
+  // 움직여, 살짝 굴리는 것만으로 줌이 튀지 않게 한다(네이버 전용.
+  // Leaflet 폴백은 wheelPxPerZoomLevel 옵션으로 같은 감각을 낸다).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!mapReady || !el) return;
+    const onWheel = (event: WheelEvent) => {
+      const map = mapRef.current;
+      if (!map?.__nativeMap) return;
+      event.preventDefault();
+      const unit =
+        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      const delta = event.deltaY * unit;
+      if (delta === 0) return;
+      const now = Date.now();
+      const accum = wheelAccumRef.current;
+      if (now - accum.lastAt > 250 || Math.sign(delta) !== Math.sign(accum.delta)) {
+        accum.delta = 0;
+      }
+      accum.lastAt = now;
+      accum.delta += delta;
+      while (Math.abs(accum.delta) >= WHEEL_PX_PER_ZOOM_LEVEL) {
+        const step = accum.delta > 0 ? -1 : 1;
+        accum.delta -= Math.sign(accum.delta) * WHEEL_PX_PER_ZOOM_LEVEL;
+        const currentZoom = map.getZoom?.() ?? 16;
+        const targetZoom = clampZoomLevel(map, currentZoom + step);
+        if (targetZoom === currentZoom) {
+          accum.delta = 0;
+          break;
+        }
+        flushPinchSnap();
+        map.setZoom?.(targetZoom, true);
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [mapReady]);
+
   const handleMapPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     activePointersRef.current.add(event.pointerId);
+    pointerPositionsRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
     if (activePointersRef.current.size > 1) {
-      // 핀치 줌은 지도 SDK에 맡기고 한 손가락 패닝만 취소한다.
+      // 두 손가락이 되면 한 손가락 패닝을 취소하고 커스텀 핀치를
+      // 시작한다(네이버 지도만. Leaflet 폴백은 자체 핀치를 쓴다).
       rotatedDragRef.current = null;
+      const map = mapRef.current;
+      if (
+        map?.__nativeMap &&
+        !pinchRef.current &&
+        pointerPositionsRef.current.size === 2
+      ) {
+        flushPinchSnap();
+        const entries = [...pointerPositionsRef.current.entries()];
+        const [first, second] = entries;
+        const distance = Math.hypot(
+          second[1].x - first[1].x,
+          second[1].y - first[1].y
+        );
+        pinchRef.current = {
+          pointerIds: [first[0], second[0]],
+          startDistance: Math.max(distance, 1),
+          appliedZoom: map.getZoom?.() ?? 16,
+          lastMidX: (first[1].x + second[1].x) / 2,
+          lastMidY: (first[1].y + second[1].y) / 2,
+          lastPreviewScale: 1,
+        };
+        applyPinchPreviewScale(1);
+        // SDK 드래그가 핀치와 싸우지 않게 제스처 동안만 끈다.
+        map.setDraggable?.(false);
+      }
       return;
     }
+    // 스냅 애니메이션 중 다시 만지면 최종 상태로 확정하고 시작한다.
+    flushPinchSnap();
     if (!isMapRotationActive) return;
     rotatedDragRef.current = {
       pointerId: event.pointerId,
@@ -934,7 +1147,81 @@ export function HeritageMap({
     };
   };
 
+  const handlePinchMove = () => {
+    const pinch = pinchRef.current;
+    const map = mapRef.current;
+    if (!pinch || !map) return;
+    const first = pointerPositionsRef.current.get(pinch.pointerIds[0]);
+    const second = pointerPositionsRef.current.get(pinch.pointerIds[1]);
+    if (!first || !second) return;
+    const distance = Math.max(
+      Math.hypot(second.x - first.x, second.y - first.y),
+      1
+    );
+    const midX = (first.x + second.x) / 2;
+    const midY = (first.y + second.y) / 2;
+
+    // 손가락 간격 변화량을 감쇠해 반영한다.
+    let dampedDelta =
+      Math.log2(distance / pinch.startDistance) * PINCH_ZOOM_DAMPING;
+    // 한 단계를 넘으면 정수 레벨을 확정하고 기준을 다시 잡는다.
+    // 확정 순간 미리보기 배율이 2배/0.5배에서 1배로 돌아오므로
+    // 화면 배율은 끊기지 않는다.
+    while (dampedDelta >= 1 || dampedDelta <= -1) {
+      const step = dampedDelta > 0 ? 1 : -1;
+      const targetZoom = clampZoomLevel(map, pinch.appliedZoom + step);
+      if (targetZoom === pinch.appliedZoom) break;
+      map.setZoom?.(targetZoom, false);
+      pinch.appliedZoom = targetZoom;
+      dampedDelta -= step;
+      pinch.startDistance =
+        distance / 2 ** (dampedDelta / PINCH_ZOOM_DAMPING);
+    }
+    // 줌 한계에서는 고무줄처럼 조금만 미리 보여 준다.
+    const minZoom = map.getMinZoom?.() ?? 6;
+    const maxZoom = map.getMaxZoom?.() ?? 21;
+    if (pinch.appliedZoom >= maxZoom) dampedDelta = Math.min(dampedDelta, 0.35);
+    if (pinch.appliedZoom <= minZoom) dampedDelta = Math.max(dampedDelta, -0.35);
+    const previewScale = 2 ** dampedDelta;
+
+    // 핀치 중심 아래 지점이 손가락을 따라가도록 지도를 함께 민다.
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect && map.panBy) {
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const scaleRatio = previewScale / pinch.lastPreviewScale;
+      const contentMoveX =
+        midX - pinch.lastMidX - (midX - centerX) * (scaleRatio - 1);
+      const contentMoveY =
+        midY - pinch.lastMidY - (midY - centerY) * (scaleRatio - 1);
+      const headingRad = ((rotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
+      const cos = Math.cos(headingRad);
+      const sin = Math.sin(headingRad);
+      const totalScale = (isMapRotationActive ? 1.32 : 1) * previewScale;
+      const localDx = (cos * contentMoveX - sin * contentMoveY) / totalScale;
+      const localDy = (sin * contentMoveX + cos * contentMoveY) / totalScale;
+      if (localDx !== 0 || localDy !== 0) {
+        map.panBy([-localDx, -localDy], { animate: false });
+      }
+    }
+    pinch.lastMidX = midX;
+    pinch.lastMidY = midY;
+    pinch.lastPreviewScale = previewScale;
+    applyPinchPreviewScale(previewScale);
+  };
+
   const handleMapPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerPositionsRef.current.has(event.pointerId)) {
+      pointerPositionsRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+    }
+    const pinch = pinchRef.current;
+    if (pinch && pinch.pointerIds.includes(event.pointerId)) {
+      handlePinchMove();
+      return;
+    }
     const drag = rotatedDragRef.current;
     const map = mapRef.current;
     if (!drag || drag.pointerId !== event.pointerId || !map?.panBy) return;
@@ -970,17 +1257,23 @@ export function HeritageMap({
 
   const finishMapPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     activePointersRef.current.delete(event.pointerId);
+    pointerPositionsRef.current.delete(event.pointerId);
+    const pinch = pinchRef.current;
+    if (pinch && pinch.pointerIds.includes(event.pointerId)) {
+      finishPinch(event.type === 'pointerup');
+    }
     const drag = rotatedDragRef.current;
     if (drag?.pointerId === event.pointerId) {
       if (drag.moved) {
         // 드래그 종료 직후 발생하는 클릭으로 가상 위치가 튀지 않게 막는다.
-        suppressMapClickUntilRef.current = Date.now() + 350;
+        suppressMapClickBriefly();
       }
       rotatedDragRef.current = null;
     }
   };
 
   const handleCenterOnUser = () => {
+    flushPinchSnap();
     setFollowUser(true);
     mapRef.current?.setView(
       [currentCoords.latitude, currentCoords.longitude],
@@ -1010,21 +1303,33 @@ export function HeritageMap({
           width: '100%',
           height: '100%',
           touchAction: 'none',
-          transition: 'transform 0.7s ease-out',
-          transform: mapRotateDeg !== 0 ? `rotate(${-mapRotateDeg}deg) scale(1.32)` : 'none',
+          // 핀치 미리보기 중에는 손가락을 즉시 따라가야 하므로
+          // 회전용 트랜지션을 끈다.
+          transition:
+            pinchPreviewScale !== 1 ? 'none' : 'transform 0.7s ease-out',
+          transform:
+            mapRotateDeg !== 0 || pinchPreviewScale !== 1
+              ? `rotate(${-mapRotateDeg}deg) scale(${(mapRotateDeg !== 0 ? 1.32 : 1) * pinchPreviewScale})`
+              : 'none',
         }}
       />
 
       {showMapControls ? <View style={[styles.zoomControls, { top: controlsTopInset }]}>
         <Pressable
-          onPress={() => mapRef.current?.zoomIn()}
+          onPress={() => {
+            flushPinchSnap();
+            mapRef.current?.zoomIn();
+          }}
           style={styles.zoomBtn}
           accessibilityLabel={t('지도 확대')}
         >
           <Ionicons name="add" size={18} color={THEME.ink} />
         </Pressable>
         <Pressable
-          onPress={() => mapRef.current?.zoomOut()}
+          onPress={() => {
+            flushPinchSnap();
+            mapRef.current?.zoomOut();
+          }}
           style={styles.zoomBtn}
           accessibilityLabel={t('지도 축소')}
         >
