@@ -36,7 +36,7 @@ import { formatDistance, getBearingDirection } from '@/utils/geo';
 const HEADER_HEIGHT = 61;
 
 // 핸들(44) + 제목 행(44) 터치 타깃을 담는 접힌 높이
-const COLLAPSED_HEIGHT = 120;
+const COLLAPSED_HEIGHT = 88;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -248,7 +248,7 @@ export default function LiveDocentScreen() {
           mode === 'map' && styles.customHeaderTranslucent,
           mode === 'map' &&
             Platform.OS === 'web' &&
-            ({ backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' } as object),
+            ({ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' } as object),
         ]}
       >
         <PageTitle title="투어 플레이" icon="tour" />
@@ -862,9 +862,10 @@ const styles = StyleSheet.create({
     borderBottomColor: THEME.border,
   },
   // 지도 모드 전용: 반투명 종이 크림 (웹에서는 backdrop blur 추가)
+  // 0.82는 옅은 지도 타일 위에서 불투명하게 보여 0.64로 낮춰 윤곽이 비치게 한다
   customHeaderTranslucent: {
-    backgroundColor: 'rgba(250, 246, 238, 0.82)',
-    borderBottomColor: 'rgba(231, 223, 206, 0.6)',
+    backgroundColor: 'rgba(250, 246, 238, 0.64)',
+    borderBottomColor: 'rgba(231, 223, 206, 0.45)',
   },
   gpsChip: {
     flexDirection: 'row',
@@ -973,7 +974,8 @@ const styles = StyleSheet.create({
   floatingTopStack: {
     position: 'absolute',
     left: SPACE.md,
-    right: 54,
+    // 우측 지도 컨트롤 열(right 12 + 버튼 44)과 12px 간격 확보
+    right: 68,
     zIndex: 1000,
     gap: SPACE.sm,
   },
@@ -1172,7 +1174,7 @@ const styles = StyleSheet.create({
     gap: SPACE.xs,
   },
   handleTouch: {
-    minHeight: 44,
+    minHeight: 30,
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACE.xs,
