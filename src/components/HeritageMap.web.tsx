@@ -17,14 +17,19 @@ import { useT } from '@/i18n';
 // 네이버 지도 SDK는 핀치·휠 줌 민감도를 조절하는 옵션이 없고
 // (pinchZoom/scrollWheel on·off만 제공) 줌 레벨도 정수 단계뿐이라,
 // SDK 기본 핀치·휠을 끄고 아래 값으로 직접 제스처를 처리한다.
-// - 핀치: 손가락 간격 변화량을 0.65배로 눌러 반영한다. 한 단계
-//   확대하려면 기존(간격 1.41배)보다 넓게(1.7배) 벌려야 해서
-//   조금씩 세밀하게 맞출 수 있다. 제스처 중에는 CSS 배율로
-//   미리 보여 주고, 손을 떼면 가장 가까운 정수 레벨로 스냅한다.
+// - 핀치: 손가락 간격 변화량을 0.78배로 눌러 반영한다. 한 단계
+//   확대하려면 기존(간격 1.41배)보다 넓게(1.56배) 벌려야 해서
+//   세밀하게 맞출 수 있으면서도 손가락과 지도가 따로 노는
+//   느낌은 줄인다. 제스처 중에는 정수 레벨을 확정하지 않고
+//   CSS 배율 미리보기만으로 연속 확대하고(타일·마커 교체로 인한
+//   팝 방지), 손을 떼면 속도까지 반영해 가장 가까운 정수
+//   레벨로 스냅한다.
 // - 휠: 누적 220px마다 한 단계씩만 움직인다(트랙패드 핀치 포함).
-const PINCH_ZOOM_DAMPING = 0.65;
+const PINCH_ZOOM_DAMPING = 0.78;
 const WHEEL_PX_PER_ZOOM_LEVEL = 220;
-const PINCH_SNAP_MS = 180;
+// 제스처 중 미리보기로 허용하는 줌 변화량(레벨). 이 범위를
+// 넘을 때만 중간에 한 레벨을 확정하고 기준을 다시 잡는다.
+const PINCH_PREVIEW_MAX_DELTA = 2;
 
 interface NaverMapPoint {
   lat: () => number;
@@ -436,13 +441,24 @@ export function HeritageMap({
   const pinchRef = useRef<{
     pointerIds: [number, number];
     startDistance: number;
+    startZoom: number;
     appliedZoom: number;
     lastMidX: number;
     lastMidY: number;
-    lastPreviewScale: number;
+    lastEffectiveScale: number;
+    lastTotalDelta: number;
+    lastMoveAt: number;
+    lastEventAt: number;
+    velocity: number; // 레벨/초. 손을 뗄 때 스냅 방향 판단용
   } | null>(null);
-  const [pinchPreviewScale, setPinchPreviewScale] = useState(1);
+  // 미리보기 배율은 React 상태가 아니라 전용 레이어의 transform을
+  // 직접 바꿔 반영한다. 손가락 이동마다 리렌더하면 마커까지 다시
+  // 그려져 끊긴다. 회전 레이어와 분리해 두어 스냅 종료 시
+  // 회전용 트랜지션이 배율까지 애니메이션하는 드리프트도 막는다.
+  const pinchLayerRef = useRef<HTMLDivElement | null>(null);
   const pinchPreviewScaleRef = useRef(1);
+  const pinchFrameRef = useRef<number | null>(null);
+  const [pinchActive, setPinchActive] = useState(false);
   const pinchSnapRef = useRef<{ raf: number; finish: () => void } | null>(
     null
   );
@@ -463,9 +479,37 @@ export function HeritageMap({
   };
 
   const applyPinchPreviewScale = (scale: number) => {
-    if (Math.abs(scale - pinchPreviewScaleRef.current) < 0.0005) return;
+    if (scale !== 1 && Math.abs(scale - pinchPreviewScaleRef.current) < 0.0005) return;
     pinchPreviewScaleRef.current = scale;
-    setPinchPreviewScale(scale);
+    const layer = pinchLayerRef.current;
+    if (layer) layer.style.transform = `scale(${scale})`;
+  };
+
+  // 스냅 애니메이션 중에도 핀치 중심 아래 지점이 고정되도록
+  // 배율 변화만큼 지도를 함께 민다.
+  const panForScaleChange = (
+    anchorX: number,
+    anchorY: number,
+    fromScale: number,
+    toScale: number
+  ) => {
+    const map = mapRef.current;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!map?.panBy || !rect || fromScale === toScale) return;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const ratio = toScale / fromScale;
+    const contentMoveX = -(anchorX - centerX) * (ratio - 1);
+    const contentMoveY = -(anchorY - centerY) * (ratio - 1);
+    const headingRad = ((rotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
+    const cos = Math.cos(headingRad);
+    const sin = Math.sin(headingRad);
+    const totalScale = (isMapRotationActive ? 1.32 : 1) * toScale;
+    const localDx = (cos * contentMoveX - sin * contentMoveY) / totalScale;
+    const localDy = (sin * contentMoveX + cos * contentMoveY) / totalScale;
+    if (localDx !== 0 || localDy !== 0) {
+      map.panBy([-localDx, -localDy], { animate: false });
+    }
   };
 
   // 진행 중인 스냅 애니메이션을 최종 상태로 즉시 확정한다.
@@ -477,31 +521,46 @@ export function HeritageMap({
     snap.finish();
   };
 
-  // 손을 뗀 뒤 미리보기 배율을 최종 배율까지 짧게 애니메이션하고,
+  // 손을 뗀 뒤 미리보기 배율을 최종 배율까지 애니메이션하고,
   // 끝나는 순간 정수 줌 레벨을 적용해 화면이 튀지 않게 한다.
-  const animatePinchSnap = (toScale: number, onDone: () => void) => {
+  // 거리(레벨)에 비례해 시간을 잡아 짧은 스냅은 빠르게,
+  // 먼 스냅은 부드럽게 움직인다.
+  const animatePinchSnap = (
+    toScale: number,
+    onDone: () => void,
+    anchor?: { x: number; y: number }
+  ) => {
     flushPinchSnap();
     const fromScale = pinchPreviewScaleRef.current;
     const reduceMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion || Math.abs(toScale - fromScale) < 0.001) {
+      if (anchor) panForScaleChange(anchor.x, anchor.y, fromScale, toScale);
       applyPinchPreviewScale(toScale);
       onDone();
       return;
     }
+    const distanceLevels = Math.abs(Math.log2(toScale / fromScale));
+    const durationMs = Math.min(320, Math.max(160, 140 + distanceLevels * 220));
     const startedAt = performance.now();
+    let lastScale = fromScale;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
+      if (anchor) panForScaleChange(anchor.x, anchor.y, lastScale, toScale);
       applyPinchPreviewScale(toScale);
       onDone();
     };
     const tick = (now: number) => {
-      const progress = Math.min(1, (now - startedAt) / PINCH_SNAP_MS);
+      const progress = Math.min(1, (now - startedAt) / durationMs);
       const eased = 1 - (1 - progress) ** 3;
-      applyPinchPreviewScale(fromScale + (toScale - fromScale) * eased);
+      // 배율은 로그 공간에서 보간해야 일정한 속도로 느껴진다.
+      const scale = fromScale * (toScale / fromScale) ** eased;
+      if (anchor) panForScaleChange(anchor.x, anchor.y, lastScale, scale);
+      lastScale = scale;
+      applyPinchPreviewScale(scale);
       if (progress < 1) {
         const raf = requestAnimationFrame(tick);
         pinchSnapRef.current = { raf, finish };
@@ -514,26 +573,49 @@ export function HeritageMap({
     pinchSnapRef.current = { raf, finish };
   };
 
-  const finishPinch = (commit: boolean) => {
+  const finishPinch = (commit: boolean, endedAt: number) => {
     const pinch = pinchRef.current;
     if (!pinch) return;
+    // 프레임 대기 중인 마지막 이동까지 반영한 뒤 확정한다.
+    if (pinchFrameRef.current !== null) {
+      cancelAnimationFrame(pinchFrameRef.current);
+      pinchFrameRef.current = null;
+      handlePinchMove();
+    }
     pinchRef.current = null;
+    // 멈춰 있다가 놓은 경우 옛 속도로 스냅 방향이 틀어지지 않게 한다.
+    if (endedAt - pinch.lastMoveAt > 120) pinch.velocity = 0;
+    setPinchActive(false);
     const map = mapRef.current;
     map?.setDraggable?.(!isMapRotationActive);
     // 핀치 종료 직후 클릭으로 가상 위치가 튀지 않게 막는다.
     suppressMapClickBriefly();
+    const anchor = { x: pinch.lastMidX, y: pinch.lastMidY };
     if (!map || !commit) {
-      animatePinchSnap(1, () => {});
+      // 취소 시에는 제스처 시작 레벨로 되돌린다.
+      const backStep = pinch.startZoom - pinch.appliedZoom;
+      animatePinchSnap(2 ** backStep, () => {
+        if (backStep !== 0) map?.setZoom?.(pinch.startZoom, false);
+        applyPinchPreviewScale(1);
+      }, anchor);
       return;
     }
-    const remainingDelta = Math.log2(pinchPreviewScaleRef.current);
-    const step = remainingDelta >= 0.5 ? 1 : remainingDelta <= -0.5 ? -1 : 0;
-    const targetZoom = clampZoomLevel(map, pinch.appliedZoom + step);
+    const totalDelta =
+      pinch.appliedZoom -
+      pinch.startZoom +
+      Math.log2(pinchPreviewScaleRef.current);
+    // 손을 떼는 순간의 속도를 조금 투영해, 빠르게 벌리다 놓으면
+    // 다음 레벨로, 천천히 놓으면 가장 가까운 레벨로 붙는다.
+    const projected =
+      totalDelta +
+      Math.max(-0.35, Math.min(0.35, pinch.velocity * 0.12));
+    const step = Math.round(projected);
+    const targetZoom = clampZoomLevel(map, pinch.startZoom + step);
     const effectiveStep = targetZoom - pinch.appliedZoom;
     animatePinchSnap(2 ** effectiveStep, () => {
       if (effectiveStep !== 0) map.setZoom?.(targetZoom, false);
       applyPinchPreviewScale(1);
-    });
+    }, anchor);
   };
   const rotatedDragRef = useRef<{
     pointerId: number;
@@ -702,6 +784,10 @@ export function HeritageMap({
         pinchSnapRef.current = null;
       }
       pinchRef.current = null;
+      if (pinchFrameRef.current !== null) {
+        cancelAnimationFrame(pinchFrameRef.current);
+        pinchFrameRef.current = null;
+      }
       pointerPositions.clear();
       activePointers.clear();
       applyPinchPreviewScale(1);
@@ -1120,15 +1206,22 @@ export function HeritageMap({
           second[1].x - first[1].x,
           second[1].y - first[1].y
         );
+        const startZoom = map.getZoom?.() ?? 16;
         pinchRef.current = {
           pointerIds: [first[0], second[0]],
           startDistance: Math.max(distance, 1),
-          appliedZoom: map.getZoom?.() ?? 16,
+          startZoom,
+          appliedZoom: startZoom,
           lastMidX: (first[1].x + second[1].x) / 2,
           lastMidY: (first[1].y + second[1].y) / 2,
-          lastPreviewScale: 1,
+          lastEffectiveScale: 1,
+          lastTotalDelta: 0,
+          lastMoveAt: event.timeStamp,
+          lastEventAt: event.timeStamp,
+          velocity: 0,
         };
         applyPinchPreviewScale(1);
+        setPinchActive(true);
         // SDK 드래그가 핀치와 싸우지 않게 제스처 동안만 끈다.
         map.setDraggable?.(false);
       }
@@ -1161,13 +1254,15 @@ export function HeritageMap({
     const midX = (first.x + second.x) / 2;
     const midY = (first.y + second.y) / 2;
 
-    // 손가락 간격 변화량을 감쇠해 반영한다.
+    // 손가락 간격 변화량을 감쇠해 반영한다. 미리보기 범위 안에서는
+    // 정수 레벨을 확정하지 않아 타일·마커 교체 팝 없이 연속으로
+    // 확대·축소된다.
     let dampedDelta =
       Math.log2(distance / pinch.startDistance) * PINCH_ZOOM_DAMPING;
-    // 한 단계를 넘으면 정수 레벨을 확정하고 기준을 다시 잡는다.
-    // 확정 순간 미리보기 배율이 2배/0.5배에서 1배로 돌아오므로
-    // 화면 배율은 끊기지 않는다.
-    while (dampedDelta >= 1 || dampedDelta <= -1) {
+    while (
+      dampedDelta >= PINCH_PREVIEW_MAX_DELTA ||
+      dampedDelta <= -PINCH_PREVIEW_MAX_DELTA
+    ) {
       const step = dampedDelta > 0 ? 1 : -1;
       const targetZoom = clampZoomLevel(map, pinch.appliedZoom + step);
       if (targetZoom === pinch.appliedZoom) break;
@@ -1180,16 +1275,30 @@ export function HeritageMap({
     // 줌 한계에서는 고무줄처럼 조금만 미리 보여 준다.
     const minZoom = map.getMinZoom?.() ?? 6;
     const maxZoom = map.getMaxZoom?.() ?? 21;
-    if (pinch.appliedZoom >= maxZoom) dampedDelta = Math.min(dampedDelta, 0.35);
-    if (pinch.appliedZoom <= minZoom) dampedDelta = Math.max(dampedDelta, -0.35);
+    const totalDelta = pinch.appliedZoom - pinch.startZoom + dampedDelta;
+    const maxTotal = maxZoom - pinch.startZoom + 0.35;
+    const minTotal = minZoom - pinch.startZoom - 0.35;
+    const clampedTotal = Math.min(maxTotal, Math.max(minTotal, totalDelta));
+    dampedDelta += clampedTotal - totalDelta;
     const previewScale = 2 ** dampedDelta;
+    const effectiveScale = 2 ** clampedTotal;
+
+    // 속도 추적(레벨/초, 지수 이동평균).
+    const now = pinch.lastEventAt;
+    const dt = (now - pinch.lastMoveAt) / 1000;
+    if (dt > 0.001) {
+      const instant = (clampedTotal - pinch.lastTotalDelta) / dt;
+      pinch.velocity = pinch.velocity * 0.5 + instant * 0.5;
+      pinch.lastTotalDelta = clampedTotal;
+      pinch.lastMoveAt = now;
+    }
 
     // 핀치 중심 아래 지점이 손가락을 따라가도록 지도를 함께 민다.
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect && map.panBy) {
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
-      const scaleRatio = previewScale / pinch.lastPreviewScale;
+      const scaleRatio = effectiveScale / pinch.lastEffectiveScale;
       const contentMoveX =
         midX - pinch.lastMidX - (midX - centerX) * (scaleRatio - 1);
       const contentMoveY =
@@ -1206,7 +1315,7 @@ export function HeritageMap({
     }
     pinch.lastMidX = midX;
     pinch.lastMidY = midY;
-    pinch.lastPreviewScale = previewScale;
+    pinch.lastEffectiveScale = effectiveScale;
     applyPinchPreviewScale(previewScale);
   };
 
@@ -1219,7 +1328,15 @@ export function HeritageMap({
     }
     const pinch = pinchRef.current;
     if (pinch && pinch.pointerIds.includes(event.pointerId)) {
-      handlePinchMove();
+      pinch.lastEventAt = event.timeStamp;
+      // 포인터 이벤트가 프레임보다 자주 와도 화면 갱신은 프레임당
+      // 한 번으로 합쳐 끊김을 줄인다.
+      if (pinchFrameRef.current === null) {
+        pinchFrameRef.current = requestAnimationFrame(() => {
+          pinchFrameRef.current = null;
+          handlePinchMove();
+        });
+      }
       return;
     }
     const drag = rotatedDragRef.current;
@@ -1260,7 +1377,7 @@ export function HeritageMap({
     pointerPositionsRef.current.delete(event.pointerId);
     const pinch = pinchRef.current;
     if (pinch && pinch.pointerIds.includes(event.pointerId)) {
-      finishPinch(event.type === 'pointerup');
+      finishPinch(event.type === 'pointerup', event.timeStamp);
     }
     const drag = rotatedDragRef.current;
     if (drag?.pointerId === event.pointerId) {
@@ -1293,8 +1410,10 @@ export function HeritageMap({
 
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
+      {/* 회전 레이어와 핀치 배율 레이어를 분리한다. 한 레이어에서
+          같이 처리하면 스냅이 끝나는 순간 회전용 트랜지션이 다시
+          켜지면서 배율까지 0.7초 동안 되돌아가 부자연스러웠다. */}
       <div
-        ref={containerRef}
         onPointerDown={handleMapPointerDown}
         onPointerMove={handleMapPointerMove}
         onPointerUp={finishMapPointer}
@@ -1303,16 +1422,28 @@ export function HeritageMap({
           width: '100%',
           height: '100%',
           touchAction: 'none',
-          // 핀치 미리보기 중에는 손가락을 즉시 따라가야 하므로
-          // 회전용 트랜지션을 끈다.
-          transition:
-            pinchPreviewScale !== 1 ? 'none' : 'transform 0.7s ease-out',
+          transition: pinchActive ? 'none' : 'transform 0.7s ease-out',
           transform:
-            mapRotateDeg !== 0 || pinchPreviewScale !== 1
-              ? `rotate(${-mapRotateDeg}deg) scale(${(mapRotateDeg !== 0 ? 1.32 : 1) * pinchPreviewScale})`
+            mapRotateDeg !== 0
+              ? `rotate(${-mapRotateDeg}deg) scale(1.32)`
               : 'none',
         }}
-      />
+      >
+        <div
+          ref={pinchLayerRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            transformOrigin: 'center center',
+            willChange: 'transform',
+          }}
+        >
+          <div
+            ref={containerRef}
+            style={{ width: '100%', height: '100%' }}
+          />
+        </div>
+      </div>
 
       {showMapControls ? <View style={[styles.zoomControls, { top: controlsTopInset }]}>
         <Pressable
