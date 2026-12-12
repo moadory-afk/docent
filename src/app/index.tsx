@@ -12,8 +12,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
-import { BouncyPressable } from '@/components/BouncyMotion';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
+import { Button, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -21,27 +21,27 @@ const FALLBACK_COURSE_IMAGE =
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-const UI_SCALE = Math.min(1.2, Math.max(0.82, SCREEN_WIDTH / 390));
-const iconSize = (base: number) => Math.round(base * UI_SCALE);
+const CONTENT_WIDTH = Math.min(SCREEN_WIDTH, 640);
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT / 3);
-const CARD_WIDTH = Math.min(440, SCREEN_WIDTH);
-const PHOTO_CARD_WIDTH = Math.max(220, SCREEN_WIDTH - 60);
+const HERO_WIDTH = CONTENT_WIDTH - SPACE.lg * 2;
+const HERO_GAP = SPACE.md;
+const HERO_INTERVAL = HERO_WIDTH + HERO_GAP;
+const PHOTO_CARD_WIDTH = Math.max(220, CONTENT_WIDTH - 60);
+const PHOTO_GAP = SPACE.sm;
+
+// 자동 넘김 간격은 6초 이상, 사용자가 만지면 한동안 멈춘다.
+const AUTO_ADVANCE_MS = 7000;
+const PAUSE_AFTER_TOUCH_MS = 12000;
 
 const RECOMMEND_BADGES = [
-  '남들도 다 걸어본 길',
-  '꼬마 탐험대 출동!',
-  '여권 없이 세계산책',
-  '지금 이 바람에 딱',
-  '요즘 급발진 핫플',
+  '오늘의 답사',
+  '천천히 걷는 길',
+  '기록해 둘 풍경',
+  '바람 좋은 길',
+  '오래 머무는 길',
 ];
 
-const MOOD_TAGS = [
-  '아메리카노 한 잔 들고 천천히 걷기 딱 좋은 코스',
-  '아이와 퀴즈 풀며 걷기 좋은 이야기 산책',
-  '사진 찍기 좋은 포토 스팟이 가득한 길',
-  '바람 맞으며 생각 비우기 좋은 힐링 코스',
-  '주말 반나절 가볍게 다녀오기 좋은 핫플',
-];
+const PHOTO_SPOT_LABELS = ['오늘의 문화유산', '눈여겨볼 풍경', '사진으로 남길 자리'];
 
 const REGION_TILES = [
   {
@@ -51,14 +51,15 @@ const REGION_TILES = [
     image: require('../../assets/tiles/seoul.jpg'),
   },
   {
-    key: 'gyeongsang',
+    key: 'busan',
     label: '부산·경상',
     regionFilter: '경상' as const,
     image: require('../../assets/tiles/busan.jpg'),
   },
   {
-    key: 'chungcheong',
+    key: 'gyeongju',
     label: '경주·신라',
+    // 탐색 화면의 지역 분류는 '경상' 하나로 통일되어 있다.
     regionFilter: '경상' as const,
     image: require('../../assets/tiles/gyeongju.jpg'),
   },
@@ -100,9 +101,12 @@ const THEME_TILES = [
 export default function MainHomeScreen() {
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
+  const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const photoSpotRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [photoSpotSlide, setPhotoSpotSlide] = useState(0);
+  const heroPausedUntilRef = useRef(0);
+  const photoPausedUntilRef = useRef(0);
   const {
     allCourses,
     activeBundle,
@@ -117,15 +121,23 @@ export default function MainHomeScreen() {
   const recommended =
     allCourses.length > 0 ? allCourses.slice(0, 5) : [activeBundle];
 
+  const pauseHero = () => {
+    heroPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
+  };
+  const pausePhotoSpots = () => {
+    photoPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
+  };
+
   useEffect(() => {
     if (recommended.length < 2) return;
     const timer = setInterval(() => {
+      if (Date.now() < heroPausedUntilRef.current) return;
       setActiveSlide((current) => {
         const next = (current + 1) % recommended.length;
-        carouselRef.current?.scrollTo({ x: next * CARD_WIDTH, animated: true });
+        carouselRef.current?.scrollTo({ x: next * HERO_INTERVAL, animated: true });
         return next;
       });
-    }, 5000);
+    }, AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
   }, [recommended.length]);
 
@@ -146,31 +158,33 @@ export default function MainHomeScreen() {
     0
   );
 
-  const progressPercent = totalSpotsCount > 0 ? Math.round((totalStampsCount / totalSpotsCount) * 100) : 0;
+  const progressPercent =
+    totalSpotsCount > 0
+      ? Math.round((totalStampsCount / totalSpotsCount) * 100)
+      : 0;
 
   const allSpotsFlat = allCourses.flatMap((b) =>
     b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
   );
-  const dailySpotEntry =
-    allSpotsFlat.length > 0
-      ? allSpotsFlat[new Date().getDate() % allSpotsFlat.length]
-      : null;
-
   const photoSpots = allSpotsFlat.slice(0, 6);
-  const photoSpotLabels = ['오늘의 문화유산', '요즘 핫플', 'Best photo spot'];
+
   useEffect(() => {
     if (photoSpots.length < 2) return;
     const timer = setInterval(() => {
+      if (Date.now() < photoPausedUntilRef.current) return;
       setPhotoSpotSlide((current) => {
         const next = current + 1;
         if (next >= photoSpots.length) {
           photoSpotRef.current?.scrollTo({ x: 0, animated: false });
           return 0;
         }
-        photoSpotRef.current?.scrollTo({ x: next * (PHOTO_CARD_WIDTH + 8), animated: true });
+        photoSpotRef.current?.scrollTo({
+          x: next * (PHOTO_CARD_WIDTH + PHOTO_GAP),
+          animated: true,
+        });
         return next;
       });
-    }, 3000);
+    }, AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
   }, [photoSpots.length]);
 
@@ -182,237 +196,246 @@ export default function MainHomeScreen() {
   };
 
   const goToSlide = (index: number) => {
+    pauseHero();
     const clamped = Math.max(0, Math.min(recommended.length - 1, index));
     setActiveSlide(clamped);
     carouselRef.current?.scrollTo({
-      x: clamped * CARD_WIDTH,
+      x: clamped * HERO_INTERVAL,
       animated: true,
     });
   };
 
+  const tiles = browseMode === 'region' ? REGION_TILES : THEME_TILES;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
+        ref={mainScrollRef}
         style={styles.screen}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Navigation Header */}
-        <View style={styles.topHeader}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandIconWrap}>
-              <Ionicons name="home" size={iconSize(18)} color="#2E4739" />
+        <View style={styles.inner}>
+          {/* 머리글 */}
+          <View style={styles.topHeader}>
+            <View style={styles.brandRow}>
+              <View style={styles.sealMark} />
+              <Text style={styles.brandTitle}>문화유산 도슨트</Text>
             </View>
-            <Text style={styles.brandTitle}>문화유산 도슨트</Text>
+            <Text style={styles.brandSub}>걸으며 기록하는 답사 노트</Text>
           </View>
 
-        </View>
-
-        {allCourses.length === 0 && remoteCoursesError ? (
-          <View style={styles.dataErrorCard}>
-            <View style={styles.dataErrorIcon}>
-              <Ionicons name="cloud-offline-outline" size={iconSize(22)} color="#9E472A" />
-            </View>
-            <View style={styles.dataErrorBody}>
-              <Text style={styles.dataErrorTitle}>답사 코스를 불러오지 못했습니다</Text>
-              <Text style={styles.dataErrorMessage}>{remoteCoursesError}</Text>
-              <BouncyPressable
-                onPress={() => void syncCloudNow()}
-                disabled={cloudSyncing}
-                style={styles.dataErrorRetry}
-              >
+          {allCourses.length === 0 && remoteCoursesError ? (
+            <View style={styles.dataErrorCard}>
+              <View style={styles.dataErrorIcon}>
                 <Ionicons
-                  name="refresh"
-                  size={iconSize(14)}
-                  color="#FFFFFF"
+                  name="cloud-offline-outline"
+                  size={22}
+                  color={THEME.accent}
                 />
-                <Text style={styles.dataErrorRetryText}>
-                  {cloudSyncing ? '확인 중...' : '다시 확인'}
-                </Text>
-              </BouncyPressable>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Recommended Courses Carousel (max 5, horizontal swipe) */}
-        <View style={styles.section}>
-
-          <View style={styles.carouselFrameWrap}>
-          <ScrollView
-            ref={carouselRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={CARD_WIDTH}
-            decelerationRate="fast"
-            scrollEventThrottle={16}
-            onScroll={(e) => {
-              const idx = Math.round(
-                e.nativeEvent.contentOffset.x / CARD_WIDTH
-              );
-              if (idx >= 0 && idx < recommended.length && idx !== activeSlide) {
-                setActiveSlide(idx);
-              }
-            }}
-            onMomentumScrollEnd={(e) => {
-              const idx = Math.round(
-                e.nativeEvent.contentOffset.x / CARD_WIDTH
-              );
-              setActiveSlide(Math.max(0, Math.min(recommended.length - 1, idx)));
-            }}
-          >
-            {recommended.map((bundle, idx) => {
-              const c = bundle.course;
-              const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
-              const badgeLabel =
-                RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
-              return (
-                <Pressable
-                  key={c.id || idx}
-                  onPress={() => handleOpenCourse(c.id)}
-                  style={[styles.featuredCard, { width: CARD_WIDTH }]}
-                >
-                  <ImageBackground
-                    source={{ uri: img }}
-                    style={styles.featuredBg}
-                    imageStyle={styles.featuredBgImage}
-                  >
-                    <View style={styles.featuredScrim}>
-                      <View style={styles.featuredTopRow}>
-                        <View style={styles.popularBadge}>
-                          <Ionicons name="star" size={iconSize(12)} color="#FFFFFF" />
-                          <Text style={styles.popularBadgeText}>
-                            {badgeLabel}
-                          </Text>
-                        </View>
-
-                      </View>
-
-                      <View style={styles.featuredBottomGradient}>
-                        <Text style={styles.featuredTitle} numberOfLines={1}>
-                          {c.title}
-                        </Text>
-                        <Text style={styles.featuredMetaSimple} numberOfLines={1}>
-                          {c.region || '대한민국'} · 약 {c.totalWalkMinutes || 60}분
-                        </Text>
-                      </View>
-                    </View>
-                  </ImageBackground>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          {recommended.length > 1 ? (
-            <>
-              <Pressable
-                onPress={() => goToSlide(activeSlide - 1)}
-                disabled={activeSlide === 0}
-                style={[
-                  styles.sideArrowBtn,
-                  styles.sideArrowLeft,
-                  activeSlide === 0 && styles.carouselNavBtnDisabled,
-                ]}
-                accessibilityLabel="이전 추천 코스"
-              >
-                <Ionicons name="chevron-back" size={iconSize(18)} color="#FFFFFF" />
-              </Pressable>
-
-              <Pressable
-                onPress={() => goToSlide(activeSlide + 1)}
-                disabled={activeSlide >= recommended.length - 1}
-                style={[
-                  styles.sideArrowBtn,
-                  styles.sideArrowRight,
-                  activeSlide >= recommended.length - 1 &&
-                    styles.carouselNavBtnDisabled,
-                ]}
-                accessibilityLabel="다음 추천 코스"
-              >
-                <Ionicons name="chevron-forward" size={iconSize(18)} color="#FFFFFF" />
-              </Pressable>
-
-              <View style={styles.minimalDotsRow} pointerEvents="none">
-                {recommended.map((b, i) => (
-                  <View
-                    key={b.course.id || i}
-                    style={[
-                      styles.minimalDot,
-                      i === activeSlide && styles.minimalDotActive,
-                    ]}
-                  />
-                ))}
               </View>
-            </>
+              <View style={styles.dataErrorBody}>
+                <Text style={styles.dataErrorTitle}>
+                  답사 코스를 불러오지 못했습니다
+                </Text>
+                <Text style={styles.dataErrorMessage}>{remoteCoursesError}</Text>
+                <Button
+                  label={cloudSyncing ? '확인 중' : '다시 확인'}
+                  icon="refresh"
+                  variant="accent"
+                  disabled={cloudSyncing}
+                  onPress={() => void syncCloudNow()}
+                  style={styles.dataErrorRetry}
+                />
+              </View>
+            </View>
           ) : null}
-          </View>
-        </View>
 
-        {/* Course Finder Section ("코스 찾기" + 지역별 / 테마별 toggle) */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>코스 찾기</Text>
-            <View style={styles.modeToggleRow}>
-              <Pressable
-                onPress={() => setBrowseMode('region')}
-                style={[
-                  styles.modeToggleBtn,
-                  browseMode === 'region' && styles.modeToggleBtnActive,
-                ]}
+          {/* 추천 코스 히어로 */}
+          <View style={styles.heroSection}>
+            <View style={styles.carouselFrameWrap}>
+              <ScrollView
+                ref={carouselRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                snapToInterval={HERO_INTERVAL}
+                decelerationRate="fast"
+                scrollEventThrottle={16}
+                contentContainerStyle={styles.carouselContent}
+                onTouchStart={pauseHero}
+                onScrollBeginDrag={pauseHero}
+                onScroll={(e) => {
+                  const idx = Math.round(
+                    e.nativeEvent.contentOffset.x / HERO_INTERVAL
+                  );
+                  if (
+                    idx >= 0 &&
+                    idx < recommended.length &&
+                    idx !== activeSlide
+                  ) {
+                    setActiveSlide(idx);
+                  }
+                }}
+                onMomentumScrollEnd={(e) => {
+                  const idx = Math.round(
+                    e.nativeEvent.contentOffset.x / HERO_INTERVAL
+                  );
+                  setActiveSlide(
+                    Math.max(0, Math.min(recommended.length - 1, idx))
+                  );
+                }}
               >
-                <Ionicons
-                  name="location-outline"
-                  size={iconSize(13)}
-                  color={browseMode === 'region' ? '#FFFFFF' : THEME.inkMuted}
-                />
-                <Text
-                  style={[
-                    styles.modeToggleText,
-                    browseMode === 'region' && styles.modeToggleTextActive,
-                  ]}
-                >
-                  지역별
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setBrowseMode('theme')}
-                style={[
-                  styles.modeToggleBtn,
-                  browseMode === 'theme' && styles.modeToggleBtnActive,
-                ]}
-              >
-                <Ionicons
-                  name="color-palette-outline"
-                  size={iconSize(13)}
-                  color={browseMode === 'theme' ? '#FFFFFF' : THEME.inkMuted}
-                />
-                <Text
-                  style={[
-                    styles.modeToggleText,
-                    browseMode === 'theme' && styles.modeToggleTextActive,
-                  ]}
-                >
-                  테마별
-                </Text>
-              </Pressable>
+                {recommended.map((bundle, idx) => {
+                  const c = bundle.course;
+                  const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
+                  const badgeLabel =
+                    RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
+                  return (
+                    <Pressable
+                      key={c.id || idx}
+                      onPress={() => handleOpenCourse(c.id)}
+                      onPressIn={pauseHero}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${c.title} 코스 열기`}
+                      style={({ pressed }) => [
+                        styles.featuredCard,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <ImageBackground
+                        source={{ uri: img }}
+                        style={styles.featuredBg}
+                        imageStyle={styles.featuredBgImage}
+                      >
+                        <PhotoScrim height="72%" />
+                        <View style={styles.featuredContent}>
+                          <View style={styles.popularBadge}>
+                            <Ionicons
+                              name="leaf-outline"
+                              size={14}
+                              color={THEME.onAccent}
+                            />
+                            <Text style={styles.popularBadgeText}>
+                              {badgeLabel}
+                            </Text>
+                          </View>
+                          <View style={styles.featuredBottom}>
+                            <Text style={styles.featuredTitle} numberOfLines={2}>
+                              {c.title}
+                            </Text>
+                            <Text
+                              style={styles.featuredMeta}
+                              numberOfLines={1}
+                            >
+                              {c.region || '대한민국'} · 약{' '}
+                              {c.totalWalkMinutes || 60}분
+                            </Text>
+                          </View>
+                        </View>
+                      </ImageBackground>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {recommended.length > 1 ? (
+                <>
+                  <Pressable
+                    onPress={() => goToSlide(activeSlide - 1)}
+                    disabled={activeSlide === 0}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel="이전 추천 코스"
+                    accessibilityState={{ disabled: activeSlide === 0 }}
+                    style={({ pressed }) => [
+                      styles.sideArrowBtn,
+                      styles.sideArrowLeft,
+                      activeSlide === 0 && styles.carouselNavBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="chevron-back"
+                      size={20}
+                      color={THEME.onPrimary}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => goToSlide(activeSlide + 1)}
+                    disabled={activeSlide >= recommended.length - 1}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel="다음 추천 코스"
+                    accessibilityState={{
+                      disabled: activeSlide >= recommended.length - 1,
+                    }}
+                    style={({ pressed }) => [
+                      styles.sideArrowBtn,
+                      styles.sideArrowRight,
+                      activeSlide >= recommended.length - 1 &&
+                        styles.carouselNavBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="chevron-forward"
+                      size={20}
+                      color={THEME.onPrimary}
+                    />
+                  </Pressable>
+
+                  <View style={styles.dotsRow} pointerEvents="none">
+                    {recommended.map((b, i) => (
+                      <View
+                        key={b.course.id || i}
+                        style={[
+                          styles.dot,
+                          i === activeSlide
+                            ? styles.dotActive
+                            : styles.dotInactive,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                </>
+              ) : null}
             </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.regionScrollContent}
-          >
-            <Pressable
-              onPress={() => router.push('/nearby')}
-              style={styles.nearbyTile}
-            >
-              <Ionicons name="navigate" size={iconSize(22)} color="#FFFFFF" />
-              <Text style={styles.nearbyTileLabel}>지금 여기</Text>
-            </Pressable>
+          {/* 코스 찾기 */}
+          <View style={styles.section}>
+            <View style={styles.sectionPad}>
+              <SectionTitle title="코스 찾기" />
+              <SegmentedControl
+                options={[
+                  { value: 'region', label: '지역별' },
+                  { value: 'theme', label: '테마별' },
+                ]}
+                value={browseMode}
+                onChange={setBrowseMode}
+              />
+            </View>
 
-            {(browseMode === 'region' ? REGION_TILES : THEME_TILES).map(
-              (tile) => (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.regionScrollContent}
+            >
+              <Pressable
+                onPress={() => router.push('/nearby')}
+                accessibilityRole="button"
+                accessibilityLabel="지금 여기, 가까운 문화유산 찾기"
+                style={({ pressed }) => [
+                  styles.nearbyTile,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons name="navigate-outline" size={24} color={THEME.onPrimary} />
+                <Text style={styles.nearbyTileLabel}>지금 여기</Text>
+              </Pressable>
+
+              {tiles.map((tile) => (
                 <Pressable
                   key={tile.key}
                   onPress={() =>
@@ -424,124 +447,271 @@ export default function MainHomeScreen() {
                           : { theme: tile.themeFilter },
                     })
                   }
-                  style={styles.regionTile}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tile.label} 코스 보기`}
+                  style={({ pressed }) => [
+                    styles.regionTile,
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <Image
                     source={tile.image}
                     style={styles.regionImg}
                     resizeMode="cover"
                   />
-                  <View style={styles.regionScrim}>
+                  <PhotoScrim height="70%" />
+                  <View style={styles.regionLabelWrap}>
                     <Text style={styles.regionLabel}>{tile.label}</Text>
                   </View>
-                </Pressable>
-              )
-            )}
-          </ScrollView>
-        </View>
-
-        {/* 1. My Progress & Resume Card */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>내 답사 현황</Text>
-          </View>
-          <View style={styles.statusCard}>
-            <Pressable onPress={() => router.push('/live')} style={styles.resumeRow}>
-              <View style={styles.resumeTextCol}>
-                <Text style={styles.resumeLabel}>진행 중인 코스</Text>
-                <Text style={styles.resumeTitle} numberOfLines={1}>
-                  {activeBundle.course.title}
-                </Text>
-              </View>
-              <View style={styles.resumeBtn}>
-                <Text style={styles.resumeBtnText}>이어하기</Text>
-                <Ionicons name="play" size={iconSize(13)} color="#FFFFFF" />
-              </View>
-            </Pressable>
-            <View style={styles.compactProgressHeader}>
-              <Text style={styles.compactProgressLabel}>답사 진행률</Text>
-              <Text style={styles.compactProgressValue}>{progressPercent}%</Text>
-            </View>
-            <View style={styles.compactProgressTrack}>
-              <View style={[styles.compactProgressFill, { width: `${progressPercent}%` }]} />
-            </View>
-            <View style={styles.statsRow}>
-              <Pressable onPress={() => router.push('/notes')} style={styles.compactStatBox}>
-                <Text style={styles.statNum}>{totalStampsCount}/{totalSpotsCount}</Text>
-                <Text style={styles.statLabel}>스탬프</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push({ pathname: '/explore', params: { status: 'planned' } })} style={styles.compactStatBox}>
-                <Text style={styles.statNum}>{plannedCount}</Text>
-                <Text style={styles.statLabel}>예정</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push({ pathname: '/explore', params: { status: 'completed' } })} style={styles.compactStatBox}>
-                <Text style={styles.statNum}>{completedCount}</Text>
-                <Text style={styles.statLabel}>완주</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        {photoSpots.length > 0 ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>여기 주목</Text>
-              <Ionicons name="camera-outline" size={iconSize(18)} color={THEME.primary} />
-            </View>
-            <ScrollView
-              ref={photoSpotRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              scrollEventThrottle={16}
-              contentContainerStyle={styles.photoSpotScroll}
-              onMomentumScrollEnd={(event) => {
-                setPhotoSpotSlide(Math.round(event.nativeEvent.contentOffset.x / (PHOTO_CARD_WIDTH + 8)));
-              }}
-            >
-              {[...photoSpots, ...photoSpots].map(({ courseTitle, spot }, index) => (
-                <Pressable
-                  key={`${spot.id}-${index}`}
-                  onPress={() => router.push(`/heritage/${spot.id}`)}
-                  style={[styles.photoSpotCard, { width: PHOTO_CARD_WIDTH }]}
-                >
-                  <ImageBackground
-                    source={{ uri: spot.imageUrl || FALLBACK_COURSE_IMAGE }}
-                    style={styles.photoSpotImage}
-                    imageStyle={styles.photoSpotImageStyle}
-                  >
-                    <View style={styles.photoSpotOverlay}>
-                      <Text style={styles.photoSpotLabel}>{photoSpotLabels[index % photoSpotLabels.length]}</Text>
-                      <Text style={styles.photoSpotName} numberOfLines={1}>{spot.name}</Text>
-                      <Text style={styles.photoSpotCourse} numberOfLines={1}>{courseTitle}</Text>
-                    </View>
-                  </ImageBackground>
                 </Pressable>
               ))}
             </ScrollView>
           </View>
-        ) : null}
+
+          {/* 내 답사 현황 */}
+          <View style={styles.section}>
+            <View style={styles.sectionPad}>
+              <SectionTitle title="내 답사 현황" />
+            </View>
+            <View style={styles.statusCard}>
+              <Pressable
+                onPress={() => router.push('/live')}
+                accessibilityRole="button"
+                accessibilityLabel={`진행 중인 코스 ${activeBundle.course.title} 이어하기`}
+                style={({ pressed }) => [
+                  styles.resumeRow,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.resumeTextCol}>
+                  <Text style={styles.resumeLabel}>진행 중인 코스</Text>
+                  <Text style={styles.resumeTitle} numberOfLines={1}>
+                    {activeBundle.course.title}
+                  </Text>
+                </View>
+                <View style={styles.resumeBtn}>
+                  <Text style={styles.resumeBtnText}>이어하기</Text>
+                  <Ionicons name="play" size={14} color={THEME.onPrimary} />
+                </View>
+              </Pressable>
+
+              <View style={styles.progressHeader}>
+                <Text style={styles.progressLabel}>답사 진행률</Text>
+                <Text style={styles.progressValue}>{progressPercent}%</Text>
+              </View>
+              <View
+                style={styles.progressTrack}
+                accessibilityRole="progressbar"
+                accessibilityLabel={`답사 진행률 ${progressPercent}퍼센트`}
+              >
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${progressPercent}%` },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.statsRow}>
+                <Pressable
+                  onPress={() => router.push('/notes')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`스탬프 ${totalStampsCount}개, 내 산책 보기`}
+                  style={({ pressed }) => [
+                    styles.statBox,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.statNum}>
+                    {totalStampsCount}/{totalSpotsCount}
+                  </Text>
+                  <Text style={styles.statLabel}>스탬프</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    router.push({
+                      pathname: '/explore',
+                      params: { status: 'planned' },
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`예정한 코스 ${plannedCount}개 보기`}
+                  style={({ pressed }) => [
+                    styles.statBox,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.statNum}>{plannedCount}</Text>
+                  <Text style={styles.statLabel}>예정</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    router.push({
+                      pathname: '/explore',
+                      params: { status: 'completed' },
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`완주한 코스 ${completedCount}개 보기`}
+                  style={({ pressed }) => [
+                    styles.statBox,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.statNum}>{completedCount}</Text>
+                  <Text style={styles.statLabel}>완주</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+
+          {/* 눈여겨볼 풍경 */}
+          {photoSpots.length > 0 ? (
+            <View style={styles.section}>
+              <View style={styles.sectionPad}>
+                <SectionTitle title="눈여겨볼 풍경" />
+              </View>
+              <ScrollView
+                ref={photoSpotRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                contentContainerStyle={styles.photoSpotScroll}
+                onTouchStart={pausePhotoSpots}
+                onScrollBeginDrag={pausePhotoSpots}
+                onMomentumScrollEnd={(event) => {
+                  setPhotoSpotSlide(
+                    Math.round(
+                      event.nativeEvent.contentOffset.x /
+                        (PHOTO_CARD_WIDTH + PHOTO_GAP)
+                    ) % photoSpots.length
+                  );
+                }}
+              >
+                {[...photoSpots, ...photoSpots].map(
+                  ({ courseTitle, spot }, index) => (
+                    <Pressable
+                      key={`${spot.id}-${index}`}
+                      onPress={() => router.push(`/heritage/${spot.id}`)}
+                      onPressIn={pausePhotoSpots}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${spot.name} 자세히 보기`}
+                      style={({ pressed }) => [
+                        styles.photoSpotCard,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <ImageBackground
+                        source={{
+                          uri: spot.imageUrl || FALLBACK_COURSE_IMAGE,
+                        }}
+                        style={styles.photoSpotImage}
+                        imageStyle={styles.photoSpotImageStyle}
+                      >
+                        <PhotoScrim height="78%" />
+                        <View style={styles.photoSpotOverlay}>
+                          <View style={styles.photoSpotBadge}>
+                            <Ionicons
+                              name="camera-outline"
+                              size={13}
+                              color={THEME.onAccent}
+                            />
+                            <Text style={styles.photoSpotLabel}>
+                              {
+                                PHOTO_SPOT_LABELS[
+                                  index % PHOTO_SPOT_LABELS.length
+                                ]
+                              }
+                            </Text>
+                          </View>
+                          <Text style={styles.photoSpotName} numberOfLines={1}>
+                            {spot.name}
+                          </Text>
+                          <Text
+                            style={styles.photoSpotCourse}
+                            numberOfLines={1}
+                          >
+                            {courseTitle}
+                          </Text>
+                        </View>
+                      </ImageBackground>
+                    </Pressable>
+                  )
+                )}
+              </ScrollView>
+              {/* 자동 넘김 위치 표시 (읽기 전용) */}
+              <View style={styles.photoDotsRow} pointerEvents="none">
+                {photoSpots.map((entry, i) => (
+                  <View
+                    key={entry.spot.id}
+                    style={[
+                      styles.photoDot,
+                      i === photoSpotSlide && styles.photoDotActive,
+                    ]}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
 
-      {/* Bottom 3-Tab Bar matching (tabs)/_layout */}
+      {/* 하단 탭바: (tabs) 체계와 이름·아이콘 통일 (홈/투어 플레이/답사 코스/내 산책) */}
       <View style={styles.bottomTabBar}>
-        <Pressable style={styles.bottomTabItem}>
-          <Ionicons name="home" size={iconSize(22)} color={THEME.primary} />
+        <Pressable
+          onPress={() =>
+            mainScrollRef.current?.scrollTo({ y: 0, animated: true })
+          }
+          accessibilityRole="tab"
+          accessibilityLabel="홈"
+          accessibilityState={{ selected: true }}
+          style={({ pressed }) => [
+            styles.bottomTabItem,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="home" size={23} color={THEME.primary} />
           <Text style={[styles.bottomTabLabel, styles.bottomTabLabelActive]}>
             홈
           </Text>
         </Pressable>
         <Pressable
           onPress={() => router.push('/live')}
-          style={styles.bottomTabItem}
+          accessibilityRole="tab"
+          accessibilityLabel="투어 플레이"
+          accessibilityState={{ selected: false }}
+          style={({ pressed }) => [
+            styles.bottomTabItem,
+            pressed && styles.pressed,
+          ]}
         >
-          <Ionicons name="compass-outline" size={iconSize(22)} color={THEME.inkLight} />
+          <Ionicons name="compass-outline" size={23} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>투어 플레이</Text>
         </Pressable>
         <Pressable
-          onPress={() => router.push('/notes')}
-          style={styles.bottomTabItem}
+          onPress={() => router.push('/course')}
+          accessibilityRole="tab"
+          accessibilityLabel="답사 코스"
+          accessibilityState={{ selected: false }}
+          style={({ pressed }) => [
+            styles.bottomTabItem,
+            pressed && styles.pressed,
+          ]}
         >
-          <Ionicons name="journal-outline" size={iconSize(22)} color={THEME.inkLight} />
+          <Ionicons name="map-outline" size={22} color={THEME.inkLight} />
+          <Text style={styles.bottomTabLabel}>답사 코스</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/notes')}
+          accessibilityRole="tab"
+          accessibilityLabel="내 산책"
+          accessibilityState={{ selected: false }}
+          style={({ pressed }) => [
+            styles.bottomTabItem,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="journal-outline" size={22} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>내 산책</Text>
         </Pressable>
       </View>
@@ -550,357 +720,164 @@ export default function MainHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: THEME.bg,
-  },
-  screen: {
-    flex: 1,
-    backgroundColor: THEME.bg,
-  },
-  content: {
-    paddingBottom: 28,
-  },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  safeArea: { flex: 1, backgroundColor: THEME.bg },
+  screen: { flex: 1, backgroundColor: THEME.bg },
+  content: { paddingBottom: SPACE.xxl, alignItems: 'center' },
+  inner: { width: '100%', maxWidth: 640 },
   topHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 34,
-    paddingBottom: 14,
-    backgroundColor: 'transparent',
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.md,
+    gap: SPACE.xs,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  brandIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.78)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  sealMark: {
+    width: 10,
+    height: 10,
+    borderRadius: RADIUS.sm,
+    backgroundColor: THEME.accent,
   },
   brandTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-    letterSpacing: -0.4,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerIconBtn: {
-    padding: 4,
-  },
-  gpsHeaderChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  gpsHeaderText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    ...TYPE.display,
+    fontFamily: FONT.serif,
     color: THEME.ink,
   },
-  section: {
-    marginTop: 14,
-    gap: 12,
-  },
+  brandSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   dataErrorCard: {
-    marginHorizontal: 18,
-    marginTop: 14,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: '#FFF4EE',
+    marginHorizontal: SPACE.lg,
+    marginBottom: SPACE.lg,
+    padding: SPACE.lg,
+    borderRadius: RADIUS.lg,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: '#E8B39D',
+    borderColor: THEME.border,
     flexDirection: 'row',
-    gap: 10,
+    gap: SPACE.md,
   },
   dataErrorIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#FFE2D5',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dataErrorBody: {
-    flex: 1,
-    gap: 6,
-  },
+  dataErrorBody: { flex: 1, gap: SPACE.sm },
   dataErrorTitle: {
-    color: '#7D351F',
-    fontSize: 14,
-    fontWeight: '800',
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    color: THEME.ink,
   },
   dataErrorMessage: {
-    color: '#7D351F',
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  dataErrorRetry: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#9E472A',
-  },
-  dataErrorRetryText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  sectionHeader: {
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#1F2421',
-    letterSpacing: -0.3,
-  },
-  moreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  moreText: {
-    fontSize: 13,
-    fontWeight: '600',
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
-  modeToggleRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  modeToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  modeToggleBtnActive: {
-    backgroundColor: '#2E4739',
-    borderColor: '#2E4739',
-  },
-  modeToggleText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  modeToggleTextActive: {
-    color: '#FFFFFF',
-  },
+  dataErrorRetry: { alignSelf: 'flex-start' },
+  heroSection: { marginBottom: SPACE.xl },
+  carouselFrameWrap: { position: 'relative' },
   carouselContent: {
-    paddingHorizontal: 18,
-    gap: 12,
-  },
-  carouselNavRow: {
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-  },
-  carouselNavBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: THEME.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  carouselNavBtnDisabled: {
-    opacity: 0.45,
-  },
-  carouselDots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  carouselDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#D0C9BC',
-  },
-  carouselDotActive: {
-    width: 18,
-    backgroundColor: '#2E4739',
+    paddingHorizontal: SPACE.lg,
+    gap: HERO_GAP,
   },
   featuredCard: {
-    borderRadius: 0,
-    overflow: 'hidden',
+    width: HERO_WIDTH,
     height: HERO_HEIGHT,
+    borderRadius: RADIUS.lg,
+    overflow: 'hidden',
+    backgroundColor: THEME.cardWarm,
+    ...SHADOW.card,
   },
-  featuredBg: {
+  featuredBg: { flex: 1, position: 'relative' },
+  featuredBgImage: { resizeMode: 'cover' },
+  featuredContent: {
     flex: 1,
-  },
-  featuredBgImage: {
-    resizeMode: 'cover',
-  },
-  featuredScrim: {
-    flex: 1,
-    padding: Math.round(16 * UI_SCALE),
+    padding: SPACE.lg,
     justifyContent: 'space-between',
-    backgroundColor: 'transparent',
   },
   popularBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#C89B3C',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
+    backgroundColor: THEME.accent,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.pill,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: SPACE.xs,
   },
   popularBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  featuredTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 8,
-  },
-  previewBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(27, 67, 50, 0.68)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
-  previewBtnActive: {
-    backgroundColor: '#9E472A',
-  },
-  previewBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  subtitleBox: {
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  subtitleText: {
-    color: '#FAF8F5',
-    fontSize: 12,
-    lineHeight: 17,
+    ...TYPE.caption,
     fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onAccent,
   },
-  featuredBottom: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  featuredTextCol: {
-    flex: 1,
-    gap: 4,
-  },
+  featuredBottom: { gap: SPACE.xs, paddingBottom: SPACE.md },
   featuredTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    ...TYPE.display,
+    fontFamily: FONT.serif,
+    color: THEME.onPrimary,
   },
-  featuredSub: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
-  },
-  featuredMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-    flexWrap: 'wrap',
-  },
-  featuredMetaText: {
-    fontSize: 11.5,
-    color: '#E6ECE8',
+  featuredMeta: {
+    ...TYPE.body,
     fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
-  featuredMetaSep: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 11,
-  },
-  featuredArrowBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+  sideArrowBtn: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  regionScrollContent: {
-    paddingHorizontal: 18,
-    gap: 10,
+  sideArrowLeft: { left: SPACE.xl },
+  sideArrowRight: { right: SPACE.xl },
+  carouselNavBtnDisabled: { opacity: 0.35 },
+  dotsRow: {
+    position: 'absolute',
+    bottom: SPACE.sm,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: SPACE.xs + 2,
   },
+  dot: { height: 6, borderRadius: RADIUS.pill },
+  dotActive: { width: 16, backgroundColor: THEME.onPrimary },
+  dotInactive: { width: 6, backgroundColor: THEME.onPrimary, opacity: 0.45 },
+  section: { marginBottom: SPACE.xl, gap: SPACE.md },
+  sectionPad: { paddingHorizontal: SPACE.lg },
+  regionScrollContent: { paddingHorizontal: SPACE.lg, gap: SPACE.md },
   nearbyTile: {
-    width: 82,
-    height: 92,
-    borderRadius: 14,
-    backgroundColor: '#2E4739',
+    width: 88,
+    height: 104,
+    borderRadius: RADIUS.lg,
+    backgroundColor: THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: SPACE.sm,
+    ...SHADOW.card,
   },
   nearbyTileLabel: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
+    ...TYPE.body,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
   regionTile: {
-    width: 82,
-    height: 92,
-    borderRadius: 14,
+    width: 88,
+    height: 104,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#D6D0C4',
+    backgroundColor: THEME.cardWarm,
+    ...SHADOW.card,
   },
   regionImg: {
     position: 'absolute',
@@ -911,314 +888,194 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  regionScrim: {
+  regionLabelWrap: {
     position: 'absolute',
-    top: 0,
+    left: 0,
     right: 0,
     bottom: 0,
-    left: 0,
-    backgroundColor: 'transparent',
-    justifyContent: 'flex-end',
     alignItems: 'center',
-    paddingBottom: 8,
+    paddingBottom: SPACE.sm,
+    paddingHorizontal: SPACE.xs,
   },
   regionLabel: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
+    ...TYPE.body,
+    fontWeight: '600',
+    fontFamily: FONT.serif,
+    color: THEME.onPrimary,
+    textAlign: 'center',
   },
   statusCard: {
-    marginHorizontal: 18,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 12,
+    marginHorizontal: SPACE.lg,
+    backgroundColor: THEME.card,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.lg,
     borderWidth: 1,
     borderColor: THEME.border,
-    gap: 7,
-  },
-  compactProgressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  compactProgressLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  compactProgressValue: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: THEME.primary,
-  },
-  compactProgressTrack: {
-    height: 5,
-    borderRadius: 999,
-    backgroundColor: THEME.primarySoft,
-    overflow: 'hidden',
-  },
-  compactProgressFill: {
-    height: '100%',
-    borderRadius: 999,
-    backgroundColor: THEME.primary,
+    gap: SPACE.md,
+    ...SHADOW.card,
   },
   resumeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: SPACE.md,
+    minHeight: 48,
   },
-  resumeTextCol: {
-    flex: 1,
-    gap: 2,
-  },
+  resumeTextCol: { flex: 1, gap: SPACE.xs },
   resumeLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.primary,
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
   },
   resumeTitle: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#1F2421',
-  },
-  resumeSub: {
-    fontSize: 12,
-    color: THEME.inkMuted,
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    color: THEME.ink,
   },
   resumeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#2E4739',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
+    gap: SPACE.xs,
+    backgroundColor: THEME.primary,
+    paddingHorizontal: SPACE.md,
+    minHeight: 44,
+    borderRadius: RADIUS.md,
   },
   resumeBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  compactStatBox: {
-    flex: 1,
-    backgroundColor: '#FAF8F3',
-    borderRadius: 10,
-    paddingVertical: 6,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: '#FAF8F3',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  statNum: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#2E4739',
-  },
-  statLabel: {
-    fontSize: 11,
+    ...TYPE.body,
     fontWeight: '600',
-    color: THEME.inkMuted,
-    marginTop: 2,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
-  dailyCard: {
-    marginHorizontal: 18,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: THEME.border,
+  progressHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
   },
-  dailyThumb: {
-    width: 72,
-    height: 72,
-    borderRadius: 12,
-    overflow: 'hidden',
+  progressLabel: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
-  dailyThumbImg: {
-    resizeMode: 'cover',
-  },
-  dailyInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  dailyCourse: {
-    fontSize: 11,
-    fontWeight: '700',
+  progressValue: {
+    ...TYPE.record,
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
-  dailyTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#1F2421',
+  progressTrack: {
+    height: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primarySoft,
+    overflow: 'hidden',
   },
-  dailySummary: {
-    fontSize: 12,
-    lineHeight: 17,
+  progressFill: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primary,
+  },
+  statsRow: { flexDirection: 'row', gap: SPACE.sm },
+  statBox: {
+    flex: 1,
+    minHeight: 56,
+    backgroundColor: THEME.bg,
+    borderRadius: RADIUS.md,
+    paddingVertical: SPACE.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    gap: SPACE.xs,
+  },
+  statNum: {
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.primary,
+  },
+  statLabel: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
-  photoSpotScroll: {
-    paddingHorizontal: 18,
-    gap: 8,
-  },
+  photoSpotScroll: { paddingHorizontal: SPACE.lg, gap: PHOTO_GAP },
   photoSpotCard: {
-    height: 100,
-    borderRadius: 16,
+    width: PHOTO_CARD_WIDTH,
+    height: 132,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
-    backgroundColor: '#D6D0C4',
+    backgroundColor: THEME.cardWarm,
+    ...SHADOW.card,
   },
-  photoSpotImage: {
-    flex: 1,
-  },
-  photoSpotImageStyle: {
-    resizeMode: 'cover',
-  },
+  photoSpotImage: { flex: 1, position: 'relative' },
+  photoSpotImageStyle: { resizeMode: 'cover' },
   photoSpotOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    padding: 12,
-    backgroundColor: 'transparent',
+    padding: SPACE.md,
+    gap: SPACE.xs,
+  },
+  photoSpotBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    backgroundColor: THEME.accent,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    marginBottom: SPACE.xs,
   },
   photoSpotLabel: {
-    alignSelf: 'flex-start',
-    color: '#FFFFFF',
-    backgroundColor: 'rgba(15,23,42,0.72)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    fontSize: 9,
-    fontWeight: '800',
-    marginBottom: 6,
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onAccent,
   },
   photoSpotName: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
+    color: THEME.onPrimary,
   },
   photoSpotCourse: {
-    color: 'rgba(255,255,255,0.82)',
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 3,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
-  featuredMetaSimple: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
-    fontWeight: '600',
-  },
-  overlayNavRow: {
+  photoDotsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    alignSelf: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    marginTop: 6,
+    alignItems: 'center',
+    gap: SPACE.xs + 2,
   },
-  overlayNavBtn: {
-    padding: 2,
-  },
-  overlayDot: {
+  photoDot: {
     width: 6,
     height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.45)',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.border,
   },
-  overlayDotActive: {
-    width: 16,
-    backgroundColor: '#FFFFFF',
-  },
-  carouselFrameWrap: {
-    position: 'relative',
-    marginHorizontal: 0,
-    borderRadius: 0,
-    overflow: 'hidden',
-  },
-  featuredBottomGradient: {
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 14,
-    gap: 2,
-  },
-  sideArrowBtn: {
-    position: 'absolute',
-    top: '50%',
-    marginTop: -16,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sideArrowLeft: {
-    left: 10,
-  },
-  sideArrowRight: {
-    right: 10,
-  },
-  minimalDotsRow: {
-    position: 'absolute',
-    bottom: 8,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 5,
-  },
-  minimalDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.45)',
-  },
-  minimalDotActive: {
-    width: 14,
-    backgroundColor: '#FFFFFF',
-  },
+  photoDotActive: { width: 16, backgroundColor: THEME.primary },
   bottomTabBar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: THEME.card,
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    height: 58,
-    paddingBottom: 4,
-    paddingTop: 4,
-    marginBottom: 2,
+    height: 62,
+    paddingBottom: SPACE.sm,
+    paddingTop: SPACE.xs + 2,
   },
   bottomTabItem: {
     flex: 1,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
   bottomTabLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkLight,
   },
-  bottomTabLabelActive: {
-    color: THEME.primary,
-  },
+  bottomTabLabelActive: { fontWeight: '600', color: THEME.primary },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { PERSONA_META, THEME } from '@/constants/theme';
+import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { DocentPersona, HeritagePoint } from '@/types/heritage';
@@ -23,18 +23,18 @@ export function AudioGuideBar({
   onToggleSpeak,
   onCycleRate,
 }: AudioGuideBarProps) {
-  const { speechError, audioLoadingId, narrationSource, geminiApiKey } = useDocent();
+  const { speechError, audioLoadingId, narrationSource } = useDocent();
   const isLoading = audioLoadingId === heritage.id;
   const active = isSpeaking || isLoading;
   const isCached = isGeminiSpeechCached(heritage.id, persona);
   const script = heritage.scripts[persona];
 
   const statusText = isLoading
-    ? '✨ AI 성우 나레이션 생성 중...'
+    ? 'AI 성우 나레이션을 만들고 있어요'
     : isSpeaking
       ? narrationSource === 'ai'
-        ? '✨ AI 성우 나레이션 재생 중'
-        : '🔊 기기 음성(TTS) 재생 중'
+        ? 'AI 성우 나레이션 재생 중'
+        : '기기 음성으로 재생 중'
       : script.title;
 
   return (
@@ -42,15 +42,17 @@ export function AudioGuideBar({
       <View style={styles.container}>
         <Pressable
           onPress={onToggleSpeak}
-          style={[styles.playButton, active && styles.stopButton]}
+          accessibilityRole="button"
+          accessibilityLabel={isLoading ? '나레이션 생성 취소' : isSpeaking ? '음성 멈추기' : '도슨트 듣기'}
+          style={({ pressed }) => [styles.playButton, active && styles.stopButton, pressed && styles.pressed]}
         >
           {isLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={THEME.onPrimary} />
           ) : (
             <Ionicons
               name={isSpeaking ? 'stop' : 'play'}
               size={18}
-              color="#FFFFFF"
+              color={THEME.onPrimary}
             />
           )}
           <Text style={styles.playText}>
@@ -74,16 +76,16 @@ export function AudioGuideBar({
           </Text>
         </View>
 
-        <Pressable onPress={onCycleRate} style={styles.ratePill}>
+        <Pressable
+          onPress={onCycleRate}
+          accessibilityRole="button"
+          accessibilityLabel={`재생 속도 ${speechRate.toFixed(1)}배, 눌러서 변경`}
+          style={({ pressed }) => [styles.ratePill, pressed && styles.pressed]}
+        >
           <Text style={styles.rateText}>{speechRate.toFixed(1)}x</Text>
         </Pressable>
       </View>
 
-      {!geminiApiKey.trim() && !speechError ? (
-        <Text style={styles.tipText}>
-          💡 [기록·설정]에 Gemini API 키를 입력하면 자연스러운 AI 성우 나레이션으로 들을 수 있습니다.
-        </Text>
-      ) : null}
 
       {speechError ? (
         <Text style={styles.errorText}>{speechError}</Text>
@@ -93,86 +95,52 @@ export function AudioGuideBar({
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    gap: 6,
-  },
+  wrapper: { gap: SPACE.sm },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: SPACE.md,
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
-    borderRadius: 16,
-    padding: 10,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.md,
   },
   playButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: SPACE.sm,
     backgroundColor: THEME.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
+    minHeight: 48,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.md,
   },
-  stopButton: {
-    backgroundColor: THEME.accent,
-  },
-  playText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  meta: {
-    flex: 1,
-  },
-  metaTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
+  stopButton: { backgroundColor: THEME.accent },
+  playText: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.onPrimary },
+  meta: { flex: 1, gap: 2 },
+  metaTopRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   cachedPill: {
     backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
   },
-  cachedPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: THEME.primary,
-  },
-  metaTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
-  metaSub: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-    marginTop: 2,
-  },
+  cachedPillText: { ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.primary },
+  metaTitle: { ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.primary },
+  metaSub: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   ratePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    minWidth: 52,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.card,
     borderWidth: 1,
     borderColor: THEME.border,
   },
-  rateText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.ink,
-  },
-  tipText: {
-    fontSize: 11,
-    color: THEME.inkMuted,
-    paddingHorizontal: 4,
-  },
-  errorText: {
-    fontSize: 12,
-    color: THEME.danger,
-    paddingHorizontal: 4,
-  },
+  rateText: { ...TYPE.record, fontFamily: FONT.serif, color: THEME.ink },
+  errorText: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.danger, paddingHorizontal: SPACE.xs },
 });

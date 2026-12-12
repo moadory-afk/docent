@@ -1,13 +1,30 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { THEME } from '@/constants/theme';
+import { FONT, THEME } from '@/constants/theme';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
 
+function useWebFonts() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (document.getElementById('field-note-fonts')) return;
+    const style = document.createElement('style');
+    style.id = 'field-note-fonts';
+    style.textContent = `
+      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+      @import url('https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css');
+      @import url('https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap');
+      body, input, textarea, button { font-family: ${FONT.sans}; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+    `;
+    document.head.appendChild(style);
+  }, []);
+}
+
 export default function RootLayout() {
+  useWebFonts();
   const content = (
     <SafeAreaProvider>
       <DocentProvider>
@@ -16,7 +33,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: THEME.bg },
             headerTintColor: THEME.ink,
-            headerTitleStyle: { fontWeight: '700' },
+            headerTitleStyle: { fontWeight: '700', fontFamily: FONT.serif, color: THEME.ink },
             contentStyle: { backgroundColor: THEME.bg },
           }}
         >
@@ -71,7 +88,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   webOuter: {
     flex: 1,
-    backgroundColor: '#E5DFD3',
+    backgroundColor: '#E9E1CF',
     alignItems: 'center',
   },
   webMobileFrame: {

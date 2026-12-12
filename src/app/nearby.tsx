@@ -9,14 +9,17 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { HeritageMap } from '@/components/HeritageMap';
-import { THEME } from '@/constants/theme';
+import { Card, Chip, EmptyState } from '@/components/ui';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 
-const COLLAPSED_HEIGHT = 104;
+// 핸들(44) + 탭(48) 터치 타깃을 담는 접힌 높이
+const COLLAPSED_HEIGHT = 124;
 const EXPANDED_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
 
 export default function NearbyHeritageScreen() {
@@ -177,8 +180,58 @@ export default function NearbyHeritageScreen() {
     setTab('spots');
   };
 
+  const gpsActive = locationMode === 'gps' && gpsStatus === 'active';
+  const gpsLabel =
+    locationMode === 'gps'
+      ? gpsActive
+        ? '실시간 GPS 추적 중'
+        : 'GPS 위치 확인 중…'
+      : '가상 답사 위치';
+
   return (
     <View style={styles.screen}>
+      {/* 스택 헤더와 플로팅 GPS 바가 겹치던 2중 상단 바를 하나로 합친다 */}
+      <Stack.Screen options={{ headerShown: false }} />
+      <SafeAreaView edges={['top']} style={styles.headerSafe}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.navigate('/')
+            }
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="뒤로 가기"
+          >
+            <Ionicons name="arrow-back" size={22} color={THEME.ink} />
+          </Pressable>
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              지금 당신 곁에 문화유산
+            </Text>
+            <View style={styles.gpsRow}>
+              <Ionicons
+                name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
+                size={14}
+                color={gpsActive ? THEME.primary : THEME.accent}
+              />
+              <Text
+                style={[styles.gpsText, gpsActive && styles.gpsTextActive]}
+                accessibilityLiveRegion="polite"
+              >
+                {gpsLabel}
+              </Text>
+            </View>
+          </View>
+          <Chip
+            label={locationMode === 'gps' ? '가상 모드' : 'GPS 켜기'}
+            icon={locationMode === 'gps' ? 'footsteps-outline' : 'navigate-outline'}
+            onPress={() =>
+              setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
+            }
+          />
+        </View>
+      </SafeAreaView>
+
       {/* Full-screen Interactive Map */}
       <View style={styles.mapWrap}>
         <HeritageMap
@@ -202,42 +255,16 @@ export default function NearbyHeritageScreen() {
               setSelectedCourseId(null);
               setTab('courses');
             }}
-            style={styles.backAllBtn}
+            style={({ pressed }) => [styles.backAllBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`전체 코스 보기, 현재 ${selectedBundle.course.title} 선택됨`}
           >
-            <Ionicons name="arrow-back" size={14} color="#FFFFFF" />
-            <Text style={styles.backAllText}>
+            <Ionicons name="arrow-back" size={16} color={THEME.onPrimary} />
+            <Text style={styles.backAllText} numberOfLines={1}>
               전체 코스 보기 · {selectedBundle.course.title}
             </Text>
           </Pressable>
         ) : null}
-
-        {/* Floating GPS Status Pill */}
-        <View style={styles.floatingTopBar}>
-          <View style={styles.gpsInfo}>
-            <Ionicons
-              name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
-              size={14}
-              color={THEME.primary}
-            />
-            <Text style={styles.gpsText}>
-              {locationMode === 'gps'
-                ? gpsStatus === 'active'
-                  ? '실시간 GPS 추적 중'
-                  : 'GPS 위치 확인 중...'
-                : '가상 답사 위치'}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() =>
-              setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
-            }
-            style={styles.modeBtn}
-          >
-            <Text style={styles.modeBtnText}>
-              {locationMode === 'gps' ? '가상 모드' : 'GPS 켜기'}
-            </Text>
-          </Pressable>
-        </View>
       </View>
 
       {/* Swipe-up Bottom Sheet */}
@@ -245,7 +272,10 @@ export default function NearbyHeritageScreen() {
         <View {...panResponder.panHandlers} style={styles.sheetHeader}>
           <Pressable
             onPress={() => animateSheet(!expanded)}
-            style={styles.handleTouch}
+            style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? '주변 목록 접기' : '주변 목록 펼치기'}
+            accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
             <Text style={styles.swipeHint}>
@@ -255,13 +285,20 @@ export default function NearbyHeritageScreen() {
             </Text>
           </Pressable>
 
-          <View style={styles.tabRow}>
+          <View style={styles.tabRow} accessibilityRole="tablist">
             <Pressable
               onPress={() => {
                 setTab('courses');
                 if (!expanded) animateSheet(true);
               }}
-              style={[styles.tabBtn, tab === 'courses' && styles.tabBtnActive]}
+              style={({ pressed }) => [
+                styles.tabBtn,
+                tab === 'courses' && styles.tabBtnActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="tab"
+              accessibilityLabel={`주변 코스 ${sortedCourses.length}개`}
+              accessibilityState={{ selected: tab === 'courses' }}
             >
               <Text
                 style={[
@@ -277,7 +314,14 @@ export default function NearbyHeritageScreen() {
                 setTab('spots');
                 if (!expanded) animateSheet(true);
               }}
-              style={[styles.tabBtn, tab === 'spots' && styles.tabBtnActive]}
+              style={({ pressed }) => [
+                styles.tabBtn,
+                tab === 'spots' && styles.tabBtnActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="tab"
+              accessibilityLabel={`주변 스팟 ${sortedSpots.length}개`}
+              accessibilityState={{ selected: tab === 'spots' }}
             >
               <Text
                 style={[
@@ -296,14 +340,16 @@ export default function NearbyHeritageScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         >
-          {tab === 'courses'
-            ? sortedCourses.map(({ bundle, distanceMeters }) => (
-                <Pressable
+          {tab === 'courses' ? (
+            sortedCourses.length > 0 ? (
+              sortedCourses.map(({ bundle, distanceMeters }) => (
+                <Card
                   key={bundle.course.id}
                   onPress={() => {
                     selectCourse(bundle.course.id);
                     router.push('/live');
                   }}
+                  accessibilityLabel={`${bundle.course.title}, ${formatDistance(distanceMeters)}, 눌러서 답사 시작`}
                   style={styles.card}
                 >
                   <View style={styles.cardMain}>
@@ -317,29 +363,45 @@ export default function NearbyHeritageScreen() {
                       {formatDistance(distanceMeters)}
                     </Text>
                   </View>
-                </Pressable>
+                </Card>
               ))
-            : sortedSpots.map(
-                ({ courseId, courseTitle, spot, distanceMeters }) => (
-                  <Pressable
-                    key={`${courseId}:${spot.id}`}
-                    onPress={() => router.push(`/heritage/${spot.id}`)}
-                    style={styles.card}
-                  >
-                    <View style={styles.cardMain}>
-                      <Text style={styles.cardTitle}>{spot.name}</Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {courseTitle}
-                      </Text>
-                    </View>
-                    <View style={styles.distBadge}>
-                      <Text style={styles.distText}>
-                        {formatDistance(distanceMeters)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                )
-              )}
+            ) : (
+              <EmptyState
+                icon="map-outline"
+                title="주변 코스 없음"
+                message="아직 등록된 답사 코스가 없습니다."
+              />
+            )
+          ) : sortedSpots.length > 0 ? (
+            sortedSpots.map(
+              ({ courseId, courseTitle, spot, distanceMeters }) => (
+                <Card
+                  key={`${courseId}:${spot.id}`}
+                  onPress={() => router.push(`/heritage/${spot.id}`)}
+                  accessibilityLabel={`${spot.name}, ${formatDistance(distanceMeters)}, 해설 보기`}
+                  style={styles.card}
+                >
+                  <View style={styles.cardMain}>
+                    <Text style={styles.cardTitle}>{spot.name}</Text>
+                    <Text style={styles.cardSub} numberOfLines={1}>
+                      {courseTitle}
+                    </Text>
+                  </View>
+                  <View style={styles.distBadge}>
+                    <Text style={styles.distText}>
+                      {formatDistance(distanceMeters)}
+                    </Text>
+                  </View>
+                </Card>
+              )
+            )
+          ) : (
+            <EmptyState
+              icon="leaf-outline"
+              title="주변 스팟 없음"
+              message="아직 등록된 문화유산 스팟이 없습니다."
+            />
+          )}
         </ScrollView>
       </Animated.View>
     </View>
@@ -351,168 +413,172 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.bg,
   },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  headerSafe: {
+    backgroundColor: THEME.card,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitleCol: {
+    flex: 1,
+    gap: 2,
+  },
+  headerTitle: {
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
+    color: THEME.ink,
+  },
+  gpsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+  },
+  // GPS 확인 중/가상 = 테라코타(진행), 추적 중 = 딥그린(완료·활성)
+  gpsText: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
+  },
+  gpsTextActive: {
+    color: THEME.primary,
+  },
   mapWrap: {
     flex: 1,
     position: 'relative',
   },
-  floatingTopBar: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 54,
-    zIndex: 1000,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  gpsInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gpsText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: THEME.ink,
-  },
-  modeBtn: {
-    backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  modeBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
   backAllBtn: {
     position: 'absolute',
-    top: 58,
-    left: 12,
+    top: SPACE.md,
+    left: SPACE.md,
     zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
     backgroundColor: THEME.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    maxWidth: '80%',
+    minHeight: 44,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.pill,
+    maxWidth: '85%',
+    ...SHADOW.floating,
   },
   backAllText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    flexShrink: 1,
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: THEME.card,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
     borderTopWidth: 1,
     borderColor: THEME.border,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 10,
     overflow: 'hidden',
+    ...SHADOW.floating,
   },
   sheetHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 10,
-    gap: 8,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.xs,
+    paddingBottom: SPACE.md,
+    gap: SPACE.xs,
+    backgroundColor: THEME.card,
   },
   handleTouch: {
+    minHeight: 44,
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 2,
+    justifyContent: 'center',
+    gap: SPACE.xs,
   },
   handleBar: {
     width: 40,
     height: 4,
-    borderRadius: 2,
-    backgroundColor: '#D0C9BC',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.border,
   },
   swipeHint: {
-    fontSize: 11,
-    fontWeight: '600',
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
   tabRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: SPACE.xs,
+    backgroundColor: THEME.cardWarm,
+    borderRadius: RADIUS.pill,
+    padding: SPACE.xs,
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 11,
-    backgroundColor: THEME.bg,
-    borderWidth: 1,
-    borderColor: THEME.border,
+    minHeight: 44,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.md,
   },
   tabBtnActive: {
     backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
   },
   tabText: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: THEME.onPrimary,
   },
   listScroll: {
     flex: 1,
   },
   listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 9,
+    paddingHorizontal: SPACE.lg,
+    paddingBottom: SPACE.xl,
+    gap: SPACE.md,
   },
   card: {
-    backgroundColor: THEME.bg,
-    borderRadius: 14,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: THEME.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: SPACE.md,
+    minHeight: 64,
   },
   cardMain: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   cardTitle: {
-    fontSize: 14.5,
-    fontWeight: '800',
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
     color: THEME.ink,
   },
   cardSub: {
-    fontSize: 12,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
   distBadge: {
     backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.pill,
   },
   distText: {
-    fontSize: 12,
-    fontWeight: '800',
+    ...TYPE.record,
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
 });

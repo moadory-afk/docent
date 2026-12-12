@@ -11,33 +11,119 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
-import {
-  AudioEqualizer,
-  BouncyPressable,
-  StaggerCard,
-} from '@/components/BouncyMotion';
-import { THEME } from '@/constants/theme';
+import { AudioEqualizer, StaggerCard } from '@/components/BouncyMotion';
+import { Chip, EmptyState, SegmentedControl } from '@/components/ui';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
-import { CourseRegionCategory, CourseTheme } from '@/types/heritage';
+import type {
+  CourseInfo,
+  CourseRegionCategory,
+  CourseTheme,
+} from '@/types/heritage';
 
 type CourseStatusFilter = 'all' | 'planned' | 'in_progress' | 'completed';
-type ConceptFilter =
-  | '전체'
-  | '🔥 요즘 급발진 핫플'
-  | '👑 남들도 다 걸어본 길'
-  | '🍂 지금 이 바람에 딱'
-  | '🧭 꼬마 탐험대'
-  | '✈️ 여권 없이 세계산책';
+// 기존 '컨셉' 칩은 코스 데이터에 대응 필드가 없어 실제로 거르지 못했다.
+// 실제 필드인 difficulty(걷는 강도)로 바꿔 목록을 거르게 연결한다.
+type DifficultyFilter = '전체' | CourseInfo['difficulty'];
 
-const CONCEPT_FILTERS: ConceptFilter[] = [
+const DIFFICULTY_FILTERS: DifficultyFilter[] = [
   '전체',
-  '🔥 요즘 급발진 핫플',
-  '👑 남들도 다 걸어본 길',
-  '🍂 지금 이 바람에 딱',
-  '🧭 꼬마 탐험대',
-  '✈️ 여권 없이 세계산책',
+  '가벼운 산책',
+  '보통 답사',
+  '심화 코스',
 ];
+
+/**
+ * 지역 분류 정규화.
+ * 홈 타일은 '경상'처럼 표준 분류를 넘기는데, 코스 데이터의
+ * regionCategory에는 '부산·경상'·'경주·신라'·'경상도' 같은 비표준 값이나
+ * '기타'가 들어 있어 단순 일치 비교로는 경상 코스가 0건이 됐다.
+ * 표준 분류가 아니면 region·제목의 지명으로 표준 분류를추정한다.
+ */
+const REGION_ALIASES: [CourseRegionCategory, string[]][] = [
+  [
+    '경상',
+    [
+      '경상',
+      '부산',
+      '경주',
+      '대구',
+      '울산',
+      '경북',
+      '경남',
+      '신라',
+      '안동',
+      '포항',
+      '진주',
+      '통영',
+      '합천',
+      '영주',
+      '김해',
+      '밀양',
+    ],
+  ],
+  ['서울·경기', ['서울', '경기', '인천', '수원', '강화', '파주', '남양주', '성남']],
+  [
+    '전라',
+    ['전라', '광주', '전남', '전북', '순천', '전주', '해남', '담양', '보성', '승주', '익산'],
+  ],
+  ['충청', ['충청', '대전', '세종', '충남', '충북', '공주', '부여', '청주', '보은']],
+  ['강원·제주', ['강원', '제주', '강릉', '속초', '춘천', '원주']],
+];
+
+const THEME_ALIASES: [CourseTheme, string[]][] = [
+  ['산사·불교', ['산사', '불교', '사찰', '절']],
+  ['고궁·왕실', ['고궁', '왕실', '궁궐', '궁']],
+  ['서원·유교', ['서원', '유교', '향교']],
+  ['성곽·마을', ['성곽', '마을', '읍성', '산성']],
+];
+
+function normalizeRegionCategory(
+  rawCategory: string | undefined,
+  rawRegion?: string,
+  title?: string
+): CourseRegionCategory {
+  const category = (rawCategory ?? '').trim();
+  if (
+    category !== '기타' &&
+    REGION_FILTERS.includes(category as CourseRegionCategory)
+  ) {
+    return category as CourseRegionCategory;
+  }
+  const haystack = `${category} ${rawRegion ?? ''} ${title ?? ''}`;
+  for (const [canonical, aliases] of REGION_ALIASES) {
+    if (aliases.some((alias) => haystack.includes(alias))) return canonical;
+  }
+  return '기타';
+}
+
+/** 홈에서 넘어오는 지역 파라미터('부산·경상', '경주·신라' 등)도 표준 분류로 맞춘다. */
+function normalizeRegionParam(
+  param: string | undefined
+): '전체' | CourseRegionCategory {
+  if (!param || param === '전체') return '전체';
+  const normalized = normalizeRegionCategory(param, param);
+  return normalized;
+}
+
+function normalizeTheme(
+  rawTheme: string | undefined,
+  title?: string
+): CourseTheme | null {
+  const theme = (rawTheme ?? '').trim();
+  if (THEME_FILTERS.includes(theme as CourseTheme)) return theme as CourseTheme;
+  const haystack = `${theme} ${title ?? ''}`;
+  for (const [canonical, aliases] of THEME_ALIASES) {
+    if (aliases.some((alias) => haystack.includes(alias))) return canonical;
+  }
+  return null;
+}
+
+function normalizeThemeParam(param: string | undefined): '전체' | CourseTheme {
+  if (!param || param === '전체') return '전체';
+  return normalizeTheme(param) ?? '전체';
+}
 
 export default function ExploreCoursesScreen() {
   const {
@@ -63,10 +149,11 @@ export default function ExploreCoursesScreen() {
   const [lastParamKey, setLastParamKey] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
-  const [conceptFilter, setConceptFilter] = useState<ConceptFilter>('전체');
-  const [regionFilter, setRegionFilter] = useState<'전체' | CourseRegionCategory>(
-    '전체'
-  );
+  const [difficultyFilter, setDifficultyFilter] =
+    useState<DifficultyFilter>('전체');
+  const [regionFilter, setRegionFilter] = useState<
+    '전체' | CourseRegionCategory
+  >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [query, setQuery] = useState('');
 
@@ -80,18 +167,8 @@ export default function ExploreCoursesScreen() {
           ? params.status
           : 'all'
       );
-      setRegionFilter(
-        params.region &&
-          REGION_FILTERS.includes(params.region as '전체' | CourseRegionCategory)
-          ? (params.region as '전체' | CourseRegionCategory)
-          : '전체'
-      );
-      setThemeFilter(
-        params.theme &&
-          THEME_FILTERS.includes(params.theme as '전체' | CourseTheme)
-          ? (params.theme as '전체' | CourseTheme)
-          : '전체'
-      );
+      setRegionFilter(normalizeRegionParam(params.region));
+      setThemeFilter(normalizeThemeParam(params.theme));
     }
   }
 
@@ -147,17 +224,43 @@ export default function ExploreCoursesScreen() {
       if (statusFilter === 'in_progress' && !isInProgress) return false;
       if (statusFilter === 'completed' && !isCompleted) return false;
 
-      if (regionFilter !== '전체' && course.regionCategory !== regionFilter) {
+      if (
+        regionFilter !== '전체' &&
+        normalizeRegionCategory(
+          course.regionCategory,
+          course.region,
+          course.title
+        ) !== regionFilter
+      ) {
         return false;
       }
-      if (themeFilter !== '전체' && course.theme !== themeFilter) {
+      if (
+        themeFilter !== '전체' &&
+        normalizeTheme(course.theme, course.title) !== themeFilter
+      ) {
+        return false;
+      }
+      if (
+        difficultyFilter !== '전체' &&
+        course.difficulty !== difficultyFilter
+      ) {
         return false;
       }
       if (!q) return true;
-      const hay = `${course.title} ${course.subtitle} ${course.region} ${course.theme}`.toLowerCase();
+      const hay =
+        `${course.title} ${course.subtitle} ${course.region} ${course.theme} ${course.difficulty}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [allCourses, coursePlans, query, regionFilter, stamps, statusFilter, themeFilter]);
+  }, [
+    allCourses,
+    coursePlans,
+    difficultyFilter,
+    query,
+    regionFilter,
+    stamps,
+    statusFilter,
+    themeFilter,
+  ]);
 
   const handleSelectCourse = (courseId: string) => {
     selectCourse(courseId);
@@ -175,633 +278,601 @@ export default function ExploreCoursesScreen() {
     ]);
   };
 
+  const resetFilters = () => {
+    setStatusFilter('all');
+    setDifficultyFilter('전체');
+    setRegionFilter('전체');
+    setThemeFilter('전체');
+    setQuery('');
+  };
+
   return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Intro Bar */}
-      <View style={styles.headerCard}>
-        <View style={styles.headerTextCol}>
-          <Text style={styles.headerTitle}>답사 코스 고르기</Text>
+      <View style={styles.inner}>
+        {/* 머리글 */}
+        <View style={styles.header}>
+          <View style={styles.headerTitleRow}>
+            <View style={styles.sealMark} />
+            <Text style={styles.headerTitle}>답사 코스 고르기</Text>
+          </View>
           <Text style={styles.headerSub}>
             원하는 코스를 예정 목록에 담고, 진행·완료 내역을 한눈에 관리하세요.
           </Text>
         </View>
 
-        {/* My Course Status Filter (전체 / 예정 / 진행 중 / 완료) */}
-        <View style={styles.statusTabRow}>
-          {(
-            [
-              { key: 'all', label: '전체', count: statusCounts.all },
-              { key: 'planned', label: '예정', count: statusCounts.planned },
-              {
-                key: 'in_progress',
-                label: '진행 중',
-                count: statusCounts.in_progress,
-              },
-              { key: 'completed', label: '완료', count: statusCounts.completed },
-            ] as const
-          ).map((tab) => {
-            const active = statusFilter === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setStatusFilter(tab.key)}
-                style={[styles.statusTab, active && styles.statusTabActive]}
-              >
-                <Text
-                  style={[
-                    styles.statusTabText,
-                    active && styles.statusTabTextActive,
-                  ]}
-                >
-                  {tab.label} {tab.count}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* 상태 필터 */}
+        <SegmentedControl
+          options={[
+            { value: 'all', label: `전체 ${statusCounts.all}` },
+            { value: 'planned', label: `예정 ${statusCounts.planned}` },
+            {
+              value: 'in_progress',
+              label: `진행 중 ${statusCounts.in_progress}`,
+            },
+            { value: 'completed', label: `완료 ${statusCounts.completed}` },
+          ]}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
 
-        {/* Search */}
+        {/* 검색 */}
         <View style={styles.searchWrap}>
-          <Ionicons name="search" size={17} color={THEME.inkLight} />
+          <Ionicons name="search" size={18} color={THEME.inkMuted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="코스명, 지역, 키워드 검색..."
+            placeholder="코스명, 지역, 키워드 검색"
             placeholderTextColor={THEME.inkLight}
+            accessibilityLabel="코스 검색"
             style={styles.searchInput}
           />
           {query.length > 0 ? (
-            <Pressable onPress={() => setQuery('')}>
-              <Ionicons name="close-circle" size={17} color={THEME.inkLight} />
+            <Pressable
+              onPress={() => setQuery('')}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="검색어 지우기"
+              style={({ pressed }) => [
+                styles.searchClear,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="close-circle" size={20} color={THEME.inkMuted} />
             </Pressable>
           ) : null}
         </View>
 
-        {/* Primary Concept Filter Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {CONCEPT_FILTERS.map((concept) => {
-            const active = conceptFilter === concept;
-            return (
-              <Pressable
-                key={concept}
-                onPress={() => setConceptFilter(concept)}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {concept}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Compact Region Filter */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {REGION_FILTERS.map((region) => {
-            const active = regionFilter === region;
-            return (
-              <Pressable
+        {/* 지역 필터 */}
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>지역별</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {REGION_FILTERS.map((region) => (
+              <Chip
                 key={region}
+                label={region}
+                selected={regionFilter === region}
                 onPress={() => setRegionFilter(region)}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {region}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Theme Filter */}
-        <Text style={styles.filterLabel}>테마별</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {THEME_FILTERS.map((theme) => {
-            const active = themeFilter === theme;
-            return (
-              <Pressable
-                key={theme}
-                onPress={() => setThemeFilter(theme)}
-                style={[styles.filterChip, active && styles.filterChipThemeActive]}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {theme}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Course Cards */}
-      <View style={styles.list}>
-        {filtered.map((bundle, idx) => {
-          const { course, stops } = bundle;
-          const isSelected = activeBundle.course.id === course.id;
-          const stampedCount = stops.filter((s) => stamps[s.id]).length;
-          const { isCompleted, isInProgress, isPlanned } = getEffectiveStatus(
-            course.id,
-            stampedCount,
-            stops.length
-          );
-
-          return (
-            <StaggerCard key={course.id} index={idx}>
-            <Pressable
-              onPress={() => handleSelectCourse(course.id)}
-              style={[styles.courseCard, isSelected && styles.courseCardActive]}
-            >
-              <SpotPhotoCard
-                imageUrl={course.coverImageUrl}
-                caption={`${course.region} · ${course.theme}`}
-                height={160}
-                onPress={() => handleSelectCourse(course.id)}
               />
+            ))}
+          </ScrollView>
+        </View>
 
-              <View style={styles.badgesRow}>
-                <View style={styles.tagPill}>
-                  <Text style={styles.tagText}>{course.regionCategory}</Text>
-                </View>
-                {isCompleted ? (
-                  <View style={styles.statusPillDone}>
-                    <Text style={styles.statusPillDoneText}>✓ 완료</Text>
+        {/* 테마 필터 */}
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>테마별</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {THEME_FILTERS.map((theme) => (
+              <Chip
+                key={theme}
+                label={theme}
+                selected={themeFilter === theme}
+                onPress={() => setThemeFilter(theme)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* 걷는 강도 필터 (기존 컨셉 칩을 실제 데이터 필드로 연결) */}
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>걷는 강도</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {DIFFICULTY_FILTERS.map((difficulty) => (
+              <Chip
+                key={difficulty}
+                label={difficulty}
+                selected={difficultyFilter === difficulty}
+                onPress={() => setDifficultyFilter(difficulty)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* 코스 목록 */}
+        <View style={styles.list}>
+          {filtered.map((bundle, idx) => {
+            const { course, stops } = bundle;
+            const isSelected = activeBundle.course.id === course.id;
+            const stampedCount = stops.filter((s) => stamps[s.id]).length;
+            const { isCompleted, isInProgress, isPlanned } =
+              getEffectiveStatus(course.id, stampedCount, stops.length);
+            const regionLabel = normalizeRegionCategory(
+              course.regionCategory,
+              course.region,
+              course.title
+            );
+            const isSpeaking = speakingId === bundle.intro.id;
+
+            return (
+              <StaggerCard key={course.id} index={idx}>
+                <Pressable
+                  onPress={() => handleSelectCourse(course.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${course.title} 코스 열기`}
+                  style={({ pressed }) => [
+                    styles.courseCard,
+                    isSelected && styles.courseCardActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <SpotPhotoCard
+                    imageUrl={course.coverImageUrl}
+                    caption={`${course.region} · ${course.theme}`}
+                    height={160}
+                    onPress={() => handleSelectCourse(course.id)}
+                  />
+
+                  <View style={styles.badgesRow}>
+                    <View style={styles.tagPill}>
+                      <Text style={styles.tagText}>{regionLabel}</Text>
+                    </View>
+                    <View style={styles.tagPillWarm}>
+                      <Text style={styles.tagTextWarm}>{course.difficulty}</Text>
+                    </View>
+                    {isCompleted ? (
+                      <View style={styles.statusPillDone}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={14}
+                          color={THEME.primary}
+                        />
+                        <Text style={styles.statusPillDoneText}>완료</Text>
+                      </View>
+                    ) : isInProgress ? (
+                      <View style={styles.statusPillProgress}>
+                        <Ionicons
+                          name="walk-outline"
+                          size={14}
+                          color={THEME.accent}
+                        />
+                        <Text style={styles.statusPillProgressText}>
+                          진행 중
+                        </Text>
+                      </View>
+                    ) : isPlanned ? (
+                      <View style={styles.statusPillPlanned}>
+                        <Ionicons
+                          name="bookmark"
+                          size={13}
+                          color={THEME.accent}
+                        />
+                        <Text style={styles.statusPillPlannedText}>예정</Text>
+                      </View>
+                    ) : null}
+                    {isSelected ? (
+                      <View style={styles.selectedPill}>
+                        <Text style={styles.selectedText}>선택됨</Text>
+                      </View>
+                    ) : null}
                   </View>
-                ) : isInProgress ? (
-                  <View style={styles.statusPillProgress}>
-                    <Text style={styles.statusPillProgressText}>● 진행 중</Text>
-                  </View>
-                ) : isPlanned ? (
-                  <View style={styles.statusPillPlanned}>
-                    <Text style={styles.statusPillPlannedText}>★ 예정</Text>
-                  </View>
-                ) : null}
-                {isSelected ? (
-                  <View style={styles.selectedPill}>
-                    <Text style={styles.selectedText}>선택됨</Text>
-                  </View>
-                ) : null}
-              </View>
 
-              <Text style={styles.courseTitle} numberOfLines={2}>
-                {course.title}
-              </Text>
-              <Text style={styles.courseSub} numberOfLines={2}>
-                {course.subtitle}
-              </Text>
-
-              <View style={styles.cardFooter}>
-                <Text style={styles.metaText}>
-                  ⏱ {course.totalWalkMinutes}분 · 🎧 {stops.length}개 스팟 · ✓{' '}
-                  {stampedCount}/{stops.length}
-                </Text>
-
-                <View style={styles.footerRight}>
-                  <BouncyPressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      speakHeritage(bundle.intro);
-                    }}
-                    style={[
-                      styles.previewCircleBtn,
-                      speakingId === bundle.intro.id &&
-                        styles.previewCircleBtnActive,
-                    ]}
-                    accessibilityLabel="미리듣기"
-                  >
-                    {speakingId === bundle.intro.id ? (
-                      <AudioEqualizer active color="#FFFFFF" />
-                    ) : (
-                      <Ionicons name="play" size={14} color="#FFFFFF" />
-                    )}
-                  </BouncyPressable>
-
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleCoursePlanned(course.id);
-                    }}
-                    style={[
-                      styles.planToggleBtn,
-                      isPlanned && styles.planToggleBtnActive,
-                    ]}
-                  >
-                    <Ionicons
-                      name={isPlanned ? 'bookmark' : 'bookmark-outline'}
-                      size={14}
-                      color={isPlanned ? '#FFFFFF' : THEME.accent}
-                    />
-                    <Text
-                      style={[
-                        styles.planToggleText,
-                        isPlanned && styles.planToggleTextActive,
-                      ]}
-                    >
-                      예정
+                  <View style={styles.courseTextCol}>
+                    <Text style={styles.courseTitle} numberOfLines={2}>
+                      {course.title}
                     </Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleCourseCompleted(course.id);
-                    }}
-                    style={[
-                      styles.planToggleBtn,
-                      isCompleted && styles.doneToggleBtnActive,
-                    ]}
-                  >
-                    <Ionicons
-                      name={isCompleted ? 'checkmark-circle' : 'checkmark-circle-outline'}
-                      size={14}
-                      color={isCompleted ? '#FFFFFF' : THEME.primary}
-                    />
-                    <Text
-                      style={[
-                        styles.planToggleText,
-                        isCompleted && styles.planToggleTextActive,
-                      ]}
-                    >
-                      완료
+                    <Text style={styles.courseSub} numberOfLines={2}>
+                      {course.subtitle}
                     </Text>
-                  </Pressable>
+                  </View>
 
-                  {course.isCustom ? (
+                  <View style={styles.metaRow}>
+                    <View style={styles.metaItem}>
+                      <Ionicons
+                        name="time-outline"
+                        size={15}
+                        color={THEME.inkMuted}
+                      />
+                      <Text style={styles.metaText}>
+                        {course.totalWalkMinutes}분
+                      </Text>
+                    </View>
+                    <View style={styles.metaItem}>
+                      <Ionicons
+                        name="headset-outline"
+                        size={15}
+                        color={THEME.inkMuted}
+                      />
+                      <Text style={styles.metaText}>{stops.length}개 스팟</Text>
+                    </View>
+                    <View style={styles.metaItem}>
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={15}
+                        color={THEME.inkMuted}
+                      />
+                      <Text style={styles.metaText}>
+                        {stampedCount}/{stops.length}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.cardFooter}>
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
-                        handleDeleteCustom(course.id, course.title);
+                        speakHeritage(bundle.intro);
                       }}
-                      style={styles.deleteBtn}
+                      hitSlop={2}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isSpeaking ? '미리듣기 멈추기' : '미리듣기'
+                      }
+                      style={({ pressed }) => [
+                        styles.previewCircleBtn,
+                        isSpeaking && styles.previewCircleBtnActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {isSpeaking ? (
+                        <AudioEqualizer active color={THEME.onPrimary} />
+                      ) : (
+                        <Ionicons
+                          name="play"
+                          size={16}
+                          color={THEME.onPrimary}
+                        />
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        toggleCoursePlanned(course.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isPlanned ? '예정 목록에서 빼기' : '예정 목록에 담기'
+                      }
+                      accessibilityState={{ selected: isPlanned }}
+                      style={({ pressed }) => [
+                        styles.toggleBtn,
+                        isPlanned && styles.planToggleBtnActive,
+                        pressed && styles.pressed,
+                      ]}
                     >
                       <Ionicons
-                        name="trash-outline"
+                        name={isPlanned ? 'bookmark' : 'bookmark-outline'}
                         size={15}
-                        color={THEME.danger}
+                        color={isPlanned ? THEME.onAccent : THEME.accent}
                       />
+                      <Text
+                        style={[
+                          styles.toggleText,
+                          isPlanned && styles.toggleTextActive,
+                        ]}
+                      >
+                        예정
+                      </Text>
                     </Pressable>
-                  ) : null}
 
-                  <View style={styles.startBtn}>
-                    <Text style={styles.startBtnText}>도슨트 시작</Text>
-                    <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        toggleCourseCompleted(course.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isCompleted ? '완료 표시 지우기' : '완료로 표시하기'
+                      }
+                      accessibilityState={{ selected: isCompleted }}
+                      style={({ pressed }) => [
+                        styles.toggleBtn,
+                        isCompleted && styles.doneToggleBtnActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          isCompleted
+                            ? 'checkmark-circle'
+                            : 'checkmark-circle-outline'
+                        }
+                        size={15}
+                        color={isCompleted ? THEME.onPrimary : THEME.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.toggleText,
+                          isCompleted && styles.toggleTextActive,
+                        ]}
+                      >
+                        완료
+                      </Text>
+                    </Pressable>
+
+                    {course.isCustom ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleDeleteCustom(course.id, course.title);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${course.title} 코스 삭제`}
+                        style={({ pressed }) => [
+                          styles.deleteBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={17}
+                          color={THEME.danger}
+                        />
+                      </Pressable>
+                    ) : null}
+
+                    <View style={styles.startBtn}>
+                      <Text style={styles.startBtnText}>도슨트 시작</Text>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={15}
+                        color={THEME.onPrimary}
+                      />
+                    </View>
                   </View>
-                </View>
-              </View>
-            </Pressable>
-            </StaggerCard>
-          );
-        })}
+                </Pressable>
+              </StaggerCard>
+            );
+          })}
 
-        {filtered.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyText}>
-              선택한 조건에 맞는 답사 코스가 없습니다.
-            </Text>
-            <Pressable
-              onPress={() => {
-                setStatusFilter('all');
-                setConceptFilter('전체');
-                setRegionFilter('전체');
-                setThemeFilter('전체');
-                setQuery('');
-              }}
-              style={styles.resetFilterBtn}
-            >
-              <Text style={styles.resetFilterText}>필터 초기화</Text>
-            </Pressable>
-          </View>
-        ) : null}
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon="leaf-outline"
+              title="조건에 맞는 답사 코스가 없습니다"
+              message="지역이나 테마를 바꿔 다시 살펴보세요."
+              actionLabel="필터 초기화"
+              onAction={resetFilters}
+            />
+          ) : null}
+        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: THEME.bg,
-  },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  screen: { flex: 1, backgroundColor: THEME.bg },
   content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 30,
+    padding: SPACE.lg,
+    paddingBottom: SPACE.xxl,
+    alignItems: 'center',
   },
-  headerCard: {
-    backgroundColor: THEME.card,
-    borderRadius: 18,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 10,
+  inner: { width: '100%', maxWidth: 640, gap: SPACE.lg },
+  header: { gap: SPACE.sm },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
   },
-  headerTextCol: {
-    gap: 2,
+  sealMark: {
+    width: 10,
+    height: 10,
+    borderRadius: RADIUS.sm,
+    backgroundColor: THEME.accent,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    ...TYPE.display,
+    fontFamily: FONT.serif,
     color: THEME.ink,
+    flex: 1,
   },
-  headerSub: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-    marginTop: 3,
-    lineHeight: 17,
-  },
+  headerSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: THEME.cardWarm,
-    borderRadius: 12,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    gap: SPACE.sm,
+    minHeight: 48,
+    backgroundColor: THEME.card,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md,
     borderWidth: 1,
     borderColor: THEME.border,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.ink,
-    paddingVertical: 2,
+    paddingVertical: SPACE.sm,
+    minHeight: 44,
   },
+  searchClear: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterGroup: { gap: SPACE.sm },
   filterLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: THEME.inkMuted,
-    marginTop: 2,
-  },
-  chipRow: {
-    gap: 7,
-    paddingRight: 8,
-  },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: THEME.cardWarm,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  filterChipActive: {
-    backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
-  },
-  filterChipThemeActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
-  filterChipTextActive: {
-    color: '#FFFFFF',
-  },
-  list: {
-    gap: 14,
-  },
+  chipRow: { gap: SPACE.sm, paddingRight: SPACE.sm, paddingVertical: 2 },
+  list: { gap: SPACE.lg },
   courseCard: {
     backgroundColor: THEME.card,
-    borderRadius: 22,
-    padding: 20,
-    gap: 12,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.07,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    padding: SPACE.lg,
+    gap: SPACE.md,
+    ...SHADOW.card,
   },
-  courseCardActive: {
-    borderColor: THEME.primary,
-    borderWidth: 1.5,
-  },
+  courseCardActive: { borderColor: THEME.primary, borderWidth: 2 },
   badgesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    alignItems: 'center',
+    gap: SPACE.sm,
   },
   tagPill: {
     backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
   },
   tagText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
   tagPillWarm: {
     backgroundColor: THEME.accentSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
   },
   tagTextWarm: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.accent,
   },
-  tagPillMuted: {
-    backgroundColor: THEME.bg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+  statusPillDone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    backgroundColor: THEME.primarySoft,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
   },
-  tagTextMuted: {
-    fontSize: 11,
+  statusPillDoneText: {
+    ...TYPE.caption,
     fontWeight: '600',
-    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+    color: THEME.primary,
   },
-  tagPillGold: {
-    backgroundColor: THEME.goldSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+  statusPillProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    backgroundColor: THEME.accentSoft,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
   },
-  tagTextGold: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.gold,
+  statusPillProgressText: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
+  },
+  statusPillPlanned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    backgroundColor: THEME.cardWarm,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
+  },
+  statusPillPlannedText: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
   },
   selectedPill: {
     backgroundColor: THEME.primary,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.sm,
   },
   selectedText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
+  courseTextCol: { gap: SPACE.xs },
   courseTitle: {
-    fontSize: 19,
-    fontWeight: '800',
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
     color: THEME.ink,
-    letterSpacing: -0.3,
   },
-  courseSub: {
-    fontSize: 14,
-    lineHeight: 20,
+  courseSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACE.lg,
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+  },
+  metaText: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
   cardFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: THEME.bg,
-  },
-  metaText: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-    fontWeight: '600',
-  },
-  footerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  deleteBtn: {
-    padding: 7,
-    borderRadius: 9,
-    backgroundColor: '#FFF3F3',
-  },
-  startBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: THEME.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  startBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  emptyBox: {
-    padding: 28,
-    alignItems: 'center',
-    gap: 10,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: THEME.inkMuted,
-  },
-  resetFilterBtn: {
-    backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  resetFilterText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
-  statusTabRow: {
-    flexDirection: 'row',
-    gap: 6,
     flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingTop: SPACE.md,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
   },
-  statusTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: THEME.bg,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  statusTabActive: {
+  previewCircleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
     backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  statusTabText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  statusTabTextActive: {
-    color: '#FFFFFF',
-  },
-  statusPillDone: {
-    backgroundColor: '#E5F3E8',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-  },
-  statusPillDoneText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.primary,
-  },
-  statusPillProgress: {
-    backgroundColor: '#FFF4E0',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-  },
-  statusPillProgressText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#B86B00',
-  },
-  statusPillPlanned: {
-    backgroundColor: '#F3ECE1',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-  },
-  statusPillPlannedText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.accent,
-  },
-  planToggleBtn: {
+  previewCircleBtnActive: { backgroundColor: THEME.accent },
+  toggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 9,
-    backgroundColor: THEME.bg,
+    gap: SPACE.xs,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.card,
     borderWidth: 1,
     borderColor: THEME.border,
   },
@@ -813,23 +884,35 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
   },
-  planToggleText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+  toggleText: {
+    ...TYPE.body,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
-  planToggleTextActive: {
-    color: '#FFFFFF',
-  },
-  previewCircleBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: THEME.primary,
+  toggleTextActive: { color: THEME.onPrimary },
+  deleteBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.dangerSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewCircleBtnActive: {
-    backgroundColor: THEME.danger,
+  startBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    minHeight: 44,
+    marginLeft: 'auto',
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.primary,
+  },
+  startBtnText: {
+    ...TYPE.body,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
 });

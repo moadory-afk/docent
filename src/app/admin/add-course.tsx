@@ -278,7 +278,7 @@ export default function AdminAddCourseScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>🛠️ 관리자 · 새 답사 코스 등록</Text>
+          <Text style={styles.sectionTitle}>관리자 · 새 답사 코스 등록</Text>
 
           <Text style={styles.label}>코스 이름 *</Text>
           <TextInput
@@ -407,7 +407,7 @@ export default function AdminAddCourseScreen() {
         <View style={styles.card}>
           <View style={styles.stopsHeader}>
             <Text style={styles.sectionTitle}>
-              📍 스팟 목록 ({stops.length}개)
+              스팟 목록 ({stops.length}개)
             </Text>
             <Pressable onPress={handleAddStop} style={styles.addStopBtn}>
               <Ionicons name="add" size={16} color="#FFFFFF" />

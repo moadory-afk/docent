@@ -14,7 +14,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AudioGuideBar } from '@/components/AudioGuideBar';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
-import { PERSONA_META, THEME } from '@/constants/theme';
+import { Button, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { findHeritageAcrossCourses, findHeritageInBundle } from '@/data/courses';
 import { askHeritageDocent } from '@/services/geminiDocent';
@@ -31,10 +32,13 @@ export default function HeritageDetailScreen() {
   if (!found) {
     return (
       <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>문화유산 정보를 찾을 수 없습니다.</Text>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backBtnText}>돌아가기</Text>
-        </Pressable>
+        <EmptyState
+          icon="compass-outline"
+          title="문화유산 정보를 찾을 수 없습니다"
+          message="주소가 바뀌었거나 코스에서 제외된 장소일 수 있어요."
+          actionLabel="돌아가기"
+          onAction={() => router.back()}
+        />
       </View>
     );
   }
@@ -84,7 +88,7 @@ function HeritageDetailContent({
     source: 'gemini' | 'offline';
   } | null>(null);
 
-  const dist = distancesById[heritage.id] ?? 0;
+  const dist = distancesById[heritage.id];
   const isStamped = Boolean(stamps[heritage.id]);
   const script = heritage.scripts[persona];
   const nextItem = heritage.nextId
@@ -94,6 +98,7 @@ function HeritageDetailContent({
   const walkSpeechId = `${heritage.id}:walk`;
   const isWalkSpeaking = speakingId === walkSpeechId;
   const isWalkLoading = audioLoadingId === walkSpeechId;
+  const subMeta = [heritage.hanja, heritage.era].filter(Boolean).join(' · ');
 
   const cycleSpeechRate = () => {
     const idx = SPEECH_RATES.findIndex((r) => Math.abs(r - speechRate) < 0.05);
@@ -143,20 +148,27 @@ function HeritageDetailContent({
         showsVerticalScrollIndicator={false}
       >
         {/* Header Card */}
-        <View style={styles.card}>
+        <Card style={styles.cardGap}>
           <View style={styles.badgeRow}>
             <View style={styles.desigPill}>
               <Text style={styles.desigText}>{heritage.designation}</Text>
             </View>
-            <Text style={styles.distText}>현재 위치에서 {formatDistance(dist)}</Text>
+            {typeof dist === 'number' && dist > 0 ? (
+              <View style={styles.distRow}>
+                <Ionicons name="navigate-outline" size={14} color={THEME.primary} />
+                <Text style={styles.distText}>
+                  현재 위치에서 {formatDistance(dist)}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
-          <Text style={styles.title}>
-            {heritage.order}. {heritage.name}
-          </Text>
-          <Text style={styles.subMeta}>
-            {heritage.hanja} · {heritage.era}
-          </Text>
+          <View style={styles.titleBlock}>
+            <Text style={styles.title}>
+              {heritage.order}. {heritage.name}
+            </Text>
+            {subMeta ? <Text style={styles.subMeta}>{subMeta}</Text> : null}
+          </View>
 
           <SpotPhotoCard
             key={heritage.id}
@@ -165,17 +177,31 @@ function HeritageDetailContent({
             height={210}
           />
 
-          <Text style={styles.approachBox}>👀 {heritage.approachCue}</Text>
+          {heritage.approachCue ? (
+            <View style={styles.approachBox}>
+              <Ionicons name="eye-outline" size={18} color={THEME.accent} />
+              <Text style={styles.approachText}>{heritage.approachCue}</Text>
+            </View>
+          ) : null}
 
           {!isIntroSpot ? (
             <Pressable
               onPress={() => claimStamp(heritage.id)}
-              style={[styles.stampWideBtn, isStamped && styles.stampWideBtnDone]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isStamped ? '현장 답사 스탬프 획득 완료' : '이 장소 답사 스탬프 찍기'
+              }
+              accessibilityState={{ selected: isStamped }}
+              style={({ pressed }) => [
+                styles.stampWideBtn,
+                isStamped && styles.stampWideBtnDone,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons
                 name={isStamped ? 'checkmark-circle' : 'ribbon-outline'}
                 size={18}
-                color={isStamped ? '#FFFFFF' : THEME.gold}
+                color={isStamped ? THEME.onPrimary : THEME.accent}
               />
               <Text
                 style={[
@@ -187,14 +213,16 @@ function HeritageDetailContent({
               </Text>
             </Pressable>
           ) : null}
-        </View>
+        </Card>
 
         {/* Docent Mode + Audio + Script */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>🎙️ 도슨트 해설</Text>
-          <Text style={styles.personaDesc}>
-            {PERSONA_META[persona].label} · {PERSONA_META[persona].description}
-          </Text>
+        <Card style={styles.cardGap}>
+          <View>
+            <SectionTitle title="도슨트 해설" />
+            <Text style={styles.personaDesc}>
+              {PERSONA_META[persona].label} · {PERSONA_META[persona].description}
+            </Text>
+          </View>
 
           <AudioGuideBar
             heritage={heritage}
@@ -205,13 +233,15 @@ function HeritageDetailContent({
             onCycleRate={cycleSpeechRate}
           />
 
-          <Text style={styles.scriptTitle}>{script.title}</Text>
-          <Text style={styles.scriptBody}>{script.body}</Text>
-        </View>
+          <View style={styles.scriptBlock}>
+            <Text style={styles.scriptTitle}>{script.title}</Text>
+            <Text style={styles.scriptBody}>{script.body}</Text>
+          </View>
+        </Card>
 
         {/* Checklist */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>👀 현장에서 놓치지 말 것</Text>
+        <Card style={styles.cardGap}>
+          <SectionTitle title="현장에서 놓치지 말 것" />
           <View style={styles.checkList}>
             {heritage.checklist.map((item) => {
               const checked = Boolean(checkedItems[`${heritage.id}:${item.id}`]);
@@ -219,12 +249,19 @@ function HeritageDetailContent({
                 <Pressable
                   key={item.id}
                   onPress={() => toggleChecklistItem(heritage.id, item.id)}
-                  style={[styles.checkRow, checked && styles.checkRowDone]}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={item.text}
+                  accessibilityState={{ checked }}
+                  style={({ pressed }) => [
+                    styles.checkRow,
+                    checked && styles.checkRowDone,
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <Ionicons
                     name={checked ? 'checkbox' : 'square-outline'}
-                    size={21}
-                    color={checked ? THEME.primary : THEME.inkLight}
+                    size={22}
+                    color={checked ? THEME.primary : THEME.inkMuted}
                   />
                   <Text
                     style={[
@@ -238,24 +275,22 @@ function HeritageDetailContent({
               );
             })}
           </View>
-        </View>
+        </Card>
 
-        {/* AI Q&A */}
-        <View style={styles.card}>
-          <View style={styles.qaHeader}>
-            <Text style={styles.sectionTitle}>💬 도슨트에게 바로 질문하기</Text>
-            <Text style={styles.qaModeBadge}>
-              {geminiApiKey.trim() ? 'Gemini AI 연결됨' : '오프라인 기본 Q&A'}
-            </Text>
-          </View>
+        {/* Q&A */}
+        <Card style={styles.cardGap}>
+          <SectionTitle title="도슨트에게 바로 질문하기" />
 
           <View style={styles.faqChips}>
             {heritage.faqs.map((faq) => (
               <Pressable
                 key={faq.question}
                 onPress={() => handleAsk(faq.question)}
-                style={styles.faqChip}
+                accessibilityRole="button"
+                accessibilityLabel={faq.question}
+                style={({ pressed }) => [styles.faqChip, pressed && styles.pressed]}
               >
+                <Ionicons name="chatbubble-outline" size={16} color={THEME.primary} />
                 <Text style={styles.faqChipText}>{faq.question}</Text>
               </Pressable>
             ))}
@@ -265,23 +300,29 @@ function HeritageDetailContent({
             <TextInput
               value={question}
               onChangeText={setQuestion}
-              placeholder="궁금한 점을 자유롭게 물어보세요..."
-              placeholderTextColor={THEME.inkLight}
+              placeholder="궁금한 점을 자유롭게 물어보세요"
+              placeholderTextColor={THEME.inkMuted}
               style={styles.askInput}
               onSubmitEditing={() => handleAsk()}
+              accessibilityLabel="도슨트에게 질문 입력"
+              returnKeyType="send"
             />
             <Pressable
               onPress={() => handleAsk()}
               disabled={qaLoading || !question.trim()}
-              style={[
+              accessibilityRole="button"
+              accessibilityLabel="질문 보내기"
+              accessibilityState={{ disabled: qaLoading || !question.trim() }}
+              style={({ pressed }) => [
                 styles.askBtn,
                 (!question.trim() || qaLoading) && styles.askBtnDisabled,
+                pressed && styles.pressed,
               ]}
             >
               {qaLoading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={THEME.onPrimary} />
               ) : (
-                <Ionicons name="send" size={16} color="#FFFFFF" />
+                <Ionicons name="send" size={18} color={THEME.onPrimary} />
               )}
             </Pressable>
           </View>
@@ -290,72 +331,78 @@ function HeritageDetailContent({
             <View style={styles.replyBox}>
               <Text style={styles.replyQuestion}>Q. {qaReply.question}</Text>
               <Text style={styles.replyAnswer}>{qaReply.answer}</Text>
-              <Text style={styles.replyMeta}>
-                {qaReply.source === 'gemini'
-                  ? '✨ Gemini AI 도슨트 답변'
-                  : '📚 내장 현장 Q&A 답변'}
-              </Text>
+              <View style={styles.replyMetaRow}>
+                <Ionicons
+                  name={qaReply.source === 'gemini' ? 'sparkles-outline' : 'book-outline'}
+                  size={14}
+                  color={THEME.inkMuted}
+                />
+                <Text style={styles.replyMeta}>
+                  {qaReply.source === 'gemini' ? '도슨트 답변' : '현장 안내 답변'}
+                </Text>
+              </View>
             </View>
           )}
-        </View>
+        </Card>
 
-        {/* Personal Note */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>✍️ 내 한 줄 답사 메모</Text>
+        {/* Personal Note — 본문 카드보다 가벼운 메모지 위계 */}
+        <View style={styles.noteCard}>
+          <View style={styles.noteHeader}>
+            <Ionicons name="create-outline" size={18} color={THEME.accent} />
+            <Text style={styles.noteTitle}>내 한 줄 답사 메모</Text>
+          </View>
           <TextInput
             value={noteDraft}
             onChangeText={setNoteDraft}
-            placeholder="현장에서 느낀 점이나 기억하고 싶은 장면을 적어 보세요..."
-            placeholderTextColor={THEME.inkLight}
+            placeholder="현장에서 느낀 점이나 기억하고 싶은 장면을 적어 보세요"
+            placeholderTextColor={THEME.inkMuted}
             multiline
             numberOfLines={3}
             style={styles.noteInput}
+            accessibilityLabel="답사 메모 입력"
           />
-          <Pressable onPress={handleSaveNote} style={styles.saveNoteBtn}>
-            <Text style={styles.saveNoteBtnText}>
-              {noteSavedFeedback ? '메모가 저장되었습니다 ✓' : '답사 메모 저장'}
-            </Text>
-          </Pressable>
+          <Button
+            label={noteSavedFeedback ? '메모가 저장되었습니다' : '답사 메모 저장'}
+            icon={noteSavedFeedback ? 'checkmark' : undefined}
+            variant="outline"
+            onPress={handleSaveNote}
+          />
         </View>
 
         {/* Walking Interlude */}
         {heritage.walkingInterlude ? (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>🚶 다음 장소로 걸어가며 듣는 이야기</Text>
-            <Text style={styles.walkInterludeTitle}>
-              {heritage.walkingInterlude.title}
-            </Text>
-            <Text style={styles.scriptBody}>
-              {heritage.walkingInterlude.body}
-            </Text>
-            <Pressable
-              onPress={() => speakWalkingInterlude(heritage)}
-              style={[
-                styles.walkPlayBtn,
-                (isWalkSpeaking || isWalkLoading) && styles.walkPlayBtnActive,
-              ]}
-            >
-              <Ionicons
-                name={isWalkSpeaking ? 'stop' : 'walk'}
-                size={18}
-                color="#FFFFFF"
-              />
-              <Text style={styles.walkPlayBtnText}>
-                {isWalkLoading
-                  ? '이동 이야기 준비 중...'
+          <Card style={styles.cardGap}>
+            <SectionTitle title="다음 장소로 걸어가며 듣는 이야기" />
+            <View style={styles.scriptBlock}>
+              <Text style={styles.walkInterludeTitle}>
+                {heritage.walkingInterlude.title}
+              </Text>
+              <Text style={styles.scriptBody}>
+                {heritage.walkingInterlude.body}
+              </Text>
+            </View>
+            <Button
+              label={
+                isWalkLoading
+                  ? '이동 이야기 준비 중'
                   : isWalkSpeaking
                     ? '이동 이야기 멈추기'
-                    : `걸어가며 듣기 (${heritage.walkingInterlude.durationLabel})`}
-              </Text>
-            </Pressable>
-          </View>
+                    : `걸어가며 듣기 (${heritage.walkingInterlude.durationLabel})`
+              }
+              icon={isWalkSpeaking ? 'stop' : 'walk'}
+              variant={isWalkSpeaking || isWalkLoading ? 'solid' : 'accent'}
+              onPress={() => speakWalkingInterlude(heritage)}
+            />
+          </Card>
         ) : null}
 
         {/* Next Stop Button */}
         {nextItem && (
           <Pressable
             onPress={() => router.replace(`/heritage/${nextItem.id}`)}
-            style={styles.nextStopCard}
+            accessibilityRole="button"
+            accessibilityLabel={`다음 답사 동선 ${nextItem.order}. ${nextItem.name}`}
+            style={({ pressed }) => [styles.nextStopCard, pressed && styles.pressed]}
           >
             <View style={styles.nextStopCol}>
               <Text style={styles.nextStopLabel}>다음 답사 동선</Text>
@@ -363,7 +410,7 @@ function HeritageDetailContent({
                 {nextItem.order}. {nextItem.name}
               </Text>
             </View>
-            <Ionicons name="arrow-forward-circle" size={28} color="#FFFFFF" />
+            <Ionicons name="arrow-forward-circle" size={28} color={THEME.onPrimary} />
           </Pressable>
         )}
       </ScrollView>
@@ -381,111 +428,125 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.bg,
   },
   content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 36,
+    padding: SPACE.lg,
+    gap: SPACE.lg,
+    paddingBottom: SPACE.xxl,
   },
-  card: {
-    backgroundColor: THEME.card,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 12,
-  },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  cardGap: { gap: SPACE.md },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: SPACE.sm,
+    flexWrap: 'wrap',
   },
   desigPill: {
     backgroundColor: THEME.accentSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.pill,
   },
   desigText: {
-    fontSize: 11,
-    fontWeight: '800',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.accent,
   },
+  distRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+  },
   distText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
+  titleBlock: { gap: SPACE.xs },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
     color: THEME.ink,
   },
   subMeta: {
-    fontSize: 13,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
-    marginTop: -6,
   },
   approachBox: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: THEME.ink,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.sm,
     backgroundColor: THEME.cardWarm,
-    padding: 11,
-    borderRadius: 12,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
+  },
+  approachText: {
+    flex: 1,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.ink,
   },
   stampWideBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: THEME.goldSoft,
+    gap: SPACE.sm,
+    minHeight: 48,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.accentSoft,
     borderWidth: 1,
-    borderColor: THEME.gold,
+    borderColor: THEME.accent,
   },
   stampWideBtnDone: {
-    backgroundColor: THEME.gold,
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
   },
   stampWideText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.gold,
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.accent,
   },
   stampWideTextDone: {
-    color: '#FFFFFF',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: THEME.ink,
+    color: THEME.onPrimary,
   },
   personaDesc: {
-    fontSize: 12,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
-    marginTop: -4,
+    marginTop: -SPACE.sm,
   },
+  scriptBlock: { gap: SPACE.sm },
   scriptTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
     color: THEME.primary,
-    marginTop: 4,
   },
   scriptBody: {
-    fontSize: 15,
-    lineHeight: 24,
+    fontSize: TYPE.title.fontSize,
+    lineHeight: 27,
+    fontWeight: '400',
+    letterSpacing: -0.2,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   checkList: {
-    gap: 8,
+    gap: SPACE.sm,
   },
   checkRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 11,
-    borderRadius: 12,
+    alignItems: 'center',
+    gap: SPACE.md,
+    minHeight: 48,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.md,
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -496,177 +557,162 @@ const styles = StyleSheet.create({
   },
   checkText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   checkTextDone: {
     color: THEME.primary,
-    fontWeight: '700',
-  },
-  qaHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  qaModeBadge: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.primary,
-    backgroundColor: THEME.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    fontWeight: '600',
   },
   faqChips: {
-    gap: 8,
+    gap: SPACE.sm,
   },
   faqChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 44,
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
   },
   faqChipText: {
-    fontSize: 13,
+    flex: 1,
+    ...TYPE.body,
     fontWeight: '600',
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   askRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACE.sm,
   },
   askInput: {
     flex: 1,
+    minHeight: 48,
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   askBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
     backgroundColor: THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   askBtnDisabled: {
-    backgroundColor: THEME.inkLight,
+    opacity: 0.45,
   },
   replyBox: {
     backgroundColor: THEME.primarySoft,
-    borderRadius: 14,
-    padding: 13,
-    gap: 6,
+    borderRadius: RADIUS.md,
+    padding: SPACE.lg,
+    gap: SPACE.sm,
   },
   replyQuestion: {
-    fontSize: 12,
-    fontWeight: '800',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
   replyAnswer: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: TYPE.title.fontSize,
+    lineHeight: 26,
+    fontWeight: '400',
+    letterSpacing: -0.2,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
-  replyMeta: {
-    fontSize: 11,
-    color: THEME.inkMuted,
-    marginTop: 2,
-  },
-  noteInput: {
-    backgroundColor: THEME.cardWarm,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderRadius: 12,
-    padding: 12,
-    minHeight: 86,
-    textAlignVertical: 'top',
-    fontSize: 14,
-    color: THEME.ink,
-  },
-  saveNoteBtn: {
-    backgroundColor: THEME.accent,
-    paddingVertical: 11,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  saveNoteBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  walkInterludeTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: THEME.accent,
-  },
-  walkPlayBtn: {
+  replyMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: THEME.accent,
-    paddingVertical: 11,
-    borderRadius: 12,
+    gap: SPACE.xs,
   },
-  walkPlayBtnActive: {
-    backgroundColor: THEME.ink,
+  replyMeta: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
-  walkPlayBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+  noteCard: {
+    backgroundColor: THEME.cardWarm,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: THEME.border,
+    padding: SPACE.lg,
+    gap: SPACE.md,
+  },
+  noteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
+  noteTitle: {
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
+    color: THEME.ink,
+  },
+  noteInput: {
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: RADIUS.md,
+    padding: SPACE.md,
+    minHeight: 86,
+    textAlignVertical: 'top',
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  walkInterludeTitle: {
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
+    color: THEME.accent,
   },
   nextStopCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: SPACE.md,
+    minHeight: 64,
     backgroundColor: THEME.primary,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.lg,
   },
   nextStopCol: {
-    gap: 3,
+    flex: 1,
+    gap: SPACE.xs,
   },
   nextStopLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#D5E7DF',
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
   nextStopTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
+    color: THEME.onPrimary,
   },
   notFound: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
     backgroundColor: THEME.bg,
-  },
-  notFoundText: {
-    fontSize: 15,
-    color: THEME.inkMuted,
-  },
-  backBtn: {
-    backgroundColor: THEME.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  backBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    padding: SPACE.lg,
   },
 });

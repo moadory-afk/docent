@@ -1,14 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -25,6 +18,7 @@ const DISMISS_KEY = 'docent_pwa_prompt_dismissed_v1';
 
 export function PwaInstallPrompt() {
   const [visible, setVisible] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [isIos] = useState(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
     return /iPhone|iPad|iPod/i.test(window.navigator.userAgent || '');
@@ -74,7 +68,7 @@ export function PwaInstallPrompt() {
         setDeferredPrompt(window.__deferredInstallPrompt);
       }
       setVisible(true);
-    }, 600);
+    }, 8000);
 
     return () => {
       window.clearTimeout(timer);
@@ -112,166 +106,174 @@ export function PwaInstallPrompt() {
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={() => dismiss(false)}
-    >
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+    <View style={styles.bannerWrap} pointerEvents="box-none">
+      <View style={styles.banner}>
+        <View style={styles.bannerRow}>
           <View style={styles.iconBadge}>
-            <Ionicons name="phone-portrait-outline" size={26} color={THEME.primary} />
+            <Ionicons name="phone-portrait-outline" size={20} color={THEME.primary} />
           </View>
+          <View style={styles.bannerTextCol}>
+            <Text style={styles.title}>홈 화면에 추가해 보세요</Text>
+            <Text style={styles.desc} numberOfLines={expanded ? undefined : 2}>
+              주소창 없이 전체 화면으로, 답사 노트를 바로 펼칠 수 있어요.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => dismiss(false)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="설치 안내 닫기"
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="close" size={18} color={THEME.inkMuted} />
+          </Pressable>
+        </View>
 
-          <Text style={styles.title}>앱으로 설치해 전체 화면으로 보기</Text>
-          <Text style={styles.desc}>
-            홈 화면에 앱을 추가하면 브라우저 위·아래 주소창 없이 실제 모바일
-            앱처럼 넓고 쾌적하게 문화유산 도슨트를 이용할 수 있습니다.
-          </Text>
+        {expanded && !deferredPrompt ? (
+          <View style={styles.guideBox}>
+            {isIos ? (
+              <>
+                <Text style={styles.guideStep}>
+                  1. Safari 아래쪽 <Text style={styles.bold}>공유 버튼</Text>을 눌러 주세요.
+                </Text>
+                <Text style={styles.guideStep}>
+                  2. 메뉴에서 <Text style={styles.bold}>‘홈 화면에 추가’</Text>를 선택하면
+                  설치가 완료됩니다.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.guideStep}>
+                  1. 브라우저 오른쪽 위 <Text style={styles.bold}>메뉴 버튼</Text>을 눌러
+                  주세요.
+                </Text>
+                <Text style={styles.guideStep}>
+                  2. <Text style={styles.bold}>‘앱 설치’</Text> 또는{' '}
+                  <Text style={styles.bold}>‘홈 화면에 추가’</Text>를 선택해 주세요.
+                </Text>
+              </>
+            )}
+          </View>
+        ) : null}
 
+        <View style={styles.actionRow}>
           {deferredPrompt ? (
-            <>
-              <Pressable onPress={handleInstallPress} style={styles.primaryBtn}>
-                <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>동의하고 앱 설치하기</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => dismiss(true)}
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>
-                  지금은 웹으로 볼게요
-                </Text>
-              </Pressable>
-            </>
+            <Pressable
+              onPress={handleInstallPress}
+              accessibilityRole="button"
+              accessibilityLabel="앱 설치하기"
+              style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="download-outline" size={16} color={THEME.onPrimary} />
+              <Text style={styles.primaryBtnText}>앱 설치하기</Text>
+            </Pressable>
           ) : (
-            <>
-              <View style={styles.guideBox}>
-                {isIos ? (
-                  <>
-                    <Text style={styles.guideStep}>
-                      1. Safari 화면 아래 <Text style={styles.bold}>공유 버튼(□↑)</Text>을
-                      눌러 주세요.
-                    </Text>
-                    <Text style={styles.guideStep}>
-                      2. 메뉴에서{' '}
-                      <Text style={styles.bold}>“홈 화면에 추가”</Text>를 선택하면
-                      설치가 완료됩니다.
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.guideStep}>
-                      1. 브라우저 오른쪽 위 <Text style={styles.bold}>메뉴(⋮)</Text>를
-                      눌러 주세요.
-                    </Text>
-                    <Text style={styles.guideStep}>
-                      2. <Text style={styles.bold}>“앱 설치”</Text> 또는{' '}
-                      <Text style={styles.bold}>“홈 화면에 추가”</Text>를 선택해
-                      주세요.
-                    </Text>
-                  </>
-                )}
-              </View>
-              <Pressable
-                onPress={() => dismiss(true)}
-                style={styles.primaryBtn}
-              >
-                <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>
-                  확인했어요 (다시 보지 않기)
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => dismiss(false)}
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>나중에</Text>
-              </Pressable>
-            </>
+            <Pressable
+              onPress={() => setExpanded((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={expanded ? '설치 방법 접기' : '설치 방법 보기'}
+              accessibilityState={{ expanded }}
+              style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.primaryBtnText}>
+                {expanded ? '방법 접기' : '설치 방법 보기'}
+              </Text>
+              <Ionicons
+                name={expanded ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={THEME.onPrimary}
+              />
+            </Pressable>
           )}
+          <Pressable
+            onPress={() => dismiss(true)}
+            accessibilityRole="button"
+            accessibilityLabel="설치 안내 다시 보지 않기"
+            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.secondaryBtnText}>다시 보지 않기</Text>
+          </Pressable>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
-
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20, 24, 21, 0.55)',
-    justifyContent: 'flex-end',
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  bannerWrap: {
+    position: 'absolute',
+    left: SPACE.lg,
+    right: SPACE.lg,
+    bottom: 88, // 하단 탭바 위
+    zIndex: 50,
     alignItems: 'center',
-    padding: 16,
   },
-  sheet: {
+  banner: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 22,
+    backgroundColor: THEME.card,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.lg,
     borderWidth: 1,
     borderColor: THEME.border,
-    gap: 12,
+    gap: SPACE.md,
+    ...SHADOW.floating,
   },
+  bannerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
   iconBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#E9F2EA',
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: THEME.ink,
-  },
-  desc: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: THEME.inkMuted,
+  bannerTextCol: { flex: 1, gap: 2, paddingTop: 2 },
+  title: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
+  desc: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    marginTop: -SPACE.sm,
+    marginRight: -SPACE.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADIUS.pill,
   },
   guideBox: {
-    backgroundColor: THEME.bg,
-    borderRadius: 14,
-    padding: 14,
-    gap: 8,
+    backgroundColor: THEME.cardWarm,
+    borderRadius: RADIUS.md,
+    padding: SPACE.md,
+    gap: SPACE.sm,
     borderWidth: 1,
     borderColor: THEME.border,
   },
-  guideStep: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: THEME.ink,
-  },
-  bold: {
-    fontWeight: '800',
-    color: THEME.primary,
-  },
+  guideStep: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.ink },
+  bold: { fontWeight: '600', color: THEME.primary },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   primaryBtn: {
-    marginTop: 4,
+    flex: 1,
+    minHeight: 44,
     backgroundColor: THEME.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.lg,
   },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-  },
+  primaryBtnText: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.onPrimary },
   secondaryBtn: {
-    paddingVertical: 10,
+    minHeight: 44,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
   },
   secondaryBtnText: {
-    color: THEME.inkMuted,
-    fontSize: 13.5,
+    ...TYPE.body,
     fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
 });

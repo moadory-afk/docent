@@ -11,7 +11,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: THEME.primary,
         tabBarInactiveTintColor: THEME.inkLight,
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: THEME.card,
           borderTopColor: THEME.border,
           height: 62,
           paddingBottom: 8,
@@ -71,7 +71,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="notes"
         options={{
-          title: 'My course',
+          title: '내 산책',
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name={focused ? 'journal' : 'journal-outline'}

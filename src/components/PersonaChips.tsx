@@ -1,15 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import * as Speech from 'expo-speech';
-import { PERSONA_META, THEME } from '@/constants/theme';
+import { PERSONA_META, SPACE } from '@/constants/theme';
+import { Chip } from '@/components/ui';
 import { DocentPersona } from '@/types/heritage';
-
-interface PersonaChipsProps {
-  value: DocentPersona;
-  onChange: (next: DocentPersona) => void;
-  compact?: boolean;
-  playSampleOnTap?: boolean;
-}
 
 const PERSONA_ORDER: DocentPersona[] = [
   'story',
@@ -18,12 +12,17 @@ const PERSONA_ORDER: DocentPersona[] = [
   'travelogue',
 ];
 
+/** 도슨트 페르소나 선택 칩 — 공용 Chip 기반. */
 export function PersonaChips({
   value,
   onChange,
-  compact,
   playSampleOnTap = false,
-}: PersonaChipsProps) {
+}: {
+  value: DocentPersona;
+  onChange: (next: DocentPersona) => void;
+  compact?: boolean;
+  playSampleOnTap?: boolean;
+}) {
   const handleSelect = (key: DocentPersona) => {
     onChange(key);
     if (playSampleOnTap) {
@@ -37,34 +36,15 @@ export function PersonaChips({
 
   return (
     <View style={styles.row}>
-      {PERSONA_ORDER.map((key) => {
-        const active = value === key;
-        const meta = PERSONA_META[key];
-        const isTravelogue = key === 'travelogue';
-        return (
-          <Pressable
-            key={key}
-            onPress={() => handleSelect(key)}
-            style={[
-              styles.chip,
-              compact && styles.chipCompact,
-              isTravelogue && !active && styles.chipHighlight,
-              active && (isTravelogue ? styles.chipTravelogueActive : styles.chipActive),
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.label,
-                isTravelogue && !active && styles.labelHighlight,
-                active && styles.labelActive,
-              ]}
-            >
-              {meta.shortLabel}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {PERSONA_ORDER.map((key) => (
+        <Chip
+          key={key}
+          label={PERSONA_META[key].shortLabel}
+          icon={PERSONA_META[key].icon}
+          selected={value === key}
+          onPress={() => handleSelect(key)}
+        />
+      ))}
     </View>
   );
 }
@@ -72,44 +52,7 @@ export function PersonaChips({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: 6,
-  },
-  chip: {
-    flex: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    backgroundColor: THEME.cardWarm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipCompact: {
-    paddingVertical: 7,
-    paddingHorizontal: 4,
-  },
-  chipHighlight: {
-    backgroundColor: THEME.goldSoft,
-    borderColor: THEME.gold,
-  },
-  chipActive: {
-    backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
-  },
-  chipTravelogueActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  labelHighlight: {
-    color: THEME.accent,
-  },
-  labelActive: {
-    color: '#FFFFFF',
+    flexWrap: 'wrap',
+    gap: SPACE.sm,
   },
 });
