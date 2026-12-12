@@ -41,7 +41,11 @@ function FieldNoteTabBar({ state }: any) {
     <View
       style={[
         styles.tabBar,
-        { height: 64 + insets.bottom, paddingBottom: Math.max(insets.bottom, 10) },
+        // 홈 수제 탭바(index.tsx bottomTabBar)와 높이 통일: 68 + 안전영역 초과분
+        {
+          height: 68 + Math.max(0, insets.bottom - 12),
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
       ]}
     >
       {TAB_ITEMS.map((item) => {

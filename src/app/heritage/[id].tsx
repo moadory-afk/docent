@@ -218,7 +218,7 @@ function HeritageDetailContent({
         {/* Docent Mode + Audio + Script */}
         <Card style={styles.cardGap}>
           <View>
-            <SectionTitle title="도슨트 해설" />
+            <SectionTitle title="도슨트 해설" icon="tour" />
             <Text style={styles.personaDesc}>
               {PERSONA_META[persona].label} · {PERSONA_META[persona].description}
             </Text>
@@ -241,7 +241,7 @@ function HeritageDetailContent({
 
         {/* Checklist */}
         <Card style={styles.cardGap}>
-          <SectionTitle title="현장에서 놓치지 말 것" />
+          <SectionTitle title="현장에서 놓치지 말 것" icon="eye" />
           <View style={styles.checkList}>
             {heritage.checklist.map((item) => {
               const checked = Boolean(checkedItems[`${heritage.id}:${item.id}`]);
@@ -279,7 +279,7 @@ function HeritageDetailContent({
 
         {/* Q&A */}
         <Card style={styles.cardGap}>
-          <SectionTitle title="도슨트에게 바로 질문하기" />
+          <SectionTitle title="도슨트에게 바로 질문하기" icon="chat" />
 
           <View style={styles.faqChips}>
             {heritage.faqs.map((faq) => (
@@ -372,7 +372,7 @@ function HeritageDetailContent({
         {/* Walking Interlude */}
         {heritage.walkingInterlude ? (
           <Card style={styles.cardGap}>
-            <SectionTitle title="다음 장소로 걸어가며 듣는 이야기" />
+            <SectionTitle title="다음 장소로 걸어가며 듣는 이야기" icon="stroll" />
             <View style={styles.scriptBlock}>
               <Text style={styles.walkInterludeTitle}>
                 {heritage.walkingInterlude.title}

@@ -8,7 +8,8 @@ import { THEME } from '@/constants/theme';
  *
  * 디자인 규칙
  * - 24px 그리드, stroke 1.8, round cap/join, 모서리 radius 2 안팎으로 통일
- * - 선은 currentColor(color prop), 낙관 포인트만 테라코타(THEME.accent) 고정
+ * - 선은 currentColor(color prop), 낙관 포인트는 accentColor(기본 테라코타 THEME.accent)
+ * - 제목 아이콘(A-1): color=테라코타, accentColor=딥그린(THEME.primary)으로 반전
  * - filled=true면 면에 color 16% 채움(활성 상태), 낙관 점은 테라코타로 또렷하게
  * - 모티프: 기와지붕 곡선(홈), 헤드폰(투어 플레이), 점선 루트+핀(답사 코스),
  *   노트+낙관(내 산책)
@@ -56,7 +57,9 @@ export type IconName =
   | 'eye'
   | 'chat'
   | 'receipt'
-  | 'bulb';
+  | 'bulb'
+  | 'landscape'
+  | 'stroll';
 
 type FillKind = 'none' | 'color' | 'accent' | 'soft';
 
@@ -84,7 +87,7 @@ const ICON_PATHS: Record<IconName, IconElement[]> = {
   // 점선 루트 + 도착 핀 (답사 코스)
   route: [
     { t: 'path', d: 'M6.2 18.6 C6.2 13.4 17.8 15.6 17.8 9.4', dash: '0.1 3.4', width: 2.2 },
-    { t: 'circle', cx: 6.2, cy: 19.4, r: 1.7, fill: 'soft' },
+    { t: 'circle', cx: 6.2, cy: 19.4, r: 1.7, fill: 'accent' },
     { t: 'path', d: 'M17.8 3.4 a3.4 3.4 0 0 1 3.4 3.4 c0 2.5 -3.4 5.4 -3.4 5.4 s-3.4 -2.9 -3.4 -5.4 a3.4 3.4 0 0 1 3.4 -3.4 Z', fill: 'soft' },
     { t: 'circle', cx: 17.8, cy: 6.8, r: 1.25, fill: 'accent' },
   ],
@@ -202,11 +205,12 @@ const ICON_PATHS: Record<IconName, IconElement[]> = {
   ],
   eye: [
     { t: 'path', d: 'M2.8 12 C5.6 6.8 9 5 12 5 C15 5 18.4 6.8 21.2 12 C18.4 17.2 15 19 12 19 C9 19 5.6 17.2 2.8 12 Z', fill: 'soft' },
-    { t: 'circle', cx: 12, cy: 12, r: 3 },
+    { t: 'circle', cx: 12, cy: 12, r: 3, fill: 'accent' },
   ],
   chat: [
     { t: 'path', d: 'M4.8 4.8 H19.2 a1.8 1.8 0 0 1 1.8 1.8 V15 a1.8 1.8 0 0 1 -1.8 1.8 H9.6 L4.8 20.6 Z', fill: 'soft' },
     { t: 'path', d: 'M8 10 H16 M8 13.2 H13.4' },
+    { t: 'circle', cx: 16.2, cy: 13.2, r: 1.05, fill: 'accent' },
   ],
   receipt: [
     { t: 'path', d: 'M6 3.6 H18 V20.4 L15.6 18.8 L13.2 20.4 L10.8 18.8 L8.4 20.4 L6 18.8 Z', fill: 'soft' },
@@ -215,6 +219,18 @@ const ICON_PATHS: Record<IconName, IconElement[]> = {
   bulb: [
     { t: 'path', d: 'M12 3.6 a6 6 0 0 1 3.4 10.9 c-0.7 0.5 -1 1.1 -1 1.9 H9.6 c0 -0.8 -0.3 -1.4 -1 -1.9 A6 6 0 0 1 12 3.6 Z', fill: 'soft' },
     { t: 'path', d: 'M9.8 19.6 H14.2 M10.6 21.8 H13.4' },
+  ],
+  // 산 능선 + 해 (눈여겨볼 풍경)
+  landscape: [
+    { t: 'path', d: 'M3 19 L8.5 11 L12.5 16 L15.5 12.5 L21 19 Z', fill: 'soft' },
+    { t: 'circle', cx: 17.5, cy: 6, r: 2, fill: 'accent' },
+  ],
+  // 발자국 + 음표 (걸어가며 듣는 이야기)
+  stroll: [
+    { t: 'path', d: 'M6.4 12.6 c1.5 0 2.5 1.7 2.5 3.8 c0 1.9 -1 3.2 -2.5 3.2 S3.9 18.3 3.9 16.4 c0 -2.1 1 -3.8 2.5 -3.8 Z', fill: 'soft' },
+    { t: 'path', d: 'M11.8 5.4 c1.3 0 2.2 1.5 2.2 3.3 c0 1.7 -0.9 2.8 -2.2 2.8 S9.6 10.4 9.6 8.7 c0 -1.8 0.9 -3.3 2.2 -3.3 Z', fill: 'soft' },
+    { t: 'path', d: 'M19.6 4.2 V13.4 M19.6 4.2 c1.6 0.3 2.4 1.2 2.6 2.8' },
+    { t: 'circle', cx: 17.7, cy: 13.8, r: 1.9, fill: 'accent' },
   ],
 };
 
@@ -255,6 +271,8 @@ const NATIVE_FALLBACK: Record<IconName, [string, string]> = {
   chat: ['chatbubbles-outline', 'chatbubbles'],
   receipt: ['receipt-outline', 'receipt'],
   bulb: ['bulb-outline', 'bulb'],
+  landscape: ['image-outline', 'image'],
+  stroll: ['footsteps-outline', 'footsteps'],
 };
 
 export type DocentIconProps = {
@@ -263,15 +281,22 @@ export type DocentIconProps = {
   color?: string;
   /** 활성 상태: 면 채움(16%) + 낙관 포인트 강조 */
   filled?: boolean;
+  /** 포인트 색. 기본 테라코타. 제목 아이콘(A-1)은 딥그린으로 반전 */
+  accentColor?: string;
   strokeWidth?: number;
 };
 
-function fillValue(kind: FillKind | undefined, color: string, filled: boolean): string {
+function fillValue(
+  kind: FillKind | undefined,
+  color: string,
+  filled: boolean,
+  accentColor: string,
+): string {
   switch (kind) {
     case 'color':
       return color;
     case 'accent':
-      return THEME.accent;
+      return accentColor;
     case 'soft':
       return filled ? color : 'none';
     default:
@@ -284,6 +309,7 @@ export function DocentIcon({
   size = 24,
   color = THEME.ink,
   filled = false,
+  accentColor = THEME.accent,
   strokeWidth = 1.8,
 }: DocentIconProps) {
   if (Platform.OS !== 'web') {
@@ -298,7 +324,7 @@ export function DocentIcon({
   }
 
   const children = ICON_PATHS[name].map((el, i) => {
-    const fill = fillValue(el.fill, color, filled);
+    const fill = fillValue(el.fill, color, filled, accentColor);
     const fillOpacity = el.fill === 'soft' && filled ? 0.16 : 1;
     // 낙관(seal) 내부 획은 테라코타 바탕 위 흰 선
     const stroke = name === 'seal' && el.t === 'path' ? '#FFFDF8' : color;

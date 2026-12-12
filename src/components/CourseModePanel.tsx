@@ -315,7 +315,7 @@ export function CourseModePanel({
       )}
 
       {/* Itinerary List */}
-      <SectionTitle title="답사 순서" />
+      <SectionTitle title="답사 순서" icon="list" />
       <View style={styles.list}>
         {matches.map((item) => {
           const isStamped = Boolean(stamps[item.id]);

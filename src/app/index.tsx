@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DocentIcon } from '@/components/icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, CoverImage, PhotoScrim, SealMark, SectionTitle, SegmentedControl } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, SectionTitle, SegmentedControl, TitleIcon } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -232,7 +232,7 @@ export default function MainHomeScreen() {
           {/* 머리글 */}
           <View style={styles.topHeader}>
             <View style={styles.brandRow}>
-              <SealMark char="문" size={22} />
+              <TitleIcon name="home" size={28} />
               <Text style={styles.brandTitle}>문화유산 도슨트</Text>
             </View>
             <Text style={styles.brandSub}>걸으며 기록하는 답사 노트</Text>
@@ -416,7 +416,7 @@ export default function MainHomeScreen() {
           {/* 코스 찾기 */}
           <View style={styles.section}>
             <View style={styles.sectionPad}>
-              <SectionTitle title="코스 찾기" />
+              <SectionTitle title="코스 찾기" icon="route" />
               <SegmentedControl
                 options={[
                   { value: 'region', label: '지역별' },
@@ -477,7 +477,7 @@ export default function MainHomeScreen() {
           {/* 내 답사 현황 */}
           <View style={styles.section}>
             <View style={styles.sectionPad}>
-              <SectionTitle title="내 답사 현황" />
+              <SectionTitle title="내 답사 현황" icon="notebook" />
             </View>
             <View style={styles.statusCard}>
               <Pressable
@@ -575,7 +575,7 @@ export default function MainHomeScreen() {
           {photoSpots.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionPad}>
-                <SectionTitle title="눈여겨볼 풍경" />
+                <SectionTitle title="눈여겨볼 풍경" icon="landscape" />
               </View>
               <ScrollView
                 ref={photoSpotRef}

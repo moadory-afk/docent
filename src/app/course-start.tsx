@@ -11,7 +11,7 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, CoverImage, PhotoScrim, SealMark, SegmentedControl } from '@/components/ui';
+import { Button, Card, CoverImage, PhotoScrim, SegmentedControl, TitleIcon } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
@@ -130,7 +130,7 @@ export default function CourseStartScreen() {
         <Card style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleRow}>
-              <SealMark char="코" />
+              <TitleIcon name="map" size={24} />
               <Text style={styles.overviewTitle}>코스 소개</Text>
             </View>
             <Pressable

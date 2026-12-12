@@ -15,7 +15,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
-import { Button, CoverImage, PhotoScrim } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, TitleIcon } from '@/components/ui';
 import {
   FONT,
   PERSONA_META,
@@ -766,7 +766,7 @@ export default function LiveDocentScreen() {
           {focusHeritage.approachCue ? (
             <View style={styles.paperSection}>
               <View style={styles.fieldSectionHeader}>
-                <Ionicons name="compass-outline" size={17} color={THEME.accent} />
+                <TitleIcon name="compass" size={22} />
                 <Text style={styles.fieldSectionTitle}>다가가는 길</Text>
               </View>
               <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
@@ -775,7 +775,7 @@ export default function LiveDocentScreen() {
 
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
-              <Ionicons name="eye-outline" size={17} color={THEME.primary} />
+              <TitleIcon name="eye" size={22} />
               <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
             </View>
             {focusHeritage.checklist.length > 0 ? (
@@ -792,7 +792,7 @@ export default function LiveDocentScreen() {
 
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
-              <Ionicons name="chatbubbles-outline" size={17} color={THEME.primary} />
+              <TitleIcon name="chat" size={22} />
               <Text style={styles.fieldSectionTitle}>현장 담벼락</Text>
             </View>
             <TextInput

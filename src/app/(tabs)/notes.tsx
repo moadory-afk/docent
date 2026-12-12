@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressa
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, Card, EmptyState, SealMark, SegmentedControl } from '@/components/ui';
+import { Button, Card, EmptyState, SegmentedControl, TitleIcon } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 export default function NotesAndSettingsScreen() {
@@ -257,7 +257,7 @@ export default function NotesAndSettingsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.pageHeader}>
         <View style={styles.titleRow}>
-          <SealMark char="내" size={22} />
+          <TitleIcon name="notebook" size={28} />
           <Text style={styles.pageTitle}>내 산책</Text>
         </View>
         <Text style={styles.pageSubtitle}>걸어온 길과 남긴 스탬프를 모아 봅니다.</Text>
