@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
@@ -25,6 +25,8 @@ interface NaverMapInstance {
   setZoom: (zoom: number) => void;
   getZoom: () => number;
   panTo: (center: unknown) => void;
+  panBy: (offset: unknown) => void;
+  setOptions: (options: Record<string, unknown>) => void;
 }
 interface NaverMapsApi {
   maps: {
@@ -49,6 +51,9 @@ interface LeafletLatLng {
 
 interface LeafletMap {
   setView: (center: [number, number], zoom?: number, options?: { animate?: boolean }) => void;
+  panBy?: (offset: [number, number], options?: { animate?: boolean }) => void;
+  setDraggable?: (enabled: boolean) => void;
+  dragging?: { enable: () => void; disable: () => void };
   zoomIn: () => void;
   zoomOut: () => void;
   remove: () => void;
@@ -83,6 +88,15 @@ declare global {
 
 let leafletPromise: Promise<LeafletGlobal> | null = null;
 let naverPromise: Promise<LeafletGlobal> | null = null;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
   return coords.latitude >= 33 && coords.latitude <= 39.8 &&
@@ -176,6 +190,8 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
           else instance.setCenter(centerPoint);
           if (typeof zoom === 'number') instance.setZoom(zoom);
         },
+        panBy: ([x, y]) => instance.panBy(new maps.Point(x, y)),
+        setDraggable: (enabled) => instance.setOptions({ draggable: enabled }),
         zoomIn: () => instance.setZoom(instance.getZoom() + 1),
         zoomOut: () => instance.setZoom(instance.getZoom() - 1),
         remove: () => {
@@ -304,6 +320,16 @@ export function HeritageMap({
   const [smoothMapHeading, setSmoothMapHeading] = useState(0);
   const mapHeadingRef = useRef<number | null>(null);
   const mapLibraryRef = useRef<LeafletGlobal | null>(null);
+  const activePointersRef = useRef<Set<number>>(new Set());
+  const rotatedDragRef = useRef<{
+    pointerId: number;
+    lastX: number;
+    lastY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressMapClickUntilRef = useRef(0);
   const domesticMap = isDomesticMapCoords(trailheadCoords);
 
   // Listen to device compass orientation on web so arrow rotates even when standing still
@@ -403,6 +429,7 @@ export function HeritageMap({
         }).addTo(map);
 
         map.on('click', (e) => {
+          if (Date.now() < suppressMapClickUntilRef.current) return;
           if (isSimRef.current && onSimMoveRef.current) {
             onSimMoveRef.current({
               latitude: e.latlng.lat,
@@ -568,18 +595,31 @@ export function HeritageMap({
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
-      // Keep the normal marker palette; only the currently selected virtual spot is red.
-      const bg = isSimMode && isActive ? THEME.danger : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
-      const fg = isActive || isStamped ? '#FFFFFF' : THEME.primary;
-      const border = isActive || isStamped ? '#FFFFFF' : THEME.primary;
+      // 스팟 마커는 낙관 도장 모양으로 표시한다. 찍은 스팟은 테라코타로
+      // 채우고, 안 찍은 스팟은 종이색 빈 도장으로 구분한다. 선택된
+      // 스팟은 딥그린 링과 스팟명 라벨을 함께 보여준다.
+      const bg = isSimMode && isActive
+        ? THEME.danger
+        : isStamped
+          ? THEME.accent
+          : isActive
+            ? THEME.primary
+            : 'rgba(255,253,248,0.94)';
+      const fg = isStamped || isActive ? '#FFFFFF' : THEME.accent;
+      const sealBorder = isStamped || isActive ? bg : THEME.accent;
+      const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
       const label = isStamped ? '✓' : String(item.order);
-      const shortName = item.name.split(' ')[0];
+      const activeNameLabel = isActive
+        ? `<div style="position:absolute;left:50%;bottom:47px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
+        : '';
 
       const icon = L.divIcon({
         className: 'docent-stop-pin',
-        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
-          <div style="width:28px;height:28px;border-radius:14px;background:${bg};color:${fg};border:2px solid ${border};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.25);">${label}</div>
-          <div style="margin-top:2px;background:rgba(255,255,255,0.92);color:${isActive ? THEME.accent : THEME.ink};font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,0.15);">${shortName}</div>
+        html: `<div style="position:relative;width:44px;height:44px;transform:translate(-50%,-50%);">
+          ${activeNameLabel}
+          <div style="position:absolute;left:50%;top:50%;width:31px;height:31px;border-radius:7px;background:${bg};color:${fg};border:2px solid ${sealBorder};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActive ? 1.1 : 1});">
+            <div style="width:23px;height:23px;border:1px solid ${innerBorder};border-radius:4px;display:flex;align-items:center;justify-content:center;">${label}</div>
+          </div>
         </div>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
@@ -588,7 +628,10 @@ export function HeritageMap({
       const marker = L.marker([item.coords.latitude, item.coords.longitude], {
         icon,
       }).addTo(map);
-      marker.on?.('click', () => onSelectRef.current(item));
+      marker.on?.('click', () => {
+        if (Date.now() < suppressMapClickUntilRef.current) return;
+        onSelectRef.current(item);
+      });
       stopLayersRef.current.push(marker);
     });
 
@@ -647,7 +690,6 @@ export function HeritageMap({
       currentCoords.longitude,
     ];
     const color = isSimMode ? THEME.accent : THEME.primary;
-    const label = '내 위치';
 
     const effectiveHeading = compassHeading ?? userHeading;
     const headingDeg =
@@ -659,15 +701,12 @@ export function HeritageMap({
             <path d="M12 2L19.5 20.5L12 16.5L4.5 20.5L12 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
           </svg>`;
 
-    const userLabelMarkup = isSimMode ? '' : `<div style="margin-top:2px;background:rgba(31,36,33,0.86);color:#FFFFFF;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;">${label}</div>`;
-
     const userIcon = L.divIcon({
       className: 'docent-user-pin',
       html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
         <div style="width:32px;height:32px;border-radius:16px;background:${isSimMode ? 'rgba(158,71,42,0.18)' : 'rgba(0,122,255,0.20)'};display:flex;align-items:center;justify-content:center;">
           ${directionMarkup}
         </div>
-        ${userLabelMarkup}
       </div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0],
@@ -729,6 +768,91 @@ export function HeritageMap({
     isSimMode,
   ]);
 
+  const normalizedMapHeading = ((smoothMapHeading % 360) + 360) % 360;
+  const isMapRotationActive =
+    rotateMap && normalizedMapHeading > 1 && normalizedMapHeading < 359;
+
+  // 지도 컨테이너를 CSS로 회전시키면 지도 SDK는 화면 좌표 이동량을
+  // 회전되지 않은 지도 좌표로 해석해, 남쪽을 볼 때 드래그가 정반대로
+  // 느껴진다. 회전 중에는 SDK 기본 드래그를 끄고 아래 포인터 핸들러가
+  // 이동량을 회전각만큼 역변환해 전달한다.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    if (map.setDraggable) {
+      map.setDraggable(!isMapRotationActive);
+    } else if (isMapRotationActive) {
+      map.dragging?.disable();
+    } else {
+      map.dragging?.enable();
+    }
+  }, [isMapRotationActive, mapReady]);
+
+  const handleMapPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    activePointersRef.current.add(event.pointerId);
+    if (activePointersRef.current.size > 1) {
+      // 핀치 줌은 지도 SDK에 맡기고 한 손가락 패닝만 취소한다.
+      rotatedDragRef.current = null;
+      return;
+    }
+    if (!isMapRotationActive) return;
+    rotatedDragRef.current = {
+      pointerId: event.pointerId,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+  };
+
+  const handleMapPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = rotatedDragRef.current;
+    const map = mapRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !map?.panBy) return;
+    if (!isMapRotationActive || activePointersRef.current.size !== 1) {
+      rotatedDragRef.current = null;
+      return;
+    }
+
+    const screenDx = event.clientX - drag.lastX;
+    const screenDy = event.clientY - drag.lastY;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    if (
+      Math.abs(event.clientX - drag.startX) > 4 ||
+      Math.abs(event.clientY - drag.startY) > 4
+    ) {
+      if (!drag.moved) setFollowUser(false);
+      drag.moved = true;
+    }
+    if (screenDx === 0 && screenDy === 0) return;
+
+    // 화면 이동량을 회전·확대된 지도 내부 좌표로 역변환한다.
+    // panBy는 지도 중심을 이동시키므로, 내용이 손가락을 따라가려면
+    // 중심 이동량은 내용 이동량의 반대 부호여야 한다.
+    const headingRad = (smoothMapHeading * Math.PI) / 180;
+    const cos = Math.cos(headingRad);
+    const sin = Math.sin(headingRad);
+    const mapScale = 1.32;
+    const localDx = (cos * screenDx - sin * screenDy) / mapScale;
+    const localDy = (sin * screenDx + cos * screenDy) / mapScale;
+    map.panBy([-localDx, -localDy], { animate: false });
+  };
+
+  const finishMapPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(event.pointerId);
+    const drag = rotatedDragRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      if (drag.moved) {
+        // 드래그 종료 직후 발생하는 클릭으로 가상 위치가 튀지 않게 막는다.
+        suppressMapClickUntilRef.current = Date.now() + 350;
+      }
+      rotatedDragRef.current = null;
+    }
+  };
+
   const handleCenterOnUser = () => {
     setFollowUser(true);
     mapRef.current?.setView(
@@ -751,6 +875,10 @@ export function HeritageMap({
     <View style={[styles.container, fullScreen && styles.containerFull]}>
       <div
         ref={containerRef}
+        onPointerDown={handleMapPointerDown}
+        onPointerMove={handleMapPointerMove}
+        onPointerUp={finishMapPointer}
+        onPointerCancel={finishMapPointer}
         style={{
           width: '100%',
           height: '100%',

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
+import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
 import { HeritageMapProps } from './HeritageMap.types';
@@ -198,26 +198,39 @@ export function HeritageMap({
             <Marker
               key={item.id}
               coordinate={item.coords}
-              title={`${item.order}. ${item.name}`}
-              description={item.designation}
+              title={item.name}
               onPress={() => onSelectHeritage(item)}
+              anchor={{ x: 0.5, y: 0.5 }}
             >
               <View
                 style={[
-                  styles.markerBubble,
+                  styles.markerSeal,
                   isStamped && styles.markerStamped,
-                  isActive && styles.markerActive,
+                  isActive && !isStamped && styles.markerActive,
+                  isActive && styles.markerSelected,
                 ]}
               >
-                <Text
+                <View
                   style={[
-                    styles.markerNumber,
-                    (isActive || isStamped) && styles.markerNumberLight,
+                    styles.markerSealInner,
+                    (isStamped || isActive) && styles.markerSealInnerLight,
                   ]}
                 >
-                  {isStamped ? '✓' : item.order}
-                </Text>
+                  <Text
+                    style={[
+                      styles.markerNumber,
+                      (isActive || isStamped) && styles.markerNumberLight,
+                    ]}
+                  >
+                    {isStamped ? '✓' : item.order}
+                  </Text>
+                </View>
               </View>
+              <Callout tooltip>
+                <View style={styles.markerCallout}>
+                  <Text style={styles.markerCalloutText}>{item.name}</Text>
+                </View>
+              </Callout>
             </Marker>
           );
         })}
@@ -296,36 +309,63 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-  markerBubble: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+  markerSeal: {
+    width: 32,
+    height: 32,
+    borderRadius: 7,
+    backgroundColor: 'rgba(255,253,248,0.94)',
     borderWidth: 2,
-    borderColor: THEME.primary,
+    borderColor: THEME.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    transform: [{ rotate: '-5deg' }],
     shadowColor: '#000',
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.18,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
   },
+  markerSealInner: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(158,71,42,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markerSealInnerLight: {
+    borderColor: 'rgba(255,255,255,0.78)',
+  },
   markerStamped: {
-    backgroundColor: THEME.gold,
-    borderColor: '#FFFFFF',
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
   },
   markerActive: {
-    backgroundColor: THEME.accent,
-    borderColor: '#FFFFFF',
-    transform: [{ scale: 1.12 }],
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
+  markerSelected: {
+    borderColor: THEME.primary,
+    transform: [{ rotate: '-5deg' }, { scale: 1.1 }],
   },
   markerNumber: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: THEME.primary,
+    fontSize: 13,
+    fontWeight: '900',
+    color: THEME.accent,
   },
   markerNumberLight: {
     color: '#FFFFFF',
+  },
+  markerCallout: {
+    backgroundColor: 'rgba(31,36,33,0.92)',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  markerCalloutText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
   },
   locateBtn: {
     position: 'absolute',
