@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
-import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript } from '@/data/courses';
+import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript, normalizeBundle } from '@/data/courses';
 import {
   downloadCourseNarration,
   GeminiTtsError,
@@ -637,7 +637,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     for (const c of persisted.customCourses) byId.set(c.course.id, c);
     for (const c of remoteCourses) byId.set(c.course.id, c);
 
-    return Array.from(byId.values()).map((bundle) => {
+    return Array.from(byId.values()).map((rawBundle) => {
+      // intro_json 등 불완전한 DB/캐시 데이터가 렌더 예외를 내지 않게 정규화
+      const bundle = normalizeBundle(rawBundle);
       const savedIds = persisted.courseOrderByUser[`${courseOrderUserKey}:${bundle.course.id}`];
       if (!savedIds?.length) return bundle;
       const byStopId = new Map(bundle.stops.map((stop) => [stop.id, stop]));

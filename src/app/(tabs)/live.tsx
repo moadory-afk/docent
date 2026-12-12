@@ -62,7 +62,7 @@ function PocketCoverImage({ uri }: { uri: string }) {
   );
 }
 
-export default function LiveDocentScreen() {
+function LiveDocentScreenInner() {
   const {
     activeBundle,
     locationMode,
@@ -944,8 +944,8 @@ export default function LiveDocentScreen() {
               <TitleIcon name="eye" />
               <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
             </View>
-            {focusHeritage.checklist.length > 0 ? (
-              focusHeritage.checklist.map((item) => (
+            {(focusHeritage.checklist ?? []).length > 0 ? (
+              (focusHeritage.checklist ?? []).map((item) => (
                 <View key={item.id} style={styles.fieldNoteRow}>
                   <Ionicons name="pin" size={14} color={THEME.accent} />
                   <Text style={styles.fieldNoteText}>{item.text}</Text>
@@ -991,10 +991,71 @@ export default function LiveDocentScreen() {
   );
 }
 
+// 렌더 예외가 나도 앱 전체가 흰 화면으로 죽지 않게 막는 경계.
+// 데이터 형태 문제 등으로 한 번 죽으면 재접속해도 같은 화면에서
+// 반복되므로, 복구 버튼으로 상태를 초기화할 수 있게 한다.
+class LiveErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[live] render error', error);
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <View style={styles.errorFallback}>
+        <Text style={styles.errorFallbackTitle}>화면을 불러오지 못했어요</Text>
+        <Text style={styles.errorFallbackBody}>
+          코스 데이터에 문제가 있어 표시가 중단됐습니다. 다시 시도해 보세요.
+        </Text>
+        <Button
+          label="다시 시도"
+          onPress={() => this.setState({ hasError: false })}
+        />
+      </View>
+    );
+  }
+}
+
+export default function LiveDocentScreen() {
+  return (
+    <LiveErrorBoundary>
+      <LiveDocentScreenInner />
+    </LiveErrorBoundary>
+  );
+}
+
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: THEME.bg,
+  },
+  errorFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACE.xl,
+    gap: SPACE.md,
+    backgroundColor: THEME.bg,
+  },
+  errorFallbackTitle: {
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
+    color: THEME.ink,
+    textAlign: 'center',
+  },
+  errorFallbackBody: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    textAlign: 'center',
   },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   customHeader: {

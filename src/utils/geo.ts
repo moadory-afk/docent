@@ -6,7 +6,13 @@ function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
 
+function isValidCoords(c: Coordinates | undefined | null): c is Coordinates {
+  return !!c && Number.isFinite(c.latitude) && Number.isFinite(c.longitude);
+}
+
 export function getDistanceMeters(a: Coordinates, b: Coordinates): number {
+  // 좌표가 없는 데이터(intro 등)가 와도 렌더 예외로 앱이 죽지 않게 한다
+  if (!isValidCoords(a) || !isValidCoords(b)) return 0;
   const dLat = toRad(b.latitude - a.latitude);
   const dLon = toRad(b.longitude - a.longitude);
   const lat1 = toRad(a.latitude);
@@ -27,6 +33,7 @@ export function formatDistance(meters: number): string {
 }
 
 export function getBearingDirection(from: Coordinates, to: Coordinates): string {
+  if (!isValidCoords(from) || !isValidCoords(to)) return '북쪽';
   const dLon = toRad(to.longitude - from.longitude);
   const lat1 = toRad(from.latitude);
   const lat2 = toRad(to.latitude);

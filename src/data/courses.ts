@@ -27,6 +27,65 @@ export const THEME_FILTERS: ('전체' | CourseTheme)[] = [
 
 export const BUILTIN_COURSES: HeritageCourseBundle[] = [];
 
+/**
+ * DB/캐시에서 온 번들 정규화. TTS 스튜디오가 저장한 intro_json은
+ * id/name/scripts만 있는 경우가 있어 coords·checklist 등이 undefined다.
+ * 그대로 렌더하면 첫 스팟에서 이전 페이지(intro) 거리 계산 시
+ * 예외가 나 앱 전체가 흰 화면이 된다. 모든 출처(원격·캐시·커스텀)에
+ * 적용해 HeritagePoint 형태를 보장한다.
+ */
+export function normalizeBundle(
+  bundle: HeritageCourseBundle
+): HeritageCourseBundle {
+  const fallbackCoords =
+    bundle.course?.trailheadCoords ?? bundle.stops?.[0]?.coords ?? {
+      latitude: 35.1886,
+      longitude: 129.2226,
+    };
+  const normalizePoint = (
+    point: Partial<HeritagePoint> | undefined,
+    fallbackId: string,
+    fallbackName: string
+  ): HeritagePoint => ({
+    id: point?.id ?? fallbackId,
+    order: point?.order ?? 0,
+    name: point?.name ?? fallbackName,
+    hanja: point?.hanja ?? '',
+    designation: point?.designation ?? '',
+    era: point?.era ?? '',
+    coords:
+      point?.coords &&
+      Number.isFinite(point.coords.latitude) &&
+      Number.isFinite(point.coords.longitude)
+        ? point.coords
+        : fallbackCoords,
+    triggerRadiusMeters: point?.triggerRadiusMeters ?? 40,
+    walkMinutesFromPrev: point?.walkMinutesFromPrev ?? 0,
+    summary: point?.summary ?? '',
+    approachCue: point?.approachCue ?? '',
+    imageUrl: point?.imageUrl ?? bundle.course?.coverImageUrl ?? '',
+    imageCaption: point?.imageCaption ?? '',
+    aliases: Array.isArray(point?.aliases) ? point.aliases : [],
+    scripts: (point?.scripts ?? {}) as HeritagePoint['scripts'],
+    audioUrls: point?.audioUrls,
+    walkingInterlude: point?.walkingInterlude,
+    checklist: Array.isArray(point?.checklist) ? point.checklist : [],
+    faqs: Array.isArray(point?.faqs) ? point.faqs : [],
+    nextId: point?.nextId,
+  });
+  return {
+    ...bundle,
+    intro: normalizePoint(
+      bundle.intro,
+      `${bundle.course?.id ?? 'course'}-intro`,
+      bundle.course?.trailheadName || '답사 출발점'
+    ),
+    stops: (bundle.stops ?? []).map((stop, index) =>
+      normalizePoint(stop, `stop-${index + 1}`, `스팟 ${index + 1}`)
+    ),
+  };
+}
+
 export const PERSONA_ORDER: DocentPersona[] = [
   'story',
   'kids',
