@@ -35,8 +35,8 @@ import { formatDistance, getBearingDirection } from '@/utils/geo';
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
 
-// 핸들(44) + 제목 행(44) 터치 타깃을 담는 접힌 높이
-const COLLAPSED_HEIGHT = 88;
+// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(44) + 상하 여백(10)
+const COLLAPSED_HEIGHT = 64;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -177,16 +177,18 @@ export default function LiveDocentScreen() {
   const pocketPanResponder = useMemo(
     () =>
       PanResponder.create({
+        // GPS 모드에서도 첫 스와이프부터 동작해야 한다. 예전에는 가상(sim)
+        // 모드에서만 받아서, 진입 직후(GPS) 첫 스와이프가 무시되고 하단
+        // 내비 버튼을 눌러 sim으로 바뀐 뒤에야 스와이프가 먹혔다.
+        // 스와이프로 스팟을 옮기면 setSimStopIndex가 sim 모드로 전환한다.
         onMoveShouldSetPanResponder: (_, gesture) =>
-          locationMode === 'sim' &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          locationMode === 'sim' &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderRelease: (_, gesture) => {
-          if (locationMode !== 'sim' || Math.abs(gesture.dx) < 30) return;
+          if (Math.abs(gesture.dx) < 30) return;
           const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
           const isNext = gesture.dx < 0;
           const nextIndex = isNext
@@ -213,7 +215,7 @@ export default function LiveDocentScreen() {
           });
         },
       }),
-    [activeStops.length, currentStopIdx, locationMode, simStopIndex, setSimStopIndex]
+    [activeStops.length, currentStopIdx, simStopIndex, setSimStopIndex, pocketSwipeX]
   );
 
   const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
@@ -289,8 +291,13 @@ export default function LiveDocentScreen() {
 
       {/* Main Stage: 헤더 뒤까지 채워 지도 모드에서 지도가 헤더 아래로 비친다 */}
       <View style={styles.stageWrap}>
-        {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다 */}
-        <View style={styles.mapLayer} pointerEvents={mode === 'map' ? 'auto' : 'none'}>
+        {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다.
+            포켓/코스 모드에서는 투명하게 가려, 포켓 카드 스와이프 중
+            배경으로 지도가 비치지 않게 한다(중심/줌/따라가기 상태는 유지) */}
+        <View
+          style={[styles.mapLayer, mode !== 'map' && styles.mapLayerHidden]}
+          pointerEvents={mode === 'map' ? 'auto' : 'none'}
+        >
           <HeritageMap
             items={activeStops}
             routePoints={activeBundle.routePoints}
@@ -666,64 +673,17 @@ export default function LiveDocentScreen() {
           </View>
         ) : null}
 
-        {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (거리) | 다음스팟 > */}
-        {!courseMode ? (
-        <View style={styles.bottomSpotNav}>
-          <Pressable
-            onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
-            style={({ pressed }) => [styles.spotNavSideBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              prevStop ? `이전 스팟 ${prevStop.name}으로 이동` : '처음 스팟입니다'
-            }
-          >
-            <Ionicons name="chevron-back" size={18} color={THEME.onPrimary} />
-            <Text style={styles.spotNavSideText} numberOfLines={1}>
-              {prevStop ? '이전 스팟' : '처음'}
-            </Text>
-          </Pressable>
-
-          <View style={styles.spotNavCurrentWrap}>
-            <Text style={styles.spotNavCurrent} numberOfLines={1}>
-              {focusHeritage.name}
-            </Text>
-            <Text style={styles.spotNavDistance}>
-              {formatDistance(nearestDistance)} · {bearingLabel}
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={() => {
-              // Advance from the spot currently shown on screen, even if the
-              // simulated index is still at the trailhead sentinel (-1).
-              if (locationMode === 'sim' && currentStopIdx >= 0) {
-                setSimStopIndex(
-                  currentStopIdx >= activeStops.length - 1 ? -1 : currentStopIdx + 1
-                );
-              } else {
-                moveToNextSimStop();
-              }
-            }}
-            style={({ pressed }) => [styles.spotNavSideBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              nextStop ? `다음 스팟 ${nextStop.name}으로 이동` : '마지막 스팟입니다'
-            }
-          >
-            <Text style={styles.spotNavSideText} numberOfLines={1}>
-              {nextStop ? '다음 스팟' : '마지막'}
-            </Text>
-            <Ionicons name="chevron-forward" size={18} color={THEME.onPrimary} />
-          </Pressable>
-        </View>
-        ) : null}
       </View>
 
       {/* Swipe-up Bottom Sheet for Current Spot Info (코스 모드에서는 목록이 주인공) */}
       {!courseMode ? (
       <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
-        <View {...panResponder.panHandlers} style={styles.sheetHeader}>
+        {/* 통합 바: 이전 | 재생 | 제목·거리 | 다음. 손잡이·제목 영역만
+            스와이프/탭으로 펼치고, 버튼 영역은 제스처에서 제외한다.
+            펼친 상태에서도 이 행이 상단에 고정돼 이전/다음·재생 접근 유지 */}
+        <View style={styles.sheetHeader}>
           <Pressable
+            {...panResponder.panHandlers}
             onPress={() => animateSheet(!expanded)}
             style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -731,43 +691,95 @@ export default function LiveDocentScreen() {
             accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
-            <Text style={styles.swipeHint}>
-              {expanded
-                ? '아래로 스와이프하여 접기'
-                : '위로 스와이프하여 현장 정보 보기'}
-            </Text>
           </Pressable>
 
-          <View style={styles.sheetTitleRow}>
-            <Text style={styles.sheetCourseTitle} numberOfLines={1}>
-              {focusHeritage.name}
-            </Text>
-            <View style={styles.sheetTitleActions}>
-              <Text style={styles.sheetCourseMeta}>
-                {formatDistance(nearestDistance)}
+          <View style={styles.sheetBarRow}>
+            <Pressable
+              onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
+              style={({ pressed }) => [
+                styles.sheetNavBtn,
+                !prevStop && styles.sheetNavBtnDim,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                prevStop ? `이전 스팟 ${prevStop.name}으로 이동` : '처음 스팟입니다'
+              }
+            >
+              <Ionicons name="chevron-back" size={18} color={THEME.primary} />
+              <Text style={styles.sheetNavText} numberOfLines={1}>
+                {prevStop ? '이전' : '처음'}
               </Text>
-              <Pressable
-                onPress={() => speakHeritage(focusHeritage)}
-                style={({ pressed }) => [
-                  styles.sheetPlayBtn,
-                  (isSpeaking || isAudioLoading) && styles.playBtnActive,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={playLabel}
-                accessibilityState={{ busy: isAudioLoading }}
-              >
-                {isAudioLoading ? (
-                  <ActivityIndicator size="small" color={THEME.onAccent} />
-                ) : (
-                  <Ionicons
-                    name={isSpeaking ? 'stop' : 'play'}
-                    size={20}
-                    color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
-                  />
-                )}
-              </Pressable>
-            </View>
+            </Pressable>
+
+            <Pressable
+              onPress={() => speakHeritage(focusHeritage)}
+              style={({ pressed }) => [
+                styles.sheetPlayBtn,
+                (isSpeaking || isAudioLoading) && styles.playBtnActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={playLabel}
+              accessibilityState={{ busy: isAudioLoading }}
+            >
+              {isAudioLoading ? (
+                <ActivityIndicator size="small" color={THEME.onAccent} />
+              ) : (
+                <Ionicons
+                  name={isSpeaking ? 'stop' : 'play'}
+                  size={20}
+                  color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
+                />
+              )}
+            </Pressable>
+
+            <Pressable
+              {...panResponder.panHandlers}
+              onPress={() => animateSheet(!expanded)}
+              style={({ pressed }) => [styles.sheetTitleWrap, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={expanded ? '현장 정보 접기' : '현장 정보 펼치기'}
+              accessibilityState={{ expanded }}
+            >
+              <Text style={styles.sheetCourseTitle} numberOfLines={1}>
+                {focusHeritage.name}
+              </Text>
+              <Text style={styles.sheetCourseMeta} numberOfLines={1}>
+                {formatDistance(nearestDistance)} · {bearingLabel}
+                {currentStopIdx >= 0
+                  ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
+                  : ' · 답사 출발점'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                // Advance from the spot currently shown on screen, even if the
+                // simulated index is still at the trailhead sentinel (-1).
+                if (locationMode === 'sim' && currentStopIdx >= 0) {
+                  setSimStopIndex(
+                    currentStopIdx >= activeStops.length - 1 ? -1 : currentStopIdx + 1
+                  );
+                } else {
+                  moveToNextSimStop();
+                }
+              }}
+              style={({ pressed }) => [
+                styles.sheetNavBtn,
+                !nextStop && styles.sheetNavBtnDim,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                nextStop ? `다음 스팟 ${nextStop.name}으로 이동` : '마지막 스팟입니다'
+              }
+            >
+              <Text style={styles.sheetNavText} numberOfLines={1}>
+                {nextStop ? '다음' : '마지막'}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={THEME.primary} />
+            </Pressable>
           </View>
         </View>
 
@@ -898,9 +910,15 @@ const styles = StyleSheet.create({
   stageWrap: {
     flex: 1,
     position: 'relative',
+    // 포켓 카드가 스와이프로 비켜날 때 드러나는 바탕. 지도 대신
+    // 딥그린이 보여 카드 전환이 어색하지 않다
+    backgroundColor: THEME.primary,
   },
   mapLayer: {
     flex: 1,
+  },
+  mapLayerHidden: {
+    opacity: 0,
   },
   courseLayer: {
     position: 'absolute',
@@ -924,12 +942,12 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
     justifyContent: 'flex-end',
+    backgroundColor: THEME.primary,
   },
   pocketInfo: {
     zIndex: 2,
     paddingHorizontal: SPACE.xl,
-    // 하단 스팟 내비게이션 바 위로 띄운다
-    paddingBottom: 92,
+    paddingBottom: SPACE.xl,
     gap: SPACE.sm,
   },
   pocketSpotSub: {
@@ -1074,7 +1092,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SPACE.md,
     right: SPACE.md,
-    bottom: 96,
+    bottom: SPACE.md,
     zIndex: 950,
     backgroundColor: THEME.scrim,
     borderRadius: RADIUS.lg,
@@ -1108,56 +1126,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
   },
-  bottomSpotNav: {
-    position: 'absolute',
-    left: SPACE.md,
-    right: SPACE.md,
-    bottom: SPACE.md,
-    zIndex: 1000,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: THEME.primary,
-    borderRadius: RADIUS.lg,
-    paddingHorizontal: SPACE.sm,
-    paddingVertical: SPACE.sm,
-    gap: SPACE.sm,
-    ...SHADOW.floating,
-  },
-  spotNavSideBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    minWidth: 88,
-    minHeight: 48,
-    paddingHorizontal: SPACE.sm,
-    borderRadius: RADIUS.md,
-    justifyContent: 'center',
-  },
-  spotNavSideText: {
-    ...TYPE.bodyStrong,
-    fontFamily: FONT.sans,
-    color: THEME.onPrimary,
-    opacity: 0.85,
-  },
-  spotNavCurrentWrap: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  spotNavCurrent: {
-    ...TYPE.title,
-    fontWeight: '700',
-    fontFamily: FONT.serif,
-    color: THEME.onPrimary,
-    textAlign: 'center',
-  },
-  spotNavDistance: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    color: THEME.onPrimary,
-    opacity: 0.85,
-  },
   sheet: {
     backgroundColor: THEME.card,
     borderTopLeftRadius: RADIUS.lg,
@@ -1168,16 +1136,14 @@ const styles = StyleSheet.create({
     ...SHADOW.floating,
   },
   sheetHeader: {
-    paddingHorizontal: SPACE.lg,
+    paddingHorizontal: SPACE.md,
     paddingTop: SPACE.xs,
-    paddingBottom: SPACE.md,
-    gap: SPACE.xs,
+    paddingBottom: 6,
   },
   handleTouch: {
-    minHeight: 30,
+    minHeight: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACE.xs,
   },
   handleBar: {
     width: 40,
@@ -1185,25 +1151,33 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.border,
   },
-  swipeHint: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-  },
-  sheetTitleRow: {
+  // 통합 바 행: 이전 | 재생 | 제목 | 다음 (접힌 높이 64 안에 들어간다)
+  sheetBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: SPACE.sm,
+    minHeight: 44,
   },
-  sheetTitleActions: {
+  sheetNavBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.md,
+    justifyContent: 'center',
+    gap: 2,
+    minWidth: 56,
+    minHeight: 44,
+    paddingHorizontal: SPACE.xs,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.primarySoft,
+  },
+  sheetNavBtnDim: { opacity: 0.45 },
+  sheetNavText: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.primary,
   },
   sheetPlayBtn: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.primary,
     alignItems: 'center',
@@ -1213,16 +1187,22 @@ const styles = StyleSheet.create({
   playBtnActive: {
     backgroundColor: THEME.accent,
   },
-  sheetCourseTitle: {
-    ...TYPE.heading,
-    fontFamily: FONT.serif,
+  sheetTitleWrap: {
     flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  sheetCourseTitle: {
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
     color: THEME.ink,
   },
   sheetCourseMeta: {
-    ...TYPE.record,
+    ...TYPE.caption,
+    lineHeight: 15,
     fontFamily: FONT.sans,
-    color: THEME.primary,
+    color: THEME.inkMuted,
   },
   sheetScroll: {
     flex: 1,
