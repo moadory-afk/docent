@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { StaggerCard } from '@/components/BouncyMotion';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Chip, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
+import { Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
@@ -32,6 +32,13 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
   '가벼운 산책',
   '보통 답사',
   '심화 코스',
+];
+
+const STATUS_FILTERS: { value: CourseStatusFilter; label: string }[] = [
+  { value: 'all', label: '전체' },
+  { value: 'planned', label: '예정' },
+  { value: 'in_progress', label: '진행 중' },
+  { value: 'completed', label: '완료' },
 ];
 
 /**
@@ -152,9 +159,9 @@ export default function ExploreCoursesScreen() {
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [query, setQuery] = useState('');
-  const [openFilter, setOpenFilter] = useState<'region' | 'theme' | null>(
-    null
-  );
+  const [openFilter, setOpenFilter] = useState<
+    'region' | 'theme' | 'difficulty' | 'status' | null
+  >(null);
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
@@ -300,21 +307,6 @@ export default function ExploreCoursesScreen() {
           </Text>
         </View>
 
-        {/* 상태 필터 */}
-        <SegmentedControl
-          options={[
-            { value: 'all', label: `전체 ${statusCounts.all}` },
-            { value: 'planned', label: `예정 ${statusCounts.planned}` },
-            {
-              value: 'in_progress',
-              label: `진행 중 ${statusCounts.in_progress}`,
-            },
-            { value: 'completed', label: `완료 ${statusCounts.completed}` },
-          ]}
-          value={statusFilter}
-          onChange={setStatusFilter}
-        />
-
         {/* 검색 */}
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={18} color={THEME.inkMuted} />
@@ -342,7 +334,7 @@ export default function ExploreCoursesScreen() {
           ) : null}
         </View>
 
-        {/* 지역·테마 필터 (접이식 드롭다운) */}
+        {/* 지역·테마·걷는 강도·나의 코스 필터 (접이식 드롭다운) */}
         <View style={styles.dropdownWrap}>
           <View style={styles.dropdownRow}>
             <Pressable
@@ -404,6 +396,74 @@ export default function ExploreCoursesScreen() {
               />
             </Pressable>
           </View>
+          <View style={styles.dropdownRow}>
+          <Pressable
+            onPress={() =>
+              setOpenFilter(
+                openFilter === 'difficulty' ? null : 'difficulty'
+              )
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`걷는 강도 선택, 현재 ${difficultyFilter}`}
+            accessibilityState={{ expanded: openFilter === 'difficulty' }}
+            style={({ pressed }) => [
+              styles.dropdownBtn,
+              openFilter === 'difficulty' && styles.dropdownBtnOpen,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.dropdownLabel}>걷는 강도</Text>
+            <Text
+              style={[
+                styles.dropdownValue,
+                difficultyFilter !== '전체' && styles.dropdownValueActive,
+              ]}
+              numberOfLines={1}
+            >
+              {difficultyFilter}
+            </Text>
+            <Ionicons
+              name={
+                openFilter === 'difficulty' ? 'chevron-up' : 'chevron-down'
+              }
+              size={16}
+              color={THEME.inkMuted}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              setOpenFilter(openFilter === 'status' ? null : 'status')
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`나의 코스 선택, 현재 ${
+              STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
+              '전체'
+            }`}
+            accessibilityState={{ expanded: openFilter === 'status' }}
+            style={({ pressed }) => [
+              styles.dropdownBtn,
+              openFilter === 'status' && styles.dropdownBtnOpen,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.dropdownLabel}>나의 코스</Text>
+            <Text
+              style={[
+                styles.dropdownValue,
+                statusFilter !== 'all' && styles.dropdownValueActive,
+              ]}
+              numberOfLines={1}
+            >
+              {STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
+                '전체'}
+            </Text>
+            <Ionicons
+              name={openFilter === 'status' ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={THEME.inkMuted}
+            />
+          </Pressable>
+          </View>
           {openFilter === 'region' ? (
             <View style={styles.dropdownPanel}>
               {REGION_FILTERS.map((region) => (
@@ -434,25 +494,36 @@ export default function ExploreCoursesScreen() {
               ))}
             </View>
           ) : null}
-        </View>
-
-        {/* 걷는 강도 필터 (기존 컨셉 칩을 실제 데이터 필드로 연결) */}
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>걷는 강도</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {DIFFICULTY_FILTERS.map((difficulty) => (
-              <Chip
-                key={difficulty}
-                label={difficulty}
-                selected={difficultyFilter === difficulty}
-                onPress={() => setDifficultyFilter(difficulty)}
-              />
-            ))}
-          </ScrollView>
+          {openFilter === 'difficulty' ? (
+            <View style={styles.dropdownPanel}>
+              {DIFFICULTY_FILTERS.map((difficulty) => (
+                <Chip
+                  key={difficulty}
+                  label={difficulty}
+                  selected={difficultyFilter === difficulty}
+                  onPress={() => {
+                    setDifficultyFilter(difficulty);
+                    setOpenFilter(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+          {openFilter === 'status' ? (
+            <View style={styles.dropdownPanel}>
+              {STATUS_FILTERS.map((status) => (
+                <Chip
+                  key={status.value}
+                  label={`${status.label} ${statusCounts[status.value]}`}
+                  selected={statusFilter === status.value}
+                  onPress={() => {
+                    setStatusFilter(status.value);
+                    setOpenFilter(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {/* 코스 목록 */}
@@ -716,14 +787,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
   },
-  filterGroup: { gap: SPACE.sm },
-  filterLabel: {
-    ...TYPE.caption,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-  },
-  chipRow: { gap: SPACE.sm, paddingRight: SPACE.sm, paddingVertical: 2 },
   list: { gap: SPACE.lg },
   courseCard: {
     backgroundColor: THEME.card,

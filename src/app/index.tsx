@@ -592,6 +592,7 @@ export default function MainHomeScreen() {
               <View style={styles.sectionPad}>
                 <SectionTitle title="눈여겨볼 풍경" icon="landscape" />
               </View>
+              <View style={styles.photoSpotWrap}>
               <ScrollView
                 ref={photoSpotRef}
                 horizontal
@@ -659,7 +660,7 @@ export default function MainHomeScreen() {
                   )
                 )}
               </ScrollView>
-              {/* 자동 넘김 위치 표시 (읽기 전용) */}
+              {/* 자동 넘김 위치 표시 (읽기 전용) — 카드 안 하단 */}
               <View style={styles.photoDotsRow} pointerEvents="none">
                 {photoSpots.map((entry, i) => (
                   <View
@@ -670,6 +671,7 @@ export default function MainHomeScreen() {
                     ]}
                   />
                 ))}
+              </View>
               </View>
             </View>
           ) : null}
@@ -951,6 +953,7 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
   },
+  photoSpotWrap: { position: 'relative' },
   photoSpotScroll: { paddingHorizontal: SPACE.lg, gap: PHOTO_GAP },
   photoSpotCard: {
     width: PHOTO_CARD_WIDTH,
@@ -966,6 +969,8 @@ const styles = StyleSheet.create({
     zIndex: 2,
     justifyContent: 'flex-end',
     padding: SPACE.md,
+    // 카드 안 하단 인디케이터와 글자가 겹치지 않게 아래 여백 확보
+    paddingBottom: SPACE.xl,
     gap: SPACE.xs,
   },
   photoSpotBadge: {
@@ -999,6 +1004,11 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   photoDotsRow: {
+    position: 'absolute',
+    bottom: SPACE.sm,
+    left: SPACE.lg,
+    width: PHOTO_CARD_WIDTH,
+    zIndex: 3,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1008,7 +1018,8 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: RADIUS.pill,
-    backgroundColor: THEME.border,
+    backgroundColor: THEME.onPrimary,
+    opacity: 0.45,
   },
-  photoDotActive: { width: 16, backgroundColor: THEME.primary },
+  photoDotActive: { width: 16, opacity: 1 },
 });
