@@ -221,6 +221,60 @@ const dict: TranslationDict = {
     zh: '正在确认登录信息。',
     fr: 'Vérification de votre connexion.',
   },
+  '아이디 또는 이메일': {
+    en: 'Username or email',
+    ja: 'IDまたはメールアドレス',
+    zh: '账号或邮箱',
+    fr: "Identifiant ou e-mail",
+  },
+  '아이디 또는 name@example.com': {
+    en: 'Username or name@example.com',
+    ja: 'IDまたは name@example.com',
+    zh: '账号或 name@example.com',
+    fr: 'Identifiant ou name@example.com',
+  },
+  '아이디는 영문 소문자·숫자 3~20자로 정해 주세요.': {
+    en: 'Use 3–20 lowercase letters or numbers for your username.',
+    ja: 'IDは英小文字・数字3〜20文字で設定してください。',
+    zh: '账号请使用 3–20 个小写字母或数字。',
+    fr: "Choisissez un identifiant de 3 à 20 lettres minuscules ou chiffres.",
+  },
+  '아이디는 영문 소문자·숫자 3~20자예요. 이메일로 가입해도 돼요.': {
+    en: 'Usernames are 3–20 lowercase letters or numbers. Email works too.',
+    ja: 'IDは英小文字・数字3〜20文字です。メールでも登録できます。',
+    zh: '账号为 3–20 个小写字母或数字，也可以用邮箱注册。',
+    fr: "L'identifiant compte 3 à 20 lettres minuscules ou chiffres. L'e-mail convient aussi.",
+  },
+  '아이디(이메일) 또는 비밀번호가 맞지 않아요.': {
+    en: 'The username (email) or password does not match.',
+    ja: 'ID（メールアドレス）またはパスワードが一致しません。',
+    zh: '账号（邮箱）或密码不正确。',
+    fr: "L'identifiant (e-mail) ou le mot de passe ne correspond pas.",
+  },
+  '이미 사용 중인 아이디예요. 다른 아이디를 정해 주세요.': {
+    en: 'That username is already taken. Please choose another.',
+    ja: 'すでに使われているIDです。別のIDを設定してください。',
+    zh: '该账号已被使用，请换一个。',
+    fr: 'Cet identifiant est déjà pris. Choisissez-en un autre.',
+  },
+  '가입은 됐지만 바로 로그인되지 않았어요. 잠시 뒤 로그인해 보세요.': {
+    en: 'Your account was created but not signed in yet. Please try logging in shortly.',
+    ja: '登録はできましたが、まだログインされていません。少し待ってからログインしてください。',
+    zh: '账号已创建但尚未登录，请稍后再登录。',
+    fr: "Votre compte a été créé mais vous n'êtes pas encore connecté. Réessayez bientôt.",
+  },
+  '비밀번호 재설정은 이메일로 가입한 계정만 가능해요. 이메일을 입력해 주세요.': {
+    en: 'Password reset is only available for email accounts. Please enter your email.',
+    ja: 'パスワード再設定はメール登録のアカウントのみ可能です。メールアドレスを入力してください。',
+    zh: '密码重置仅适用于邮箱注册的账号，请输入邮箱。',
+    fr: "La réinitialisation n'est possible que pour les comptes e-mail. Saisissez votre e-mail.",
+  },
+  '카카오 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.': {
+    en: 'Kakao login is coming soon. Please start with a username or email for now.',
+    ja: 'Kakaoログインは準備中です。まずはIDまたはメールで始めてください。',
+    zh: 'Kakao 登录即将推出，请先使用账号或邮箱开始。',
+    fr: "La connexion Kakao arrive bientôt. Commencez d'abord par identifiant ou e-mail.",
+  },
 };
 
 export default dict;

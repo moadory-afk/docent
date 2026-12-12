@@ -76,7 +76,7 @@ export default function WelcomeScreen() {
           {signedInUser ? (
             <Text style={styles.signedInText}>
               {t('{name}님으로 로그인되어 있어요', {
-                name: signedInUser.displayName || signedInUser.email,
+                name: signedInUser.displayName || signedInUser.username || signedInUser.email,
               })}
             </Text>
           ) : null}

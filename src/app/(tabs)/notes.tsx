@@ -582,11 +582,13 @@ export default function NotesAndSettingsScreen() {
             <>
               <Text style={styles.helperText}>
                 {t('{name}님으로 로그인되어 있어요', {
-                  name: signedInUser.displayName || signedInUser.email,
+                  name: signedInUser.displayName || signedInUser.username || signedInUser.email,
                 })}
               </Text>
-              {signedInUser.displayName && signedInUser.email ? (
-                <Text style={styles.helperText}>{signedInUser.email}</Text>
+              {signedInUser.displayName && (signedInUser.username || signedInUser.email) ? (
+                <Text style={styles.helperText}>
+                  {signedInUser.username || signedInUser.email}
+                </Text>
               ) : null}
               <Text style={styles.helperText}>
                 {t('로그아웃하면 이 기기에서 로그인 정보가 지워져요.')}

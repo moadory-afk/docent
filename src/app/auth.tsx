@@ -16,11 +16,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
 import {
+  isEmailIdentifier,
   isSupabaseConfigured,
+  isValidUsername,
   markWelcomeShown,
   resetPassword,
-  signInWithEmail,
-  signUpWithEmail,
+  signInWithIdentifier,
+  signUpWithIdentifier,
 } from '@/services/auth';
 import { DocentIcon } from '@/components/icons';
 import { useT } from '@/i18n';
@@ -36,7 +38,7 @@ export default function AuthScreen() {
     params.mode === 'login' ? 'login' : 'signup',
   );
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(
@@ -63,8 +65,16 @@ export default function AuthScreen() {
       setMessage({ kind: 'error', text: t('이름을 입력해 주세요.') });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setMessage({ kind: 'error', text: t('이메일 형식을 확인해 주세요.') });
+    if (isEmailIdentifier(identifier)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
+        setMessage({ kind: 'error', text: t('이메일 형식을 확인해 주세요.') });
+        return;
+      }
+    } else if (!isValidUsername(identifier)) {
+      setMessage({
+        kind: 'error',
+        text: t('아이디는 영문 소문자·숫자 3~20자로 정해 주세요.'),
+      });
       return;
     }
     if (password.length < 6) {
@@ -74,8 +84,8 @@ export default function AuthScreen() {
     setBusy(true);
     try {
       const result = isSignup
-        ? await signUpWithEmail(name, email, password)
-        : await signInWithEmail(email, password);
+        ? await signUpWithIdentifier(name, identifier, password)
+        : await signInWithIdentifier(identifier, password);
       if (!result.ok) {
         setMessage({ kind: 'error', text: t(result.messageKey) });
         return;
@@ -83,7 +93,9 @@ export default function AuthScreen() {
       if (result.needsEmailConfirmation) {
         setMessage({
           kind: 'info',
-          text: t('확인 메일을 보냈어요. 메일함에서 확인을 누른 뒤 로그인해 주세요.'),
+          text: isEmailIdentifier(identifier)
+            ? t('확인 메일을 보냈어요. 메일함에서 확인을 누른 뒤 로그인해 주세요.')
+            : t('가입은 됐지만 바로 로그인되지 않았어요. 잠시 뒤 로그인해 보세요.'),
         });
         setMode('login');
         return;
@@ -96,13 +108,16 @@ export default function AuthScreen() {
 
   const forgotPassword = async () => {
     if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setMessage({ kind: 'error', text: t('비밀번호를 다시 받으려면 이메일을 먼저 입력해 주세요.') });
+    if (!isEmailIdentifier(identifier) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
+      setMessage({
+        kind: 'error',
+        text: t('비밀번호 재설정은 이메일로 가입한 계정만 가능해요. 이메일을 입력해 주세요.'),
+      });
       return;
     }
     setBusy(true);
     try {
-      const result = await resetPassword(email);
+      const result = await resetPassword(identifier);
       setMessage(
         result.ok
           ? { kind: 'info', text: t('비밀번호 재설정 메일을 보냈어요.') }
@@ -169,18 +184,23 @@ export default function AuthScreen() {
                 </>
               )}
 
-              <Text style={styles.label}>{t('이메일')}</Text>
+              <Text style={styles.label}>{t('아이디 또는 이메일')}</Text>
               <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="name@example.com"
+                value={identifier}
+                onChangeText={setIdentifier}
+                placeholder={t('아이디 또는 name@example.com')}
                 placeholderTextColor={THEME.inkLight}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
-                autoComplete="email"
+                autoComplete="username"
                 style={styles.input}
               />
+              {isSignup && (
+                <Text style={styles.hint}>
+                  {t('아이디는 영문 소문자·숫자 3~20자예요. 이메일로 가입해도 돼요.')}
+                </Text>
+              )}
 
               <Text style={styles.label}>{t('비밀번호')}</Text>
               <TextInput
@@ -245,7 +265,7 @@ export default function AuthScreen() {
                 onPress={() =>
                   setMessage({
                     kind: 'info',
-                    text: t('카카오 로그인은 준비 중이에요. 이메일로 먼저 시작해 주세요.'),
+                    text: t('카카오 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.'),
                   })
                 }
                 accessibilityRole="button"
@@ -390,6 +410,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: THEME.accent,
     fontFamily: FONT.sans,
+  },
+  hint: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+    marginTop: -SPACE.sm,
+    marginBottom: SPACE.lg,
   },
   message: {
     fontSize: 14,

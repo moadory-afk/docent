@@ -19,6 +19,35 @@ export function markWelcomeShown(): void {
 export interface SignedInUser {
   email: string;
   displayName: string;
+  username: string;
+}
+
+// Supabase Auth는 이메일이 필수라, 아이디 가입은 내부 전용 이메일로 바꿔 저장한다.
+// 아이디 -> {아이디}@id.nagildong.app (실제 메일 주소 아님, 로그인 매핑 전용)
+const USERNAME_EMAIL_DOMAIN = 'id.nagildong.app';
+const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,19}$/;
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidUsername(raw: string): boolean {
+  return USERNAME_PATTERN.test(normalizeUsername(raw));
+}
+
+export function isEmailIdentifier(raw: string): boolean {
+  return raw.trim().includes('@');
+}
+
+// 아이디 또는 이메일을 Supabase 로그인용 이메일로 바꾼다.
+export function identifierToEmail(identifier: string): string {
+  const value = identifier.trim().toLowerCase();
+  return isEmailIdentifier(value) ? value : `${value}@${USERNAME_EMAIL_DOMAIN}`;
+}
+
+function usernameFromEmail(email: string): string {
+  const suffix = `@${USERNAME_EMAIL_DOMAIN}`;
+  return email.toLowerCase().endsWith(suffix) ? email.slice(0, -suffix.length) : '';
 }
 
 export async function getSignedInUser(): Promise<SignedInUser | null> {
@@ -32,7 +61,13 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
       typeof user.user_metadata?.display_name === 'string'
         ? user.user_metadata.display_name.trim()
         : '';
-    return { email: user.email ?? '', displayName: metaName };
+    const email = user.email ?? '';
+    const username =
+      typeof user.user_metadata?.username === 'string'
+        ? user.user_metadata.username
+        : usernameFromEmail(email);
+    // 아이디 가입 계정은 내부 이메일이라 화면에 이메일로 보여주지 않는다
+    return { email: username ? '' : email, displayName: metaName, username };
   } catch {
     return null;
   }
@@ -43,13 +78,15 @@ export type AuthResult =
   | { ok: false; messageKey: string };
 
 // Supabase 에러 원문을 화면 문구(한국어 원문 키)로 바꾼다. 번역은 i18n 사전이 맡는다.
-function mapAuthError(message: string): string {
+function mapAuthError(message: string, identifierKind: 'id' | 'email' = 'email'): string {
   const m = message.toLowerCase();
   if (m.includes('invalid login credentials')) {
-    return '이메일 또는 비밀번호가 맞지 않아요.';
+    return '아이디(이메일) 또는 비밀번호가 맞지 않아요.';
   }
   if (m.includes('already registered') || m.includes('already exists')) {
-    return '이미 가입된 이메일이에요. 로그인해 주세요.';
+    return identifierKind === 'id'
+      ? '이미 사용 중인 아이디예요. 다른 아이디를 정해 주세요.'
+      : '이미 가입된 이메일이에요. 로그인해 주세요.';
   }
   if (m.includes('password') && (m.includes('at least') || m.includes('weak') || m.includes('short'))) {
     return '비밀번호는 6자 이상으로 정해 주세요.';
@@ -69,36 +106,49 @@ function mapAuthError(message: string): string {
   return '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.';
 }
 
-export async function signUpWithEmail(
+// identifier는 아이디 또는 이메일. 아이디면 내부 이메일로 매핑해 가입한다.
+export async function signUpWithIdentifier(
   name: string,
-  email: string,
+  identifier: string,
   password: string,
 ): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  const isEmail = isEmailIdentifier(identifier);
+  const username = isEmail ? '' : normalizeUsername(identifier);
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
+    email: identifierToEmail(identifier),
     password,
-    options: { data: { display_name: name.trim() } },
+    options: {
+      data: { display_name: name.trim(), ...(username ? { username } : {}) },
+    },
   });
-  if (error) return { ok: false, messageKey: mapAuthError(error.message) };
-  // 이메일 확인이 켜진 프로젝트는 세션 없이 가입만 된다
+  if (error) {
+    return { ok: false, messageKey: mapAuthError(error.message, isEmail ? 'email' : 'id') };
+  }
+  // 이메일 확인이 켜진 프로젝트는 세션 없이 가입만 된다.
+  // 아이디 가입은 확인할 메일함이 없으므로, 이 경우 대시보드에서 이메일 확인을 꺼야 한다.
   return { ok: true, needsEmailConfirmation: !data.session };
 }
 
-export async function signInWithEmail(
-  email: string,
+export const signUpWithEmail = signUpWithIdentifier;
+
+// identifier는 아이디 또는 이메일 모두 받는다.
+export async function signInWithIdentifier(
+  identifier: string,
   password: string,
 ): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
   const { error } = await supabase.auth.signInWithPassword({
-    email: email.trim(),
+    email: identifierToEmail(identifier),
     password,
   });
   if (error) return { ok: false, messageKey: mapAuthError(error.message) };
   return { ok: true };
 }
+
+export const signInWithEmail = signInWithIdentifier;
 
 export async function resetPassword(email: string): Promise<AuthResult> {
   const supabase = getSupabase();
