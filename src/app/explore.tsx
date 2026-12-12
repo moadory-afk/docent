@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
-import { AudioEqualizer, StaggerCard } from '@/components/BouncyMotion';
+import { StaggerCard } from '@/components/BouncyMotion';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chip, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
@@ -131,13 +130,9 @@ export default function ExploreCoursesScreen() {
     allCourses,
     activeBundle,
     selectCourse,
-    deleteCustomCourse,
     stamps,
     coursePlans,
     toggleCoursePlanned,
-    toggleCourseCompleted,
-    speakingId,
-    speakHeritage,
   } = useDocent();
 
   const params = useLocalSearchParams<{
@@ -157,6 +152,9 @@ export default function ExploreCoursesScreen() {
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [query, setQuery] = useState('');
+  const [openFilter, setOpenFilter] = useState<'region' | 'theme' | null>(
+    null
+  );
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
@@ -268,17 +266,6 @@ export default function ExploreCoursesScreen() {
     router.push({ pathname: '/course-start', params: { courseId } });
   };
 
-  const handleDeleteCustom = (courseId: string, title: string) => {
-    Alert.alert('관리자 코스 삭제', `"${title}" 코스를 삭제할까요?`, [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: () => deleteCustomCourse(courseId),
-      },
-    ]);
-  };
-
   const resetFilters = () => {
     setStatusFilter('all');
     setDifficultyFilter('전체');
@@ -309,7 +296,7 @@ export default function ExploreCoursesScreen() {
             <PageTitle title="답사 코스 고르기" icon="route" />
           </View>
           <Text style={styles.headerSub}>
-            원하는 코스를 예정 목록에 담고, 진행·완료 내역을 한눈에 관리하세요.
+            원하는 코스를 내 코스에 담고, 진행·완료 내역을 한눈에 관리하세요.
           </Text>
         </View>
 
@@ -355,42 +342,98 @@ export default function ExploreCoursesScreen() {
           ) : null}
         </View>
 
-        {/* 지역 필터 */}
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>지역별</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {REGION_FILTERS.map((region) => (
-              <Chip
-                key={region}
-                label={region}
-                selected={regionFilter === region}
-                onPress={() => setRegionFilter(region)}
+        {/* 지역·테마 필터 (접이식 드롭다운) */}
+        <View style={styles.dropdownWrap}>
+          <View style={styles.dropdownRow}>
+            <Pressable
+              onPress={() =>
+                setOpenFilter(openFilter === 'region' ? null : 'region')
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`지역별 선택, 현재 ${regionFilter}`}
+              accessibilityState={{ expanded: openFilter === 'region' }}
+              style={({ pressed }) => [
+                styles.dropdownBtn,
+                openFilter === 'region' && styles.dropdownBtnOpen,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.dropdownLabel}>지역별</Text>
+              <Text
+                style={[
+                  styles.dropdownValue,
+                  regionFilter !== '전체' && styles.dropdownValueActive,
+                ]}
+                numberOfLines={1}
+              >
+                {regionFilter}
+              </Text>
+              <Ionicons
+                name={openFilter === 'region' ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={THEME.inkMuted}
               />
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* 테마 필터 */}
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>테마별</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {THEME_FILTERS.map((theme) => (
-              <Chip
-                key={theme}
-                label={theme}
-                selected={themeFilter === theme}
-                onPress={() => setThemeFilter(theme)}
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                setOpenFilter(openFilter === 'theme' ? null : 'theme')
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`테마별 선택, 현재 ${themeFilter}`}
+              accessibilityState={{ expanded: openFilter === 'theme' }}
+              style={({ pressed }) => [
+                styles.dropdownBtn,
+                openFilter === 'theme' && styles.dropdownBtnOpen,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.dropdownLabel}>테마별</Text>
+              <Text
+                style={[
+                  styles.dropdownValue,
+                  themeFilter !== '전체' && styles.dropdownValueActive,
+                ]}
+                numberOfLines={1}
+              >
+                {themeFilter}
+              </Text>
+              <Ionicons
+                name={openFilter === 'theme' ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={THEME.inkMuted}
               />
-            ))}
-          </ScrollView>
+            </Pressable>
+          </View>
+          {openFilter === 'region' ? (
+            <View style={styles.dropdownPanel}>
+              {REGION_FILTERS.map((region) => (
+                <Chip
+                  key={region}
+                  label={region}
+                  selected={regionFilter === region}
+                  onPress={() => {
+                    setRegionFilter(region);
+                    setOpenFilter(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+          {openFilter === 'theme' ? (
+            <View style={styles.dropdownPanel}>
+              {THEME_FILTERS.map((theme) => (
+                <Chip
+                  key={theme}
+                  label={theme}
+                  selected={themeFilter === theme}
+                  onPress={() => {
+                    setThemeFilter(theme);
+                    setOpenFilter(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {/* 걷는 강도 필터 (기존 컨셉 칩을 실제 데이터 필드로 연결) */}
@@ -420,12 +463,12 @@ export default function ExploreCoursesScreen() {
             const stampedCount = stops.filter((s) => stamps[s.id]).length;
             const { isCompleted, isInProgress, isPlanned } =
               getEffectiveStatus(course.id, stampedCount, stops.length);
+            const isSaved = coursePlans[course.id] === 'planned';
             const regionLabel = normalizeRegionCategory(
               course.regionCategory,
               course.region,
               course.title
             );
-            const isSpeaking = speakingId === bundle.intro.id;
 
             return (
               <StaggerCard key={course.id} index={idx}>
@@ -439,12 +482,46 @@ export default function ExploreCoursesScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <SpotPhotoCard
-                    imageUrl={course.coverImageUrl}
-                    caption={`${course.region} · ${course.theme}`}
-                    height={160}
-                    onPress={() => handleSelectCourse(course.id)}
-                  />
+                  <View style={styles.photoWrap}>
+                    <SpotPhotoCard
+                      imageUrl={course.coverImageUrl}
+                      caption={`${course.region} · ${course.theme}`}
+                      height={160}
+                      onPress={() => handleSelectCourse(course.id)}
+                    />
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        toggleCoursePlanned(course.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isSaved
+                          ? '내 코스에서 빼기'
+                          : '내 코스에 담기'
+                      }
+                      accessibilityState={{ selected: isSaved }}
+                      style={({ pressed }) => [
+                        styles.saveBtn,
+                        isSaved && styles.saveBtnActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                        size={15}
+                        color={isSaved ? THEME.onAccent : THEME.accent}
+                      />
+                      <Text
+                        style={[
+                          styles.saveBtnText,
+                          isSaved && styles.saveBtnTextActive,
+                        ]}
+                      >
+                        {isSaved ? '내 코스에 담김' : '내 코스에 담기'}
+                      </Text>
+                    </Pressable>
+                  </View>
 
                   <View style={styles.badgesRow}>
                     <View style={styles.tagPill}>
@@ -530,130 +607,6 @@ export default function ExploreCoursesScreen() {
                     </View>
                   </View>
 
-                  <View style={styles.cardFooter}>
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        speakHeritage(bundle.intro);
-                      }}
-                      hitSlop={2}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isSpeaking ? '미리듣기 멈추기' : '미리듣기'
-                      }
-                      style={({ pressed }) => [
-                        styles.previewCircleBtn,
-                        isSpeaking && styles.previewCircleBtnActive,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      {isSpeaking ? (
-                        <AudioEqualizer active color={THEME.onPrimary} />
-                      ) : (
-                        <Ionicons
-                          name="play"
-                          size={16}
-                          color={THEME.onPrimary}
-                        />
-                      )}
-                    </Pressable>
-
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        toggleCoursePlanned(course.id);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isPlanned ? '예정 목록에서 빼기' : '예정 목록에 담기'
-                      }
-                      accessibilityState={{ selected: isPlanned }}
-                      style={({ pressed }) => [
-                        styles.toggleBtn,
-                        isPlanned && styles.planToggleBtnActive,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={isPlanned ? 'bookmark' : 'bookmark-outline'}
-                        size={15}
-                        color={isPlanned ? THEME.onAccent : THEME.accent}
-                      />
-                      <Text
-                        style={[
-                          styles.toggleText,
-                          isPlanned && styles.toggleTextActive,
-                        ]}
-                      >
-                        예정
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        toggleCourseCompleted(course.id);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isCompleted ? '완료 표시 지우기' : '완료로 표시하기'
-                      }
-                      accessibilityState={{ selected: isCompleted }}
-                      style={({ pressed }) => [
-                        styles.toggleBtn,
-                        isCompleted && styles.doneToggleBtnActive,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={
-                          isCompleted
-                            ? 'checkmark-circle'
-                            : 'checkmark-circle-outline'
-                        }
-                        size={15}
-                        color={isCompleted ? THEME.onPrimary : THEME.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.toggleText,
-                          isCompleted && styles.toggleTextActive,
-                        ]}
-                      >
-                        완료
-                      </Text>
-                    </Pressable>
-
-                    {course.isCustom ? (
-                      <Pressable
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleDeleteCustom(course.id, course.title);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${course.title} 코스 삭제`}
-                        style={({ pressed }) => [
-                          styles.deleteBtn,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Ionicons
-                          name="trash-outline"
-                          size={17}
-                          color={THEME.danger}
-                        />
-                      </Pressable>
-                    ) : null}
-
-                    <View style={styles.startBtn}>
-                      <Text style={styles.startBtnText}>도슨트 시작</Text>
-                      <Ionicons
-                        name="arrow-forward"
-                        size={15}
-                        color={THEME.onPrimary}
-                      />
-                    </View>
-                  </View>
                 </Pressable>
               </StaggerCard>
             );
@@ -724,6 +677,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dropdownWrap: { gap: SPACE.sm },
+  dropdownRow: { flexDirection: 'row', gap: SPACE.sm },
+  dropdownBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  dropdownBtnOpen: { borderColor: THEME.primary },
+  dropdownLabel: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  dropdownValue: {
+    ...TYPE.body,
+    flex: 1,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  dropdownValueActive: { color: THEME.accent },
+  dropdownPanel: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACE.sm,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
   filterGroup: { gap: SPACE.sm },
   filterLabel: {
     ...TYPE.caption,
@@ -743,6 +735,33 @@ const styles = StyleSheet.create({
     ...SHADOW.card,
   },
   courseCardActive: { borderColor: THEME.primary, borderWidth: 2 },
+  photoWrap: { position: 'relative' },
+  saveBtn: {
+    position: 'absolute',
+    top: SPACE.sm,
+    right: SPACE.sm,
+    zIndex: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    minHeight: 36,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  saveBtnActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  saveBtnText: {
+    ...TYPE.caption,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
+  },
+  saveBtnTextActive: { color: THEME.onAccent },
   badgesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -852,73 +871,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    paddingTop: SPACE.md,
-    borderTopWidth: 1,
-    borderTopColor: THEME.border,
-  },
-  previewCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewCircleBtnActive: { backgroundColor: THEME.accent },
-  toggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    minHeight: 44,
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: THEME.card,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  planToggleBtnActive: {
-    backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
-  },
-  doneToggleBtnActive: {
-    backgroundColor: THEME.primary,
-    borderColor: THEME.primary,
-  },
-  toggleText: {
-    ...TYPE.body,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.ink,
-  },
-  toggleTextActive: { color: THEME.onPrimary },
-  deleteBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.md,
-    backgroundColor: THEME.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  startBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    minHeight: 44,
-    marginLeft: 'auto',
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: THEME.primary,
-  },
-  startBtnText: {
-    ...TYPE.body,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.onPrimary,
   },
 });

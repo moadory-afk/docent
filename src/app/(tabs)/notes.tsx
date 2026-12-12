@@ -7,6 +7,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
+type BookStatus = 'inProgress' | 'planned' | 'completed';
+
+const BOOK_STATUS_ORDER: Record<BookStatus, number> = { inProgress: 0, planned: 1, completed: 2 };
+
+// 좌측 책갈피 탭 정의 — 진행 중(테라코타) / 예정(먹색 회색) / 완료(딥그린)
+const BOOKMARKS: { status: BookStatus; label: string; color: string }[] = [
+  { status: 'inProgress', label: '진행 중', color: THEME.accent },
+  { status: 'planned', label: '예정', color: THEME.inkMuted },
+  { status: 'completed', label: '완료', color: THEME.primary },
+];
+
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
@@ -32,9 +43,12 @@ export default function NotesAndSettingsScreen() {
   const bookPageIndexRef = useRef(0);
   const courseCountRef = useRef(0);
   const { width: windowWidth } = useWindowDimensions();
-  const coverWidth = Math.min(windowWidth - SPACE.lg * 2, 456);
-  const bookWidth = coverWidth - SPACE.sm * 2; // 표지 좌우 여백 제외한 펼친 면 너비
+  // 좌측 책갈피 탭이 튀어나올 자리(24)를 비워 둔다.
+  const coverWidth = Math.min(windowWidth - SPACE.lg * 2 - 24, 432);
+  const bookWidth = coverWidth - 3 * 2; // 얇은 표지 테두리(좌우 3) 제외한 펼친 면 너비
   const pageWidth = bookWidth / 2;
+  // 실제 책 비율: 한 페이지 1:1.48(신국판) → 펼친 면 높이 ≈ 너비 × 0.74
+  const bookHeight = Math.max(220, Math.min(320, Math.round(bookWidth * 0.74)));
   const bookWidthRef = useRef(bookWidth);
   useEffect(() => { bookWidthRef.current = bookWidth; }, [bookWidth]);
 
@@ -45,13 +59,36 @@ export default function NotesAndSettingsScreen() {
   );
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
-  const courseStatuses = allCourses.map((bundle) => {
-    const total = bundle.stops.length;
-    const done = bundle.stops.filter((stop) => stamps[stop.id]).length;
-    const isCompleted = coursePlans[bundle.course.id] === 'completed' || (total > 0 && done >= total);
-    const status = isCompleted ? 'completed' : done > 0 ? 'inProgress' : 'planned';
-    return { bundle, total, done, status };
-  });
+  const courseStatuses = allCourses
+    .map((bundle, order) => {
+      const total = bundle.stops.length;
+      const done = bundle.stops.filter((stop) => stamps[stop.id]).length;
+      const isCompleted = coursePlans[bundle.course.id] === 'completed' || (total > 0 && done >= total);
+      const status: BookStatus = isCompleted ? 'completed' : done > 0 ? 'inProgress' : 'planned';
+      return { bundle, total, done, status, order };
+    })
+    // 책갈피 구분이 보이도록 진행 중 → 예정 → 완료 순으로 묶는다.
+    .sort((a, b) => BOOK_STATUS_ORDER[a.status] - BOOK_STATUS_ORDER[b.status] || a.order - b.order);
+
+  const statusCounts = {
+    inProgress: courseStatuses.filter((item) => item.status === 'inProgress').length,
+    planned: courseStatuses.filter((item) => item.status === 'planned').length,
+    completed: courseStatuses.filter((item) => item.status === 'completed').length,
+  };
+  const visibleIndex = Math.min(flipping ? flipping.to : bookPageIndex, Math.max(0, courseStatuses.length - 1));
+  const currentStatus = courseStatuses[visibleIndex]?.status;
+
+  // 책갈피 탭: 다른 구분이면 그 첫 페이지로, 같은 구분이면 다음 코스로 순환
+  const jumpToStatus = (status: BookStatus) => {
+    if (flippingRef.current) return;
+    const indices = courseStatuses
+      .map((item, index) => (item.status === status ? index : -1))
+      .filter((index) => index >= 0);
+    if (indices.length === 0) return;
+    const next = indices.find((index) => index > bookPageIndex) ?? indices[0];
+    setBookPageIndex(next);
+  };
+
 
   const formatStampDate = (value?: string) => {
     if (!value) return '—';
@@ -61,10 +98,10 @@ export default function NotesAndSettingsScreen() {
 
   const statusMeta = (status: string, color: string) =>
     status === 'completed'
-      ? { label: '답사 완료', color: resolveStampColor(color) }
+      ? { label: '완료', color: resolveStampColor(color) }
       : status === 'inProgress'
-        ? { label: '답사 중', color: THEME.primary }
-        : { label: '답사 예정', color: THEME.inkMuted };
+        ? { label: '진행 중', color: THEME.accent }
+        : { label: '예정', color: THEME.inkMuted };
 
   const renderLeftPage = ({ bundle, total, done, status }: (typeof courseStatuses)[number]) => {
     const stamp = bundle.course.stamp;
@@ -73,10 +110,10 @@ export default function NotesAndSettingsScreen() {
     const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
     const progress = total > 0 ? Math.min(1, done / total) : 0;
     return (
-      <View style={[styles.bookPage, styles.bookPageLeft]}>
+      <View style={[styles.bookPage, styles.bookPageLeft, { height: bookHeight }]}>
         <Text style={styles.bookKicker}>코스 기록</Text>
-        <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>{bundle.course.title}</Text>
-        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={4}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
+        <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
+        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
         <View style={styles.bookDivider} />
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>답사 스팟</Text>
@@ -122,7 +159,7 @@ export default function NotesAndSettingsScreen() {
             <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
           )}
         </View>
-        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={3}>{stamp?.label || bundle.course.title}</Text>
+        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
         <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : '아직 스탬프가 없어요'}</Text>
         <View style={styles.bookOpenButton}>
           <Text style={styles.bookOpenButtonText}>코스 보기</Text>
@@ -130,10 +167,10 @@ export default function NotesAndSettingsScreen() {
         </View>
       </>
     );
-    if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight]}>{content}</View>;
+    if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight, { height: bookHeight }]}>{content}</View>;
     return (
       <Pressable
-        style={({ pressed }) => [styles.bookPage, styles.bookPageRight, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.bookPage, styles.bookPageRight, { height: bookHeight }, pressed && styles.pressed]}
         onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}
         accessibilityLabel={`${bundle.course.title} 코스 보기`}
       >
@@ -289,12 +326,43 @@ export default function NotesAndSettingsScreen() {
         <>
           <View style={styles.bookHeader}>
             <Text style={styles.bookTitle}>코스 스탬프북</Text>
-            <Text style={styles.bookHint}>페이지를 끌어 넘기거나 화살표로 넘겨보세요.</Text>
+            <Text style={styles.bookHint}>왼쪽 책갈피로 진행 중·예정·완료를 오가거나, 페이지를 끌어 넘겨보세요.</Text>
           </View>
           {courseStatuses.length > 0 ? (
             <View style={styles.bookWrap}>
+              <View style={[styles.bookStage, { width: coverWidth + 24 }]}>
+                {/* 좌측 책갈피 탭: 진행 중 / 예정 / 완료 */}
+                <View style={styles.bookmarkTabs} pointerEvents="box-none">
+                  {BOOKMARKS.map((mark) => {
+                    const count = statusCounts[mark.status];
+                    const active = currentStatus === mark.status;
+                    return (
+                      <Pressable
+                        key={mark.status}
+                        onPress={() => jumpToStatus(mark.status)}
+                        disabled={count === 0}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active, disabled: count === 0 }}
+                        accessibilityLabel={`${mark.label} 코스 ${count}개${active ? ', 현재 보는 중' : '로 이동'}`}
+                        style={({ pressed }) => [
+                          styles.bookmarkTab,
+                          { backgroundColor: mark.color },
+                          active && styles.bookmarkTabActive,
+                          count === 0 && styles.bookmarkTabEmpty,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <View style={styles.bookmarkStitch} pointerEvents="none" />
+                        <Text style={styles.bookmarkLabel}>{mark.label.replace(' ', '').split('').join('\n')}</Text>
+                        <View style={styles.bookmarkCount}>
+                          <Text style={[styles.bookmarkCountText, { color: mark.color }]}>{count}</Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               <View style={[styles.bookCover, { width: coverWidth }]} {...bookPanResponder.panHandlers}>
-                <View style={[styles.bookInner, { width: bookWidth }]}>
+                <View style={[styles.bookInner, { width: bookWidth, height: bookHeight }]}>
                   {renderBookSpread(
                     courseStatuses[flipping ? flipping.to : bookPageIndex] || courseStatuses[0],
                     !flipping
@@ -308,7 +376,8 @@ export default function NotesAndSettingsScreen() {
                   {renderFlippingLeaf()}
                 </View>
               </View>
-              <View style={[styles.bookControls, { width: coverWidth }]}>
+              </View>
+              <View style={[styles.bookControls, { width: coverWidth + 24 }]}>
                 <Pressable
                   style={({ pressed }) => [
                     styles.bookArrowButton,
@@ -324,7 +393,8 @@ export default function NotesAndSettingsScreen() {
                 </Pressable>
                 <View style={styles.bookIndicatorWrap}>
                   <Text style={styles.bookPageIndicator}>
-                    {(flipping ? flipping.to : bookPageIndex) + 1} / {courseStatuses.length}
+                    {currentStatus ? `${BOOKMARKS.find((mark) => mark.status === currentStatus)?.label} · ` : ''}
+                    {visibleIndex + 1} / {courseStatuses.length}
                   </Text>
                   <View style={styles.bookIndicatorTrack}>
                     <View
@@ -580,18 +650,77 @@ const styles = StyleSheet.create({
   bookTitle: { ...TYPE.heading, fontFamily: FONT.serif, color: THEME.ink },
   bookHint: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   bookWrap: { alignItems: 'center', gap: SPACE.md },
-  // 표지: 딥그린 양장 + 금박 테두리 (종이 면과 대비)
-  bookCover: {
-    alignSelf: 'center',
-    backgroundColor: THEME.primary,
-    borderRadius: RADIUS.lg,
+  bookStage: { position: 'relative', alignSelf: 'center' },
+  // 좌측 책갈피 탭 묶음 — 표지 왼쪽 가장자리에 겹쳐 튀어나온다
+  bookmarkTabs: {
+    position: 'absolute',
+    left: 0,
+    top: 14,
+    zIndex: 7,
+    gap: SPACE.sm,
+  },
+  bookmarkTab: {
+    width: 32,
+    minHeight: 62,
+    paddingVertical: 6,
+    paddingLeft: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    borderTopLeftRadius: 10,
+    borderBottomLeftRadius: 10,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
     borderWidth: 1,
     borderColor: THEME.gold,
-    paddingHorizontal: SPACE.sm,
-    paddingVertical: 10,
+    opacity: 0.62,
+    ...SHADOW.card,
+  },
+  // 현재 구분의 책갈피는 더 길게 튀어나오고 또렷하다
+  bookmarkTabActive: { width: 40, opacity: 1 },
+  bookmarkTabEmpty: { opacity: 0.3 },
+  // 책갈피 안쪽 금박 스티치 선
+  bookmarkStitch: {
+    position: 'absolute',
+    top: 5,
+    bottom: 5,
+    left: 5,
+    width: 0,
+    borderLeftWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: THEME.gold,
+    opacity: 0.8,
+  },
+  bookmarkLabel: {
+    fontFamily: FONT.serif,
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    color: THEME.onPrimary,
+  },
+  bookmarkCount: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookmarkCountText: { fontFamily: FONT.sans, fontSize: 11, lineHeight: 14, fontWeight: '700' },
+  // 표지: 딥그린 양장 + 얇은 금박 테두리 (외곽 프레임은 얇게)
+  bookCover: {
+    alignSelf: 'flex-end',
+    backgroundColor: THEME.primary,
+    borderRadius: RADIUS.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: THEME.gold,
+    paddingHorizontal: 3,
+    paddingVertical: 4,
     ...SHADOW.floating,
   },
-  bookInner: { position: 'relative', height: 408, alignSelf: 'center' },
+  bookInner: { position: 'relative', alignSelf: 'center' },
   bookSpread: {
     flex: 1,
     flexDirection: 'row',
@@ -601,11 +730,10 @@ const styles = StyleSheet.create({
   },
   bookPage: {
     flex: 1,
-    height: 408,
     paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.lg,
+    paddingVertical: SPACE.md,
     backgroundColor: THEME.card,
-    gap: SPACE.sm,
+    gap: SPACE.xs,
   },
   // 책등 그림자에 글자가 가려지지 않도록 안쪽 여백을 더 준다
   bookPageLeft: {
@@ -677,9 +805,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     color: THEME.accent,
   },
-  bookCourseTitle: { ...TYPE.heading, fontSize: 18, lineHeight: 26, fontFamily: FONT.serif, color: THEME.ink },
-  bookOverview: { ...TYPE.body, fontSize: 13, lineHeight: 20, fontFamily: FONT.sans, color: THEME.inkMuted },
-  bookDivider: { height: 1, backgroundColor: THEME.border, marginVertical: SPACE.sm },
+  bookCourseTitle: { ...TYPE.heading, fontSize: 16, lineHeight: 22, fontFamily: FONT.serif, color: THEME.ink },
+  bookOverview: { ...TYPE.body, fontSize: 12, lineHeight: 17, fontFamily: FONT.sans, color: THEME.inkMuted },
+  bookDivider: { height: 1, backgroundColor: THEME.border, marginVertical: 2 },
   bookMeta: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '600', color: THEME.inkMuted },
   bookMetaValue: {
     ...TYPE.title,
@@ -702,13 +830,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   bookProgressFill: { height: '100%', borderRadius: RADIUS.pill },
-  bookDateRow: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.sm },
+  bookDateRow: { flexDirection: 'row', gap: SPACE.md, marginTop: 2 },
   bookDateCol: { flex: 1, gap: 2 },
-  bookDateValue: { ...TYPE.record, fontFamily: FONT.serif, color: THEME.ink },
+  bookDateValue: { ...TYPE.record, fontSize: 12, lineHeight: 16, fontFamily: FONT.serif, color: THEME.ink },
   bookStatusPill: {
     alignSelf: 'flex-start',
     marginTop: 'auto',
-    minHeight: 32,
+    minHeight: 26,
     justifyContent: 'center',
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.pill,
@@ -720,15 +848,15 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   bookStampRing: {
-    width: 116,
-    height: 116,
+    width: 74,
+    height: 74,
     borderRadius: RADIUS.pill,
     borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     backgroundColor: THEME.card,
-    marginTop: SPACE.lg,
+    marginTop: SPACE.sm,
     transform: [{ rotate: '-4deg' }],
   },
   bookStampInnerRing: {
@@ -747,11 +875,11 @@ const styles = StyleSheet.create({
   bookStampIcon: { ...TYPE.display, fontFamily: FONT.serif },
   bookStampLabel: {
     ...TYPE.title,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 19,
     fontFamily: FONT.serif,
     textAlign: 'center',
-    marginTop: SPACE.md,
+    marginTop: SPACE.sm,
     paddingHorizontal: SPACE.xs,
   },
   bookStampDate: {
@@ -764,11 +892,11 @@ const styles = StyleSheet.create({
   },
   bookOpenButton: {
     marginTop: 'auto',
-    minHeight: 44,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.xs,
-    paddingHorizontal: SPACE.lg,
+    paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.primarySoft,
   },
