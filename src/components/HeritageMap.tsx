@@ -19,6 +19,9 @@ export function HeritageMap({
   controlsTopInset = 10,
   fitAllMarkers = false,
   fullScreen = false,
+  courseMarkers,
+  activeCourseMarkerId,
+  onSelectCourseMarker,
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
@@ -30,6 +33,8 @@ export function HeritageMap({
   const regionDeltaRef = useRef({ latitudeDelta: 0.0038, longitudeDelta: 0.0038 });
 
   const routeCoordinates = [trailheadCoords, ...items.map((item) => item.coords)];
+  // 주변 화면 개요: 스팟 대신 코스 도장 마커를 보여준다.
+  const isCourseOverview = Boolean(courseMarkers?.length) && items.length === 0;
 
   // Center near active course if user is far away, or follow user near site
   const isNearCourse =
@@ -152,12 +157,12 @@ export function HeritageMap({
           }
         }}
       >
-        <Polyline
+        {!isCourseOverview ? <Polyline
           coordinates={routeCoordinates}
           strokeColor={THEME.primary}
           strokeWidth={3}
           lineDashPattern={[6, 4]}
-        />
+        /> : null}
 
         {/* Current position & notification radius */}
         {showUserLocation ? <Circle
@@ -181,7 +186,61 @@ export function HeritageMap({
           </Marker>
         )}
 
-        <Marker
+        {isCourseOverview
+          ? courseMarkers!.map((cm) => {
+              const isActiveCourse = cm.id === activeCourseMarkerId;
+              return (
+                <React.Fragment key={cm.id}>
+                  <Circle
+                    center={cm.coords}
+                    radius={cm.radiusMeters ?? 450}
+                    fillColor="rgba(46, 71, 57, 0.12)"
+                    strokeColor={THEME.primary}
+                    strokeWidth={1.5}
+                  />
+                  <Marker
+                    coordinate={cm.coords}
+                    title={cm.title}
+                    onPress={() => onSelectCourseMarker?.(cm.id)}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                  >
+                    <View
+                      style={[
+                        styles.courseSeal,
+                        isActiveCourse && styles.courseSealActive,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.courseSealInner,
+                          isActiveCourse && styles.markerSealInnerLight,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.courseSealLabel,
+                            isActiveCourse && styles.markerNumberLight,
+                          ]}
+                        >
+                          {cm.sealLabel ?? Array.from(cm.title.trim())[0] ?? '길'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Callout tooltip>
+                      <View style={styles.markerCallout}>
+                        <Text style={styles.markerCalloutText}>{cm.title}</Text>
+                        <Text style={styles.courseCalloutHint}>
+                          한 번 더 누르면 스팟 보기
+                        </Text>
+                      </View>
+                    </Callout>
+                  </Marker>
+                </React.Fragment>
+              );
+            })
+          : null}
+
+        {!isCourseOverview ? <Marker
           coordinate={trailheadCoords}
           title="선암사 매표소 · 출발지"
           anchor={{ x: 0.5, y: 0.5 }}
@@ -189,7 +248,7 @@ export function HeritageMap({
           <View style={styles.trailheadPin}>
             <Text style={styles.trailheadText}>출발</Text>
           </View>
-        </Marker>
+        </Marker> : null}
 
         {items.map((item) => {
           const isActive = item.id === activeId;
@@ -361,6 +420,46 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 4,
+  },
+  courseSeal: {
+    width: 40,
+    height: 40,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,253,248,0.96)',
+    borderWidth: 2,
+    borderColor: THEME.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '-5deg' }],
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  courseSealActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+    transform: [{ rotate: '-5deg' }, { scale: 1.12 }],
+  },
+  courseSealInner: {
+    width: 30,
+    height: 30,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(158,71,42,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  courseSealLabel: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: THEME.accent,
+  },
+  courseCalloutHint: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 10,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   markerCalloutText: {
     color: '#FFFFFF',

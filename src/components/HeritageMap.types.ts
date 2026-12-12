@@ -5,6 +5,8 @@ export interface CourseMapMarker {
   title: string;
   coords: Coordinates;
   radiusMeters?: number;
+  /** 낙관 도장 안에 표시할 한 글자. 없으면 코스명 첫 글자를 쓴다. */
+  sealLabel?: string;
 }
 
 export interface HeritageMapProps {
@@ -31,6 +33,8 @@ export interface HeritageMapProps {
   controlsTopInset?: number;
   fitAllMarkers?: boolean;
   courseMarkers?: CourseMapMarker[];
+  /** 도장을 눌러 코스명을 표시 중인 코스. 도장이 딥그린으로 강조된다. */
+  activeCourseMarkerId?: string | null;
   onSelectCourseMarker?: (courseId: string) => void;
   onSelectHeritage: (heritage: HeritagePoint) => void;
   onSimMoveToCoords?: (coords: Coordinates) => void;

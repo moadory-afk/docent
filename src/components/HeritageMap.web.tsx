@@ -297,6 +297,7 @@ export function HeritageMap({
   controlsTopInset = 10,
   fitAllMarkers = false,
   courseMarkers,
+  activeCourseMarkerId,
   onSelectCourseMarker,
   onSelectHeritage,
   onSimMoveToCoords,
@@ -476,7 +477,9 @@ export function HeritageMap({
     }
     stopLayersRef.current = [];
 
-    // Overview mode: render each course as a soft circle + clickable course title pill
+    // Overview mode: 코스마다 부드러운 원 + 낙관 도장 마커. 긴 코스명을
+    // 알약으로 펼치면 서로 겹치므로, 도장 안에 코스명 첫 글자만 넣고
+    // 도장을 눌러 강조된 코스만 위에 코스명을 표시한다.
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
       routeSignatureRef.current = '';
       courseMarkers.forEach((cm) => {
@@ -490,9 +493,21 @@ export function HeritageMap({
         circle.on?.('click', () => onSelectCourseRef.current?.(cm.id));
         stopLayersRef.current.push(circle);
 
+        const isActiveCourse = cm.id === activeCourseMarkerId;
+        const sealLabel = escapeHtml(
+          cm.sealLabel ?? Array.from(cm.title.trim())[0] ?? '길'
+        );
+        const courseNameLabel = isActiveCourse
+          ? `<div style="position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
+          : '';
         const courseIcon = L.divIcon({
           className: 'docent-course-pin',
-          html: `<div style="transform:translate(-50%,-50%);background:rgba(46,71,57,0.92);color:#FFFFFF;font-size:11.5px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.22);border:1.5px solid #FFFFFF;cursor:pointer;">${cm.title}</div>`,
+          html: `<div style="position:relative;width:48px;height:48px;transform:translate(-50%,-50%);cursor:pointer;">
+            ${courseNameLabel}
+            <div style="position:absolute;left:50%;top:50%;width:38px;height:38px;border-radius:9px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};color:${isActiveCourse ? '#FFFFFF' : THEME.accent};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${isActiveCourse ? 1.12 : 1});">
+              <div style="width:28px;height:28px;border:1px solid ${isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)'};border-radius:5px;display:flex;align-items:center;justify-content:center;">${sealLabel}</div>
+            </div>
+          </div>`,
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         });
@@ -652,7 +667,7 @@ export function HeritageMap({
     return () => {
       routeCancelled = true;
     };
-  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, isSimMode]);
+  }, [mapReady, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode]);
 
   useEffect(() => {
     const map = mapRef.current;

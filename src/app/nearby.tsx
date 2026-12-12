@@ -38,6 +38,8 @@ export default function NearbyHeritageScreen() {
   const [tab, setTab] = useState<'courses' | 'spots'>('courses');
   const [expanded, setExpanded] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  // 도장 마커를 한 번 누르면 코스명만 표시하고, 한 번 더 누르면 스팟을 연다.
+  const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const currentHeightRef = useRef(COLLAPSED_HEIGHT);
@@ -158,6 +160,7 @@ export default function NearbyHeritageScreen() {
         return {
           id: bundle.course.id,
           title: bundle.course.title,
+          sealLabel: Array.from(bundle.course.title.trim())[0] ?? '길',
           coords: center,
           radiusMeters: Math.max(250, Math.round(maxDist + 120)),
         };
@@ -176,6 +179,10 @@ export default function NearbyHeritageScreen() {
     currentCoords;
 
   const handleSelectCourseOnMap = (courseId: string) => {
+    if (highlightedCourseId !== courseId) {
+      setHighlightedCourseId(courseId);
+      return;
+    }
     setSelectedCourseId(courseId);
     setTab('spots');
   };
@@ -244,6 +251,7 @@ export default function NearbyHeritageScreen() {
           fullScreen
           userHeading={gpsHeading}
           courseMarkers={courseMarkers}
+          activeCourseMarkerId={highlightedCourseId}
           onSelectCourseMarker={handleSelectCourseOnMap}
           onSelectHeritage={(spot) => router.push(`/heritage/${spot.id}`)}
         />
@@ -252,6 +260,7 @@ export default function NearbyHeritageScreen() {
           <Pressable
             onPress={() => {
               setSelectedCourseId(null);
+              setHighlightedCourseId(null);
               setTab('courses');
             }}
             style={({ pressed }) => [styles.backAllBtn, pressed && styles.pressed]}
