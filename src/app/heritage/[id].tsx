@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -75,6 +75,7 @@ function HeritageDetailContent({
     speakHeritage,
     speakWalkingInterlude,
     geminiApiKey,
+    ensureCourseDetail,
   } = useDocent();
 
   const [noteDraft, setNoteDraft] = useState(() => notes[heritage.id] ?? '');
@@ -87,6 +88,14 @@ function HeritageDetailContent({
     answer: string;
     source: 'gemini' | 'offline';
   } | null>(null);
+
+  // 상세 화면 진입 시 대본·체크리스트·FAQ를 불러온다.
+  const hasScript = Object.values(heritage.scripts ?? {}).some((s) =>
+    s?.body?.trim()
+  );
+  useEffect(() => {
+    if (!hasScript) void ensureCourseDetail(bundle.course.id);
+  }, [bundle.course.id, ensureCourseDetail, hasScript]);
 
   const dist = distancesById[heritage.id];
   const isStamped = Boolean(stamps[heritage.id]);
@@ -169,6 +178,7 @@ function HeritageDetailContent({
           </View>
 
           <SpotPhotoCard
+            width={800}
             key={heritage.id}
             imageUrl={heritage.imageUrl}
             caption={heritage.imageCaption}

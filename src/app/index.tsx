@@ -15,6 +15,7 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -48,26 +49,26 @@ const REGION_TILES = [
     key: 'seoul',
     label: '서울·경기',
     regionFilter: '서울·경기' as const,
-    image: require('../../assets/tiles/seoul.jpg'),
+    image: require('../../assets/tiles/seoul.webp'),
   },
   {
     key: 'busan',
     label: '부산·경상',
     regionFilter: '경상' as const,
-    image: require('../../assets/tiles/busan.jpg'),
+    image: require('../../assets/tiles/busan.webp'),
   },
   {
     key: 'gyeongju',
     label: '경주·신라',
     // 탐색 화면의 지역 분류는 '경상' 하나로 통일되어 있다.
     regionFilter: '경상' as const,
-    image: require('../../assets/tiles/gyeongju.jpg'),
+    image: require('../../assets/tiles/gyeongju.webp'),
   },
   {
     key: 'jeolla',
     label: '전라·산사',
     regionFilter: '전라' as const,
-    image: require('../../assets/tiles/jeolla.jpg'),
+    image: require('../../assets/tiles/jeolla.webp'),
   },
 ];
 
@@ -76,25 +77,25 @@ const THEME_TILES = [
     key: 'temple',
     label: '산사·불교',
     themeFilter: '산사·불교' as const,
-    image: require('../../assets/tiles/jeolla.jpg'),
+    image: require('../../assets/tiles/jeolla.webp'),
   },
   {
     key: 'palace',
     label: '고궁·왕실',
     themeFilter: '고궁·왕실' as const,
-    image: require('../../assets/tiles/seoul.jpg'),
+    image: require('../../assets/tiles/seoul.webp'),
   },
   {
     key: 'seowon',
     label: '서원·유교',
     themeFilter: '서원·유교' as const,
-    image: require('../../assets/tiles/gyeongju.jpg'),
+    image: require('../../assets/tiles/gyeongju.webp'),
   },
   {
     key: 'fortress',
     label: '성곽·마을',
     themeFilter: '성곽·마을' as const,
-    image: require('../../assets/tiles/busan.jpg'),
+    image: require('../../assets/tiles/busan.webp'),
   },
 ];
 
@@ -132,17 +133,20 @@ export default function MainHomeScreen() {
   };
 
   // 화면 밖 슬라이드 이미지는 브라우저가 늦게 로드해 전환 순간 빈 배경이
-  // 보이므로, 자동 넘김이 시작되기 전에 히어로 이미지를 전부 받아 둔다.
-  const heroImageUrls = recommended
-    .map((b) => b.course.coverImageUrl || FALLBACK_COURSE_IMAGE)
-    .join('|');
+  // 보일 수 있어 다음 슬라이드 1장만 미리 받아 둔다. 전부 프리페치하면
+  // 첫 화면 사진들과 대역폭을 다툰다.
+  const nextHeroImageUrl =
+    recommended.length > 1
+      ? recommended[(activeSlide + 1) % recommended.length].course
+          .coverImageUrl || FALLBACK_COURSE_IMAGE
+      : '';
   useEffect(() => {
-    heroImageUrls
-      .split('|')
-      .forEach((uri) => {
-        if (uri) void Image.prefetch(uri).catch(() => undefined);
-      });
-  }, [heroImageUrls]);
+    if (nextHeroImageUrl) {
+      void Image.prefetch(optimizedImageUrl(nextHeroImageUrl, 800)).catch(
+        () => undefined
+      );
+    }
+  }, [nextHeroImageUrl]);
 
   useEffect(() => {
     if (recommended.length < 2) return;
@@ -311,7 +315,7 @@ export default function MainHomeScreen() {
                       ]}
                     >
                       <View style={styles.featuredBg}>
-                        <CoverImage source={{ uri: img }} />
+                        <CoverImage width={800} source={{ uri: img }} />
                         <PhotoScrim height="58%" />
                         <View style={styles.featuredContent}>
                           <View style={styles.popularBadge}>
@@ -493,6 +497,7 @@ export default function MainHomeScreen() {
               >
                 <View style={styles.statusThumb}>
                   <CoverImage
+                    width={160}
                     source={{
                       uri:
                         activeBundle.course.coverImageUrl ||
@@ -625,6 +630,7 @@ export default function MainHomeScreen() {
                     >
                       <View style={styles.photoSpotImage}>
                         <CoverImage
+                          width={480}
                           source={{
                             uri: spot.imageUrl || FALLBACK_COURSE_IMAGE,
                           }}

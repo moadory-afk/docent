@@ -60,6 +60,15 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ],
   "functions": {
@@ -71,5 +80,27 @@
       "maxDuration": 60,
       "includeFiles": "scripts/tts-web-server.mjs"
     }
+  },
+  "images": {
+    "sizes": [
+      160,
+      480,
+      800,
+      1080
+    ],
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "**"
+      },
+      {
+        "protocol": "http",
+        "hostname": "**"
+      }
+    ],
+    "formats": [
+      "image/webp"
+    ],
+    "minimumCacheTTL": 2592000
   }
 }

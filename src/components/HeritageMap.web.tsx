@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
 import { HeritagePoint } from '@/types/heritage';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 import {
   clampSealZoom,
   HeritageMapProps,
@@ -119,8 +120,11 @@ function sealPhotoHtml(
   innerBorder: string,
   radius: string
 ): string {
+  // 마커는 48~58px 도장이라 160px 썸네일이면 충분하다. 프록시 실패 시
+  // 원본으로 한 번 더 시도하고, 그래도 실패하면 모티프만 남긴다.
+  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : '';
   const img = imageUrl
-    ? `<img src="${escapeHtml(imageUrl)}" alt="" loading="lazy" draggable="false" onerror="this.style.display='none'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"/>`
+    ? `<img src="${escapeHtml(thumbUrl)}" data-original="${escapeHtml(imageUrl)}" alt="" loading="lazy" draggable="false" onerror="if(this.dataset.original&&this.src.indexOf(this.dataset.original)===-1){this.src=this.dataset.original}else{this.style.display='none'}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"/>`
     : '';
   return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:#FAF6EE;">${sealMotifSvg()}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:${radius};pointer-events:none;"></div></div>`;
 }

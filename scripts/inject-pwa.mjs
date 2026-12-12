@@ -27,6 +27,45 @@ const pwaHead = `
     <meta name="apple-mobile-web-app-title" content="나길동" />
     <meta name="theme-color" content="#F4EFE6" />
     <script>
+      // 선택된 글꼴 CSS를 JS 번들 실행 전에 미리 받는다. 기존에는
+      // 번들 실행 -> useEffect -> @import -> woff2 순차 체인이라
+      // 글꼴이 늦게 바뀌었다(FOUT). 목록은 src/app/_layout.tsx의
+      // FONT_CSS와 맞춰야 한다.
+      (function () {
+        var PRETENDARD = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+        var FONT_CSS = {
+          pretendard: [PRETENDARD],
+          suit: ['https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/variable/woff2/SUIT-Variable.css'],
+          plex: ['https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap'],
+          'noto-serif': [PRETENDARD, 'https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&display=swap'],
+          'gowun-batang': [PRETENDARD, 'https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap'],
+          'nanum-myeongjo': [PRETENDARD, 'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap'],
+          maruburi: [PRETENDARD, 'https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css']
+        };
+        var selected = 'pretendard';
+        try { selected = localStorage.getItem('docent-font') || 'pretendard'; } catch (e) {}
+        var urls = FONT_CSS[selected] || FONT_CSS.pretendard;
+        var origins = {};
+        urls.forEach(function (u) { origins[new URL(u).origin] = true; });
+        // 구글 폰트 CSS가 가리키는 woff2 호스트도 미리 연결한다.
+        if (origins['https://fonts.googleapis.com']) origins['https://fonts.gstatic.com'] = true;
+        Object.keys(origins).forEach(function (origin) {
+          var pre = document.createElement('link');
+          pre.rel = 'preconnect';
+          pre.href = origin;
+          pre.crossOrigin = 'anonymous';
+          document.head.appendChild(pre);
+        });
+        urls.forEach(function (u) {
+          var link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = u;
+          link.setAttribute('data-docent-font', '1');
+          document.head.appendChild(link);
+        });
+      })();
+    </script>
+    <script>
       (function () {
         if (typeof window === 'undefined') return;
         window.__deferredInstallPrompt = null;

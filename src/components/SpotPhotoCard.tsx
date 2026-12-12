@@ -10,12 +10,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { CoverImage, PhotoScrim } from '@/components/ui';
+import type { ImageWidth } from '@/utils/imageProxy';
 
 interface SpotPhotoCardProps {
   imageUrl: string;
   caption: string;
   height?: number;
   onPress?: () => void;
+  /** 리사이즈 프록시 너비. 기본 카드용 480. */
+  width?: ImageWidth;
 }
 
 export function SpotPhotoCard({
@@ -23,6 +26,7 @@ export function SpotPhotoCard({
   caption,
   height = 190,
   onPress,
+  width = 480,
 }: SpotPhotoCardProps) {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -55,6 +59,7 @@ export function SpotPhotoCard({
     <View style={[styles.container, { height }]}>
       {!isFailed ? (
         <CoverImage
+          width={width}
           source={source}
           onLoad={() => setLoadedUrl(imageUrl)}
           onLoadEnd={() => setLoadedUrl(imageUrl)}

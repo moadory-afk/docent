@@ -44,8 +44,11 @@ function useWebFonts() {
       ],
     };
     const urls = FONT_CSS[CURRENT_FONT.id] ?? FONT_CSS.pretendard;
+    // index.html 주입 스크립트가 이미 글꼴 CSS를 <link>로 받았으면
+    // @import로 다시 받지 않는다(순차 체인·FOUT 방지).
+    const alreadyLinked = document.querySelector('link[data-docent-font]');
     style.textContent = `
-      ${urls.map((u) => `@import url('${u}');`).join('\n      ')}
+      ${alreadyLinked ? '' : urls.map((u) => `@import url('${u}');`).join('\n      ')}
       body, input, textarea, button { font-family: ${FONT.sans}; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
     `;
     document.head.appendChild(style);

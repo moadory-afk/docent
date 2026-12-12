@@ -6,6 +6,7 @@ import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, S
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -17,6 +18,19 @@ const BOOKMARKS: { status: BookStatus; label: string; color: string }[] = [
   { status: 'planned', label: '예정', color: THEME.inkMuted },
   { status: 'completed', label: '완료', color: THEME.primary },
 ];
+
+// 스탬프 도장 사진: 160px 썸네일 프록시 경유, 실패 시 원본 재시도.
+function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
+  const [proxyFailed, setProxyFailed] = useState(false);
+  return (
+    <Image
+      source={{ uri: proxyFailed ? uri : optimizedImageUrl(uri, 160) }}
+      style={[styles.bookStampImage, planned ? ({ filter: 'grayscale(100%)', opacity: 0.55 } as any) : null]}
+      resizeMode="cover"
+      onError={() => setProxyFailed(true)}
+    />
+  );
+}
 
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
@@ -150,11 +164,7 @@ export default function NotesAndSettingsScreen() {
         <View style={[styles.bookStampRing, { borderColor: meta.color }]}>
           <View style={[styles.bookStampInnerRing, { borderColor: meta.color }]} />
           {stamp?.imageUrl ? (
-            <Image
-              source={{ uri: stamp.imageUrl }}
-              style={[styles.bookStampImage, status === 'planned' ? ({ filter: 'grayscale(100%)', opacity: 0.55 } as any) : null]}
-              resizeMode="cover"
-            />
+            <StampImage uri={stamp.imageUrl} planned={status === 'planned'} />
           ) : (
             <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
           )}

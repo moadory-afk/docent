@@ -30,6 +30,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -38,9 +39,10 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "generate:icons": "node scripts/generate-icons.mjs",
-    "build:web": "node scripts/generate-icons.mjs && expo export --platform web && node scripts/inject-pwa.mjs",
+    "build:web": "node scripts/generate-icons.mjs && node scripts/generate-tiles.mjs && expo export --platform web && node scripts/inject-pwa.mjs",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:tiles": "node scripts/generate-tiles.mjs"
   },
   "private": true
 }

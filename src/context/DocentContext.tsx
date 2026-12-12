@@ -27,11 +27,13 @@ import {
   CoursePlanStatus,
   deleteRemoteCourse,
   deleteUserCoursePlan,
+  fetchCourseDetail,
   fetchRemoteCourses,
   fetchUserCourseOrders,
   fetchUserCoursePlans,
   fetchUserJournals,
   fetchUserProfile,
+  mergeCourseDetail,
   saveRemoteCourse,
   updateSpotAudioUrls,
   uploadNarrationAudioToStorage,
@@ -47,6 +49,7 @@ import {
   HeritagePoint,
 } from '@/types/heritage';
 import { getDistanceMeters } from '@/utils/geo';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 
 function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
   const sentences = text
@@ -111,6 +114,10 @@ interface DocentContextValue {
   allCourses: HeritageCourseBundle[];
   activeBundle: HeritageCourseBundle;
   selectCourse: (courseId: string) => void;
+  /** 대본 등 상세 필드를 코스 진입 시 불러와 번들에 합친다. */
+  ensureCourseDetail: (
+    courseId: string
+  ) => Promise<HeritageCourseBundle | null>;
   addCustomCourse: (bundle: HeritageCourseBundle) => void;
   deleteCustomCourse: (courseId: string) => void;
 
@@ -248,6 +255,52 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const supabaseEnabled = isSupabaseConfigured();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [remoteCourses, setRemoteCourses] = useState<HeritageCourseBundle[]>([]);
+  const remoteCoursesRef = useRef<HeritageCourseBundle[]>([]);
+  useEffect(() => {
+    remoteCoursesRef.current = remoteCourses;
+  }, [remoteCourses]);
+  const detailLoadedRef = useRef<Set<string>>(new Set());
+  const detailPromiseRef = useRef<
+    Map<string, Promise<HeritageCourseBundle | null>>
+  >(new Map());
+
+  // 목록 조회는 가볍게(대본 제외) 받고, 코스에 들어갈 때만 상세를 받는다.
+  const ensureCourseDetail = useCallback(
+    (courseId: string): Promise<HeritageCourseBundle | null> => {
+      const current = remoteCoursesRef.current.find(
+        (c) => c.course.id === courseId
+      );
+      if (current && detailLoadedRef.current.has(courseId)) {
+        return Promise.resolve(current);
+      }
+      const pending = detailPromiseRef.current.get(courseId);
+      if (pending) return pending;
+      const promise = (async () => {
+        try {
+          const detail = await fetchCourseDetail(courseId);
+          if (!detail) return null;
+          detailLoadedRef.current.add(courseId);
+          const base = remoteCoursesRef.current.find(
+            (c) => c.course.id === courseId
+          );
+          const merged = base ? mergeCourseDetail(base, detail) : null;
+          setRemoteCourses((prev) =>
+            prev.map((c) =>
+              c.course.id === courseId ? mergeCourseDetail(c, detail) : c
+            )
+          );
+          return merged;
+        } catch {
+          return null;
+        } finally {
+          detailPromiseRef.current.delete(courseId);
+        }
+      })();
+      detailPromiseRef.current.set(courseId, promise);
+      return promise;
+    },
+    []
+  );
   const [remoteCoursesError, setRemoteCoursesError] = useState<string | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
@@ -382,6 +435,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setCloudMessage(null);
     try {
       const courses = await fetchRemoteCourses();
+      detailLoadedRef.current.clear();
       setRemoteCourses(courses);
       setRemoteCoursesError(
         courses.length > 0
@@ -431,6 +485,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     fetchRemoteCourses()
       .then((courses) => {
+        detailLoadedRef.current.clear();
         setRemoteCourses(courses);
         if (courses.length > 0) {
           AsyncStorage.setItem(
@@ -652,6 +707,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       return { ...bundle, stops: [...ordered, ...Array.from(byStopId.values())].map((stop, index) => ({ ...stop, order: index + 1 })) };
     });
   }, [courseOrderUserKey, persisted.courseOrderByUser, persisted.customCourses, remoteCourses]);
+
+  const allCoursesRef = useRef<HeritageCourseBundle[]>([]);
+  useEffect(() => {
+    allCoursesRef.current = allCourses;
+  }, [allCourses]);
 
   const activeBundle = useMemo(() => {
     const selected =
@@ -1115,35 +1175,73 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  // 가벼운 번들(대본 없음)로 재생이 시작되면 상세를 먼저 받아온다.
+  const resolvePointWithDetail = useCallback(
+    async (heritage: HeritagePoint): Promise<HeritagePoint> => {
+      const owner = allCoursesRef.current.find(
+        (b) =>
+          b.intro.id === heritage.id ||
+          b.stops.some((stop) => stop.id === heritage.id)
+      );
+      if (!owner) return heritage;
+      const merged = await ensureCourseDetail(owner.course.id);
+      if (!merged) return heritage;
+      const normalized = normalizeBundle(merged);
+      return (
+        [normalized.intro, ...normalized.stops].find(
+          (point) => point.id === heritage.id
+        ) ?? heritage
+      );
+    },
+    [ensureCourseDetail]
+  );
+
   const speakHeritage = useCallback(
     (heritage: HeritagePoint, personaOverride?: DocentPersona) => {
       const targetPersona = personaOverride ?? persona;
-      const script = getPersonaScript(heritage, targetPersona);
-      void playGuidedSpeech({
-        speechId: heritage.id,
-        cacheId: heritage.id,
-        title: `${heritage.name}. ${script.title}`,
-        body: script.body,
-        persona: targetPersona,
-        remoteAudioUrl: heritage.audioUrls?.[targetPersona],
-      });
+      const play = (point: HeritagePoint) => {
+        const script = getPersonaScript(point, targetPersona);
+        void playGuidedSpeech({
+          speechId: point.id,
+          cacheId: point.id,
+          title: `${point.name}. ${script.title}`,
+          body: script.body,
+          persona: targetPersona,
+          remoteAudioUrl: point.audioUrls?.[targetPersona],
+        });
+      };
+      const hasScript = Object.values(heritage.scripts ?? {}).some((s) =>
+        s?.body?.trim()
+      );
+      if (hasScript) {
+        play(heritage);
+      } else {
+        void resolvePointWithDetail(heritage).then(play);
+      }
     },
-    [persona, playGuidedSpeech]
+    [persona, playGuidedSpeech, resolvePointWithDetail]
   );
 
   const speakWalkingInterlude = useCallback(
     (heritage: HeritagePoint) => {
-      if (!heritage.walkingInterlude) return;
-      void playGuidedSpeech({
-        speechId: `${heritage.id}:walk`,
-        cacheId: `${heritage.id}_walk`,
-        title: heritage.walkingInterlude.title,
-        body: heritage.walkingInterlude.body,
-        persona,
-        remoteAudioUrl: heritage.audioUrls?.walk,
-      });
+      const play = (point: HeritagePoint) => {
+        if (!point.walkingInterlude) return;
+        void playGuidedSpeech({
+          speechId: `${point.id}:walk`,
+          cacheId: `${point.id}_walk`,
+          title: point.walkingInterlude.title,
+          body: point.walkingInterlude.body,
+          persona,
+          remoteAudioUrl: point.audioUrls?.walk,
+        });
+      };
+      if (heritage.walkingInterlude) {
+        play(heritage);
+      } else {
+        void resolvePointWithDetail(heritage).then(play);
+      }
     },
-    [persona, playGuidedSpeech]
+    [persona, playGuidedSpeech, resolvePointWithDetail]
   );
 
   const resetAllProgress = useCallback(async () => {
@@ -1173,8 +1271,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         activeCourseId: courseId,
       }));
+      void ensureCourseDetail(courseId);
     },
-    [cleanupAudioPlayer]
+    [cleanupAudioPlayer, ensureCourseDetail]
   );
 
   const addCustomCourse = useCallback(
@@ -1418,7 +1517,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
 
     cancelDownloadRef.current = false;
-    const stats = getCourseCachedStats(activeBundle, persona);
+    // 대본이 없는 가벼운 번들로 음성을 만들지 않게 상세를 먼저 받는다.
+    const bundle =
+      (await ensureCourseDetail(activeBundle.course.id)) ?? activeBundle;
+    const stats = getCourseCachedStats(bundle, persona);
     setAudioDownload({
       downloading: true,
       completed: stats.cachedCount,
@@ -1431,15 +1533,17 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     const imageUrls = Array.from(
       new Set([
-        activeBundle.course.coverImageUrl,
-        activeBundle.intro.imageUrl,
-        ...activeBundle.stops.map((s) => s.imageUrl),
+        bundle.course.coverImageUrl,
+        bundle.intro.imageUrl,
+        ...bundle.stops.map((s) => s.imageUrl),
       ])
     ).filter(Boolean);
-    void Promise.allSettled(imageUrls.map((uri) => Image.prefetch(uri)));
+    void Promise.allSettled(
+      imageUrls.map((uri) => Image.prefetch(optimizedImageUrl(uri, 480)))
+    );
 
     const result = await downloadCourseNarration({
-      bundle: activeBundle,
+      bundle,
       persona,
       apiKey,
       shouldCancel: () => cancelDownloadRef.current,
@@ -1473,7 +1577,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ? `${result.failed}개 항목을 받지 못했습니다. API 키 또는 네트워크를 확인해 주세요.`
           : null,
     });
-  }, [activeBundle, persisted.geminiApiKey, persona]);
+  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona]);
 
   const uploadActiveCourseAudioToCloud = useCallback(async () => {
     if (userProfile?.role !== 'admin') {
@@ -1499,7 +1603,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     cancelDownloadRef.current = false;
     const targetPersona = persona;
-    const allPoints = [activeBundle.intro, ...activeBundle.stops];
+    // 상세 없이 saveRemoteCourse를 부르면 빈 대본으로 DB를 덮어쓴다.
+    const detailedBundle =
+      (await ensureCourseDetail(activeBundle.course.id)) ?? activeBundle;
+    const bundle = normalizeBundle(detailedBundle);
+    const allPoints = [bundle.intro, ...bundle.stops];
 
     interface CloudTask {
       pointId: string;
@@ -1513,7 +1621,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     const tasks: CloudTask[] = [];
     for (const point of allPoints) {
-      const isIntro = point.id === activeBundle.intro.id;
+      const isIntro = point.id === bundle.intro.id;
       const script = getPersonaScript(point, targetPersona);
       tasks.push({
         pointId: point.id,
@@ -1550,9 +1658,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     // Ensure course and spots exist in Supabase DB before updating spot audio URLs
     let workingBundle: HeritageCourseBundle = {
-      ...activeBundle,
-      intro: { ...activeBundle.intro, audioUrls: { ...activeBundle.intro.audioUrls } },
-      stops: activeBundle.stops.map((s) => ({
+      ...bundle,
+      intro: { ...bundle.intro, audioUrls: { ...bundle.intro.audioUrls } },
+      stops: bundle.stops.map((s) => ({
         ...s,
         audioUrls: { ...s.audioUrls },
       })),
@@ -1667,12 +1775,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ? `${failed}개 항목 업로드에 실패했습니다. 네트워크 및 관리자 권한을 확인해 주세요.`
           : null,
     });
-  }, [activeBundle, persisted.geminiApiKey, persona, userProfile]);
+  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona, userProfile]);
 
   const value: DocentContextValue = {
     allCourses,
     activeBundle,
     selectCourse,
+    ensureCourseDetail,
     addCustomCourse,
     deleteCustomCourse,
     locationMode,

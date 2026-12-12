@@ -30,7 +30,12 @@ interface CourseRow {
   trailhead_name: string;
   trailhead_lat: number;
   trailhead_lng: number;
-  intro_json: HeritagePoint;
+  // intro_json 전체(대본 포함) 대신 목록·홈 표시에 필요한 필드만 뽑는다.
+  intro_id: string | null;
+  intro_name: string | null;
+  intro_summary: string | null;
+  intro_image_url: string | null;
+  intro_route_points: unknown;
   stamp_json: CourseStamp | null;
 }
 
@@ -51,12 +56,21 @@ interface SpotRow {
   image_url: string;
   image_caption: string;
   aliases: string[];
-  scripts_json: HeritagePoint['scripts'];
-  walking_interlude_json: HeritagePoint['walkingInterlude'] | null;
-  checklist_json: HeritagePoint['checklist'];
-  faqs_json: HeritagePoint['faqs'];
-  audio_urls_json: Partial<Record<DocentPersona | 'walk', string>> | null;
   next_id: string | null;
+}
+
+// 코스 진입 시에만 받는 무거운 필드(대본·걷기 해설·오디오·체크리스트·FAQ).
+// 목록 조회에서 빼면 전송량이 약 83KB -> 15KB(gzip)로 줄어든다.
+export interface CourseDetail {
+  intro: Partial<HeritagePoint> & { routePoints?: unknown };
+  spots: {
+    id: string;
+    scripts: HeritagePoint['scripts'];
+    walkingInterlude?: HeritagePoint['walkingInterlude'];
+    audioUrls?: Partial<Record<DocentPersona | 'walk', string>>;
+    checklist: HeritagePoint['checklist'];
+    faqs: HeritagePoint['faqs'];
+  }[];
 }
 
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
@@ -108,6 +122,56 @@ function orderSpotsByRoute(spots: HeritagePoint[]): HeritagePoint[] {
   return [...ordered, ...remaining];
 }
 
+const COURSE_LIST_COLUMNS =
+  'id, title, subtitle, region, region_category, theme, difficulty, ' +
+  'cover_image_url, total_walk_minutes, reference_book, trailhead_name, ' +
+  'trailhead_lat, trailhead_lng, stamp_json, ' +
+  'intro_id:intro_json->>id, intro_name:intro_json->>name, ' +
+  'intro_summary:intro_json->>summary, intro_image_url:intro_json->>imageUrl, ' +
+  'intro_route_points:intro_json->routePoints';
+
+const SPOT_LIST_COLUMNS =
+  'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
+  'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
+  'image_url, image_caption, aliases, next_id';
+
+function routePointsFromIntro(
+  intro: { routePoints?: unknown } | undefined
+): HeritageRoutePoint[] {
+  const raw = intro?.routePoints;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((value, index) => {
+    const point = value as {
+      id?: unknown;
+      label?: unknown;
+      name?: unknown;
+      note?: unknown;
+      lat?: unknown;
+      lng?: unknown;
+      latitude?: unknown;
+      longitude?: unknown;
+      insertAfterSpotOrder?: unknown;
+    };
+    const latitude = Number(point.lat ?? point.latitude);
+    const longitude = Number(point.lng ?? point.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+    const order = Number(point.insertAfterSpotOrder);
+    return [{
+      id: String(point.id ?? `route-${index + 1}`),
+      label: String(point.label ?? point.name ?? `경로 포인트 ${index + 1}`),
+      note: String(point.note ?? ''),
+      coords: { latitude, longitude },
+      insertAfterSpotOrder: Number.isFinite(order) ? order : null,
+    }];
+  });
+}
+
+/**
+ * 목록용 가벼운 코스 조회. 대본·걷기 해설·오디오 URL·체크리스트·FAQ는
+ * 빼고(fetchCourseDetail로 코스 진입 시 조회), 두 쿼리를 병렬로 보낸다.
+ * scripts/checklist/faqs는 빈 값으로 채워 두며 정규화(normalizeBundle)가
+ * 나머지 필드를 보장한다.
+ */
 export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
   const supabase = getSupabase();
   if (!supabase) {
@@ -116,33 +180,35 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     );
   }
 
-  const { data: courseRows, error: courseErr } = await supabase
-    .from('courses')
-    .select('*')
-    .eq('is_published', true)
-    .order('created_at', { ascending: true });
+  const [courseResult, spotResult] = await Promise.all([
+    supabase
+      .from('courses')
+      .select(COURSE_LIST_COLUMNS)
+      .eq('is_published', true)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('heritage_spots')
+      .select(SPOT_LIST_COLUMNS)
+      .order('order_num', { ascending: true }),
+  ]);
 
-  if (courseErr) {
-    throw new Error(`courses 조회 실패: ${courseErr.message}`);
+  if (courseResult.error) {
+    throw new Error(`courses 조회 실패: ${courseResult.error.message}`);
   }
+  const courseRows = courseResult.data;
   if (!courseRows || courseRows.length === 0) {
     return [];
   }
-
-  const { data: spotRows, error: spotErr } = await supabase
-    .from('heritage_spots')
-    .select('*')
-    .order('order_num', { ascending: true });
-
-  if (spotErr) {
-    throw new Error(`heritage_spots 조회 실패: ${spotErr.message}`);
+  if (spotResult.error) {
+    throw new Error(`heritage_spots 조회 실패: ${spotResult.error.message}`);
   }
+  const spotRows = spotResult.data;
   if (!spotRows) {
     throw new Error('heritage_spots 조회 결과가 없습니다.');
   }
 
   const spotsByCourse = new Map<string, HeritagePoint[]>();
-  for (const row of spotRows as SpotRow[]) {
+  for (const row of spotRows as unknown as SpotRow[]) {
     const point: HeritagePoint = {
       id: row.id,
       order: row.order_num,
@@ -158,11 +224,9 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       imageUrl: row.image_url ?? '',
       imageCaption: row.image_caption ?? '',
       aliases: Array.isArray(row.aliases) ? row.aliases : [],
-      scripts: row.scripts_json,
-      audioUrls: row.audio_urls_json ?? undefined,
-      walkingInterlude: row.walking_interlude_json ?? undefined,
-      checklist: Array.isArray(row.checklist_json) ? row.checklist_json : [],
-      faqs: Array.isArray(row.faqs_json) ? row.faqs_json : [],
+      scripts: {} as HeritagePoint['scripts'],
+      checklist: [],
+      faqs: [],
       nextId: row.next_id ?? undefined,
     };
 
@@ -171,39 +235,18 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     spotsByCourse.set(row.course_id, arr);
   }
 
-  const routePointsFromIntro = (intro: HeritagePoint | undefined): HeritageRoutePoint[] => {
-    const raw = (intro as HeritagePoint & { routePoints?: unknown })?.routePoints;
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((value, index) => {
-      const point = value as {
-        id?: unknown;
-        label?: unknown;
-        name?: unknown;
-        note?: unknown;
-        lat?: unknown;
-        lng?: unknown;
-        latitude?: unknown;
-        longitude?: unknown;
-        insertAfterSpotOrder?: unknown;
-      };
-      const latitude = Number(point.lat ?? point.latitude);
-      const longitude = Number(point.lng ?? point.longitude);
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-      const order = Number(point.insertAfterSpotOrder);
-      return [{
-        id: String(point.id ?? `route-${index + 1}`),
-        label: String(point.label ?? point.name ?? `경로 포인트 ${index + 1}`),
-        note: String(point.note ?? ''),
-        coords: { latitude, longitude },
-        insertAfterSpotOrder: Number.isFinite(order) ? order : null,
-      }];
-    });
-  };
-
   const bundles: HeritageCourseBundle[] = [];
-  for (const c of courseRows as CourseRow[]) {
+  for (const c of courseRows as unknown as CourseRow[]) {
     const stops = orderSpotsByRoute(spotsByCourse.get(c.id) ?? []);
     if (stops.length === 0) continue;
+
+    const intro = {
+      id: c.intro_id ?? `${c.id}-intro`,
+      name: c.intro_name ?? c.trailhead_name ?? '답사 출발점',
+      summary: c.intro_summary ?? '',
+      imageUrl: c.intro_image_url ?? c.cover_image_url ?? '',
+      routePoints: c.intro_route_points,
+    } as unknown as HeritagePoint;
 
     bundles.push({
       course: {
@@ -236,13 +279,95 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           imageUrl: c.stamp_json?.imageUrl ?? c.cover_image_url ?? undefined,
         },
       },
-      intro: c.intro_json,
+      intro,
       stops,
-      routePoints: routePointsFromIntro(c.intro_json),
+      routePoints: routePointsFromIntro(intro as { routePoints?: unknown }),
     });
   }
 
   return bundles;
+}
+
+/** 코스 진입 시 대본 등 무거운 필드만 따로 조회한다. */
+export async function fetchCourseDetail(
+  courseId: string
+): Promise<CourseDetail | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const [courseResult, spotResult] = await Promise.all([
+    supabase
+      .from('courses')
+      .select('intro_json')
+      .eq('id', courseId)
+      .maybeSingle(),
+    supabase
+      .from('heritage_spots')
+      .select(
+        'id, scripts_json, walking_interlude_json, audio_urls_json, checklist_json, faqs_json'
+      )
+      .eq('course_id', courseId),
+  ]);
+
+  if (courseResult.error || spotResult.error) return null;
+
+  const intro =
+    (courseResult.data?.intro_json as CourseDetail['intro'] | null) ?? {};
+  const spots = (spotResult.data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      id: r.id as string,
+      scripts: (r.scripts_json ?? {}) as HeritagePoint['scripts'],
+      walkingInterlude:
+        (r.walking_interlude_json as HeritagePoint['walkingInterlude']) ??
+        undefined,
+      audioUrls:
+        (r.audio_urls_json as Partial<
+          Record<DocentPersona | 'walk', string>
+        >) ?? undefined,
+      checklist: Array.isArray(r.checklist_json)
+        ? (r.checklist_json as HeritagePoint['checklist'])
+        : [],
+      faqs: Array.isArray(r.faqs_json)
+        ? (r.faqs_json as HeritagePoint['faqs'])
+        : [],
+    };
+  });
+
+  return { intro, spots };
+}
+
+/** 가벼운 번들에 상세(대본 등)를 합친다. 원본 번들은 건드리지 않는다. */
+export function mergeCourseDetail(
+  bundle: HeritageCourseBundle,
+  detail: CourseDetail
+): HeritageCourseBundle {
+  const detailById = new Map(detail.spots.map((spot) => [spot.id, spot]));
+  const routePoints = routePointsFromIntro(detail.intro);
+  return {
+    ...bundle,
+    intro: {
+      ...bundle.intro,
+      ...detail.intro,
+      // 상세 intro에 없는 필드는 가벼운 번들의 값을 유지한다.
+      id: detail.intro.id ?? bundle.intro.id,
+      name: detail.intro.name ?? bundle.intro.name,
+      imageUrl: detail.intro.imageUrl ?? bundle.intro.imageUrl,
+    } as HeritagePoint,
+    stops: bundle.stops.map((stop) => {
+      const found = detailById.get(stop.id);
+      if (!found) return stop;
+      return {
+        ...stop,
+        scripts: found.scripts,
+        walkingInterlude: found.walkingInterlude,
+        audioUrls: found.audioUrls,
+        checklist: found.checklist,
+        faqs: found.faqs,
+      };
+    }),
+    routePoints: routePoints.length > 0 ? routePoints : bundle.routePoints,
+  };
 }
 
 export async function saveRemoteCourse(

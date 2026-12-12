@@ -53,6 +53,7 @@ export default function CourseStartScreen() {
     speakingId,
     speakHeritage,
     selectCourse,
+    ensureCourseDetail,
   } = useDocent();
 
   useEffect(() => {
@@ -69,6 +70,12 @@ export default function CourseStartScreen() {
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeNames = activeBundle.stops.map((stop) => stop.name);
   const availablePersonas = getAvailablePersonas(activeBundle);
+  // 코스 진입 시 대본 상세를 불러온다(해설 종류 활성화용).
+  useEffect(() => {
+    if (availablePersonas.length === 0 && activeBundle.stops.length > 0) {
+      void ensureCourseDetail(activeBundle.course.id);
+    }
+  }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
   const insets = useSafeAreaInsets();
 
   const goBack = () => {
@@ -100,6 +107,7 @@ export default function CourseStartScreen() {
       >
         <View style={styles.hero}>
           <CoverImage
+            width={800}
             source={{ uri: image }}
             accessibilityLabel={`${course.title} 대표 사진`}
           />

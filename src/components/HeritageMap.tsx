@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Callout, Circle, Marker, Polyline } from 'react-native-maps';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 import {
   clampSealZoom,
   HeritageMapProps,
@@ -26,6 +27,8 @@ function SealPhoto({
   circular?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const [proxyFailed, setProxyFailed] = useState(false);
+  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : undefined;
   return (
     <View
       style={[
@@ -41,10 +44,13 @@ function SealPhoto({
       <DocentIcon name="home" size={Math.round(size * 0.82)} />
       {imageUrl && !failed ? (
         <Image
-          source={{ uri: imageUrl }}
+          source={{ uri: proxyFailed ? imageUrl : thumbUrl }}
           style={styles.sealPhotoImg}
           resizeMode="cover"
-          onError={() => setFailed(true)}
+          onError={() => {
+            if (!proxyFailed && thumbUrl !== imageUrl) setProxyFailed(true);
+            else setFailed(true);
+          }}
           accessibilityIgnoresInvertColors
         />
       ) : null}

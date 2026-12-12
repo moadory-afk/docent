@@ -41,3 +41,6 @@ yarn-error.*
 /android
 
 tts-key.json
+
+# build-time generated tile thumbnails (scripts/generate-tiles.mjs)
+assets/tiles/*.webp

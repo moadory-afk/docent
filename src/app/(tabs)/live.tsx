@@ -53,6 +53,7 @@ function PocketCoverImage({ uri }: { uri: string }) {
   const [src, setSrc] = useState(uri);
   return (
     <CoverImage
+      width={1080}
       source={{ uri: src }}
       style={{ backgroundColor: THEME.primary }}
       onError={() => {
@@ -86,6 +87,7 @@ function LiveDocentScreenInner() {
     setSpeechRate,
     notes,
     saveNote,
+    ensureCourseDetail,
   } = useDocent();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
@@ -104,6 +106,12 @@ function LiveDocentScreenInner() {
     () => getAvailablePersonas(activeBundle),
     [activeBundle]
   );
+  // 투어 진입 시 대본 상세를 불러온다.
+  useEffect(() => {
+    if (availablePersonas.length === 0 && activeBundle.stops.length > 0) {
+      void ensureCourseDetail(activeBundle.course.id);
+    }
+  }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
   // 포켓 스와이프 드래그 오프셋. 애니메이션 값/콜백/잠금을 쓰지 않고
   // React 상태 하나로만 관리한다. 제스처가 끝나면 무조건 0으로 돌아가므로
   // 오프셋이 밀린 채 남거나 스와이프가 잠기는 상태가 구조적으로 없다.

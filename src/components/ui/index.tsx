@@ -18,6 +18,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { DocentIcon, type IconName as DocentIconName } from '@/components/icons';
+import { optimizedImageUrl, type ImageWidth } from '@/utils/imageProxy';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -534,6 +535,7 @@ export function CoverImage({
   onLoad,
   onLoadEnd,
   onError,
+  width,
 }: {
   source: ImageSourcePropType;
   style?: StyleProp<ImageStyle>;
@@ -541,16 +543,36 @@ export function CoverImage({
   onLoad?: () => void;
   onLoadEnd?: () => void;
   onError?: () => void;
+  /** 원격 사진이면 이 너비로 리사이즈 프록시를 경유한다(마커 160/카드 480/히어로 800/포켓 1080). */
+  width?: ImageWidth;
 }) {
+  // 프록시 실패 시 원본으로 한 번 더 시도한 뒤에야 onError를 알린다.
+  const [proxyFailedFor, setProxyFailedFor] = useState<string | null>(null);
+  const uri =
+    source && typeof source === 'object' && !Array.isArray(source)
+      ? (source as { uri?: string }).uri
+      : undefined;
+  const proxiedUri = width && uri ? optimizedImageUrl(uri, width) : uri;
+  const useProxy = Boolean(proxiedUri && proxiedUri !== uri && proxyFailedFor !== uri);
+  const effectiveSource =
+    useProxy && source && typeof source === 'object' && !Array.isArray(source)
+      ? { ...(source as object), uri: proxiedUri }
+      : source;
   return (
     <Image
-      source={source}
+      source={effectiveSource}
       resizeMode="cover"
       fadeDuration={0}
       accessibilityLabel={accessibilityLabel}
       onLoad={onLoad}
       onLoadEnd={onLoadEnd}
-      onError={onError}
+      onError={() => {
+        if (useProxy && uri) {
+          setProxyFailedFor(uri);
+          return;
+        }
+        onError?.();
+      }}
       style={[
         styles.coverImage,
         Platform.OS === 'web'
