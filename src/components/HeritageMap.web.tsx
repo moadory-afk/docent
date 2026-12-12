@@ -136,7 +136,7 @@ function preloadSealImages(imageUrls: (string | undefined)[]): void {
   const failed = sealFailedSet();
   for (const imageUrl of imageUrls) {
     if (!imageUrl) continue;
-    const thumbUrl = optimizedImageUrl(imageUrl, 160);
+    const thumbUrl = optimizedImageUrl(imageUrl, 320);
     if (loaded.has(thumbUrl) || failed.has(thumbUrl)) continue;
     const probe = new Image();
     probe.onload = () => loaded.add(thumbUrl);
@@ -161,9 +161,9 @@ function sealPhotoHtml(
   imageUrl: string | undefined,
   radius: string
 ): string {
-  // 마커는 48~58px 도장이라 160px 썸네일이면 충분하다. 프록시 실패 시
+  // 마커는 최대 232px까지 커지므로 320px 썸네일을 쓴다. 프록시 실패 시
   // 원본으로 한 번 더 시도하고, 그래도 실패하면 모티프만 남긴다.
-  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : '';
+  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 320) : '';
   const knownLoaded = thumbUrl !== '' && sealLoadedSet().has(thumbUrl);
   const knownFailed = thumbUrl !== '' && sealFailedSet().has(thumbUrl);
   const img = imageUrl && !knownFailed
@@ -722,11 +722,13 @@ export function HeritageMap({
             : THEME.accent;
       const spotSize = sealSizes.spot;
       const spotWrap = spotSize + 16;
-      const badgeSize = Math.min(30, Math.max(16, Math.round(spotSize * 0.3)));
+      // 순서 배지도 마커와 함께 커져 최대 60px(기존 최대의 두 배)까지.
+      const badgeSize = Math.min(60, Math.max(16, Math.round(spotSize * 0.3)));
       const badgeFont = Math.round(badgeSize * 0.6);
-      const orderBadge = `<div style="position:absolute;right:-7px;bottom:-7px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
+      const badgeOffset = Math.max(7, Math.round(badgeSize * 0.23));
+      const orderBadge = `<div style="position:absolute;right:-${badgeOffset}px;bottom:-${badgeOffset}px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
       const stampedBadge = isStamped
-        ? `<div style="position:absolute;left:-7px;top:-7px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
+        ? `<div style="position:absolute;left:-${badgeOffset}px;top:-${badgeOffset}px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
         : '';
       const spotLabelBottom = Math.round(spotWrap / 2 + spotSize / 2 + 8);
       const spotScale = isActive

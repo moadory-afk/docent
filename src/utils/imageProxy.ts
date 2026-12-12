@@ -14,7 +14,7 @@ import { Platform } from 'react-native';
  * 실패 시(한도 초과·원본 404 등) 호출 쪽 onError 폴백으로 원본을
  * 다시 시도하므로 사진이 사라지지는 않는다.
  */
-export const IMAGE_WIDTHS = [160, 480, 800, 1080] as const;
+export const IMAGE_WIDTHS = [160, 320, 480, 800, 1080] as const;
 export type ImageWidth = (typeof IMAGE_WIDTHS)[number];
 
 // 네이티브 앱에는 상대 경로가 없어 프로덕션 도메인의 프록시를 쓴다.

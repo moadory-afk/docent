@@ -14,16 +14,16 @@ export interface CourseMapMarker {
 
 /**
  * 줌 레벨에 따른 스탬프 마커 크기(px).
- * 기본 줌 16에서는 기존 아이콘 크기의 절반으로 표시하고, 지도를
- * 확대할수록 커져 줌 18 이상에서 기존 아이콘 크기에 도달한다.
- * - 코스 마커(원형): 기본 58px → 줌 17에서 87px → 줌 18 이상 116px
- * - 스팟 마커(사각 도장): 기본 48px → 줌 17에서 72px → 줌 18 이상 96px
- * 기본 줌보다 축소해도 절반 크기 아래로는 줄지 않는다.
+ * 기본 줌 16 크기는 그대로 두고, 확대할 때마다 두 배씩 커져
+ * 줌 18 이상에서 기존 최대 크기의 두 배에 도달한다.
+ * - 코스 마커(원형): 기본 58px → 줌 17에서 116px → 줌 18 이상 232px
+ * - 스팟 마커(사각 도장): 기본 48px → 줌 17에서 96px → 줌 18 이상 192px
+ * 기본 줌보다 축소해도 기본 크기 아래로는 줄지 않는다.
  * 정수 줌 단계로만 크기가 바뀌므로, 호출 쪽은 줌을 14~18로 눌러
  * 상태로 들고 있으면 크기가 실제로 변할 때만 마커를 다시 그리게 된다.
  */
-export const SEAL_COURSE_MAX_SIZE = 116;
-export const SEAL_SPOT_MAX_SIZE = 96;
+export const SEAL_COURSE_MAX_SIZE = 232;
+export const SEAL_SPOT_MAX_SIZE = 192;
 
 export function clampSealZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return 16;
@@ -35,9 +35,10 @@ export function sealMarkerSizesForZoom(zoom: number): {
   spot: number;
 } {
   const stepsAboveDefault = Math.max(0, clampSealZoom(zoom) - 16);
+  const scale = 2 ** stepsAboveDefault;
   return {
-    course: Math.min(SEAL_COURSE_MAX_SIZE, 58 + stepsAboveDefault * 29),
-    spot: Math.min(SEAL_SPOT_MAX_SIZE, 48 + stepsAboveDefault * 24),
+    course: Math.min(SEAL_COURSE_MAX_SIZE, 58 * scale),
+    spot: Math.min(SEAL_SPOT_MAX_SIZE, 48 * scale),
   };
 }
 

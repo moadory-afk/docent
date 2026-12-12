@@ -34,7 +34,7 @@ function SealPhoto({
 }) {
   const [failed, setFailed] = useState(false);
   const [proxyFailed, setProxyFailed] = useState(false);
-  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 160) : undefined;
+  const thumbUrl = imageUrl ? optimizedImageUrl(imageUrl, 320) : undefined;
   const knownLoaded = thumbUrl ? sealLoadedThumbs.has(thumbUrl) : false;
   const [opacity] = useState(() => new Animated.Value(knownLoaded ? 1 : 0));
   return (
@@ -325,11 +325,13 @@ export function HeritageMap({
         {items.map((item) => {
           const isActive = item.id === activeId;
           const isStamped = Boolean(stamps[item.id]);
+          // 순서 배지도 마커와 함께 커져 최대 60px(기존 최대의 두 배)까지.
           const badgeSize = Math.min(
-            30,
+            60,
             Math.max(16, Math.round(sealSizes.spot * 0.3))
           );
           const badgeFont = Math.round(badgeSize * 0.6);
+          const badgeOffset = Math.max(7, Math.round(badgeSize * 0.23));
           return (
             <Marker
               key={item.id}
@@ -379,6 +381,8 @@ export function HeritageMap({
                           width: badgeSize,
                           height: badgeSize,
                           borderRadius: Math.ceil(badgeSize / 2),
+                          left: -badgeOffset,
+                          top: -badgeOffset,
                         },
                       ]}
                     >
@@ -397,6 +401,8 @@ export function HeritageMap({
                         minWidth: badgeSize,
                         height: badgeSize,
                         borderRadius: Math.ceil(badgeSize / 2),
+                        right: -badgeOffset,
+                        bottom: -badgeOffset,
                       },
                     ]}
                   >
