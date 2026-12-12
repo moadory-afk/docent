@@ -275,6 +275,7 @@ export function HeritageMap({
   fullScreen = false,
   userHeading = null,
   showUserLocation = true,
+  followUserLocation = false,
   showMapControls = true,
   fitAllMarkers = false,
   courseMarkers,
@@ -294,6 +295,8 @@ export function HeritageMap({
   const isSimRef = useRef(isSimMode);
   const [mapReady, setMapReady] = useState(false);
   const [followUser, setFollowUser] = useState(true);
+  const hasCenteredOnUserRef = useRef(false);
+  const wasFollowingGpsRef = useRef(false);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [rotateMap, setRotateMap] = useState(true);
   const [smoothMapHeading, setSmoothMapHeading] = useState(0);
@@ -406,10 +409,11 @@ export function HeritageMap({
           }
         });
 
+        // 드래그로 둘러보기 시작하면 따라가기를 멈춘다. 줌은 중앙을
+        // 유지한 채 확대/축소하는 동작이라 따라가기를 끄지 않는다.
+        // (줌 이벤트로 끄면 내 위치 버튼의 setView(zoom 포함)가 스스로
+        // 따라가기를 해제해 버리는 문제도 있었다.)
         map.on('dragstart', () => {
-          setFollowUser(false);
-        });
-        map.on('zoomstart', () => {
           setFollowUser(false);
         });
 
@@ -674,9 +678,6 @@ export function HeritageMap({
       userMarkerRef.current.setIcon?.(userIcon);
     }
 
-    if (followUser && !fitAllMarkers) {
-      map.setView(latlng, undefined, { animate: true });
-    }
   }, [
     mapReady,
     currentCoords.latitude,
@@ -684,8 +685,46 @@ export function HeritageMap({
     isSimMode,
     userHeading,
     compassHeading,
-    followUser,
     showUserLocation,
+  ]);
+
+  // GPS 위치를 처음 받거나 GPS 모드로 돌아오면 따라가기를 다시 켠다.
+  // (currentCoords는 수신 전에는 가상 좌표로 폴백되므로, 실제 수신
+  // 여부는 followUserLocation prop으로 구분한다.)
+  useEffect(() => {
+    if (followUserLocation && !wasFollowingGpsRef.current) {
+      hasCenteredOnUserRef.current = false;
+      setFollowUser(true);
+    }
+    wasFollowingGpsRef.current = followUserLocation;
+  }, [followUserLocation]);
+
+  // 내 위치를 지도 중앙에 유지한다. 마커/방향 갱신과 분리해 나침반
+  // 이벤트마다 지도를 다시 움직이지 않게 한다.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || fitAllMarkers || !followUser) return;
+    // GPS 모드에서는 실제 위치를 받은 뒤에만, 가상 모드에서는 기존처럼
+    // 가상 위치를 따라간다.
+    if (!isSimMode && !followUserLocation) return;
+
+    const isFirstCenter = followUserLocation && !hasCenteredOnUserRef.current;
+    map.setView(
+      [currentCoords.latitude, currentCoords.longitude],
+      isFirstCenter ? 16 : undefined,
+      { animate: true }
+    );
+    if (followUserLocation) {
+      hasCenteredOnUserRef.current = true;
+    }
+  }, [
+    mapReady,
+    currentCoords.latitude,
+    currentCoords.longitude,
+    followUser,
+    followUserLocation,
+    fitAllMarkers,
+    isSimMode,
   ]);
 
   const handleCenterOnUser = () => {
@@ -748,7 +787,8 @@ export function HeritageMap({
         <Pressable
           onPress={handleCenterOnUser}
           style={[styles.zoomBtn, followUser && styles.zoomBtnActive]}
-          accessibilityLabel="내 위치로 이동"
+          accessibilityLabel="내 위치로 이동하고 따라가기"
+          accessibilityState={{ selected: followUser }}
         >
           <Ionicons
             name="locate"

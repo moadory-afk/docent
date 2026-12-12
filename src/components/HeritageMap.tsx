@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 import { THEME } from '@/constants/theme';
 import { HeritageMapProps } from './HeritageMap.types';
@@ -13,6 +14,7 @@ export function HeritageMap({
   notifyRadiusMeters,
   isSimMode,
   showUserLocation = true,
+  followUserLocation = false,
   showMapControls = true,
   fitAllMarkers = false,
   fullScreen = false,
@@ -20,6 +22,11 @@ export function HeritageMap({
   onSimMoveToCoords,
 }: HeritageMapProps) {
   const mapRef = useRef<MapView | null>(null);
+  const [followUser, setFollowUser] = useState(true);
+  const hasCenteredOnUserRef = useRef(false);
+  const wasFollowingGpsRef = useRef(false);
+  // 사용자가 맞춰 둔 줌을 따라가기 중에도 유지한다.
+  const regionDeltaRef = useRef({ latitudeDelta: 0.0038, longitudeDelta: 0.0038 });
 
   const routeCoordinates = [trailheadCoords, ...items.map((item) => item.coords)];
 
@@ -38,8 +45,40 @@ export function HeritageMap({
     );
   }, [fitAllMarkers, items, trailheadCoords]);
 
+  // GPS 위치를 처음 받거나 GPS 모드로 돌아오면 따라가기를 다시 켠다.
+  useEffect(() => {
+    if (followUserLocation && !wasFollowingGpsRef.current) {
+      hasCenteredOnUserRef.current = false;
+      setFollowUser(true);
+    }
+    wasFollowingGpsRef.current = followUserLocation;
+  }, [followUserLocation]);
+
   useEffect(() => {
     if (!mapRef.current || fitAllMarkers) return;
+
+    if (followUserLocation) {
+      // 실제 GPS 위치가 있으면 코스와 멀리 떨어져 있어도 내 위치를
+      // 지도 중앙에 둔다. 드래그로 둘러보는 중(followUser=false)에는
+      // 강제로 끌어오지 않는다.
+      if (!followUser) return;
+      const isFirstCenter = !hasCenteredOnUserRef.current;
+      mapRef.current.animateToRegion(
+        {
+          latitude: currentCoords.latitude,
+          longitude: currentCoords.longitude,
+          ...(isFirstCenter
+            ? { latitudeDelta: 0.0038, longitudeDelta: 0.0038 }
+            : regionDeltaRef.current),
+        },
+        450
+      );
+      hasCenteredOnUserRef.current = true;
+      return;
+    }
+
+    // 가상 모드/위치 미수신: 기존처럼 코스 근처면 현재(가상) 위치,
+    // 멀면 출발지를 중심으로 보여준다.
     if (isNearCourse) {
       mapRef.current.animateToRegion(
         {
@@ -68,7 +107,23 @@ export function HeritageMap({
     trailheadCoords.latitude,
     trailheadCoords.longitude,
     fitAllMarkers,
+    followUser,
+    followUserLocation,
   ]);
+
+  const handleCenterOnUser = () => {
+    setFollowUser(true);
+    hasCenteredOnUserRef.current = true;
+    mapRef.current?.animateToRegion(
+      {
+        latitude: currentCoords.latitude,
+        longitude: currentCoords.longitude,
+        latitudeDelta: 0.0038,
+        longitudeDelta: 0.0038,
+      },
+      450
+    );
+  };
 
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
@@ -82,7 +137,14 @@ export function HeritageMap({
           longitudeDelta: 0.0038,
         }}
         showsUserLocation={showUserLocation && !isSimMode}
-        showsMyLocationButton={showMapControls && showUserLocation && !isSimMode}
+        showsMyLocationButton={false}
+        onPanDrag={() => setFollowUser(false)}
+        onRegionChangeComplete={(region) => {
+          regionDeltaRef.current = {
+            latitudeDelta: region.latitudeDelta,
+            longitudeDelta: region.longitudeDelta,
+          };
+        }}
         onPress={(e) => {
           if (isSimMode && onSimMoveToCoords) {
             onSimMoveToCoords(e.nativeEvent.coordinate);
@@ -159,6 +221,22 @@ export function HeritageMap({
           );
         })}
       </MapView>
+
+      {showMapControls && showUserLocation ? (
+        <Pressable
+          onPress={handleCenterOnUser}
+          style={[styles.locateBtn, followUser && styles.locateBtnActive]}
+          accessibilityRole="button"
+          accessibilityLabel="내 위치로 이동하고 따라가기"
+          accessibilityState={{ selected: followUser }}
+        >
+          <Ionicons
+            name="locate"
+            size={18}
+            color={followUser ? '#FFFFFF' : THEME.primary}
+          />
+        </Pressable>
+      ) : null}
 
       {showMapControls ? <View style={styles.legendBadge}>
         <Text style={styles.legendText}>
@@ -246,6 +324,23 @@ const styles = StyleSheet.create({
   },
   markerNumberLight: {
     color: '#FFFFFF',
+  },
+  locateBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locateBtnActive: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
   },
   legendBadge: {
     position: 'absolute',

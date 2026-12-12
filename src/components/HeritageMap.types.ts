@@ -19,6 +19,13 @@ export interface HeritageMapProps {
   fullScreen?: boolean;
   userHeading?: number | null;
   showUserLocation?: boolean;
+  /**
+   * GPS 모드에서 실제 위치를 받은 상태. true가 되는 순간 내 위치를 지도
+   * 중앙으로 가져오고 이후 이동을 따라간다. 사용자가 지도를 드래그하면
+   * 따라가기가 멈추고, 내 위치 버튼을 누르면 다시 시작된다.
+   * 가상 모드/위치 미수신 상태에서는 false로 넘겨 기존 동작을 유지한다.
+   */
+  followUserLocation?: boolean;
   showMapControls?: boolean;
   fitAllMarkers?: boolean;
   courseMarkers?: CourseMapMarker[];

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -125,6 +126,19 @@ export default function MainHomeScreen() {
   const pausePhotoSpots = () => {
     photoPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
   };
+
+  // 화면 밖 슬라이드 이미지는 브라우저가 늦게 로드해 전환 순간 빈 배경이
+  // 보이므로, 자동 넘김이 시작되기 전에 히어로 이미지를 전부 받아 둔다.
+  const heroImageUrls = recommended
+    .map((b) => b.course.coverImageUrl || FALLBACK_COURSE_IMAGE)
+    .join('|');
+  useEffect(() => {
+    heroImageUrls
+      .split('|')
+      .forEach((uri) => {
+        if (uri) void Image.prefetch(uri).catch(() => undefined);
+      });
+  }, [heroImageUrls]);
 
   useEffect(() => {
     if (recommended.length < 2) return;
@@ -770,10 +784,16 @@ const styles = StyleSheet.create({
     height: HERO_HEIGHT,
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
-    backgroundColor: THEME.cardWarm,
+    // 이미지가 아직 안 뜬 순간에도 크림색 빈 면이 보이지 않도록 딥그린 바탕.
+    backgroundColor: THEME.primary,
     ...SHADOW.card,
   },
-  featuredBg: { flex: 1, position: 'relative', overflow: 'hidden' },
+  featuredBg: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: THEME.primary,
+  },
   featuredContent: {
     flex: 1,
     zIndex: 2,

@@ -51,6 +51,7 @@ export default function LiveDocentScreen() {
     activeBundle,
     locationMode,
     setLocationMode,
+    gpsStatus,
     gpsHeading,
     simStopIndex,
     setSimStopIndex,
@@ -321,6 +322,7 @@ export default function LiveDocentScreen() {
             stamps={stamps}
             notifyRadiusMeters={notifyRadiusMeters}
             isSimMode={locationMode === 'sim'}
+            followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
             fitAllMarkers={locationMode === 'sim'}
             fullScreen
             userHeading={gpsHeading}

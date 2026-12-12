@@ -273,6 +273,7 @@ export function CoverImage({
     <Image
       source={source}
       resizeMode="cover"
+      fadeDuration={0}
       accessibilityLabel={accessibilityLabel}
       onLoad={onLoad}
       onLoadEnd={onLoadEnd}

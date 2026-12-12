@@ -242,6 +242,7 @@ export default function NearbyHeritageScreen() {
           stamps={stamps}
           notifyRadiusMeters={notifyRadiusMeters}
           isSimMode={locationMode === 'sim'}
+          followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
           fullScreen
           userHeading={gpsHeading}
           courseMarkers={courseMarkers}
