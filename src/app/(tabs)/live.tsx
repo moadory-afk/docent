@@ -104,13 +104,10 @@ export default function LiveDocentScreen() {
     () => getAvailablePersonas(activeBundle),
     [activeBundle]
   );
-  const pocketSwipeX = useRef(new Animated.Value(0)).current;
-  const pocketAnimatingRef = useRef(false);
-  // 애니메이션 세대 번호. 취소된 옛 애니메이션 콜백이 새 이동을 덮어
-  // 오프셋을 밀린 채 남기는 경합을 막는다.
-  const pocketAnimTokenRef = useRef(0);
-  // 애니메이션 콜백이 유실돼도 잠금이 풀리도록 하는 안전장치 타이머
-  const pocketWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 포켓 스와이프 드래그 오프셋. 애니메이션 값/콜백/잠금을 쓰지 않고
+  // React 상태 하나로만 관리한다. 제스처가 끝나면 무조건 0으로 돌아가므로
+  // 오프셋이 밀린 채 남거나 스와이프가 잠기는 상태가 구조적으로 없다.
+  const [pocketDragX, setPocketDragX] = useState(0);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
   const windowWidth = useWindowDimensions().width;
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
@@ -180,40 +177,8 @@ export default function LiveDocentScreen() {
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
 
-  // 캐러셀 애니메이션 취소 + 오프셋 0 강제. 스와이프 외 이동과
-  // 스팟/모드 변경은 항상 이 경로를 거쳐 밀린 오프셋이 남지 않게 한다.
-  const cancelPocketAnimation = React.useCallback(() => {
-    pocketAnimTokenRef.current += 1;
-    if (pocketWatchdogRef.current) {
-      clearTimeout(pocketWatchdogRef.current);
-      pocketWatchdogRef.current = null;
-    }
-    pocketSwipeX.stopAnimation();
-    pocketSwipeX.setValue(0);
-    pocketAnimatingRef.current = false;
-  }, [pocketSwipeX]);
-
-  // 콜백 유실 대비: 일정 시간 안에 끝나지 않은 애니메이션은 강제 복구.
-  // (콜백이 안 오면 pocketAnimatingRef가 true로 남아 이후 스와이프가
-  // 전부 막히고, 밀린 오프셋 위치에서 화면이 멈춘 것처럼 보인다)
-  const armPocketWatchdog = React.useCallback(
-    (token: number) => {
-      if (pocketWatchdogRef.current) clearTimeout(pocketWatchdogRef.current);
-      pocketWatchdogRef.current = setTimeout(() => {
-        if (token === pocketAnimTokenRef.current && pocketAnimatingRef.current) {
-          cancelPocketAnimation();
-        }
-      }, 700);
-    },
-    [cancelPocketAnimation]
-  );
-
-  // 스팟/모드가 바뀌면 진행 중 애니메이션까지 취소하고 오프셋을 0으로.
-  // 애니메이션 중에 외부 요인(GPS 최근접 변경, 버튼, 모드 전환)으로
-  // 스팟이 바뀌면 옛 애니메이션이 새 화면을 밀어낼 수 있다.
-  useEffect(() => {
-    cancelPocketAnimation();
-  }, [focusHeritage.id, pocketMode, cancelPocketAnimation]);
+  // 드래그 오프셋은 제스처 종료/취소와 버튼 이동에서 항상 0으로 돌아간다.
+  // 현재 스팟은 인덱스 상태만으로 렌더되므로 어떤 경로로 바뀌어도 표시된다.
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
@@ -253,115 +218,52 @@ export default function LiveDocentScreen() {
   // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
   const goToStop = React.useCallback(
     (index: number) => {
-      cancelPocketAnimation();
+      setPocketDragX(0);
       setSimStopIndex(Math.max(-1, Math.min(activeStops.length - 1, index)));
     },
-    [activeStops.length, cancelPocketAnimation, setSimStopIndex]
+    [activeStops.length, setSimStopIndex]
   );
 
   const pocketPanResponder = useMemo(
     () =>
       PanResponder.create({
-        // GPS 모드에서도 첫 스와이프부터 동작해야 한다. 예전에는 가상(sim)
-        // 모드에서만 받아서, 진입 직후(GPS) 첫 스와이프가 무시되고 하단
-        // 내비 버튼을 눌러 sim으로 바뀐 뒤에야 스와이프가 먹혔다.
-        // 스와이프로 스팟을 옮기면 setSimStopIndex가 sim 모드로 전환한다.
+        // GPS 모드에서도 첫 스와이프부터 동작한다. 스와이프로 스팟을
+        // 옮기면 setSimStopIndex가 sim 모드로 전환한다.
         onMoveShouldSetPanResponder: (_, gesture) =>
-          !pocketAnimatingRef.current &&
-          Math.abs(gesture.dx) > 8 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          !pocketAnimatingRef.current &&
-          Math.abs(gesture.dx) > 8 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        // 새 제스처 시작 시 이전 스프링/타이머를 정리해 경합을 없앤다
+          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderGrant: () => {
-          cancelPocketAnimation();
+          setPocketDragX(0);
         },
-        // 캐러셀: 손가락을 따라 트랙이 실시간으로 움직이고, 이전/다음
-        // 사진이 옆에 붙어 함께 보인다. 경계(첫/마지막)에서는 저항감만 준다.
+        // 드래그 중 미리보기: 현재 페이지와 인접 페이지가 함께 움직인다.
+        // 경계에서는 저항감만 주고, 오프셋은 한 페이지 폭 안으로 제한한다.
         onPanResponderMove: (_, gesture) => {
-          if (pocketAnimatingRef.current) return;
           const atBoundary =
             (gesture.dx < 0 && !nextStop) || (gesture.dx > 0 && !prevStop);
-          // 오프셋이 한 페이지 폭을 넘으면 트랙 밖 빈 영역이 보인다.
           const limit = Math.max(280, pocketWidth);
           const dx = atBoundary ? gesture.dx * 0.35 : gesture.dx;
-          pocketSwipeX.setValue(Math.max(-limit, Math.min(limit, dx)));
+          setPocketDragX(Math.max(-limit, Math.min(limit, dx)));
         },
+        // 종료 시점에 인덱스만 바꾸고 오프셋은 같은 렌더에서 0으로.
+        // 애니메이션 완료 콜백에 의존하지 않으므로 멈출 수 없다.
         onPanResponderRelease: (_, gesture) => {
-          if (pocketAnimatingRef.current) return;
-          const width = Math.max(280, pocketWidth);
           const isNext = gesture.dx < 0;
           const committed =
             (Math.abs(gesture.dx) > 60 || Math.abs(gesture.vx) > 0.45) &&
             (isNext ? !!nextStop : !!prevStop);
-          if (!committed) {
-            const springToken = ++pocketAnimTokenRef.current;
-            Animated.spring(pocketSwipeX, {
-              toValue: 0,
-              useNativeDriver: false,
-              tension: 90,
-              friction: 12,
-            }).start(() => {
-              if (springToken !== pocketAnimTokenRef.current) return;
-              pocketSwipeX.setValue(0);
-              pocketAnimatingRef.current = false;
-            });
-            return;
-          }
-          // 기준은 화면에 보이는 스팟(currentStopIdx, 출발점=-1)으로 통일.
-          // simStopIndex와 섞으면 GPS 모드에서 엉뚱한 스팟으로 튄다.
-          const baseIndex = currentStopIdx;
+          setPocketDragX(0);
+          if (!committed) return;
           const nextIndex = isNext
-            ? Math.min(activeStops.length - 1, baseIndex + 1)
-            : Math.max(-1, baseIndex - 1);
-          pocketAnimatingRef.current = true;
-          const token = ++pocketAnimTokenRef.current;
-          armPocketWatchdog(token);
-          // 인접 페이지가 화면을 다 채우는 지점까지 밀고, 그 자리에서
-          // 현재 스팟을 교체한 뒤 오프셋을 0으로 되돌리면 이음새가 없다.
-          Animated.timing(pocketSwipeX, {
-            toValue: isNext ? -width : width,
-            duration: 200,
-            // 웹에서 native driver 값과 setValue가 어긋나지 않게 JS 드라이버 사용
-            useNativeDriver: false,
-          }).start(({ finished }) => {
-            // 취소된 옛 애니메이션 콜백은 무시한다. 버튼 이동 등으로
-            // 이미 정리된 오프셋/인덱스를 다시 덮으면 빈 화면이 된다.
-            if (token !== pocketAnimTokenRef.current) return;
-            if (finished) {
-              setSimStopIndex(nextIndex);
-            }
-            pocketSwipeX.setValue(0);
-            pocketAnimatingRef.current = false;
-          });
+            ? Math.min(activeStops.length - 1, currentStopIdx + 1)
+            : Math.max(-1, currentStopIdx - 1);
+          setSimStopIndex(nextIndex);
         },
         onPanResponderTerminate: () => {
-          const token = ++pocketAnimTokenRef.current;
-          Animated.spring(pocketSwipeX, {
-            toValue: 0,
-            useNativeDriver: false,
-            tension: 90,
-            friction: 12,
-          }).start(() => {
-            if (token !== pocketAnimTokenRef.current) return;
-            pocketSwipeX.setValue(0);
-            pocketAnimatingRef.current = false;
-          });
+          setPocketDragX(0);
         },
       }),
-    [
-      activeStops.length,
-      currentStopIdx,
-      setSimStopIndex,
-      pocketSwipeX,
-      pocketWidth,
-      prevStop,
-      nextStop,
-      cancelPocketAnimation,
-      armPocketWatchdog,
-    ]
+    [activeStops.length, currentStopIdx, setSimStopIndex, pocketWidth, prevStop, nextStop]
   );
 
   // 재생 상태: speakHeritage는 재생 중 다시 누르면 정지하는 토글이다.
@@ -512,75 +414,77 @@ export default function LiveDocentScreen() {
             }}
             {...pocketPanResponder.panHandlers}
           >
-            {/* 캐러셀 트랙: 이전 | 현재 | 다음 페이지를 붙여 두고
-                손가락 따라 함께 움직인다. 인접 스팟만 렌더한다. */}
-            <Animated.View
-              style={[
-                styles.pocketTrack,
-                {
-                  width: pocketWidth * 3,
-                  marginLeft: -pocketWidth,
-                  transform: [{ translateX: pocketSwipeX }],
-                },
-              ]}
-            >
-              {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
-                if (!page) {
-                  // 경계 빈 페이지: 오버스와이프해도 빈 화면이 아니게 안내 표시
-                  return (
-                    <View
-                      key={`empty-${pageIdx}`}
-                      style={[
-                        styles.pocketBg,
-                        styles.pocketEmptyPage,
-                        { width: pocketWidth },
-                      ]}
-                    >
-                      <Text style={styles.pocketEmptyText}>
-                        {pageIdx === 0 ? '처음 스팟이에요' : '마지막 스팟이에요'}
-                      </Text>
-                    </View>
-                  );
-                }
-                const pageStopIdx = activeStops.findIndex((stop) => stop.id === page.id);
+            {/* 현재 스팟은 인덱스 상태만으로 항상 렌더된다. 드래그 중에는
+                인접 페이지가 옆에서 함께 들어오지만, 오프셋은 상태 하나로만
+                관리되고 종료 시 0으로 돌아가 빈 화면이 남을 수 없다. */}
+            {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
+              if (!page) {
                 return (
                   <View
-                    key={`${pageIdx}-${page.id}`}
-                    style={[styles.pocketBg, { width: pocketWidth }]}
+                    key={`empty-${pageIdx}`}
+                    style={[
+                      styles.pocketBg,
+                      styles.pocketEmptyPage,
+                      {
+                        width: pocketWidth,
+                        transform: [
+                          { translateX: (pageIdx - 1) * pocketWidth + pocketDragX },
+                        ],
+                      },
+                    ]}
                   >
-                    <PocketCoverImage
-                      key={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
-                      uri={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
-                    />
-                    <PhotoScrim height="36%" opacity={0.45} />
-                    <View style={styles.pocketInfo}>
-                      <Text style={styles.pocketSpotSub}>
-                        {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
-                        {getBearingDirection(currentCoords, page.coords)}
-                        {pageStopIdx < 0 ? ' · 답사 출발점' : ''}
-                      </Text>
-                      <View style={styles.spotTitleRow}>
-                        <Text
-                          style={[styles.pocketSpotTitle, styles.spotTitleText]}
-                          numberOfLines={2}
-                        >
-                          {page.name}
-                        </Text>
-                        {pageIdx === 1 ? (
-                          <PlayButton
-                            size={36}
-                            playing={isSpeaking}
-                            loading={isAudioLoading}
-                            onPress={() => speakHeritage(focusHeritage)}
-                            accessibilityLabel={playLabel}
-                          />
-                        ) : null}
-                      </View>
-                    </View>
+                    <Text style={styles.pocketEmptyText}>
+                      {pageIdx === 0 ? '처음 스팟이에요' : '마지막 스팟이에요'}
+                    </Text>
                   </View>
                 );
-              })}
-            </Animated.View>
+              }
+              const pageStopIdx = activeStops.findIndex((stop) => stop.id === page.id);
+              return (
+                <View
+                  key={`${pageIdx}-${page.id}`}
+                  style={[
+                    styles.pocketBg,
+                    {
+                      width: pocketWidth,
+                      transform: [
+                        { translateX: (pageIdx - 1) * pocketWidth + pocketDragX },
+                      ],
+                    },
+                  ]}
+                >
+                  <PocketCoverImage
+                    key={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
+                    uri={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
+                  />
+                  <PhotoScrim height="36%" opacity={0.45} />
+                  <View style={styles.pocketInfo}>
+                    <Text style={styles.pocketSpotSub}>
+                      {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
+                      {getBearingDirection(currentCoords, page.coords)}
+                      {pageStopIdx < 0 ? ' · 답사 출발점' : ''}
+                    </Text>
+                    <View style={styles.spotTitleRow}>
+                      <Text
+                        style={[styles.pocketSpotTitle, styles.spotTitleText]}
+                        numberOfLines={2}
+                      >
+                        {page.name}
+                      </Text>
+                      {pageIdx === 1 ? (
+                        <PlayButton
+                          size={36}
+                          playing={isSpeaking}
+                          loading={isAudioLoading}
+                          onPress={() => speakHeritage(focusHeritage)}
+                          accessibilityLabel={playLabel}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
           </View>
         ) : null}
 
@@ -1216,15 +1120,11 @@ const styles = StyleSheet.create({
     touchAction: 'none',
     userSelect: 'none',
   } as any,
-  pocketTrack: {
-    flex: 1,
-    height: '100%',
-    flexDirection: 'row',
-  },
   pocketBg: {
-    height: '100%',
-    flexShrink: 0,
-    position: 'relative',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    bottom: 0,
     overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
