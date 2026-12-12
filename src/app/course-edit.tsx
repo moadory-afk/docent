@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  LayoutAnimation,
+  Animated,
+  Easing,
   PanResponder,
   Pressable,
   ScrollView,
@@ -12,7 +13,6 @@ import {
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
-import { THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
@@ -54,20 +54,17 @@ export default function CourseEditScreen() {
 
   const [draftStops, setDraftStops] = useState<HeritagePoint[]>(activeBundle.stops);
   const [selectedId, setSelectedId] = useState<string | undefined>(activeBundle.stops[0]?.id);
-  const [deleteVisibleId, setDeleteVisibleId] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setDraftStops(activeBundle.stops);
     setSelectedId(activeBundle.stops[0]?.id);
-    setDeleteVisibleId(undefined);
   }, [activeBundle.course.id]);
 
   const orderIds = useMemo(() => draftStops.map((stop) => stop.id), [draftStops]);
 
   const moveStop = React.useCallback((from: number, to: number) => {
     if (to < 0 || to >= draftStops.length || from === to) return;
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setDraftStops((prev) => {
       const next = [...prev];
       const [moved] = next.splice(from, 1);
@@ -76,6 +73,97 @@ export default function CourseEditScreen() {
     });
   }, [draftStops.length]);
 
+
+  // --- vertical drag-to-reorder ---
+  const ROW_H = 78;
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragFrom, setDragFrom] = useState(0);
+  const [dragHover, setDragHover] = useState(0);
+  const [dragY] = useState(() => new Animated.Value(0));
+  const dragRef = useRef<{ id: string; from: number; hover: number; rawDy: number; scrollComp: number; moveY: number } | null>(null);
+  const settlingRef = useRef(false);
+  const scrollRef = useRef<any>(null);
+  const scrollOffsetRef = useRef(0);
+  const listViewportRef = useRef({ top: 358, height: 0 }); // header 58 + map 300 fallback
+  const autoScrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const draftCountRef = useRef(draftStops.length);
+  useEffect(() => { draftCountRef.current = draftStops.length; }, [draftStops.length]);
+
+  const applyDragDy = () => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const count = draftCountRef.current;
+    // Hover is always derived from the start index plus total finger travel
+    // (raw dy + autoscroll compensation), never from the current position.
+    const totalDy = drag.rawDy + drag.scrollComp;
+    const clamped = Math.max(-drag.from * ROW_H, Math.min((count - 1 - drag.from) * ROW_H, totalDy));
+    dragY.setValue(clamped);
+    const hover = Math.max(0, Math.min(count - 1, Math.round((drag.from * ROW_H + clamped) / ROW_H)));
+    if (hover !== drag.hover) {
+      drag.hover = hover;
+      setDragHover(hover);
+    }
+  };
+
+  const stopAutoScroll = () => {
+    if (autoScrollTimer.current) {
+      clearInterval(autoScrollTimer.current);
+      autoScrollTimer.current = null;
+    }
+  };
+
+  const startAutoScroll = () => {
+    stopAutoScroll();
+    autoScrollTimer.current = setInterval(() => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const { top, height } = listViewportRef.current;
+      if (!height) return;
+      const edge = 64;
+      let delta = 0;
+      if (drag.moveY > top + height - edge) delta = 9;
+      else if (drag.moveY < top + edge) delta = -9;
+      if (!delta) return;
+      const nextOffset = Math.max(0, scrollOffsetRef.current + delta);
+      const applied = nextOffset - scrollOffsetRef.current;
+      if (!applied) return;
+      scrollOffsetRef.current = nextOffset;
+      scrollRef.current?.scrollTo({ y: nextOffset, animated: false });
+      drag.scrollComp += applied;
+      applyDragDy();
+    }, 16);
+  };
+
+  const beginDrag = (id: string, index: number, moveY: number) => {
+    if (dragRef.current || settlingRef.current) return;
+    dragRef.current = { id, from: index, hover: index, rawDy: 0, scrollComp: 0, moveY };
+    setDraggingId(id);
+    setDragFrom(index);
+    setDragHover(index);
+    dragY.setValue(0);
+    setSelectedId(id);
+    startAutoScroll();
+  };
+
+  const endDrag = () => {
+    const drag = dragRef.current;
+    stopAutoScroll();
+    if (!drag) return;
+    dragRef.current = null;
+    settlingRef.current = true;
+    Animated.timing(dragY, {
+      toValue: (drag.hover - drag.from) * ROW_H,
+      duration: 190,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      if (drag.hover !== drag.from) moveStop(drag.from, drag.hover);
+      dragY.setValue(0);
+      setDraggingId(null);
+      settlingRef.current = false;
+    });
+  };
+
   const removeStop = (id: string) => {
     setDraftStops((prev) =>
       prev
@@ -83,7 +171,6 @@ export default function CourseEditScreen() {
         .map((stop, index) => ({ ...stop, order: index + 1 }))
     );
     setSelectedId((current) => (current === id ? undefined : current));
-    setDeleteVisibleId(undefined);
   };
 
   const save = async () => {
@@ -133,35 +220,75 @@ export default function CourseEditScreen() {
         </MapErrorBoundary>
       </View>
 
-      <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!draggingId}
+        scrollEventThrottle={16}
+        onScroll={(event) => { scrollOffsetRef.current = event.nativeEvent.contentOffset.y; }}
+        onLayout={(event) => {
+          const { height } = event.nativeEvent.layout;
+          listViewportRef.current.height = height;
+          scrollRef.current?.measureInWindow?.((_x: number, y: number) => {
+            if (y > 0) listViewportRef.current.top = y;
+          });
+        }}
+      >
         <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>스팟 순서</Text>
+          <View>
+            <Text style={styles.listTitle}>스팟 순서</Text>
+            <Text style={styles.listHint}>오른쪽 핸들을 잡고 끌어 순서를 바꿔보세요</Text>
+          </View>
           <Text style={styles.listMeta}>{draftStops.length}개 · 지도에 즉시 반영</Text>
         </View>
-        <View style={styles.cardGrid}>
-          {draftStops.map((stop, index) => (
-            <SortableStopCard
-              key={stop.id}
-              item={stop}
-              index={index}
-              isSelected={selectedId === stop.id}
-              showDelete={deleteVisibleId === stop.id}
-              onSelect={() => {
-                setSelectedId(stop.id);
-                setDeleteVisibleId(undefined);
-              }}
-              onLongPress={() => setDeleteVisibleId(stop.id)}
-              onMove={moveStop}
-              onDelete={() => removeStop(stop.id)}
-              itemCount={draftStops.length}
-              isLast={index === draftStops.length - 1}
-              distanceLabel={getSafeDistanceLabel(
-                index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
-                stop?.coords
-              )}
-              walkMinutes={stop.walkMinutesFromPrev}
-            />
-          ))}
+        <View style={[styles.routeList, { height: draftStops.length * ROW_H }]}>
+          <View style={styles.routeRail} pointerEvents="none" />
+          {draggingId ? (
+            <View style={[styles.dropPlaceholder, { top: dragHover * ROW_H + 4 }]} pointerEvents="none">
+              <Text style={styles.dropPlaceholderText}>{dragHover + 1}번 자리</Text>
+            </View>
+          ) : null}
+          {draftStops.map((stop, index) => {
+            const isDragging = draggingId === stop.id;
+            let shift = 0;
+            if (draggingId && !isDragging) {
+              if (dragFrom < dragHover && index > dragFrom && index <= dragHover) shift = -ROW_H;
+              else if (dragFrom > dragHover && index < dragFrom && index >= dragHover) shift = ROW_H;
+            }
+            return (
+              <SortableStopRow
+                key={stop.id}
+                item={stop}
+                index={index}
+                displayIndex={isDragging ? dragHover : index + Math.sign(shift)}
+                top={index * ROW_H}
+                shift={shift}
+                isDragging={isDragging}
+                dragActive={!!draggingId}
+                dragY={dragY}
+                isSelected={selectedId === stop.id}
+                isFirst={index === 0}
+                distanceLabel={getSafeDistanceLabel(
+                  index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
+                  stop?.coords
+                )}
+                walkMinutes={stop.walkMinutesFromPrev}
+                onSelect={() => setSelectedId(stop.id)}
+                onDelete={() => removeStop(stop.id)}
+                onDragStart={(moveY) => beginDrag(stop.id, index, moveY)}
+                onDragMove={(dy, moveY) => {
+                  const drag = dragRef.current;
+                  if (!drag || drag.id !== stop.id) return;
+                  drag.moveY = moveY;
+                  drag.rawDy = dy;
+                  applyDragDy();
+                }}
+                onDragEnd={endDrag}
+              />
+            );
+          })}
         </View>
         {draftStops.length === 0 ? (
           <Text style={styles.emptyText}>남아 있는 스팟이 없습니다.</Text>
@@ -170,11 +297,6 @@ export default function CourseEditScreen() {
       </ScrollView>
     </View>
   );
-}
-
-function truncateSpotName(name: string): string {
-  const chars = Array.from(name);
-  return chars.length > 8 ? `${chars.slice(0, 7).join('')}…` : name;
 }
 
 function getSafeDistanceLabel(
@@ -189,168 +311,150 @@ function getSafeDistanceLabel(
   }
 }
 
-function SortableStopCard({
+function SortableStopRow({
   item,
   index,
+  displayIndex,
+  top,
+  shift,
+  isDragging,
+  dragActive,
+  dragY,
   isSelected,
-  showDelete,
-  onSelect,
-  onLongPress,
-  onMove,
-  onDelete,
+  isFirst,
   distanceLabel,
   walkMinutes,
-  itemCount,
-  isLast,
+  onSelect,
+  onDelete,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
 }: {
   item: HeritagePoint;
   index: number;
+  displayIndex: number;
+  top: number;
+  shift: number;
+  isDragging: boolean;
+  dragActive: boolean;
+  dragY: Animated.Value;
   isSelected: boolean;
-  showDelete: boolean;
-  onSelect: () => void;
-  onLongPress: () => void;
-  onMove: (from: number, to: number) => void;
-  onDelete: () => void;
+  isFirst: boolean;
   distanceLabel: string;
   walkMinutes: number;
-  itemCount: number;
-  isLast: boolean;
+  onSelect: () => void;
+  onDelete: () => void;
+  onDragStart: (moveY: number) => void;
+  onDragMove: (dy: number, moveY: number) => void;
+  onDragEnd: () => void;
 }) {
-  const [dragging, setDragging] = useState(false);
-  const draggingRef = useRef(false);
-  const currentIndexRef = useRef(index);
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const [shiftAnim] = useState(() => new Animated.Value(0));
+  const callbacksRef = useRef({ onDragStart, onDragMove, onDragEnd });
   useEffect(() => {
-    currentIndexRef.current = index;
-  }, [index]);
+    callbacksRef.current = { onDragStart, onDragMove, onDragEnd };
+  }, [onDragStart, onDragMove, onDragEnd]);
 
-  const responder = useMemo(
+  useLayoutEffect(() => {
+    if (!dragActive) {
+      shiftAnim.setValue(0);
+      return;
+    }
+    Animated.spring(shiftAnim, {
+      toValue: shift,
+      friction: 9,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  }, [shift, dragActive, shiftAnim]);
+
+  // PanResponder callbacks run on gestures, not during render; refs there are intentional.
+  /* eslint-disable react-hooks/refs -- gesture callbacks, not render */
+  const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          longPressTimer.current = setTimeout(() => {
-            draggingRef.current = true;
-            setDragging(true);
-            onLongPress();
-          }, 450);
-        },
-        onPanResponderMove: (_, gesture) => {
-          if (!draggingRef.current) return;
-          const columnShift = Math.round(gesture.dx / 110);
-          const rowShift = Math.round(gesture.dy / 72);
-          const targetIndex = Math.max(
-            0,
-            Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
-          );
-          if (targetIndex !== currentIndexRef.current) {
-            onMove(currentIndexRef.current, targetIndex);
-            currentIndexRef.current = targetIndex;
-          }
-        },
-        onPanResponderRelease: () => {
-          if (longPressTimer.current) {
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
-          }
-          draggingRef.current = false;
-          setDragging(false);
-        },
-        onPanResponderTerminate: () => {
-          if (longPressTimer.current) clearTimeout(longPressTimer.current);
-          draggingRef.current = false;
-          setDragging(false);
-        },
+        onPanResponderGrant: (event) => callbacksRef.current.onDragStart(event.nativeEvent.pageY),
+        onPanResponderMove: (_event, gesture) => callbacksRef.current.onDragMove(gesture.dy, gesture.moveY),
+        onPanResponderRelease: () => callbacksRef.current.onDragEnd(),
+        onPanResponderTerminate: () => callbacksRef.current.onDragEnd(),
       }),
-    [itemCount, onMove]
+    []
+  );
+  /* eslint-enable react-hooks/refs */
+
+  const pointerStartY = useRef(0);
+  const pointerHandlers = useMemo(
+    () => ({
+      onPointerDown: (event: any) => {
+        const native = event?.nativeEvent ?? event;
+        pointerStartY.current = native.clientY ?? 0;
+        event?.preventDefault?.();
+        event?.currentTarget?.setPointerCapture?.(native.pointerId);
+        callbacksRef.current.onDragStart(native.clientY ?? 0);
+      },
+      onPointerMove: (event: any) => {
+        const native = event?.nativeEvent ?? event;
+        callbacksRef.current.onDragMove((native.clientY ?? 0) - pointerStartY.current, native.clientY ?? 0);
+      },
+      onPointerUp: () => callbacksRef.current.onDragEnd(),
+      onPointerCancel: () => callbacksRef.current.onDragEnd(),
+    }),
+    []
   );
 
-  const applyPointerMove = (clientX: number, clientY: number, startX: number, startY: number) => {
-    if (!draggingRef.current) return;
-    const columnShift = Math.round((clientX - startX) / 110);
-    const rowShift = Math.round((clientY - startY) / 72);
-    const targetIndex = Math.max(
-      0,
-      Math.min(currentIndexRef.current + rowShift * 3 + columnShift, itemCount - 1)
-    );
-    if (targetIndex !== currentIndexRef.current) {
-      onMove(currentIndexRef.current, targetIndex);
-      currentIndexRef.current = targetIndex;
-    }
-  };
-
-  const pointerStart = useRef({ x: 0, y: 0 });
-  const pointerHandlers = useMemo(() => ({
-    onPointerDown: (event: any) => {
-      const native = event?.nativeEvent ?? event;
-      pointerStart.current = { x: native.clientX ?? 0, y: native.clientY ?? 0 };
-      event?.preventDefault?.();
-      longPressTimer.current = setTimeout(() => {
-        draggingRef.current = true;
-        setDragging(true);
-        onLongPress();
-      }, 450);
-    },
-    onPointerMove: (event: any) => {
-      const native = event?.nativeEvent ?? event;
-      applyPointerMove(
-        native.clientX ?? 0,
-        native.clientY ?? 0,
-        pointerStart.current.x,
-        pointerStart.current.y
-      );
-    },
-    onPointerUp: () => {
-      if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-      draggingRef.current = false;
-      setDragging(false);
-    },
-    onPointerCancel: () => {
-      if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      draggingRef.current = false;
-      setDragging(false);
-    },
-  }), [itemCount, onMove]);
-
-  const displayName = truncateSpotName(item.name);
-  const cardWidth = Math.min(108, Math.max(76, displayName.length * 10 + (showDelete ? 24 : 0)));
+  const handleProps = Platform.OS === 'web' ? (pointerHandlers as any) : panResponder.panHandlers;
 
   return (
-    <View style={styles.cardSlot}>
-      <View {...responder.panHandlers} {...(pointerHandlers as any)} style={styles.dragTarget}>
-        <Pressable
-          onPress={onSelect}
-          style={[
-            styles.stopCard,
-            { width: cardWidth },
-            isSelected && styles.stopCardSelected,
-            Platform.OS === 'web' && ({ transition: 'transform 180ms ease-out' } as any),
-            { transform: [{ scale: dragging ? 1.06 : 1 }] },
-          ]}
-        >
-          <Text style={styles.orderWatermark}>{index + 1}</Text>
-          <Text style={styles.stopName} numberOfLines={2}>{displayName}</Text>
-          {showDelete ? (
-            <Pressable
-              onPress={onDelete}
-              style={styles.deleteButton}
-              accessibilityLabel={`${item.name} 삭제`}
-              hitSlop={8}
-            >
-              <Ionicons name="trash-outline" size={17} color="#DC2626" />
-            </Pressable>
-          ) : null}
-        </Pressable>
+    <Animated.View
+      style={[
+        styles.rowWrap,
+        { top, zIndex: isDragging ? 10 : 1 },
+        {
+          transform: isDragging
+            ? [{ translateY: dragY }, { scale: 1.03 }, { rotate: '-1.2deg' }]
+            : [{ translateY: shiftAnim }],
+        },
+      ]}
+    >
+      <View style={[styles.nodeBadge, (isSelected || isDragging) && styles.nodeBadgeActive]}>
+        <Text style={[styles.nodeBadgeText, (isSelected || isDragging) && styles.nodeBadgeTextActive]}>
+          {displayIndex + 1}
+        </Text>
       </View>
-      {!isLast ? (
-        <View style={styles.routeConnector}>
-          <Text style={styles.routeArrow}>╌╌➜</Text>
-          </View>
-      ) : null}
-    </View>
+      <Pressable
+        onPress={onSelect}
+        style={[
+          styles.stopRow,
+          isSelected && styles.stopRowSelected,
+          isDragging && styles.stopRowDragging,
+        ]}
+        accessibilityLabel={`${index + 1}번 ${item.name}`}
+      >
+        <View style={styles.stopMain}>
+          <Text style={styles.stopName} numberOfLines={1}>{item.name}</Text>
+          <Text style={styles.stopSub} numberOfLines={1}>
+            {isFirst ? '출발 지점' : `이전 스팟에서 ${distanceLabel} · 도보 약 ${walkMinutes}분`}
+          </Text>
+        </View>
+        <View style={styles.perforation} pointerEvents="none" />
+        <Pressable
+          onPress={onDelete}
+          style={styles.deleteButton}
+          accessibilityLabel={`${item.name} 삭제`}
+          hitSlop={8}
+        >
+          <Ionicons name="trash-outline" size={17} color="#CBD5E1" />
+        </Pressable>
+        <View
+          {...handleProps}
+          style={[styles.dragHandle, isDragging && styles.dragHandleActive]}
+          accessibilityLabel={`${item.name} 순서 이동 핸들`}
+        >
+          <Ionicons name="reorder-three" size={24} color={isDragging ? '#FFFFFF' : '#94A3B8'} />
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -378,33 +482,109 @@ const styles = StyleSheet.create({
   saveButtonDisabled: { opacity: 0.6 },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   list: { flex: 1, backgroundColor: '#F4EFE3' },
-  listContent: { padding: 14, gap: 12 },
-  listHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  listTitle: { color: '#1F2937', fontSize: 18, fontWeight: '900' },
-  listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700' },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  cardSlot: { minHeight: 58, flexDirection: 'row', alignItems: 'center' },
-  dragTarget: { zIndex: 2 },
-  stopCard: {
-    userSelect: 'none',
-    minHeight: 52,
-    paddingHorizontal: 0,
-    paddingVertical: 6,
-    borderRadius: 14,
+  listContent: { padding: 16, gap: 14 },
+  listHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  listTitle: { color: '#1F2937', fontSize: 19, fontWeight: '900', letterSpacing: -0.3 },
+  listHint: { color: '#94A3B8', fontSize: 11.5, fontWeight: '600', marginTop: 3 },
+  listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700', marginTop: 4 },
+  routeList: { position: 'relative' },
+  routeRail: {
+    position: 'absolute',
+    left: 19,
+    top: 18,
+    bottom: 18,
+    width: 0,
+    borderLeftWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#C9B992',
+  },
+  dropPlaceholder: {
+    position: 'absolute',
+    left: 52,
+    right: 0,
+    height: 68,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#2563EB',
+    backgroundColor: 'rgba(37, 99, 235, 0.07)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropPlaceholderText: { color: '#2563EB', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
+  rowWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 78,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 0,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: 12,
   },
-  stopCardSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  stopCardDragging: { borderColor: '#2563EB', backgroundColor: '#DBEAFE', transform: [{ scale: 1.03 }] },
-  orderWatermark: { userSelect: 'none', position: 'absolute', left: 7, top: '50%', transform: [{ translateY: -26 }], color: 'rgba(37,99,235,0.16)', fontSize: 42, lineHeight: 52, fontWeight: '900' },
-  stopName: { userSelect: 'none', flex: 1, paddingLeft: 0, paddingRight: 0, color: '#1F2937', fontSize: 12.5, lineHeight: 17, fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
-  deleteButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
-  routeConnector: { width: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  routeArrow: { color: '#94A3B8', fontSize: 10, letterSpacing: 0 },
+  nodeBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFBF0',
+    borderWidth: 2,
+    borderColor: '#C9B992',
+    zIndex: 2,
+  },
+  nodeBadgeActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
+  nodeBadgeText: { color: '#8A6D3B', fontSize: 15, fontWeight: '900' },
+  nodeBadgeTextActive: { color: '#FFFFFF' },
+  stopRow: {
+    flex: 1,
+    height: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E7DFC9',
+    paddingLeft: 16,
+    paddingRight: 6,
+    shadowColor: '#7A5C2E',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+    userSelect: 'none',
+  },
+  stopRowSelected: { borderColor: '#2563EB' },
+  stopRowDragging: {
+    borderColor: '#2563EB',
+    shadowColor: '#1E3A8A',
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  stopMain: { flex: 1, gap: 3, paddingRight: 8 },
+  stopName: { color: '#1F2937', fontSize: 15.5, fontWeight: '900', letterSpacing: -0.2 },
+  stopSub: { color: '#94A3B8', fontSize: 11.5, fontWeight: '600' },
+  perforation: {
+    width: 0,
+    alignSelf: 'stretch',
+    marginVertical: 8,
+    borderLeftWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#E7DFC9',
+  },
+  deleteButton: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dragHandle: {
+    width: 44,
+    height: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8F5EC',
+    touchAction: 'none',
+    cursor: 'grab',
+  } as any,
+  dragHandleActive: { backgroundColor: '#2563EB' },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
   bottomSpace: { height: 40 },
 });
