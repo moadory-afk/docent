@@ -34,6 +34,7 @@ import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/courses';
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
+import { useT } from '@/i18n';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -73,6 +74,7 @@ const PocketCoverImage = React.memo(function PocketCoverImage({ uri }: { uri: st
 });
 
 function LiveDocentScreenInner() {
+  const t = useT();
   const {
     activeBundle,
     locationMode,
@@ -225,20 +227,20 @@ function LiveDocentScreenInner() {
     activeStops.length > 0 && currentStopIdx === activeStops.length - 1;
   const spotBadge =
     currentStopIdx === -1
-      ? '출발점'
+      ? t('출발점')
       : isFirstStop && isLastStop
-        ? '시작 · 마지막'
+        ? t('시작 · 마지막')
         : isFirstStop
-          ? '시작 스팟'
+          ? t('시작 스팟')
           : isLastStop
-            ? '마지막 스팟'
+            ? t('마지막 스팟')
             : null;
   const prevSpotName = prevStop
     ? isFirstStop
-      ? '출발점'
+      ? t('출발점')
       : prevStop.name
-    : '없음';
-  const nextSpotName = nextStop ? nextStop.name : '없음';
+    : t('없음');
+  const nextSpotName = nextStop ? nextStop.name : t('없음');
 
   // 포켓 스냅: 손을 뗀 지점에서 목표(다음/이전 페이지 또는 제자리)까지
   // 짧게 애니메이션한 뒤 인덱스를 커밋한다. 예전에는 오프셋을 즉시 0으로
@@ -475,10 +477,10 @@ function LiveDocentScreenInner() {
   const isSpeaking = speakingId === focusHeritage.id;
   const isAudioLoading = audioLoadingId === focusHeritage.id;
   const playLabel = isAudioLoading
-    ? '해설 불러오는 중, 눌러서 취소'
+    ? t('해설 불러오는 중, 눌러서 취소')
     : isSpeaking
-      ? '해설 정지'
-      : '현재 스팟 해설 재생';
+      ? t('해설 정지')
+      : t('현재 스팟 해설 재생');
 
   // 헤더: 코스명 + 스탬프 진행. 코스가 없으면 「투어 플레이」 폴백.
   const hasCourse = activeStops.length > 0 && !!activeCourse.title;
@@ -512,7 +514,11 @@ function LiveDocentScreenInner() {
         {hasCourse ? (
           <View
             style={styles.headerCourse}
-            accessibilityLabel={`${activeCourse.title}, 스탬프 ${stampedCount}/${activeStops.length}`}
+            accessibilityLabel={t('{title}, 스탬프 {stamped}/{total}', {
+              title: activeCourse.title,
+              stamped: stampedCount,
+              total: activeStops.length,
+            })}
           >
             <TitleIcon name="tour" size={24} />
             <View style={styles.headerCourseText}>
@@ -521,7 +527,10 @@ function LiveDocentScreenInner() {
               </Text>
               <View style={styles.headerStampRow}>
                 <Text style={styles.headerStampText}>
-                  스탬프 {stampedCount}/{activeStops.length}
+                  {t('스탬프 {stamped}/{total}', {
+                    stamped: stampedCount,
+                    total: activeStops.length,
+                  })}
                 </Text>
                 <View style={styles.headerStampTrack}>
                   <View
@@ -535,7 +544,7 @@ function LiveDocentScreenInner() {
             </View>
           </View>
         ) : (
-          <PageTitle title="투어 플레이" icon="tour" />
+          <PageTitle title={t('투어 플레이')} icon="tour" />
         )}
         <Pressable
           onPress={() =>
@@ -549,8 +558,8 @@ function LiveDocentScreenInner() {
           accessibilityRole="button"
           accessibilityLabel={
             locationMode === 'gps'
-              ? 'GPS 모드, 눌러서 가상 모드로 전환'
-              : '가상 모드, 눌러서 GPS 모드로 전환'
+              ? t('GPS 모드, 눌러서 가상 모드로 전환')
+              : t('가상 모드, 눌러서 GPS 모드로 전환')
           }
           accessibilityState={{ selected: locationMode === 'gps' }}
         >
@@ -567,7 +576,7 @@ function LiveDocentScreenInner() {
               locationMode === 'gps' && styles.gpsChipTextGps,
             ]}
           >
-            {locationMode === 'gps' ? 'GPS' : '가상'}
+            {locationMode === 'gps' ? 'GPS' : t('가상')}
           </Text>
         </Pressable>
       </View>
@@ -638,7 +647,7 @@ function LiveDocentScreenInner() {
                     ]}
                   >
                     <Text style={styles.pocketEmptyText}>
-                      {pageIdx === 0 ? '처음 스팟이에요' : '마지막 스팟이에요'}
+                      {pageIdx === 0 ? t('처음 스팟이에요') : t('마지막 스팟이에요')}
                     </Text>
                   </Animated.View>
                 );
@@ -661,8 +670,8 @@ function LiveDocentScreenInner() {
                   <View style={styles.pocketInfo}>
                     <Text style={styles.pocketSpotSub}>
                       {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
-                      {getBearingDirection(currentCoords, page.coords)}
-                      {pageStopIdx < 0 ? ' · 답사 출발점' : ''}
+                      {t(getBearingDirection(currentCoords, page.coords))}
+                      {pageStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
                     </Text>
                     <View style={styles.spotTitleRow}>
                       <Text
@@ -694,8 +703,8 @@ function LiveDocentScreenInner() {
           <View style={styles.mapSpotCard}>
             <Text style={styles.mapSpotSub} numberOfLines={1}>
               {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))} ·{' '}
-              {getBearingDirection(currentCoords, focusHeritage.coords)}
-              {currentStopIdx < 0 ? ' · 답사 출발점' : ''}
+              {t(getBearingDirection(currentCoords, focusHeritage.coords))}
+              {currentStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
             </Text>
             <View style={styles.spotTitleRow}>
               <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={2}>
@@ -718,7 +727,7 @@ function LiveDocentScreenInner() {
             style={styles.menuBackdrop}
             onPress={closeMenus}
             accessibilityRole="button"
-            accessibilityLabel="메뉴 닫기"
+            accessibilityLabel={t('메뉴 닫기')}
           />
         ) : null}
 
@@ -733,7 +742,7 @@ function LiveDocentScreenInner() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
-              accessibilityLabel="지도 모드"
+              accessibilityLabel={t('지도 모드')}
               accessibilityState={{ selected: mode === 'map' }}
             >
               <Ionicons
@@ -747,7 +756,7 @@ function LiveDocentScreenInner() {
                   mode === 'map' && styles.topSwitchTextActive,
                 ]}
               >
-                지도 모드
+                {t('지도 모드')}
               </Text>
             </Pressable>
             <Pressable
@@ -758,7 +767,7 @@ function LiveDocentScreenInner() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
-              accessibilityLabel="포켓 모드"
+              accessibilityLabel={t('포켓 모드')}
               accessibilityState={{ selected: pocketMode }}
             >
               <Ionicons
@@ -772,7 +781,7 @@ function LiveDocentScreenInner() {
                   pocketMode && styles.topSwitchTextActive,
                 ]}
               >
-                포켓 모드
+                {t('포켓 모드')}
               </Text>
             </Pressable>
 <Pressable
@@ -783,7 +792,7 @@ function LiveDocentScreenInner() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
-              accessibilityLabel="코스 모드"
+              accessibilityLabel={t('코스 모드')}
               accessibilityState={{ selected: courseMode }}
             >
               <Ionicons
@@ -797,7 +806,7 @@ function LiveDocentScreenInner() {
                   courseMode && styles.topSwitchTextActive,
                 ]}
               >
-                코스 모드
+                {t('코스 모드')}
               </Text>
             </Pressable>
           </View>
@@ -815,7 +824,9 @@ function LiveDocentScreenInner() {
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={`해설 스타일 ${PERSONA_META[persona].label}, 눌러서 변경`}
+                accessibilityLabel={t('해설 스타일 {label}, 눌러서 변경', {
+                  label: t(PERSONA_META[persona].label),
+                })}
                 accessibilityState={{ expanded: showPersonaMenu }}
               >
                 <Ionicons
@@ -829,7 +840,7 @@ function LiveDocentScreenInner() {
                     showPersonaMenu && styles.leftControlTextActive,
                   ]}
                 >
-                  {PERSONA_META[persona].shortLabel}
+                  {t(PERSONA_META[persona].shortLabel)}
                 </Text>
                 <Ionicons
                   name={showPersonaMenu ? 'chevron-up' : 'chevron-down'}
@@ -858,8 +869,10 @@ function LiveDocentScreenInner() {
                       accessibilityRole="button"
                       accessibilityLabel={
                         disabled
-                          ? `${PERSONA_META[p].label}, 해설 준비 중`
-                          : PERSONA_META[p].label
+                          ? t('{label}, 해설 준비 중', {
+                              label: t(PERSONA_META[p].label),
+                            })
+                          : t(PERSONA_META[p].label)
                       }
                       accessibilityState={{
                         selected: persona === p && !disabled,
@@ -881,10 +894,10 @@ function LiveDocentScreenInner() {
                           persona === p && !disabled && styles.popupItemTextActive,
                         ]}
                       >
-                        {PERSONA_META[p].shortLabel}
+                        {t(PERSONA_META[p].shortLabel)}
                       </Text>
                       {disabled ? (
-                        <Text style={styles.popupItemDisabledReason}>준비 중</Text>
+                        <Text style={styles.popupItemDisabledReason}>{t('준비 중')}</Text>
                       ) : persona === p ? (
                         <Ionicons name="checkmark" size={15} color={THEME.primary} />
                       ) : null}
@@ -907,7 +920,9 @@ function LiveDocentScreenInner() {
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={`재생 속도 ${speechRate.toFixed(1)}배, 눌러서 변경`}
+                accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', {
+                  rate: speechRate.toFixed(1),
+                })}
                 accessibilityState={{ expanded: showSpeedMenu }}
               >
                 <Ionicons
@@ -946,7 +961,9 @@ function LiveDocentScreenInner() {
                           pressed && styles.pressed,
                         ]}
                         accessibilityRole="button"
-                        accessibilityLabel={`재생 속도 ${spd.toFixed(1)}배`}
+                        accessibilityLabel={t('재생 속도 {rate}배', {
+                          rate: spd.toFixed(1),
+                        })}
                         accessibilityState={{ selected }}
                       >
                         <Text
@@ -975,7 +992,7 @@ function LiveDocentScreenInner() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={showLyrics ? '해설 글 닫기' : '해설 글 보기'}
+              accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
               accessibilityState={{ selected: showLyrics }}
             >
               <Ionicons
@@ -989,7 +1006,7 @@ function LiveDocentScreenInner() {
                   showLyrics && styles.leftControlTextActive,
                 ]}
               >
-                해설보기
+                {t('해설보기')}
               </Text>
             </Pressable>
           </View>
@@ -1007,7 +1024,7 @@ function LiveDocentScreenInner() {
                 onPress={() => setShowLyrics(false)}
                 style={({ pressed }) => [styles.lyricsCloseBtn, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel="해설 글 닫기"
+                accessibilityLabel={t('해설 글 닫기')}
               >
                 <Ionicons name="close" size={20} color={THEME.onPrimary} />
               </Pressable>
@@ -1037,7 +1054,7 @@ function LiveDocentScreenInner() {
             onPress={() => animateSheet(!expanded)}
             style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={expanded ? '현장 정보 접기' : '현장 정보 펼치기'}
+            accessibilityLabel={expanded ? t('현장 정보 접기') : t('현장 정보 펼치기')}
             accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
@@ -1054,7 +1071,9 @@ function LiveDocentScreenInner() {
               ]}
               accessibilityRole="button"
               accessibilityLabel={
-                prevStop ? `이전 스팟 ${prevStop.name}으로 이동` : '처음 스팟입니다'
+                prevStop
+                  ? t('이전 스팟 {name}으로 이동', { name: prevStop.name })
+                  : t('처음 스팟입니다')
               }
             >
               <Ionicons name="chevron-back" size={16} color={THEME.primary} />
@@ -1073,7 +1092,7 @@ function LiveDocentScreenInner() {
               onPress={() => animateSheet(!expanded)}
               style={({ pressed }) => [styles.sheetTitleWrap, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={expanded ? '현장 정보 접기' : '현장 정보 펼치기'}
+              accessibilityLabel={expanded ? t('현장 정보 접기') : t('현장 정보 펼치기')}
               accessibilityState={{ expanded }}
             >
               <Text style={styles.sheetCourseTitle} numberOfLines={1}>
@@ -1088,7 +1107,7 @@ function LiveDocentScreenInner() {
                 <Text style={styles.sheetCourseMeta} numberOfLines={1}>
                   {currentStopIdx >= 0
                     ? `${currentStopIdx + 1} / ${activeStops.length}`
-                    : `전체 ${activeStops.length}개 스팟`}
+                    : t('전체 {total}개 스팟', { total: activeStops.length })}
                 </Text>
               </View>
             </Pressable>
@@ -1105,7 +1124,9 @@ function LiveDocentScreenInner() {
               ]}
               accessibilityRole="button"
               accessibilityLabel={
-                nextStop ? `다음 스팟 ${nextStop.name}으로 이동` : '마지막 스팟입니다'
+                nextStop
+                  ? t('다음 스팟 {name}으로 이동', { name: nextStop.name })
+                  : t('마지막 스팟입니다')
               }
             >
               <Text
@@ -1130,7 +1151,7 @@ function LiveDocentScreenInner() {
             <View style={styles.paperSection}>
               <View style={styles.fieldSectionHeader}>
                 <TitleIcon name="compass" />
-                <Text style={styles.fieldSectionTitle}>다가가는 길</Text>
+                <Text style={styles.fieldSectionTitle}>{t('다가가는 길')}</Text>
               </View>
               <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
             </View>
@@ -1139,7 +1160,9 @@ function LiveDocentScreenInner() {
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
               <TitleIcon name="eye" />
-              <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
+              <Text style={styles.fieldSectionTitle}>
+                {t('현장에서 놓치지 말아야 할 것')}
+              </Text>
             </View>
             {(focusHeritage.checklist ?? []).length > 0 ? (
               (focusHeritage.checklist ?? []).map((item) => (
@@ -1149,14 +1172,16 @@ function LiveDocentScreenInner() {
                 </View>
               ))
             ) : (
-              <Text style={styles.emptyFieldNote}>등록된 현장 관찰 포인트가 없습니다.</Text>
+              <Text style={styles.emptyFieldNote}>
+                {t('등록된 현장 관찰 포인트가 없습니다.')}
+              </Text>
             )}
           </View>
 
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
               <TitleIcon name="chat" />
-              <Text style={styles.fieldSectionTitle}>현장 담벼락</Text>
+              <Text style={styles.fieldSectionTitle}>{t('현장 담벼락')}</Text>
             </View>
             <TextInput
               value={wallDraft}
@@ -1164,14 +1189,14 @@ function LiveDocentScreenInner() {
                 setWallDraft(value);
                 setWallSaved(false);
               }}
-              placeholder="이 장소에서 기억할 한 줄을 남겨 보세요."
+              placeholder={t('이 장소에서 기억할 한 줄을 남겨 보세요.')}
               placeholderTextColor={THEME.inkLight}
               multiline
               style={styles.wallInput}
-              accessibilityLabel="현장 담벼락 한 줄 메모"
+              accessibilityLabel={t('현장 담벼락 한 줄 메모')}
             />
             <Button
-              label={wallSaved ? '담벼락에 저장됨' : '담벼락에 남기기'}
+              label={wallSaved ? t('담벼락에 저장됨') : t('담벼락에 남기기')}
               icon={wallSaved ? 'checkmark' : 'create-outline'}
               variant={wallSaved ? 'outline' : 'solid'}
               onPress={() => {
@@ -1184,6 +1209,19 @@ function LiveDocentScreenInner() {
         </ScrollView>
       </Animated.View>
       ) : null}
+    </View>
+  );
+}
+
+function LiveErrorFallback({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <View style={styles.errorFallback}>
+      <Text style={styles.errorFallbackTitle}>{t('화면을 불러오지 못했어요')}</Text>
+      <Text style={styles.errorFallbackBody}>
+        {t('코스 데이터에 문제가 있어 표시가 중단됐습니다. 다시 시도해 보세요.')}
+      </Text>
+      <Button label={t('다시 시도')} onPress={onRetry} />
     </View>
   );
 }
@@ -1205,16 +1243,7 @@ class LiveErrorBoundary extends React.Component<
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <View style={styles.errorFallback}>
-        <Text style={styles.errorFallbackTitle}>화면을 불러오지 못했어요</Text>
-        <Text style={styles.errorFallbackBody}>
-          코스 데이터에 문제가 있어 표시가 중단됐습니다. 다시 시도해 보세요.
-        </Text>
-        <Button
-          label="다시 시도"
-          onPress={() => this.setState({ hasError: false })}
-        />
-      </View>
+      <LiveErrorFallback onRetry={() => this.setState({ hasError: false })} />
     );
   }
 }

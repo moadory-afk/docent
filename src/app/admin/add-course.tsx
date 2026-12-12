@@ -22,6 +22,7 @@ import {
   HeritageCourseBundle,
   HeritagePoint,
 } from '@/types/heritage';
+import { useT } from '@/i18n';
 
 const REGIONS: CourseRegionCategory[] = [
   '전라',
@@ -55,6 +56,7 @@ interface DraftStop {
 }
 
 export default function AdminAddCourseScreen() {
+  const t = useT();
   const { addCustomCourse } = useDocent();
 
   const [title, setTitle] = useState('');
@@ -102,7 +104,7 @@ export default function AdminAddCourseScreen() {
 
   const handleRemoveStop = (key: string) => {
     if (stops.length <= 1) {
-      Alert.alert('안내', '최소 1개 이상의 스팟이 필요합니다.');
+      Alert.alert(t('안내'), t('최소 1개 이상의 스팟이 필요합니다.'));
       return;
     }
     setStops((prev) => prev.filter((s) => s.key !== key));
@@ -116,12 +118,12 @@ export default function AdminAddCourseScreen() {
 
   const handleSave = () => {
     if (!title.trim()) {
-      Alert.alert('입력 필요', '코스 이름을 입력해 주세요.');
+      Alert.alert(t('입력 필요'), t('코스 이름을 입력해 주세요.'));
       return;
     }
     const validStops = stops.filter((s) => s.name.trim().length > 0);
     if (validStops.length === 0) {
-      Alert.alert('입력 필요', '최소 1개 스팟의 이름을 입력해 주세요.');
+      Alert.alert(t('입력 필요'), t('최소 1개 스팟의 이름을 입력해 주세요.'));
       return;
     }
 
@@ -285,33 +287,33 @@ export default function AdminAddCourseScreen() {
             onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))}
             style={styles.backButton}
             accessibilityRole="button"
-            accessibilityLabel="뒤로 가기"
+            accessibilityLabel={t('뒤로 가기')}
           >
             <Ionicons name="chevron-back" size={22} color={THEME.ink} />
           </Pressable>
-          <PageTitle title="새 답사 코스 등록" icon="settings" />
+          <PageTitle title={t('새 답사 코스 등록')} icon="settings" />
         </View>
         <View style={styles.card}>
 
-          <Text style={styles.label}>코스 이름 *</Text>
+          <Text style={styles.label}>{t('코스 이름 *')}</Text>
           <TextInput
             value={title}
             onChangeText={setTitle}
-            placeholder="예: 안동 하회마을 · 병산서원 코스"
+            placeholder={t('예: 안동 하회마을 · 병산서원 코스')}
             placeholderTextColor={THEME.inkLight}
             style={styles.input}
           />
 
-          <Text style={styles.label}>코스 한 줄 소개</Text>
+          <Text style={styles.label}>{t('코스 한 줄 소개')}</Text>
           <TextInput
             value={subtitle}
             onChangeText={setSubtitle}
-            placeholder="예: 낙동강 물길 따라 걷는 유교 건축 답사"
+            placeholder={t('예: 낙동강 물길 따라 걷는 유교 건축 답사')}
             placeholderTextColor={THEME.inkLight}
             style={styles.input}
           />
 
-          <Text style={styles.label}>지역 분류</Text>
+          <Text style={styles.label}>{t('지역 분류')}</Text>
           <View style={styles.pillWrap}>
             {REGIONS.map((r) => {
               const active = regionCategory === r;
@@ -324,27 +326,27 @@ export default function AdminAddCourseScreen() {
                   <Text
                     style={[styles.pillText, active && styles.pillTextActive]}
                   >
-                    {r}
+                    {t(r)}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
 
-          <Text style={styles.label}>테마 분류</Text>
+          <Text style={styles.label}>{t('테마 분류')}</Text>
           <View style={styles.pillWrap}>
-            {THEMES.map((t) => {
-              const active = theme === t;
+            {THEMES.map((themeOption) => {
+              const active = theme === themeOption;
               return (
                 <Pressable
-                  key={t}
-                  onPress={() => setTheme(t)}
+                  key={themeOption}
+                  onPress={() => setTheme(themeOption)}
                   style={[styles.pill, active && styles.pillThemeActive]}
                 >
                   <Text
                     style={[styles.pillText, active && styles.pillTextActive]}
                   >
-                    {t}
+                    {t(themeOption)}
                   </Text>
                 </Pressable>
               );
@@ -353,17 +355,17 @@ export default function AdminAddCourseScreen() {
 
           <View style={styles.row2}>
             <View style={styles.col}>
-              <Text style={styles.label}>상세 지역</Text>
+              <Text style={styles.label}>{t('상세 지역')}</Text>
               <TextInput
                 value={regionDetail}
                 onChangeText={setRegionDetail}
-                placeholder="경북 안동시"
+                placeholder={t('경북 안동시')}
                 placeholderTextColor={THEME.inkLight}
                 style={styles.input}
               />
             </View>
             <View style={styles.col}>
-              <Text style={styles.label}>예상 도보(분)</Text>
+              <Text style={styles.label}>{t('예상 도보(분)')}</Text>
               <TextInput
                 value={walkMinutes}
                 onChangeText={setWalkMinutes}
@@ -375,18 +377,18 @@ export default function AdminAddCourseScreen() {
             </View>
           </View>
 
-          <Text style={styles.label}>출발지 이름</Text>
+          <Text style={styles.label}>{t('출발지 이름')}</Text>
           <TextInput
             value={trailheadName}
             onChangeText={setTrailheadName}
-            placeholder="예: 매표소 입구"
+            placeholder={t('예: 매표소 입구')}
             placeholderTextColor={THEME.inkLight}
             style={styles.input}
           />
 
           <View style={styles.row2}>
             <View style={styles.col}>
-              <Text style={styles.label}>출발 위도</Text>
+              <Text style={styles.label}>{t('출발 위도')}</Text>
               <TextInput
                 value={startLat}
                 onChangeText={setStartLat}
@@ -395,7 +397,7 @@ export default function AdminAddCourseScreen() {
               />
             </View>
             <View style={styles.col}>
-              <Text style={styles.label}>출발 경도</Text>
+              <Text style={styles.label}>{t('출발 경도')}</Text>
               <TextInput
                 value={startLon}
                 onChangeText={setStartLon}
@@ -405,11 +407,11 @@ export default function AdminAddCourseScreen() {
             </View>
           </View>
 
-          <Text style={styles.label}>대표 사진 URL (선택)</Text>
+          <Text style={styles.label}>{t('대표 사진 URL (선택)')}</Text>
           <TextInput
             value={coverUrl}
             onChangeText={setCoverUrl}
-            placeholder="비워 두면 기본 이미지가 적용됩니다"
+            placeholder={t('비워 두면 기본 이미지가 적용됩니다')}
             placeholderTextColor={THEME.inkLight}
             autoCapitalize="none"
             style={styles.input}
@@ -420,18 +422,18 @@ export default function AdminAddCourseScreen() {
         <View style={styles.card}>
           <View style={styles.stopsHeader}>
             <Text style={styles.sectionTitle}>
-              스팟 목록 ({stops.length}개)
+              {t('스팟 목록 ({count}개)', { count: stops.length })}
             </Text>
             <Pressable onPress={handleAddStop} style={styles.addStopBtn}>
               <Ionicons name="add" size={16} color="#FFFFFF" />
-              <Text style={styles.addStopText}>스팟 추가</Text>
+              <Text style={styles.addStopText}>{t('스팟 추가')}</Text>
             </Pressable>
           </View>
 
           {stops.map((stop, idx) => (
             <View key={stop.key} style={styles.stopBox}>
               <View style={styles.stopBoxTop}>
-                <Text style={styles.stopIdxTitle}>스팟 {idx + 1}</Text>
+                <Text style={styles.stopIdxTitle}>{t('스팟 {n}', { n: idx + 1 })}</Text>
                 <Pressable onPress={() => handleRemoveStop(stop.key)}>
                   <Ionicons name="trash-outline" size={17} color={THEME.danger} />
                 </Pressable>
@@ -440,7 +442,7 @@ export default function AdminAddCourseScreen() {
               <TextInput
                 value={stop.name}
                 onChangeText={(v) => updateStop(stop.key, 'name', v)}
-                placeholder="스팟 이름 * (예: 만대루)"
+                placeholder={t('스팟 이름 * (예: 만대루)')}
                 placeholderTextColor={THEME.inkLight}
                 style={styles.input}
               />
@@ -449,14 +451,14 @@ export default function AdminAddCourseScreen() {
                 <TextInput
                   value={stop.designation}
                   onChangeText={(v) => updateStop(stop.key, 'designation', v)}
-                  placeholder="지정종목 (보물 등)"
+                  placeholder={t('지정종목 (보물 등)')}
                   placeholderTextColor={THEME.inkLight}
                   style={[styles.input, styles.col]}
                 />
                 <TextInput
                   value={stop.era}
                   onChangeText={(v) => updateStop(stop.key, 'era', v)}
-                  placeholder="시대 (조선 등)"
+                  placeholder={t('시대 (조선 등)')}
                   placeholderTextColor={THEME.inkLight}
                   style={[styles.input, styles.col]}
                 />
@@ -466,7 +468,7 @@ export default function AdminAddCourseScreen() {
                 <TextInput
                   value={stop.latitude}
                   onChangeText={(v) => updateStop(stop.key, 'latitude', v)}
-                  placeholder="위도 (비우면 자동 배치)"
+                  placeholder={t('위도 (비우면 자동 배치)')}
                   placeholderTextColor={THEME.inkLight}
                   keyboardType="numeric"
                   style={[styles.input, styles.col]}
@@ -474,7 +476,7 @@ export default function AdminAddCourseScreen() {
                 <TextInput
                   value={stop.longitude}
                   onChangeText={(v) => updateStop(stop.key, 'longitude', v)}
-                  placeholder="경도 (비우면 자동 배치)"
+                  placeholder={t('경도 (비우면 자동 배치)')}
                   placeholderTextColor={THEME.inkLight}
                   keyboardType="numeric"
                   style={[styles.input, styles.col]}
@@ -484,7 +486,7 @@ export default function AdminAddCourseScreen() {
               <TextInput
                 value={stop.approachCue}
                 onChangeText={(v) => updateStop(stop.key, 'approachCue', v)}
-                placeholder="현장 감상 포인트 (예: 누각에 앉아 강 건너 병산을 보세요)"
+                placeholder={t('현장 감상 포인트 (예: 누각에 앉아 강 건너 병산을 보세요)')}
                 placeholderTextColor={THEME.inkLight}
                 style={styles.input}
               />
@@ -492,7 +494,7 @@ export default function AdminAddCourseScreen() {
               <TextInput
                 value={stop.storyText}
                 onChangeText={(v) => updateStop(stop.key, 'storyText', v)}
-                placeholder="도슨트 나레이션 대본 입력..."
+                placeholder={t('도슨트 나레이션 대본 입력...')}
                 placeholderTextColor={THEME.inkLight}
                 multiline
                 numberOfLines={3}
@@ -505,7 +507,7 @@ export default function AdminAddCourseScreen() {
         <Pressable onPress={handleSave} style={styles.submitBtn}>
           <Ionicons name="checkmark-circle" size={19} color="#FFFFFF" />
           <Text style={styles.submitBtnText}>
-            코스 저장하고 현장 도슨트 시작하기
+            {t('코스 저장하고 현장 도슨트 시작하기')}
           </Text>
         </Pressable>
       </ScrollView>

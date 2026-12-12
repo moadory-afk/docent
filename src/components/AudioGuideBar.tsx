@@ -6,6 +6,7 @@ import { useDocent } from '@/context/DocentContext';
 import { getPersonaScript } from '@/data/courses';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { DocentPersona, HeritagePoint } from '@/types/heritage';
+import { useT } from '@/i18n';
 
 interface AudioGuideBarProps {
   heritage: HeritagePoint;
@@ -25,17 +26,18 @@ export function AudioGuideBar({
   onCycleRate,
 }: AudioGuideBarProps) {
   const { speechError, audioLoadingId, narrationSource } = useDocent();
+  const t = useT();
   const isLoading = audioLoadingId === heritage.id;
   const active = isSpeaking || isLoading;
   const isCached = isGeminiSpeechCached(heritage.id, persona);
   const script = getPersonaScript(heritage, persona);
 
   const statusText = isLoading
-    ? 'AI 성우 나레이션을 만들고 있어요'
+    ? t('AI 성우 나레이션을 만들고 있어요')
     : isSpeaking
       ? narrationSource === 'ai'
-        ? 'AI 성우 나레이션 재생 중'
-        : '기기 음성으로 재생 중'
+        ? t('AI 성우 나레이션 재생 중')
+        : t('기기 음성으로 재생 중')
       : script.title;
 
   return (
@@ -44,7 +46,7 @@ export function AudioGuideBar({
         <Pressable
           onPress={onToggleSpeak}
           accessibilityRole="button"
-          accessibilityLabel={isLoading ? '나레이션 생성 취소' : isSpeaking ? '음성 멈추기' : '도슨트 듣기'}
+          accessibilityLabel={isLoading ? t('나레이션 생성 취소') : isSpeaking ? t('음성 멈추기') : t('도슨트 듣기')}
           style={({ pressed }) => [styles.playButton, active && styles.stopButton, pressed && styles.pressed]}
         >
           {isLoading ? (
@@ -57,18 +59,18 @@ export function AudioGuideBar({
             />
           )}
           <Text style={styles.playText}>
-            {isLoading ? '취소' : isSpeaking ? '음성 멈추기' : '도슨트 듣기'}
+            {isLoading ? t('취소') : isSpeaking ? t('음성 멈추기') : t('도슨트 듣기')}
           </Text>
         </Pressable>
 
         <View style={styles.meta}>
           <View style={styles.metaTopRow}>
             <Text style={styles.metaTitle} numberOfLines={1}>
-              {PERSONA_META[persona].label} · {script.durationLabel}
+              {t(PERSONA_META[persona].label)} · {script.durationLabel}
             </Text>
             {isCached ? (
               <View style={styles.cachedPill}>
-                <Text style={styles.cachedPillText}>저장됨</Text>
+                <Text style={styles.cachedPillText}>{t('저장됨')}</Text>
               </View>
             ) : null}
           </View>
@@ -80,7 +82,7 @@ export function AudioGuideBar({
         <Pressable
           onPress={onCycleRate}
           accessibilityRole="button"
-          accessibilityLabel={`재생 속도 ${speechRate.toFixed(1)}배, 눌러서 변경`}
+          accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', { rate: speechRate.toFixed(1) })}
           style={({ pressed }) => [styles.ratePill, pressed && styles.pressed]}
         >
           <Text style={styles.rateText}>{speechRate.toFixed(1)}x</Text>

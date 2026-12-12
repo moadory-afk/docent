@@ -18,6 +18,7 @@ import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
+import { useT, type Translate } from '@/i18n';
 
 class MapErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -35,19 +36,25 @@ class MapErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
-      return (
-        <View style={styles.mapFallback}>
-          <Ionicons name="map-outline" size={30} color={THEME.inkMuted} />
-          <Text style={styles.mapFallbackTitle}>지도를 불러오지 못했습니다</Text>
-          <Text style={styles.mapFallbackText}>아래 스팟 카드로 순서를 편집하고 저장할 수 있습니다.</Text>
-        </View>
-      );
+      return <MapFallback />;
     }
     return this.props.children;
   }
 }
 
+function MapFallback() {
+  const t = useT();
+  return (
+    <View style={styles.mapFallback}>
+      <Ionicons name="map-outline" size={30} color={THEME.inkMuted} />
+      <Text style={styles.mapFallbackTitle}>{t('지도를 불러오지 못했습니다')}</Text>
+      <Text style={styles.mapFallbackText}>{t('아래 스팟 카드로 순서를 편집하고 저장할 수 있습니다.')}</Text>
+    </View>
+  );
+}
+
 export default function CourseEditScreen() {
+  const t = useT();
   const {
     activeBundle,
     stamps,
@@ -199,11 +206,11 @@ export default function CourseEditScreen() {
           onPress={() => router.back()}
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel="이전"
+          accessibilityLabel={t('이전')}
         >
           <Ionicons name="chevron-back" size={22} color={THEME.ink} />
         </Pressable>
-        <PageTitle title="나만의 답사 코스" icon="route" />
+        <PageTitle title={t('나만의 답사 코스')} icon="route" />
         <Pressable
           onPress={save}
           style={({ pressed }) => [
@@ -213,18 +220,18 @@ export default function CourseEditScreen() {
           ]}
           disabled={saving}
           accessibilityRole="button"
-          accessibilityLabel="코스 순서 저장"
+          accessibilityLabel={t('코스 순서 저장')}
           accessibilityState={{ disabled: saving, busy: saving }}
         >
           <Ionicons name="checkmark" size={17} color={THEME.onPrimary} />
-          <Text style={styles.saveButtonText}>{saving ? '저장 중' : '저장'}</Text>
+          <Text style={styles.saveButtonText}>{saving ? t('저장 중') : t('저장')}</Text>
         </Pressable>
       </View>
 
       {saveError ? (
         <View style={styles.saveErrorBar} accessibilityRole="alert">
           <Ionicons name="alert-circle-outline" size={16} color={THEME.danger} />
-          <Text style={styles.saveErrorText}>{saveError}</Text>
+          <Text style={styles.saveErrorText}>{t(saveError)}</Text>
         </View>
       ) : null}
 
@@ -266,16 +273,16 @@ export default function CourseEditScreen() {
       >
         <View style={styles.listHeader}>
           <View>
-            <Text style={styles.listTitle}>스팟 순서</Text>
-            <Text style={styles.listHint}>오른쪽 핸들을 잡고 끌어 순서를 바꿔보세요</Text>
+            <Text style={styles.listTitle}>{t('스팟 순서')}</Text>
+            <Text style={styles.listHint}>{t('오른쪽 핸들을 잡고 끌어 순서를 바꿔보세요')}</Text>
           </View>
-          <Text style={styles.listMeta}>{draftStops.length}개 · 지도에 즉시 반영</Text>
+          <Text style={styles.listMeta}>{t('{count}개 · 지도에 즉시 반영', { count: draftStops.length })}</Text>
         </View>
         <View style={[styles.routeList, { height: draftStops.length * ROW_H }]}>
           <View style={styles.routeRail} pointerEvents="none" />
           {draggingId ? (
             <View style={[styles.dropPlaceholder, { top: dragHover * ROW_H + 4 }]} pointerEvents="none">
-              <Text style={styles.dropPlaceholderText}>{dragHover + 1}번 자리</Text>
+              <Text style={styles.dropPlaceholderText}>{t('{n}번 자리', { n: dragHover + 1 })}</Text>
             </View>
           ) : null}
           {draftStops.map((stop, index) => {
@@ -299,8 +306,8 @@ export default function CourseEditScreen() {
                 isSelected={selectedId === stop.id}
                 legLabel={
                   index === 0
-                    ? '출발 지점'
-                    : getLegLabel(draftStops[index - 1]?.coords, stop?.coords)
+                    ? t('출발 지점')
+                    : getLegLabel(t, draftStops[index - 1]?.coords, stop?.coords)
                 }
                 onSelect={() => setSelectedId(stop.id)}
                 onDelete={() => removeStop(stop.id)}
@@ -318,7 +325,7 @@ export default function CourseEditScreen() {
           })}
         </View>
         {draftStops.length === 0 ? (
-          <Text style={styles.emptyText}>남아 있는 스팟이 없습니다.</Text>
+          <Text style={styles.emptyText}>{t('남아 있는 스팟이 없습니다.')}</Text>
         ) : null}
         <View style={styles.bottomSpace} />
       </ScrollView>
@@ -328,6 +335,7 @@ export default function CourseEditScreen() {
 
 // 실제 좌표가 있을 때만 거리·도보 시간을 계산한다. 없으면 표기를 생략(null).
 function getLegLabel(
+  t: Translate,
   from: HeritagePoint['coords'] | undefined,
   to: HeritagePoint['coords'] | undefined,
 ): string | null {
@@ -336,7 +344,10 @@ function getLegLabel(
     const meters = getDistanceMeters(from, to);
     if (!Number.isFinite(meters) || meters <= 0) return null;
     const walkMinutes = Math.max(1, Math.round(meters / 67)); // 도보 약 4km/h
-    return `이전 스팟에서 ${formatDistance(meters)} · 도보 약 ${walkMinutes}분`;
+    return t('이전 스팟에서 {distance} · 도보 약 {minutes}분', {
+      distance: formatDistance(meters),
+      minutes: walkMinutes,
+    });
   } catch {
     return null;
   }
@@ -375,6 +386,7 @@ function SortableStopRow({
   onDragMove: (dy: number, moveY: number) => void;
   onDragEnd: () => void;
 }) {
+  const t = useT();
   const [shiftAnim] = useState(() => new Animated.Value(0));
   const callbacksRef = useRef({ onDragStart, onDragMove, onDragEnd });
   useEffect(() => {
@@ -458,7 +470,7 @@ function SortableStopRow({
           pressed && !isDragging && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={`${index + 1}번 ${item.name}`}
+        accessibilityLabel={t('{n}번 {name}', { n: index + 1, name: item.name })}
         accessibilityState={{ selected: isSelected }}
       >
         <View style={styles.stopMain}>
@@ -472,14 +484,14 @@ function SortableStopRow({
           onPress={onDelete}
           style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${item.name} 삭제`}
+          accessibilityLabel={t('{name} 삭제', { name: item.name })}
         >
           <Ionicons name="trash-outline" size={19} color={THEME.danger} />
         </Pressable>
         <View
           {...handleProps}
           style={[styles.dragHandle, isDragging && styles.dragHandleActive]}
-          accessibilityLabel={`${item.name} 순서 이동 핸들`}
+          accessibilityLabel={t('{name} 순서 이동 핸들', { name: item.name })}
         >
           <Ionicons name="reorder-three" size={24} color={isDragging ? THEME.onPrimary : THEME.inkMuted} />
         </View>

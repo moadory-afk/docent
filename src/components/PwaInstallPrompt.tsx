@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
+import { useT } from '@/i18n';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -17,6 +18,7 @@ declare global {
 const DISMISS_KEY = 'docent_pwa_prompt_dismissed_v1';
 
 export function PwaInstallPrompt() {
+  const t = useT();
   const [visible, setVisible] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [isIos] = useState(() => {
@@ -105,6 +107,26 @@ export function PwaInstallPrompt() {
     }
   };
 
+  // 번역문 안의 {bold}/{bold2} 자리만 굵게 렌더링한다 (언어별 어순 유지).
+  const renderGuideStep = (source: string, bold: string, bold2?: string) => {
+    const text = t(source, { bold: '\u0001', bold2: '\u0002' });
+    return text
+      .split(/([\u0001\u0002])/)
+      .map((part, i) =>
+        part === '\u0001' ? (
+          <Text key={i} style={styles.bold}>
+            {bold}
+          </Text>
+        ) : part === '\u0002' ? (
+          <Text key={i} style={styles.bold}>
+            {bold2}
+          </Text>
+        ) : (
+          part
+        ),
+      );
+  };
+
   return (
     <View style={styles.bannerWrap} pointerEvents="box-none">
       <View style={styles.banner}>
@@ -113,16 +135,16 @@ export function PwaInstallPrompt() {
             <Ionicons name="phone-portrait-outline" size={20} color={THEME.primary} />
           </View>
           <View style={styles.bannerTextCol}>
-            <Text style={styles.title}>나길동을 홈 화면에 추가해 보세요</Text>
+            <Text style={styles.title}>{t('나길동을 홈 화면에 추가해 보세요')}</Text>
             <Text style={styles.desc} numberOfLines={expanded ? undefined : 2}>
-              주소창 없이 전체 화면으로, 답사 노트를 바로 펼칠 수 있어요.
+              {t('주소창 없이 전체 화면으로, 답사 노트를 바로 펼칠 수 있어요.')}
             </Text>
           </View>
           <Pressable
             onPress={() => dismiss(false)}
             hitSlop={4}
             accessibilityRole="button"
-            accessibilityLabel="설치 안내 닫기"
+            accessibilityLabel={t('설치 안내 닫기')}
             style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
           >
             <Ionicons name="close" size={18} color={THEME.inkMuted} />
@@ -134,22 +156,26 @@ export function PwaInstallPrompt() {
             {isIos ? (
               <>
                 <Text style={styles.guideStep}>
-                  1. Safari 아래쪽 <Text style={styles.bold}>공유 버튼</Text>을 눌러 주세요.
+                  {renderGuideStep('1. Safari 아래쪽 {bold}을 눌러 주세요.', t('공유 버튼'))}
                 </Text>
                 <Text style={styles.guideStep}>
-                  2. 메뉴에서 <Text style={styles.bold}>‘홈 화면에 추가’</Text>를 선택하면
-                  설치가 완료됩니다.
+                  {renderGuideStep(
+                    '2. 메뉴에서 {bold}를 선택하면 설치가 완료됩니다.',
+                    t('‘홈 화면에 추가’'),
+                  )}
                 </Text>
               </>
             ) : (
               <>
                 <Text style={styles.guideStep}>
-                  1. 브라우저 오른쪽 위 <Text style={styles.bold}>메뉴 버튼</Text>을 눌러
-                  주세요.
+                  {renderGuideStep('1. 브라우저 오른쪽 위 {bold}을 눌러 주세요.', t('메뉴 버튼'))}
                 </Text>
                 <Text style={styles.guideStep}>
-                  2. <Text style={styles.bold}>‘앱 설치’</Text> 또는{' '}
-                  <Text style={styles.bold}>‘홈 화면에 추가’</Text>를 선택해 주세요.
+                  {renderGuideStep(
+                    '2. {bold} 또는 {bold2}를 선택해 주세요.',
+                    t('‘앱 설치’'),
+                    t('‘홈 화면에 추가’'),
+                  )}
                 </Text>
               </>
             )}
@@ -161,22 +187,22 @@ export function PwaInstallPrompt() {
             <Pressable
               onPress={handleInstallPress}
               accessibilityRole="button"
-              accessibilityLabel="앱 설치하기"
+              accessibilityLabel={t('앱 설치하기')}
               style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
             >
               <Ionicons name="download-outline" size={16} color={THEME.onPrimary} />
-              <Text style={styles.primaryBtnText}>앱 설치하기</Text>
+              <Text style={styles.primaryBtnText}>{t('앱 설치하기')}</Text>
             </Pressable>
           ) : (
             <Pressable
               onPress={() => setExpanded((v) => !v)}
               accessibilityRole="button"
-              accessibilityLabel={expanded ? '설치 방법 접기' : '설치 방법 보기'}
+              accessibilityLabel={expanded ? t('설치 방법 접기') : t('설치 방법 보기')}
               accessibilityState={{ expanded }}
               style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
             >
               <Text style={styles.primaryBtnText}>
-                {expanded ? '방법 접기' : '설치 방법 보기'}
+                {expanded ? t('방법 접기') : t('설치 방법 보기')}
               </Text>
               <Ionicons
                 name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -188,10 +214,10 @@ export function PwaInstallPrompt() {
           <Pressable
             onPress={() => dismiss(true)}
             accessibilityRole="button"
-            accessibilityLabel="설치 안내 다시 보지 않기"
+            accessibilityLabel={t('설치 안내 다시 보지 않기')}
             style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
           >
-            <Text style={styles.secondaryBtnText}>다시 보지 않기</Text>
+            <Text style={styles.secondaryBtnText}>{t('다시 보지 않기')}</Text>
           </Pressable>
         </View>
       </View>

@@ -12,6 +12,7 @@ import {
   SEAL_SPOT_MAX_SIZE,
   sealMarkerSizesForZoom,
 } from './HeritageMap.types';
+import { useT } from '@/i18n';
 
 
 interface NaverMapPoint {
@@ -336,6 +337,7 @@ export function HeritageMap({
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const userMarkerRef = useRef<LeafletLayer | null>(null);
@@ -552,7 +554,7 @@ export function HeritageMap({
           ? Math.min(1.12, SEAL_COURSE_MAX_SIZE / courseSize)
           : 1;
         const courseNameLabel = isActiveCourse
-          ? `<div style="position:absolute;left:50%;bottom:${courseLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">한 번 더 누르면 스팟 보기</div></div>`
+          ? `<div style="position:absolute;left:50%;bottom:${courseLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">${escapeHtml(t('한 번 더 누르면 스팟 보기'))}</div></div>`
           : '';
         const courseIcon = L.divIcon({
           className: 'docent-course-pin',
@@ -651,7 +653,7 @@ export function HeritageMap({
 
     const startIcon = L.divIcon({
       className: 'docent-start-pin',
-      html: `<div style="background:${THEME.ink};color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:10px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">출발</div>`,
+      html: `<div style="background:${THEME.ink};color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:10px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">${escapeHtml(t('출발'))}</div>`,
       iconSize: [36, 20],
       iconAnchor: [18, 10],
     });
@@ -734,7 +736,7 @@ export function HeritageMap({
     return () => {
       routeCancelled = true;
     };
-  }, [mapReady, sealZoom, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode]);
+  }, [mapReady, sealZoom, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode, t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -974,21 +976,21 @@ export function HeritageMap({
         <Pressable
           onPress={() => mapRef.current?.zoomIn()}
           style={styles.zoomBtn}
-          accessibilityLabel="지도 확대"
+          accessibilityLabel={t('지도 확대')}
         >
           <Ionicons name="add" size={18} color={THEME.ink} />
         </Pressable>
         <Pressable
           onPress={() => mapRef.current?.zoomOut()}
           style={styles.zoomBtn}
-          accessibilityLabel="지도 축소"
+          accessibilityLabel={t('지도 축소')}
         >
           <Ionicons name="remove" size={18} color={THEME.ink} />
         </Pressable>
         <Pressable
           onPress={() => setRotateMap((value) => !value)}
           style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
-          accessibilityLabel="지도 방향 회전"
+          accessibilityLabel={t('지도 방향 회전')}
         >
           <Ionicons
             name="compass-outline"
@@ -1004,7 +1006,7 @@ export function HeritageMap({
             pressed && styles.zoomBtnPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel="내 위치로 이동하고 따라가기"
+          accessibilityLabel={t('내 위치로 이동하고 따라가기')}
           accessibilityState={{ selected: followUser }}
         >
           <DocentIcon

@@ -11,6 +11,7 @@ import {
   SEAL_SPOT_MAX_SIZE,
   sealMarkerSizesForZoom,
 } from './HeritageMap.types';
+import { useT } from '@/i18n';
 
 // 도장 안쪽 사진. 대표 이미지가 없거나 로딩에 실패하면 지붕선+발자국
 // 모티프(홈 아이콘)가 드러난다. 글자는 넣지 않는다.
@@ -78,6 +79,7 @@ export function HeritageMap({
   onSelectHeritage,
   onSimMoveToCoords,
 }: HeritageMapProps) {
+  const t = useT();
   const mapRef = useRef<MapView | null>(null);
   const [followUser, setFollowUser] = useState(true);
   const hasCenteredOnUserRef = useRef(false);
@@ -240,8 +242,8 @@ export function HeritageMap({
         {showUserLocation && isSimMode && (
           <Marker
             coordinate={currentCoords}
-            title="내 가상 위치"
-            description="지도를 탭하면 이 위치로 이동합니다"
+            title={t('내 가상 위치')}
+            description={t('지도를 탭하면 이 위치로 이동합니다')}
             anchor={{ x: 0.5, y: 0.5 }}
           >
             <View style={styles.simUserPin}>
@@ -300,7 +302,7 @@ export function HeritageMap({
                       <View style={styles.markerCallout}>
                         <Text style={styles.markerCalloutText}>{cm.title}</Text>
                         <Text style={styles.courseCalloutHint}>
-                          한 번 더 누르면 스팟 보기
+                          {t('한 번 더 누르면 스팟 보기')}
                         </Text>
                       </View>
                     </Callout>
@@ -312,11 +314,11 @@ export function HeritageMap({
 
         {!isCourseOverview ? <Marker
           coordinate={trailheadCoords}
-          title="선암사 매표소 · 출발지"
+          title={t('선암사 매표소 · 출발지')}
           anchor={{ x: 0.5, y: 0.5 }}
         >
           <View style={styles.trailheadPin}>
-            <Text style={styles.trailheadText}>출발</Text>
+            <Text style={styles.trailheadText}>{t('출발')}</Text>
           </View>
         </Marker> : null}
 
@@ -421,7 +423,7 @@ export function HeritageMap({
             pressed && styles.locateBtnPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel="내 위치로 이동하고 따라가기"
+          accessibilityLabel={t('내 위치로 이동하고 따라가기')}
           accessibilityState={{ selected: followUser }}
         >
           <DocentIcon

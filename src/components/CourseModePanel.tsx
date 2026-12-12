@@ -23,6 +23,7 @@ import { useDocent } from '@/context/DocentContext';
 import { searchStopsWithAlias } from '@/data/courses';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { formatDistance } from '@/utils/geo';
+import { useT } from '@/i18n';
 
 /**
  * 투어 플레이 '코스 모드' 패널 (구 답사 코스 탭).
@@ -39,6 +40,7 @@ export function CourseModePanel({
   /** 플로팅 모드 스위치 아래로 콘텐츠를 내리는 여백 */
   topInset?: number;
 }) {
+  const t = useT();
   const [query, setQuery] = useState('');
   const {
     activeBundle,
@@ -94,9 +96,9 @@ export function CourseModePanel({
       <View style={[styles.screen, styles.emptyWrap, { paddingTop: topInset }]}>
         <EmptyState
           icon="map-outline"
-          title="아직 고른 코스가 없어요"
-          message="코스를 고르면 이곳에서 답사 순서와 스탬프 진행률을 볼 수 있어요."
-          actionLabel="코스 고르기"
+          title={t('아직 고른 코스가 없어요')}
+          message={t('코스를 고르면 이곳에서 답사 순서와 스탬프 진행률을 볼 수 있어요.')}
+          actionLabel={t('코스 고르기')}
           onAction={() => router.push('/explore')}
         />
       </View>
@@ -113,11 +115,14 @@ export function CourseModePanel({
       <Card>
         <Text style={styles.courseTitle}>{activeCourse.title}</Text>
         <Text style={styles.courseMeta}>
-          총 {totalCount}개 문화유산 · 예상 도보 약 {activeCourse.totalWalkMinutes}분
+          {t('총 {total}개 문화유산 · 예상 도보 약 {minutes}분', {
+            total: totalCount,
+            minutes: activeCourse.totalWalkMinutes,
+          })}
         </Text>
 
         <View style={styles.progressHeader}>
-          <Text style={styles.progressLabel}>답사 스탬프 달성률</Text>
+          <Text style={styles.progressLabel}>{t('답사 스탬프 달성률')}</Text>
           <Text style={[styles.progressValue, isComplete && styles.progressValueDone]}>
             {stampedCount} / {totalCount} ({progressPct}%)
           </Text>
@@ -125,7 +130,7 @@ export function CourseModePanel({
         <View
           style={styles.progressTrack}
           accessibilityRole="progressbar"
-          accessibilityLabel={`답사 스탬프 달성률 ${progressPct}퍼센트`}
+          accessibilityLabel={t('답사 스탬프 달성률 {pct}퍼센트', { pct: progressPct })}
           accessibilityValue={{ min: 0, max: 100, now: progressPct }}
         >
           <View
@@ -151,21 +156,32 @@ export function CourseModePanel({
           <View style={styles.receiptHeader}>
             <View style={styles.receiptTitleRow}>
               <Ionicons name="receipt-outline" size={18} color={THEME.accent} />
-              <Text style={styles.receiptTitle}>나의 답사 걸음 영수증</Text>
+              <Text style={styles.receiptTitle}>{t('나의 답사 걸음 영수증')}</Text>
             </View>
             <Button
-              label="공유하기"
+              label={t('공유하기')}
               icon="share-social-outline"
               variant="text"
               onPress={() => {
                 void Share.share({
-                  message: `[나길동] ${activeCourse.title} 답사 기록\n- 방문 스팟: ${stampedCount} / ${totalCount}곳 (${progressPct}%)\n- 예상 도보: 약 ${activeCourse.totalWalkMinutes}분\n- 동행 도슨트: ${PERSONA_META[persona].characterName} (${PERSONA_META[persona].label})`,
+                  message: t(
+                    '[나길동] {title} 답사 기록\n- 방문 스팟: {stamped} / {total}곳 ({pct}%)\n- 예상 도보: 약 {minutes}분\n- 동행 도슨트: {character} ({label})',
+                    {
+                      title: activeCourse.title,
+                      stamped: stampedCount,
+                      total: totalCount,
+                      pct: progressPct,
+                      minutes: activeCourse.totalWalkMinutes,
+                      character: t(PERSONA_META[persona].characterName),
+                      label: t(PERSONA_META[persona].label),
+                    }
+                  ),
                 }).catch(() => {});
               }}
             />
           </View>
           <View style={styles.receiptRow}>
-            <Text style={styles.receiptKey}>동행 도슨트</Text>
+            <Text style={styles.receiptKey}>{t('동행 도슨트')}</Text>
             <View style={styles.receiptValRow}>
               <Ionicons
                 name={PERSONA_META[persona].icon}
@@ -173,13 +189,13 @@ export function CourseModePanel({
                 color={THEME.primary}
               />
               <Text style={styles.receiptVal}>
-                {PERSONA_META[persona].characterName}
+                {t(PERSONA_META[persona].characterName)}
               </Text>
             </View>
           </View>
           {lastStampDate ? (
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptKey}>최근 스탬프</Text>
+              <Text style={styles.receiptKey}>{t('최근 스탬프')}</Text>
               <Text style={styles.receiptDate}>{lastStampDate}</Text>
             </View>
           ) : null}
@@ -193,7 +209,9 @@ export function CourseModePanel({
             <View style={styles.downloadTitleWrap}>
               <Ionicons name="cloud-outline" size={18} color={THEME.primary} />
               <Text style={styles.downloadTitle} numberOfLines={1}>
-                클라우드 음성 관리 ({PERSONA_META[persona].label})
+                {t('클라우드 음성 관리 ({label})', {
+                  label: t(PERSONA_META[persona].label),
+                })}
               </Text>
             </View>
             <View
@@ -214,19 +232,31 @@ export function CourseModePanel({
                 ]}
               >
                 {audioDownload.downloading
-                  ? '업로드 중'
+                  ? t('업로드 중')
                   : cloudComplete
-                    ? '완료'
+                    ? t('완료')
                     : cloudPartial
-                      ? `일부 (${courseAudioStats.cloudCount}/${courseAudioStats.totalCount})`
-                      : '미업로드'}
+                      ? t('일부 ({cloud}/{total})', {
+                          cloud: courseAudioStats.cloudCount,
+                          total: courseAudioStats.totalCount,
+                        })
+                      : t('미업로드')}
               </Text>
             </View>
           </View>
           <Text style={styles.downloadSub}>
             {cloudComplete
-              ? `전체 ${courseAudioStats.totalCount}개 음성이 Supabase에 저장되어 모든 사용자가 즉시 재생할 수 있습니다.`
-              : `클라우드 저장 ${courseAudioStats.cloudCount} / ${courseAudioStats.totalCount}개 · 한 번 올려두면 모든 사용자가 API 호출 없이 재생합니다.`}
+              ? t(
+                  '전체 {total}개 음성이 Supabase에 저장되어 모든 사용자가 즉시 재생할 수 있습니다.',
+                  { total: courseAudioStats.totalCount }
+                )
+              : t(
+                  '클라우드 저장 {cloud} / {total}개 · 한 번 올려두면 모든 사용자가 API 호출 없이 재생합니다.',
+                  {
+                    cloud: courseAudioStats.cloudCount,
+                    total: courseAudioStats.totalCount,
+                  }
+                )}
           </Text>
 
           {courseAudioStats.totalCount > 0 ? (
@@ -257,7 +287,10 @@ export function CourseModePanel({
 
           {audioDownload.downloading ? (
             <Button
-              label={`생성 · 업로드 중 (${audioDownload.completed}/${audioDownload.total}) · 취소`}
+              label={t('생성 · 업로드 중 ({completed}/{total}) · 취소', {
+                completed: audioDownload.completed,
+                total: audioDownload.total,
+              })}
               icon="close-circle-outline"
               variant="outline"
               onPress={cancelCourseAudioDownload}
@@ -266,16 +299,18 @@ export function CourseModePanel({
             <View style={styles.downloadDoneBadge}>
               <Ionicons name="checkmark-circle" size={18} color={THEME.primary} />
               <Text style={styles.downloadDoneText}>
-                클라우드 음성 업로드 완료 ({courseAudioStats.totalCount}/
-                {courseAudioStats.totalCount})
+                {t('클라우드 음성 업로드 완료 ({cloud}/{total})', {
+                  cloud: courseAudioStats.totalCount,
+                  total: courseAudioStats.totalCount,
+                })}
               </Text>
             </View>
           ) : (
             <Button
               label={
                 cloudPartial
-                  ? '남은 음성 생성 · Supabase 업로드'
-                  : '코스 음성 생성 · Supabase 업로드'
+                  ? t('남은 음성 생성 · Supabase 업로드')
+                  : t('코스 음성 생성 · Supabase 업로드')
               }
               icon="cloud-upload-outline"
               onPress={uploadActiveCourseAudioToCloud}
@@ -290,18 +325,18 @@ export function CourseModePanel({
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="문화유산 이름 검색 (예: 승선교, 해우소, 승주문)"
+          placeholder={t('문화유산 이름 검색 (예: 승선교, 해우소, 승주문)')}
           placeholderTextColor={THEME.inkLight}
           style={styles.searchInput}
           clearButtonMode="while-editing"
-          accessibilityLabel="문화유산 이름 검색"
+          accessibilityLabel={t('문화유산 이름 검색')}
         />
         {query.length > 0 && (
           <Pressable
             onPress={() => setQuery('')}
             style={({ pressed }) => [styles.searchClearBtn, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="검색어 지우기"
+            accessibilityLabel={t('검색어 지우기')}
           >
             <Ionicons name="close-circle" size={20} color={THEME.inkMuted} />
           </Pressable>
@@ -316,7 +351,7 @@ export function CourseModePanel({
       )}
 
       {/* Itinerary List */}
-      <SectionTitle title="답사 순서" icon="list" />
+      <SectionTitle title={t('답사 순서')} icon="list" />
       <View style={styles.list}>
         {matches.map((item) => {
           const isStamped = Boolean(stamps[item.id]);
@@ -335,7 +370,17 @@ export function CourseModePanel({
             <Card
               key={item.id}
               onPress={() => router.push(`/heritage/${item.id}`)}
-              accessibilityLabel={`${item.order}번 ${item.name}${isStamped ? ', 스탬프 완료' : ''}, 해설 보기`}
+              accessibilityLabel={
+                isStamped
+                  ? t('{order}번 {name}, 스탬프 완료, 해설 보기', {
+                      order: item.order,
+                      name: item.name,
+                    })
+                  : t('{order}번 {name}, 해설 보기', {
+                      order: item.order,
+                      name: item.name,
+                    })
+              }
               style={[styles.stopCard, isCurrent && styles.stopCardCurrent]}
             >
               <View style={styles.stopHeader}>
@@ -357,7 +402,7 @@ export function CourseModePanel({
                       <Text style={styles.stopName}>{item.name}</Text>
                       {isCurrent ? (
                         <View style={styles.currentBadge}>
-                          <Text style={styles.currentBadgeText}>지금 여기</Text>
+                          <Text style={styles.currentBadgeText}>{t('지금 여기')}</Text>
                         </View>
                       ) : null}
                       {isAudioCached ? (
@@ -367,7 +412,7 @@ export function CourseModePanel({
                             size={12}
                             color={THEME.primary}
                           />
-                          <Text style={styles.spotAudioBadgeText}>음성 저장됨</Text>
+                          <Text style={styles.spotAudioBadgeText}>{t('음성 저장됨')}</Text>
                         </View>
                       ) : null}
                     </View>
@@ -386,10 +431,10 @@ export function CourseModePanel({
                   }}
                   accessibilityLabel={
                     audioLoadingId === item.id
-                      ? `${item.name} 해설 불러오는 중, 눌러서 취소`
+                      ? t('{name} 해설 불러오는 중, 눌러서 취소', { name: item.name })
                       : isSpeaking
-                        ? `${item.name} 해설 정지`
-                        : `${item.name} 해설 재생`
+                        ? t('{name} 해설 정지', { name: item.name })
+                        : t('{name} 해설 재생', { name: item.name })
                   }
                 />
               </View>
@@ -405,7 +450,9 @@ export function CourseModePanel({
                       color={THEME.inkMuted}
                     />
                     <Text style={styles.walkHint}>
-                      이전 지점 도보 약 {item.walkMinutesFromPrev}분
+                      {t('이전 지점 도보 약 {minutes}분', {
+                        minutes: item.walkMinutesFromPrev,
+                      })}
                     </Text>
                   </View>
                 ) : (
@@ -415,7 +462,7 @@ export function CourseModePanel({
                 <View style={styles.footerActions}>
                   {locationMode === 'sim' && stopIdx >= 0 && (
                     <Chip
-                      label="여기 위치로 이동"
+                      label={t('여기 위치로 이동')}
                       icon="navigate-outline"
                       onPress={() => {
                         if (onMoveToStop) {
@@ -428,7 +475,7 @@ export function CourseModePanel({
                     />
                   )}
                   <View style={styles.openLinkRow}>
-                    <Text style={styles.openLink}>해설 보기</Text>
+                    <Text style={styles.openLink}>{t('해설 보기')}</Text>
                     <Ionicons
                       name="chevron-forward"
                       size={15}
@@ -444,9 +491,9 @@ export function CourseModePanel({
         {matches.length === 0 && (
           <EmptyState
             icon="search-outline"
-            title="검색 결과 없음"
-            message="검색어와 일치하는 문화유산이 없습니다."
-            actionLabel={query ? '검색어 지우기' : undefined}
+            title={t('검색 결과 없음')}
+            message={t('검색어와 일치하는 문화유산이 없습니다.')}
+            actionLabel={query ? t('검색어 지우기') : undefined}
             onAction={query ? () => setQuery('') : undefined}
           />
         )}

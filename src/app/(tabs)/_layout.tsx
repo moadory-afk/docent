@@ -1,6 +1,7 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { BottomTabBar, type BottomTabKey } from '@/components/ui';
+import { useT } from '@/i18n';
 
 /**
  * 홈(index)은 (tabs) 밖 라우트라 기본 탭바에는 홈 탭이 없다.
@@ -16,15 +17,16 @@ function FieldNoteTabBar({ state }: any) {
 }
 
 export default function TabLayout() {
+  const t = useT();
   return (
     <Tabs
       tabBar={(props) => <FieldNoteTabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
-      <Tabs.Screen name="live" options={{ title: '투어 플레이' }} />
+      <Tabs.Screen name="live" options={{ title: t('투어 플레이') }} />
       {/* /course 딥링크는 투어 플레이 코스 모드로 리다이렉트 (탭에는 없음) */}
-      <Tabs.Screen name="course" options={{ title: '답사 코스' }} />
-      <Tabs.Screen name="notes" options={{ title: '내 산책' }} />
+      <Tabs.Screen name="course" options={{ title: t('답사 코스') }} />
+      <Tabs.Screen name="notes" options={{ title: t('내 산책') }} />
     </Tabs>
   );
 }

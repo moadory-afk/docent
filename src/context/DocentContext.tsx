@@ -50,6 +50,7 @@ import {
 } from '@/types/heritage';
 import { getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
+import { translate, useLanguage, type Language } from '@/i18n';
 
 function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
   const sentences = text
@@ -248,7 +249,58 @@ const EMPTY_BUNDLE: HeritageCourseBundle = {
   stops: [],
 };
 
+// 로딩/폴백 번들의 표시 문구는 소비 시점의 언어로 번역한다.
+// 분류 기본값(기타/산사·불교/가벼운 산책)도 표시용이라 함께 번역한다.
+function localizeEmptyBundle(language: Language): HeritageCourseBundle {
+  const t = (source: string) => translate(language, source);
+  const script = {
+    ...EMPTY_SCRIPT,
+    title: t('코스를 불러오는 중입니다'),
+    body: t('Supabase에서 답사 코스 목록을 불러오고 있습니다.'),
+  };
+  return {
+    ...EMPTY_BUNDLE,
+    course: {
+      ...EMPTY_BUNDLE.course,
+      title: t('답사 코스 불러오는 중...'),
+      subtitle: t('잠시만 기다려 주세요.'),
+      // 분류 필드는 유니온 타입이라 번역 문자열을 그대로 캐스팅해 넣는다(표시 전용 폴백).
+      regionCategory: t('기타') as HeritageCourseBundle['course']['regionCategory'],
+      theme: t('산사·불교') as HeritageCourseBundle['course']['theme'],
+      difficulty: t('가벼운 산책') as HeritageCourseBundle['course']['difficulty'],
+      trailheadName: t('출발지'),
+    },
+    intro: {
+      ...EMPTY_BUNDLE.intro,
+      name: t('코스 준비 중'),
+      summary: t('등록된 코스를 불러오고 있습니다.'),
+      scripts: {
+        story: script,
+        kids: script,
+        architecture: script,
+        travelogue: script,
+      },
+    },
+  };
+}
+
 export function DocentProvider({ children }: { children: React.ReactNode }) {
+  const { language } = useLanguage();
+  // 상태 메시지는 만드는 시점의 언어로 번역한다. ref로 참조해 언어 변경이
+  // GPS 감시·초기 코스 조회 같은 effect를 다시 실행시키지 않게 한다.
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+  const tr = useCallback(
+    (source: string, params?: Record<string, string | number>) =>
+      translate(languageRef.current, source, params),
+    []
+  );
+  const emptyBundle = useMemo(
+    () => localizeEmptyBundle(language),
+    [language]
+  );
   const [persisted, setPersisted] = useState<PersistedState>(DEFAULT_PERSISTED);
   const [hydrated, setHydrated] = useState(false);
 
@@ -405,7 +457,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       profile ?? {
         id: userId,
         email: emailFallback ?? '',
-        displayName: (emailFallback ?? '').split('@')[0] || '회원',
+        displayName: (emailFallback ?? '').split('@')[0] || tr('회원'),
         role: 'user',
       }
     );
@@ -426,7 +478,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         ),
       },
     }));
-  }, []);
+  }, [tr]);
 
   const syncCloudNow = useCallback(async () => {
     const supabase = getSupabase();
@@ -440,29 +492,29 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       setRemoteCoursesError(
         courses.length > 0
           ? null
-          : '공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.'
+          : tr('공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.')
       );
 
       const { data } = await supabase.auth.getUser();
       if (data.user) {
         await syncUserSessionData(data.user.id, data.user.email);
       }
-      setCloudMessage('클라우드 동기화를 완료했습니다.');
+      setCloudMessage(tr('클라우드 동기화를 완료했습니다.'));
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Supabase 코스 조회에 실패했습니다.';
+        error instanceof Error ? error.message : tr('Supabase 코스 조회에 실패했습니다.');
       setRemoteCoursesError(message);
       setCloudMessage(message);
     } finally {
       setCloudSyncing(false);
     }
-  }, [syncUserSessionData]);
+  }, [syncUserSessionData, tr]);
 
   useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) {
       setRemoteCoursesError(
-        'Supabase가 연결되지 않았습니다. Vercel 빌드 환경변수를 확인해 주세요.'
+        tr('Supabase가 연결되지 않았습니다. Vercel 빌드 환경변수를 확인해 주세요.')
       );
       return;
     }
@@ -496,14 +548,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         setRemoteCoursesError(
           courses.length > 0
             ? null
-            : '공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.'
+            : tr('공개된 답사 코스가 없습니다. courses.is_published 값을 확인해 주세요.')
         );
       })
       .catch((error) => {
         const message =
           error instanceof Error
             ? error.message
-            : 'Supabase 코스 조회에 실패했습니다.';
+            : tr('Supabase 코스 조회에 실패했습니다.');
         setRemoteCoursesError(message);
         setCloudMessage(message);
       });
@@ -525,7 +577,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     return () => {
       authSub.subscription.unsubscribe();
     };
-  }, [syncUserSessionData]);
+  }, [syncUserSessionData, tr]);
 
   // Save persisted state on change
   useEffect(() => {
@@ -569,10 +621,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
           if (err.code === 1) {
             setGpsStatus('denied');
-            setGpsError('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.');
+            setGpsError(tr('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.'));
           } else {
             setGpsStatus('error');
-            setGpsError('GPS 신호를 수신하지 못했습니다.');
+            setGpsError(tr('GPS 신호를 수신하지 못했습니다.'));
           }
         },
         {
@@ -598,7 +650,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (status !== 'granted') {
           setGpsStatus('denied');
-          setGpsError('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.');
+          setGpsError(tr('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.'));
           return;
         }
 
@@ -644,7 +696,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       } catch {
         if (!cancelled) {
           setGpsStatus('error');
-          setGpsError('현재 기기에서 GPS 신호를 가져올 수 없습니다. 시뮬레이션 모드를 이용해 주세요.');
+          setGpsError(tr('현재 기기에서 GPS 신호를 가져올 수 없습니다. 시뮬레이션 모드를 이용해 주세요.'));
         }
       }
     }
@@ -658,7 +710,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         watchSubRef.current = null;
       }
     };
-  }, [locationMode]);
+  }, [locationMode, tr]);
 
   const cleanupAudioPlayer = useCallback(() => {
     if (playerSubRef.current) {
@@ -719,22 +771,22 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       allCourses[0];
 
     if (selected) return selected;
-    if (!remoteCoursesError) return EMPTY_BUNDLE;
+    if (!remoteCoursesError) return emptyBundle;
 
     return {
-      ...EMPTY_BUNDLE,
+      ...emptyBundle,
       course: {
-        ...EMPTY_BUNDLE.course,
-        title: '답사 코스를 불러오지 못했습니다',
+        ...emptyBundle.course,
+        title: translate(language, '답사 코스를 불러오지 못했습니다'),
         subtitle: remoteCoursesError,
       },
       intro: {
-        ...EMPTY_BUNDLE.intro,
-        name: 'Supabase 연결 확인 필요',
+        ...emptyBundle.intro,
+        name: translate(language, 'Supabase 연결 확인 필요'),
         summary: remoteCoursesError,
       },
     };
-  }, [allCourses, persisted.activeCourseId, remoteCoursesError]);
+  }, [allCourses, persisted.activeCourseId, remoteCoursesError, emptyBundle, language]);
 
   const activeStops = activeBundle.stops;
   const activeCourse = activeBundle.course;
@@ -1012,7 +1064,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           onError: () => {
             if (speechSessionRef.current === sessionId) {
               setSpeechError(
-                '기기에서 한국어 음성(TTS)을 재생할 수 없습니다. 기기 음량과 무음 모드를 확인해 주세요.'
+                tr('기기에서 한국어 음성(TTS)을 재생할 수 없습니다. 기기 음량과 무음 모드를 확인해 주세요.')
               );
               setSpeakingId(null);
               setNarrationSource(null);
@@ -1023,7 +1075,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
       speakSegment(0);
     },
-    [resolveKoreanVoiceId]
+    [resolveKoreanVoiceId, tr]
   );
 
   const playGuidedSpeech = useCallback(
@@ -1132,7 +1184,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
               // Avoid repeating 429 failures on every subsequent spot for 5 minutes
               ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
               setSpeechError(
-                'Gemini 무료 티어 일일 음성 한도(10회)에 도달해 기기 음성으로 이어서 안내합니다.'
+                tr('Gemini 무료 티어 일일 음성 한도(10회)에 도달해 기기 음성으로 이어서 안내합니다.')
               );
             } else if (
               err instanceof GeminiTtsError &&
@@ -1140,10 +1192,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             ) {
               ttsCooldownUntilRef.current = Date.now() + 5 * 60 * 1000;
               setSpeechError(
-                'API 키 인증에 실패했습니다. [기록·설정]에서 키를 확인해 주세요.'
+                tr('API 키 인증에 실패했습니다. [기록·설정]에서 키를 확인해 주세요.')
               );
             } else {
-              setSpeechError('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.');
+              setSpeechError(tr('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.'));
             }
           }
         }
@@ -1158,7 +1210,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       } catch {
         if (speechSessionRef.current === sessionId) {
           setAudioLoadingId(null);
-          setSpeechError('음성 재생 중 오류가 발생했습니다.');
+          setSpeechError(tr('음성 재생 중 오류가 발생했습니다.'));
           setSpeakingId(null);
           setNarrationSource(null);
         }
@@ -1172,6 +1224,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       speakWithDeviceTts,
       speakingId,
       stopSpeech,
+      tr,
     ]
   );
 
@@ -1297,18 +1350,20 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
                   )
                 : [...prev, bundle];
             });
-            setCloudMessage('사용자 추가 코스가 Supabase에 저장되었습니다.');
+            setCloudMessage(tr('사용자 추가 코스가 Supabase에 저장되었습니다.'));
           } else {
             setCloudMessage(
-              `이 기기에는 저장했지만 Supabase 저장에 실패했습니다: ${res.error ?? '알 수 없는 오류'}`
+              tr('이 기기에는 저장했지만 Supabase 저장에 실패했습니다: {error}', {
+                error: res.error ?? tr('알 수 없는 오류'),
+              })
             );
           }
         });
       } else {
-        setCloudMessage('관리자 계정으로 로그인해야 다른 기기에서도 사용자 추가 코스를 볼 수 있습니다.');
+        setCloudMessage(tr('관리자 계정으로 로그인해야 다른 기기에서도 사용자 추가 코스를 볼 수 있습니다.'));
       }
     },
-    [userProfile]
+    [userProfile, tr]
   );
 
   const deleteCustomCourse = useCallback(
@@ -1333,34 +1388,34 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       const supabase = getSupabase();
       if (!supabase) {
-        return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+        return { ok: false, error: tr('Supabase가 설정되지 않았습니다.') };
       }
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
       if (error) return { ok: false, error: error.message };
-      setCloudMessage('로그인되었습니다.');
+      setCloudMessage(tr('로그인되었습니다.'));
       return { ok: true };
     },
-    []
+    [tr]
   );
 
   const signUpWithEmail = useCallback(
     async (email: string, password: string) => {
       const supabase = getSupabase();
       if (!supabase) {
-        return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
+        return { ok: false, error: tr('Supabase가 설정되지 않았습니다.') };
       }
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
       });
       if (error) return { ok: false, error: error.message };
-      setCloudMessage('회원가입이 완료되었습니다. (이메일 인증 설정 시 메일을 확인해 주세요)');
+      setCloudMessage(tr('회원가입이 완료되었습니다. (이메일 인증 설정 시 메일을 확인해 주세요)'));
       return { ok: true };
     },
-    []
+    [tr]
   );
 
   const signOut = useCallback(async () => {
@@ -1368,8 +1423,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     await supabase.auth.signOut();
     setUserProfile(null);
-    setCloudMessage('로그아웃되었습니다.');
-  }, []);
+    setCloudMessage(tr('로그아웃되었습니다.'));
+  }, [tr]);
 
   const updateCoursePlanStatus = useCallback(
     (courseId: string, nextStatus: CoursePlanStatus | null) => {
@@ -1419,16 +1474,20 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           orderedStopIds,
         });
         if (!remoteResult.ok) {
-          setCloudMessage(`기기에는 저장했지만 Supabase 저장에 실패했습니다: ${remoteResult.error ?? '알 수 없는 오류'}`);
+          setCloudMessage(
+            tr('기기에는 저장했지만 Supabase 저장에 실패했습니다: {error}', {
+              error: remoteResult.error ?? tr('알 수 없는 오류'),
+            })
+          );
         } else {
-          setCloudMessage('나만의 코스 순서를 이 사용자에게 저장했습니다.');
+          setCloudMessage(tr('나만의 코스 순서를 이 사용자에게 저장했습니다.'));
         }
       } else {
-        setCloudMessage('이 기기에 사용자 전용 코스 순서를 저장했습니다.');
+        setCloudMessage(tr('이 기기에 사용자 전용 코스 순서를 저장했습니다.'));
       }
       return { ok: true };
     },
-    [courseOrderUserKey, userProfile]
+    [courseOrderUserKey, userProfile, tr]
   );
   const toggleCoursePlanned = useCallback(
     (courseId: string) => {
@@ -1511,7 +1570,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         failed: 0,
         total: 0,
         quotaExhausted: false,
-        error: '[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.',
+        error: tr('[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.'),
       });
       return;
     }
@@ -1572,18 +1631,18 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       total: result.total,
       quotaExhausted: result.quotaExhausted,
       error: result.quotaExhausted
-        ? `무료 API 일일 한도(하루 10회)에 도달해 ${result.succeeded}개까지 저장되었습니다. 나머지 구간은 기기 음성으로 재생됩니다.`
+        ? tr('무료 API 일일 한도(하루 10회)에 도달해 {count}개까지 저장되었습니다. 나머지 구간은 기기 음성으로 재생됩니다.', { count: result.succeeded })
         : result.failed > 0
-          ? `${result.failed}개 항목을 받지 못했습니다. API 키 또는 네트워크를 확인해 주세요.`
+          ? tr('{count}개 항목을 받지 못했습니다. API 키 또는 네트워크를 확인해 주세요.', { count: result.failed })
           : null,
     });
-  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona]);
+  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona, tr]);
 
   const uploadActiveCourseAudioToCloud = useCallback(async () => {
     if (userProfile?.role !== 'admin') {
       setAudioDownload((prev) => ({
         ...prev,
-        error: '관리자 계정으로 로그인해야 클라우드 음성을 업로드할 수 있습니다.',
+        error: tr('관리자 계정으로 로그인해야 클라우드 음성을 업로드할 수 있습니다.'),
       }));
       return;
     }
@@ -1596,7 +1655,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         failed: 0,
         total: 0,
         quotaExhausted: false,
-        error: '[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.',
+        error: tr('[기록·설정]에서 Gemini API 키를 먼저 저장해 주세요.'),
       });
       return;
     }
@@ -1770,12 +1829,12 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       total: tasks.length,
       quotaExhausted,
       error: quotaExhausted
-        ? `무료 API 일일 한도에 도달해 ${succeeded}개까지 Supabase에 업로드되었습니다. 다음 날 이어서 업로드할 수 있습니다.`
+        ? tr('무료 API 일일 한도에 도달해 {count}개까지 Supabase에 업로드되었습니다. 다음 날 이어서 업로드할 수 있습니다.', { count: succeeded })
         : failed > 0
-          ? `${failed}개 항목 업로드에 실패했습니다. 네트워크 및 관리자 권한을 확인해 주세요.`
+          ? tr('{count}개 항목 업로드에 실패했습니다. 네트워크 및 관리자 권한을 확인해 주세요.', { count: failed })
           : null,
     });
-  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona, userProfile]);
+  }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona, userProfile, tr]);
 
   const value: DocentContextValue = {
     allCourses,

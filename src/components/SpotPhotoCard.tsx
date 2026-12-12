@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { CoverImage, PhotoScrim } from '@/components/ui';
 import type { ImageWidth } from '@/utils/imageProxy';
+import { useT } from '@/i18n';
 
 interface SpotPhotoCardProps {
   imageUrl: string;
@@ -28,6 +29,7 @@ export function SpotPhotoCard({
   onPress,
   width = 480,
 }: SpotPhotoCardProps) {
+  const t = useT();
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [timedOutUrl, setTimedOutUrl] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function SpotPhotoCard({
       ) : (
         <View style={styles.fallback}>
           <Ionicons name="image-outline" size={28} color={THEME.inkMuted} />
-          <Text style={styles.fallbackText}>사진을 불러올 수 없습니다</Text>
+          <Text style={styles.fallbackText}>{t('사진을 불러올 수 없습니다')}</Text>
         </View>
       )}
 

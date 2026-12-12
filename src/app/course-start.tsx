@@ -15,6 +15,7 @@ import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/consta
 import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas } from '@/data/courses';
 import { DocentPersona } from '@/types/heritage';
+import { useT } from '@/i18n';
 
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -36,6 +37,7 @@ const AUTO_OPTIONS = [
 ];
 
 export default function CourseStartScreen() {
+  const t = useT();
   const { courseId } = useLocalSearchParams<{ courseId?: string }>();
   const {
     activeBundle,
@@ -87,13 +89,13 @@ export default function CourseStartScreen() {
   };
 
   const metaItems: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
-    { icon: 'location-outline', label: `${activeBundle.stops.length}개 스팟` },
+    { icon: 'location-outline', label: t('{n}개 스팟', { n: activeBundle.stops.length }) },
   ];
   if (course.totalWalkMinutes > 0) {
-    metaItems.push({ icon: 'time-outline', label: `약 ${course.totalWalkMinutes}분` });
+    metaItems.push({ icon: 'time-outline', label: t('약 {minutes}분', { minutes: course.totalWalkMinutes }) });
   }
   if (course.difficulty) {
-    metaItems.push({ icon: 'trending-up-outline', label: course.difficulty });
+    metaItems.push({ icon: 'trending-up-outline', label: t(course.difficulty) });
   }
 
   const autoValue = !autoPlayOnApproach ? '0' : String(notifyRadiusMeters);
@@ -109,13 +111,13 @@ export default function CourseStartScreen() {
           <CoverImage
             width={800}
             source={{ uri: image }}
-            accessibilityLabel={`${course.title} 대표 사진`}
+            accessibilityLabel={t('{title} 대표 사진', { title: course.title })}
           />
           <PhotoScrim height="52%" />
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
-            accessibilityLabel="뒤로가기"
+            accessibilityLabel={t('뒤로가기')}
             style={({ pressed }) => [styles.heroButton, styles.backButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
@@ -123,7 +125,7 @@ export default function CourseStartScreen() {
           <Pressable
             onPress={() => setIsGuideOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel="답사 방법 안내 열기"
+            accessibilityLabel={t('답사 방법 안내 열기')}
             style={({ pressed }) => [styles.heroButton, styles.guideButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="information-outline" size={22} color="#FFFFFF" />
@@ -140,12 +142,12 @@ export default function CourseStartScreen() {
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleRow}>
               <TitleIcon name="map" />
-              <Text style={styles.overviewTitle}>코스 소개</Text>
+              <Text style={styles.overviewTitle}>{t('코스 소개')}</Text>
             </View>
             <Pressable
               onPress={() => router.push('/course-edit')}
               accessibilityRole="button"
-              accessibilityLabel={isSaved ? '내 코스 편집' : '나만의 코스 만들기'}
+              accessibilityLabel={isSaved ? t('내 코스 편집') : t('나만의 코스 만들기')}
               style={({ pressed }) => [
                 styles.saveCourseButton,
                 isSaved && styles.saveCourseButtonActive,
@@ -158,7 +160,7 @@ export default function CourseStartScreen() {
                 color={isSaved ? THEME.onPrimary : THEME.primary}
               />
               <Text style={[styles.saveCourseText, isSaved && styles.saveCourseTextActive]}>
-                {isSaved ? '내 코스 편집' : '나만의 코스 만들기'}
+                {isSaved ? t('내 코스 편집') : t('나만의 코스 만들기')}
               </Text>
             </Pressable>
           </View>
@@ -201,11 +203,11 @@ export default function CourseStartScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>답사 설정</Text>
+              <Text style={styles.modalTitle}>{t('답사 설정')}</Text>
               <Pressable
                 onPress={() => setIsStartSettingsOpen(false)}
                 accessibilityRole="button"
-                accessibilityLabel="설정 닫기"
+                accessibilityLabel={t('설정 닫기')}
                 style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
               >
                 <Ionicons name="close" size={20} color={THEME.ink} />
@@ -213,11 +215,11 @@ export default function CourseStartScreen() {
             </View>
 
             <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>진행 방식</Text>
+              <Text style={styles.settingLabel}>{t('진행 방식')}</Text>
               <SegmentedControl
                 options={[
-                  { value: 'gps', label: 'GPS 실제' },
-                  { value: 'sim', label: '가상' },
+                  { value: 'gps', label: t('GPS 실제') },
+                  { value: 'sim', label: t('가상') },
                 ]}
                 value={locationMode}
                 onChange={setLocationMode}
@@ -225,15 +227,15 @@ export default function CourseStartScreen() {
             </View>
 
             <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>해설 종류</Text>
+              <Text style={styles.settingLabel}>{t('해설 종류')}</Text>
               <SegmentedControl
                 options={PERSONAS.map((item) => {
                   const disabled = !availablePersonas.includes(item);
                   return {
                     value: item,
-                    label: PERSONA_META[item].shortLabel,
+                    label: t(PERSONA_META[item].shortLabel),
                     disabled,
-                    disabledReason: disabled ? '준비 중' : undefined,
+                    disabledReason: disabled ? t('준비 중') : undefined,
                   };
                 })}
                 value={persona}
@@ -242,7 +244,7 @@ export default function CourseStartScreen() {
             </View>
 
             <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>해설 속도</Text>
+              <Text style={styles.settingLabel}>{t('해설 속도')}</Text>
               <SegmentedControl
                 options={SPEEDS.map((speed) => ({
                   value: String(speed),
@@ -256,11 +258,11 @@ export default function CourseStartScreen() {
             </View>
 
             <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>자동안내</Text>
+              <Text style={styles.settingLabel}>{t('자동안내')}</Text>
               <SegmentedControl
                 options={AUTO_OPTIONS.map((option) => ({
                   value: String(option.radius),
-                  label: option.label,
+                  label: t(option.label),
                 }))}
                 value={autoValue}
                 onChange={(value) => {
@@ -272,7 +274,7 @@ export default function CourseStartScreen() {
             </View>
 
             <Button
-              label="이 설정으로 탐방 시작"
+              label={t('이 설정으로 탐방 시작')}
               icon="play"
               variant="accent"
               onPress={() => {
@@ -293,20 +295,20 @@ export default function CourseStartScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>간단한 답사 방법</Text>
+              <Text style={styles.modalTitle}>{t('간단한 답사 방법')}</Text>
               <Pressable
                 onPress={() => setIsGuideOpen(false)}
                 accessibilityRole="button"
-                accessibilityLabel="안내 닫기"
+                accessibilityLabel={t('안내 닫기')}
                 style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
               >
                 <Ionicons name="close" size={20} color={THEME.ink} />
               </Pressable>
             </View>
             {[
-              '지도를 보며 다음 장소로 이동합니다.',
-              '스팟에 가까워지면 해설과 현장 포인트를 확인합니다.',
-              '카드를 위로 올리면 체크리스트와 현장 담벼락을 사용할 수 있습니다.',
+              t('지도를 보며 다음 장소로 이동합니다.'),
+              t('스팟에 가까워지면 해설과 현장 포인트를 확인합니다.'),
+              t('카드를 위로 올리면 체크리스트와 현장 담벼락을 사용할 수 있습니다.'),
             ].map((item, index) => (
               <View key={item} style={styles.guideRow}>
                 <View style={styles.guideNumber}>
@@ -322,7 +324,7 @@ export default function CourseStartScreen() {
       <View style={styles.actionBar}>
         <View style={styles.actionSecondary}>
           <Button
-            label={isPlayingIntro ? '안내 멈추기' : '코스 안내 듣기'}
+            label={isPlayingIntro ? t('안내 멈추기') : t('코스 안내 듣기')}
             icon={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'}
             variant="outline"
             onPress={() => speakHeritage(activeBundle.intro)}
@@ -330,7 +332,7 @@ export default function CourseStartScreen() {
         </View>
         <View style={styles.actionPrimary}>
           <Button
-            label="탐방 시작하기"
+            label={t('탐방 시작하기')}
             icon="play"
             variant="accent"
             onPress={() => setIsStartSettingsOpen(true)}

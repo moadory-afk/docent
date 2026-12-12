@@ -6,6 +6,7 @@ import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, S
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
+import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
@@ -18,6 +19,15 @@ const BOOKMARKS: { status: BookStatus; label: string; color: string }[] = [
   { status: 'planned', label: '예정', color: THEME.inkMuted },
   { status: 'completed', label: '완료', color: THEME.primary },
 ];
+
+// 스탬프 날짜 표기 로케일 — 선택 언어에 맞춘다.
+const DATE_LOCALES: Record<Language, string> = {
+  ko: 'ko-KR',
+  en: 'en-US',
+  ja: 'ja-JP',
+  zh: 'zh-CN',
+  fr: 'fr-FR',
+};
 
 // 스탬프 도장 사진: 160px 썸네일 프록시 경유, 실패 시 원본 재시도.
 function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
@@ -34,6 +44,7 @@ function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
 
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
+  const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
   // 글꼴 미리보기용 전체 폰트는 설정 탭을 열 때만 로드한다(첫 화면 속도).
   useEffect(() => {
@@ -107,15 +118,15 @@ export default function NotesAndSettingsScreen() {
   const formatStampDate = (value?: string) => {
     if (!value) return '—';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('ko-KR');
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(DATE_LOCALES[language]);
   };
 
   const statusMeta = (status: string, color: string) =>
     status === 'completed'
-      ? { label: '완료', color: resolveStampColor(color) }
+      ? { label: t('완료'), color: resolveStampColor(color) }
       : status === 'inProgress'
-        ? { label: '진행 중', color: THEME.accent }
-        : { label: '예정', color: THEME.inkMuted };
+        ? { label: t('진행 중'), color: THEME.accent }
+        : { label: t('예정'), color: THEME.inkMuted };
 
   const renderLeftPage = ({ bundle, total, done, status }: (typeof courseStatuses)[number]) => {
     const stamp = bundle.course.stamp;
@@ -125,12 +136,12 @@ export default function NotesAndSettingsScreen() {
     const progress = total > 0 ? Math.min(1, done / total) : 0;
     return (
       <View style={[styles.bookPage, styles.bookPageLeft, { height: bookHeight }]}>
-        <Text style={styles.bookKicker}>코스 기록</Text>
+        <Text style={styles.bookKicker}>{t('코스 기록')}</Text>
         <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
-        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || '코스 개요'}</Text>
+        <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || t('코스 개요')}</Text>
         <View style={styles.bookDivider} />
         <View style={styles.bookProgressHead}>
-          <Text style={styles.bookMeta}>답사 스팟</Text>
+          <Text style={styles.bookMeta}>{t('답사 스팟')}</Text>
           <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>
         </View>
         <View style={styles.bookProgressTrack}>
@@ -138,11 +149,11 @@ export default function NotesAndSettingsScreen() {
         </View>
         <View style={styles.bookDateRow}>
           <View style={styles.bookDateCol}>
-            <Text style={styles.bookMeta}>시작일</Text>
+            <Text style={styles.bookMeta}>{t('시작일')}</Text>
             <Text style={styles.bookDateValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text>
           </View>
           <View style={styles.bookDateCol}>
-            <Text style={styles.bookMeta}>완료일</Text>
+            <Text style={styles.bookMeta}>{t('완료일')}</Text>
             <Text style={styles.bookDateValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text>
           </View>
         </View>
@@ -160,7 +171,7 @@ export default function NotesAndSettingsScreen() {
     const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
     const content = (
       <>
-        <Text style={styles.bookKicker}>코스 스탬프</Text>
+        <Text style={styles.bookKicker}>{t('코스 스탬프')}</Text>
         <View style={[styles.bookStampRing, { borderColor: meta.color }]}>
           <View style={[styles.bookStampInnerRing, { borderColor: meta.color }]} />
           {stamp?.imageUrl ? (
@@ -170,9 +181,9 @@ export default function NotesAndSettingsScreen() {
           )}
         </View>
         <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
-        <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : '아직 스탬프가 없어요'}</Text>
+        <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : t('아직 스탬프가 없어요')}</Text>
         <View style={styles.bookOpenButton}>
-          <Text style={styles.bookOpenButtonText}>코스 보기</Text>
+          <Text style={styles.bookOpenButtonText}>{t('코스 보기')}</Text>
           <Ionicons name="arrow-forward" size={16} color={THEME.primary} />
         </View>
       </>
@@ -182,7 +193,7 @@ export default function NotesAndSettingsScreen() {
       <Pressable
         style={({ pressed }) => [styles.bookPage, styles.bookPageRight, { height: bookHeight }, pressed && styles.pressed]}
         onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}
-        accessibilityLabel={`${bundle.course.title} 코스 보기`}
+        accessibilityLabel={t('{title} 코스 보기', { title: bundle.course.title })}
       >
         {content}
       </Pressable>
@@ -318,15 +329,15 @@ export default function NotesAndSettingsScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.pageHeader}>
-        <PageTitle title="내 산책" icon="notebook" />
-        <Text style={styles.pageSubtitle}>걸어온 길과 남긴 스탬프를 모아 봅니다.</Text>
+        <PageTitle title={t('내 산책')} icon="notebook" />
+        <Text style={styles.pageSubtitle}>{t('걸어온 길과 남긴 스탬프를 모아 봅니다.')}</Text>
       </View>
 
       <SegmentedControl
         options={[
-          { value: 'stampbook', label: '스탬프북' },
-          { value: 'journal', label: '답사 기록' },
-          { value: 'manage', label: '설정' },
+          { value: 'stampbook', label: t('스탬프북') },
+          { value: 'journal', label: t('답사 기록') },
+          { value: 'manage', label: t('설정') },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -335,8 +346,8 @@ export default function NotesAndSettingsScreen() {
       {activeTab === 'stampbook' && (
         <>
           <View style={styles.bookHeader}>
-            <Text style={styles.bookTitle}>코스 스탬프북</Text>
-            <Text style={styles.bookHint}>왼쪽 책갈피로 진행 중·예정·완료를 오가거나, 페이지를 끌어 넘겨보세요.</Text>
+            <Text style={styles.bookTitle}>{t('코스 스탬프북')}</Text>
+            <Text style={styles.bookHint}>{t('왼쪽 책갈피로 진행 중·예정·완료를 오가거나, 페이지를 끌어 넘겨보세요.')}</Text>
           </View>
           {courseStatuses.length > 0 ? (
             <View style={styles.bookWrap}>
@@ -346,6 +357,9 @@ export default function NotesAndSettingsScreen() {
                   {BOOKMARKS.map((mark) => {
                     const count = statusCounts[mark.status];
                     const active = currentStatus === mark.status;
+                    const translatedLabel = t(mark.label);
+                    // 라틴 문자(영어·프랑스어)는 글자 분해 대신 책등처럼 회전해 세로로 읽는다.
+                    const latinLabel = language === 'en' || language === 'fr';
                     return (
                       <Pressable
                         key={mark.status}
@@ -353,7 +367,7 @@ export default function NotesAndSettingsScreen() {
                         disabled={count === 0}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active, disabled: count === 0 }}
-                        accessibilityLabel={`${mark.label} 코스 ${count}개${active ? ', 현재 보는 중' : '로 이동'}`}
+                        accessibilityLabel={t(active ? '{label} 코스 {count}개, 현재 보는 중' : '{label} 코스 {count}개로 이동', { label: translatedLabel, count })}
                         style={({ pressed }) => [
                           styles.bookmarkTab,
                           { backgroundColor: mark.color },
@@ -363,7 +377,15 @@ export default function NotesAndSettingsScreen() {
                         ]}
                       >
                         <View style={styles.bookmarkStitch} pointerEvents="none" />
-                        <Text style={styles.bookmarkLabel}>{mark.label.replace(' ', '').split('').join('\n')}</Text>
+                        {latinLabel ? (
+                          <View style={styles.bookmarkLabelVerticalWrap}>
+                            <Text style={[styles.bookmarkLabel, styles.bookmarkLabelRotated]} numberOfLines={1}>
+                              {translatedLabel}
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.bookmarkLabel}>{translatedLabel.replace(' ', '').split('').join('\n')}</Text>
+                        )}
                         <View style={styles.bookmarkCount}>
                           <Text style={[styles.bookmarkCountText, { color: mark.color }]}>{count}</Text>
                         </View>
@@ -397,13 +419,13 @@ export default function NotesAndSettingsScreen() {
                   onPress={() => startFlip(-1)}
                   disabled={bookPageIndex === 0 || !!flipping}
                   accessibilityRole="button"
-                  accessibilityLabel="이전 코스 페이지"
+                  accessibilityLabel={t('이전 코스 페이지')}
                 >
                   <Ionicons name="chevron-back" size={18} color={THEME.ink} />
                 </Pressable>
                 <View style={styles.bookIndicatorWrap}>
                   <Text style={styles.bookPageIndicator}>
-                    {currentStatus ? `${BOOKMARKS.find((mark) => mark.status === currentStatus)?.label} · ` : ''}
+                    {currentStatus ? `${t(BOOKMARKS.find((mark) => mark.status === currentStatus)?.label ?? '')} · ` : ''}
                     {visibleIndex + 1} / {courseStatuses.length}
                   </Text>
                   <View style={styles.bookIndicatorTrack}>
@@ -424,7 +446,7 @@ export default function NotesAndSettingsScreen() {
                   onPress={() => startFlip(1)}
                   disabled={bookPageIndex === courseStatuses.length - 1 || !!flipping}
                   accessibilityRole="button"
-                  accessibilityLabel="다음 코스 페이지"
+                  accessibilityLabel={t('다음 코스 페이지')}
                 >
                   <Ionicons name="chevron-forward" size={18} color={THEME.ink} />
                 </Pressable>
@@ -433,8 +455,8 @@ export default function NotesAndSettingsScreen() {
           ) : (
             <EmptyState
               icon="book-outline"
-              title="아직 펼칠 코스가 없어요"
-              message="등록된 코스가 생기면 이곳에 스탬프북으로 모입니다."
+              title={t('아직 펼칠 코스가 없어요')}
+              message={t('등록된 코스가 생기면 이곳에 스탬프북으로 모입니다.')}
             />
           )}
         </>
@@ -442,26 +464,26 @@ export default function NotesAndSettingsScreen() {
 
       {activeTab === 'journal' && (
         <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>답사 기록</Text>
+          <Text style={styles.cardHeading}>{t('답사 기록')}</Text>
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <Text style={styles.statValue}>{stampedList.length}</Text>
-              <Text style={styles.statLabel}>방문 스탬프</Text>
+              <Text style={styles.statLabel}>{t('방문 스탬프')}</Text>
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statValue}>{checkedCount}</Text>
-              <Text style={styles.statLabel}>감상 포인트</Text>
+              <Text style={styles.statLabel}>{t('감상 포인트')}</Text>
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statValue}>{notedList.length}</Text>
-              <Text style={styles.statLabel}>답사 메모</Text>
+              <Text style={styles.statLabel}>{t('답사 메모')}</Text>
             </View>
           </View>
           {stampedList.length === 0 && notedList.length === 0 ? (
             <EmptyState
               icon="leaf-outline"
-              title="아직 남긴 기록이 없어요"
-              message="코스를 걸으며 스탬프와 메모를 남겨 보세요."
+              title={t('아직 남긴 기록이 없어요')}
+              message={t('코스를 걸으며 스탬프와 메모를 남겨 보세요.')}
             />
           ) : (
             <View style={styles.journalList}>
@@ -472,7 +494,7 @@ export default function NotesAndSettingsScreen() {
                     key={item.id}
                     onPress={() => router.push(`/heritage/${item.id}`)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${item.name} 기록 보기`}
+                    accessibilityLabel={t('{name} 기록 보기', { name: item.name })}
                     style={({ pressed }) => [styles.journalItem, pressed && styles.pressed]}
                   >
                     <View style={styles.journalTop}>
@@ -496,9 +518,52 @@ export default function NotesAndSettingsScreen() {
       {activeTab === 'manage' && (
         <>
         <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>글꼴</Text>
+          <Text style={styles.cardHeading}>{t('언어')}</Text>
           <Text style={styles.helperText}>
-            앱 전체 제목과 본문에 적용됩니다. 고르면 화면이 새로고침돼요.
+            {t('앱 화면 문구의 언어를 바꿉니다. 해설 음성은 코스 데이터 언어를 따릅니다.')}
+          </Text>
+          {LANGUAGE_OPTIONS.map((option) => {
+            const selected = option.code === language;
+            return (
+              <Pressable
+                key={option.code}
+                onPress={() => {
+                  if (!selected) setLanguage(option.code);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={t(
+                  selected ? '언어 {label}, 현재 선택됨' : '언어 {label}',
+                  { label: option.label },
+                )}
+                style={({ pressed }) => [
+                  styles.fontOption,
+                  selected && styles.fontOptionSelected,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.fontOptionHead}>
+                  {/* 언어 이름은 번역하지 않고 그 언어의 표기 그대로 보여준다. */}
+                  <Text style={styles.languageOptionLabel}>{option.label}</Text>
+                  <View style={styles.languageOptionMeta}>
+                    {option.englishLabel !== option.label ? (
+                      <Text style={styles.languageOptionEnglish}>{option.englishLabel}</Text>
+                    ) : null}
+                    {selected ? (
+                      <View style={styles.fontCheck}>
+                        <Ionicons name="checkmark" size={14} color={THEME.onPrimary} />
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </Card>
+        <Card style={styles.cardGap}>
+          <Text style={styles.cardHeading}>{t('글꼴')}</Text>
+          <Text style={styles.helperText}>
+            {t('앱 전체 제목과 본문에 적용됩니다. 고르면 화면이 새로고침돼요.')}
           </Text>
           {FONT_OPTIONS.map((option) => {
             const selected = option.id === CURRENT_FONT.id;
@@ -510,7 +575,10 @@ export default function NotesAndSettingsScreen() {
                 }}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
-                accessibilityLabel={`글꼴 ${option.label}${selected ? ', 현재 선택됨' : ''}`}
+                accessibilityLabel={t(
+                  selected ? '글꼴 {label}, 현재 선택됨' : '글꼴 {label}',
+                  { label: t(option.label) },
+                )}
                 style={({ pressed }) => [
                   styles.fontOption,
                   selected && styles.fontOptionSelected,
@@ -519,7 +587,7 @@ export default function NotesAndSettingsScreen() {
               >
                 <View style={styles.fontOptionHead}>
                   <Text style={[styles.fontOptionLabel, { fontFamily: option.sans }]}>
-                    {option.label}
+                    {t(option.label)}
                   </Text>
                   {selected ? (
                     <View style={styles.fontCheck}>
@@ -539,27 +607,27 @@ export default function NotesAndSettingsScreen() {
                   천년 고찰의 돌계단 아래, 신라인의 시간을 천천히 걸어봅니다.
                 </Text>
                 <Text style={[styles.fontOptionDesc, { fontFamily: option.sans }]}>
-                  {option.description}
+                  {t(option.description)}
                 </Text>
               </Pressable>
             );
           })}
         </Card>
         <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>관리자</Text>
+          <Text style={styles.cardHeading}>{t('관리자')}</Text>
           <Text style={styles.helperText}>
-            코스 등록과 TTS 스튜디오는 관리자용입니다. 스튜디오는 비밀번호로 보호돼요.
+            {t('코스 등록과 TTS 스튜디오는 관리자용입니다. 스튜디오는 비밀번호로 보호돼요.')}
           </Text>
           <Pressable
             onPress={() => router.push('/admin/add-course')}
             accessibilityRole="button"
-            accessibilityLabel="새 답사 코스 등록 열기"
+            accessibilityLabel={t('새 답사 코스 등록 열기')}
             style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
           >
             <Ionicons name="add-circle-outline" size={20} color={THEME.primary} />
             <View style={styles.adminRowText}>
-              <Text style={styles.adminRowTitle}>새 답사 코스 등록</Text>
-              <Text style={styles.adminRowDesc}>앱 안에서 코스와 스팟을 등록합니다.</Text>
+              <Text style={styles.adminRowTitle}>{t('새 답사 코스 등록')}</Text>
+              <Text style={styles.adminRowDesc}>{t('앱 안에서 코스와 스팟을 등록합니다.')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
           </Pressable>
@@ -573,30 +641,30 @@ export default function NotesAndSettingsScreen() {
               }
             }}
             accessibilityRole="button"
-            accessibilityLabel="TTS 스튜디오 열기, 새 창"
+            accessibilityLabel={t('TTS 스튜디오 열기, 새 창')}
             style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
           >
             <Ionicons name="mic-outline" size={20} color={THEME.primary} />
             <View style={styles.adminRowText}>
-              <Text style={styles.adminRowTitle}>코스 빌더 · TTS 스튜디오</Text>
-              <Text style={styles.adminRowDesc}>어느 PC에서든 docent1.vercel.app/studio 로 접속할 수 있어요.</Text>
+              <Text style={styles.adminRowTitle}>{t('코스 빌더 · TTS 스튜디오')}</Text>
+              <Text style={styles.adminRowDesc}>{t('어느 PC에서든 docent1.vercel.app/studio 로 접속할 수 있어요.')}</Text>
             </View>
             <Ionicons name="open-outline" size={18} color={THEME.inkMuted} />
           </Pressable>
         </Card>
         <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>기록 관리</Text>
+          <Text style={styles.cardHeading}>{t('기록 관리')}</Text>
           <Text style={styles.helperText}>
-            이 기기에 저장된 스탬프, 체크, 답사 메모를 관리합니다.
+            {t('이 기기에 저장된 스탬프, 체크, 답사 메모를 관리합니다.')}
           </Text>
           <Pressable
             onPress={() => setResetVisible(true)}
             accessibilityRole="button"
-            accessibilityLabel="스탬프, 체크, 메모 초기화"
+            accessibilityLabel={t('스탬프, 체크, 메모 초기화')}
             style={({ pressed }) => [styles.resetBtn, pressed && styles.pressed]}
           >
             <Ionicons name="trash-outline" size={18} color={THEME.danger} />
-            <Text style={styles.resetBtnText}>스탬프 · 체크 · 메모 초기화</Text>
+            <Text style={styles.resetBtnText}>{t('스탬프 · 체크 · 메모 초기화')}</Text>
           </Pressable>
         </Card>
         </>
@@ -610,20 +678,19 @@ export default function NotesAndSettingsScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet} accessibilityRole="alert">
-            <Text style={styles.modalTitle}>답사 기록을 초기화할까요?</Text>
+            <Text style={styles.modalTitle}>{t('답사 기록을 초기화할까요?')}</Text>
             <Text style={styles.modalBody}>
-              저장된 스탬프, 체크리스트, 답사 메모가 모두 지워집니다. 지운 기록은
-              되돌릴 수 없어요.
+              {t('저장된 스탬프, 체크리스트, 답사 메모가 모두 지워집니다. 지운 기록은 되돌릴 수 없어요.')}
             </Text>
             <View style={styles.modalActions}>
               <Button
-                label="취소"
+                label={t('취소')}
                 variant="outline"
                 onPress={() => setResetVisible(false)}
                 style={styles.modalActionBtn}
               />
               <Button
-                label="초기화"
+                label={t('초기화')}
                 variant="danger"
                 onPress={confirmReset}
                 style={styles.modalActionBtn}
@@ -708,6 +775,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
     color: THEME.onPrimary,
+  },
+  // 라틴 문자 책갈피: 단어 단위 그대로 -90도 회전해 책등처럼 세로로 읽는다
+  bookmarkLabelVerticalWrap: {
+    height: 62,
+    width: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookmarkLabelRotated: {
+    width: 62,
+    flexShrink: 0,
+    fontSize: 11,
+    lineHeight: 14,
+    transform: [{ rotate: '-90deg' }],
   },
   bookmarkCount: {
     minWidth: 18,
@@ -1007,6 +1088,9 @@ const styles = StyleSheet.create({
   fontPreviewTitle: { fontSize: 20, lineHeight: 28, letterSpacing: -0.4, color: THEME.ink },
   fontPreviewBody: { ...TYPE.body, color: THEME.inkMuted },
   fontOptionDesc: { ...TYPE.caption, color: THEME.inkLight },
+  languageOptionLabel: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.ink },
+  languageOptionMeta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  languageOptionEnglish: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   adminRow: {
     flexDirection: 'row',
     alignItems: 'center',

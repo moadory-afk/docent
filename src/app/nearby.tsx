@@ -17,12 +17,14 @@ import { Card, Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
+import { useT } from '@/i18n';
 
 // 핸들(44) + 탭(48) 터치 타깃을 담는 접힌 높이
 const COLLAPSED_HEIGHT = 124;
 const EXPANDED_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
 
 export default function NearbyHeritageScreen() {
+  const t = useT();
   const {
     allCourses,
     currentCoords,
@@ -214,12 +216,12 @@ export default function NearbyHeritageScreen() {
             }
             style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="뒤로 가기"
+            accessibilityLabel={t('뒤로 가기')}
           >
             <Ionicons name="arrow-back" size={22} color={THEME.ink} />
           </Pressable>
           <View style={styles.headerTitleCol}>
-            <PageTitle title="지금 당신 곁에 문화유산" icon="gps" />
+            <PageTitle title={t('지금 당신 곁에 문화유산')} icon="gps" />
             <View style={styles.gpsRow}>
               <Ionicons
                 name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
@@ -230,12 +232,12 @@ export default function NearbyHeritageScreen() {
                 style={[styles.gpsText, gpsActive && styles.gpsTextActive]}
                 accessibilityLiveRegion="polite"
               >
-                {gpsLabel}
+                {t(gpsLabel)}
               </Text>
             </View>
           </View>
           <Chip
-            label={locationMode === 'gps' ? '가상 모드' : 'GPS 켜기'}
+            label={locationMode === 'gps' ? t('가상 모드') : t('GPS 켜기')}
             icon={locationMode === 'gps' ? 'footsteps-outline' : 'navigate-outline'}
             onPress={() =>
               setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
@@ -272,11 +274,15 @@ export default function NearbyHeritageScreen() {
             }}
             style={({ pressed }) => [styles.backAllBtn, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`전체 코스 보기, 현재 ${selectedBundle.course.title} 선택됨`}
+            accessibilityLabel={t('전체 코스 보기, 현재 {title} 선택됨', {
+              title: selectedBundle.course.title,
+            })}
           >
             <Ionicons name="arrow-back" size={16} color={THEME.onPrimary} />
             <Text style={styles.backAllText} numberOfLines={1}>
-              전체 코스 보기 · {selectedBundle.course.title}
+              {t('전체 코스 보기 · {title}', {
+                title: selectedBundle.course.title,
+              })}
             </Text>
           </Pressable>
         ) : null}
@@ -289,14 +295,14 @@ export default function NearbyHeritageScreen() {
             onPress={() => animateSheet(!expanded)}
             style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={expanded ? '주변 목록 접기' : '주변 목록 펼치기'}
+            accessibilityLabel={expanded ? t('주변 목록 접기') : t('주변 목록 펼치기')}
             accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
             <Text style={styles.swipeHint}>
               {expanded
-                ? '아래로 스와이프하여 지도 넓게 보기'
-                : '위로 스와이프하여 주변 코스 · 스팟 보기'}
+                ? t('아래로 스와이프하여 지도 넓게 보기')
+                : t('위로 스와이프하여 주변 코스 · 스팟 보기')}
             </Text>
           </Pressable>
 
@@ -312,7 +318,7 @@ export default function NearbyHeritageScreen() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
-              accessibilityLabel={`주변 코스 ${sortedCourses.length}개`}
+              accessibilityLabel={t('주변 코스 {n}개', { n: sortedCourses.length })}
               accessibilityState={{ selected: tab === 'courses' }}
             >
               <Text
@@ -321,7 +327,7 @@ export default function NearbyHeritageScreen() {
                   tab === 'courses' && styles.tabTextActive,
                 ]}
               >
-                주변 코스 ({sortedCourses.length})
+                {t('주변 코스 ({n})', { n: sortedCourses.length })}
               </Text>
             </Pressable>
             <Pressable
@@ -335,7 +341,7 @@ export default function NearbyHeritageScreen() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="tab"
-              accessibilityLabel={`주변 스팟 ${sortedSpots.length}개`}
+              accessibilityLabel={t('주변 스팟 {n}개', { n: sortedSpots.length })}
               accessibilityState={{ selected: tab === 'spots' }}
             >
               <Text
@@ -344,7 +350,7 @@ export default function NearbyHeritageScreen() {
                   tab === 'spots' && styles.tabTextActive,
                 ]}
               >
-                주변 스팟 ({sortedSpots.length})
+                {t('주변 스팟 ({n})', { n: sortedSpots.length })}
               </Text>
             </Pressable>
           </View>
@@ -364,13 +370,19 @@ export default function NearbyHeritageScreen() {
                     selectCourse(bundle.course.id);
                     router.push('/live');
                   }}
-                  accessibilityLabel={`${bundle.course.title}, ${formatDistance(distanceMeters)}, 눌러서 답사 시작`}
+                  accessibilityLabel={t('{title}, {distance}, 눌러서 답사 시작', {
+                    title: bundle.course.title,
+                    distance: formatDistance(distanceMeters),
+                  })}
                   style={styles.card}
                 >
                   <View style={styles.cardMain}>
                     <Text style={styles.cardTitle}>{bundle.course.title}</Text>
                     <Text style={styles.cardSub} numberOfLines={1}>
-                      {bundle.course.region} · 스팟 {bundle.stops.length}곳
+                      {t('{region} · 스팟 {n}곳', {
+                        region: t(bundle.course.region),
+                        n: bundle.stops.length,
+                      })}
                     </Text>
                   </View>
                   <View style={styles.distBadge}>
@@ -383,8 +395,8 @@ export default function NearbyHeritageScreen() {
             ) : (
               <EmptyState
                 icon="map-outline"
-                title="주변 코스 없음"
-                message="아직 등록된 답사 코스가 없습니다."
+                title={t('주변 코스 없음')}
+                message={t('아직 등록된 답사 코스가 없습니다.')}
               />
             )
           ) : sortedSpots.length > 0 ? (
@@ -393,7 +405,10 @@ export default function NearbyHeritageScreen() {
                 <Card
                   key={`${courseId}:${spot.id}`}
                   onPress={() => router.push(`/heritage/${spot.id}`)}
-                  accessibilityLabel={`${spot.name}, ${formatDistance(distanceMeters)}, 해설 보기`}
+                  accessibilityLabel={t('{name}, {distance}, 해설 보기', {
+                    name: spot.name,
+                    distance: formatDistance(distanceMeters),
+                  })}
                   style={styles.card}
                 >
                   <View style={styles.cardMain}>
@@ -413,8 +428,8 @@ export default function NearbyHeritageScreen() {
           ) : (
             <EmptyState
               icon="leaf-outline"
-              title="주변 스팟 없음"
-              message="아직 등록된 문화유산 스팟이 없습니다."
+              title={t('주변 스팟 없음')}
+              message={t('아직 등록된 문화유산 스팟이 없습니다.')}
             />
           )}
         </ScrollView>

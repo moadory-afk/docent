@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { DocentIcon, type IconName as DocentIconName } from '@/components/icons';
 import { optimizedImageUrl, type ImageWidth } from '@/utils/imageProxy';
+import { useT } from '@/i18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -421,6 +422,7 @@ export function BottomTabBar({
   onActivePress?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const onPress = (key: BottomTabKey) => {
     if (key === active) {
       onActivePress?.();
@@ -445,7 +447,7 @@ export function BottomTabBar({
             key={item.key}
             onPress={() => onPress(item.key)}
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
+            accessibilityLabel={t(item.label)}
             accessibilityState={{ selected: focused }}
             style={({ pressed }) => [styles.bottomTabItem, pressed && styles.pressed]}
           >
@@ -460,7 +462,7 @@ export function BottomTabBar({
               numberOfLines={1}
               style={[styles.bottomTabLabel, focused && styles.bottomTabLabelActive]}
             >
-              {item.label}
+              {t(item.label)}
             </Text>
           </Pressable>
         );

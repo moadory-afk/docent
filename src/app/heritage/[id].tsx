@@ -21,10 +21,12 @@ import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript } fro
 import { askHeritageDocent } from '@/services/geminiDocent';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
 import { formatDistance } from '@/utils/geo';
+import { useT } from '@/i18n';
 
 const SPEECH_RATES = [0.85, 1.0, 1.15, 1.3];
 
 export default function HeritageDetailScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { allCourses } = useDocent();
   const found = findHeritageAcrossCourses(id ?? '', allCourses);
@@ -34,9 +36,9 @@ export default function HeritageDetailScreen() {
       <View style={styles.notFound}>
         <EmptyState
           icon="compass-outline"
-          title="문화유산 정보를 찾을 수 없습니다"
-          message="주소가 바뀌었거나 코스에서 제외된 장소일 수 있어요."
-          actionLabel="돌아가기"
+          title={t('문화유산 정보를 찾을 수 없습니다')}
+          message={t('주소가 바뀌었거나 코스에서 제외된 장소일 수 있어요.')}
+          actionLabel={t('돌아가기')}
           onAction={() => router.back()}
         />
       </View>
@@ -59,6 +61,7 @@ function HeritageDetailContent({
   bundle: HeritageCourseBundle;
   heritage: HeritagePoint;
 }) {
+  const t = useT();
   const {
     persona,
     speechRate,
@@ -166,7 +169,7 @@ function HeritageDetailContent({
               <View style={styles.distRow}>
                 <Ionicons name="navigate-outline" size={14} color={THEME.primary} />
                 <Text style={styles.distText}>
-                  현재 위치에서 {formatDistance(dist)}
+                  {t('현재 위치에서 {distance}', { distance: formatDistance(dist) })}
                 </Text>
               </View>
             ) : null}
@@ -197,7 +200,7 @@ function HeritageDetailContent({
               onPress={() => claimStamp(heritage.id)}
               accessibilityRole="button"
               accessibilityLabel={
-                isStamped ? '현장 답사 스탬프 획득 완료' : '이 장소 답사 스탬프 찍기'
+                isStamped ? t('현장 답사 스탬프 획득 완료') : t('이 장소 답사 스탬프 찍기')
               }
               accessibilityState={{ selected: isStamped }}
               style={({ pressed }) => [
@@ -217,7 +220,7 @@ function HeritageDetailContent({
                   isStamped && styles.stampWideTextDone,
                 ]}
               >
-                {isStamped ? '현장 답사 스탬프 획득 완료' : '이 장소 답사 스탬프 찍기'}
+                {isStamped ? t('현장 답사 스탬프 획득 완료') : t('이 장소 답사 스탬프 찍기')}
               </Text>
             </Pressable>
           ) : null}
@@ -226,9 +229,9 @@ function HeritageDetailContent({
         {/* Docent Mode + Audio + Script */}
         <Card style={styles.cardGap}>
           <View>
-            <SectionTitle title="도슨트 해설" icon="tour" />
+            <SectionTitle title={t('도슨트 해설')} icon="tour" />
             <Text style={styles.personaDesc}>
-              {PERSONA_META[persona].label} · {PERSONA_META[persona].description}
+              {t(PERSONA_META[persona].label)} · {t(PERSONA_META[persona].description)}
             </Text>
           </View>
 
@@ -249,7 +252,7 @@ function HeritageDetailContent({
 
         {/* Checklist */}
         <Card style={styles.cardGap}>
-          <SectionTitle title="현장에서 놓치지 말 것" icon="eye" />
+          <SectionTitle title={t('현장에서 놓치지 말 것')} icon="eye" />
           <View style={styles.checkList}>
             {heritage.checklist.map((item) => {
               const checked = Boolean(checkedItems[`${heritage.id}:${item.id}`]);
@@ -287,7 +290,7 @@ function HeritageDetailContent({
 
         {/* Q&A */}
         <Card style={styles.cardGap}>
-          <SectionTitle title="도슨트에게 바로 질문하기" icon="chat" />
+          <SectionTitle title={t('도슨트에게 바로 질문하기')} icon="chat" />
 
           <View style={styles.faqChips}>
             {heritage.faqs.map((faq) => (
@@ -308,18 +311,18 @@ function HeritageDetailContent({
             <TextInput
               value={question}
               onChangeText={setQuestion}
-              placeholder="궁금한 점을 자유롭게 물어보세요"
+              placeholder={t('궁금한 점을 자유롭게 물어보세요')}
               placeholderTextColor={THEME.inkMuted}
               style={styles.askInput}
               onSubmitEditing={() => handleAsk()}
-              accessibilityLabel="도슨트에게 질문 입력"
+              accessibilityLabel={t('도슨트에게 질문 입력')}
               returnKeyType="send"
             />
             <Pressable
               onPress={() => handleAsk()}
               disabled={qaLoading || !question.trim()}
               accessibilityRole="button"
-              accessibilityLabel="질문 보내기"
+              accessibilityLabel={t('질문 보내기')}
               accessibilityState={{ disabled: qaLoading || !question.trim() }}
               style={({ pressed }) => [
                 styles.askBtn,
@@ -346,7 +349,7 @@ function HeritageDetailContent({
                   color={THEME.inkMuted}
                 />
                 <Text style={styles.replyMeta}>
-                  {qaReply.source === 'gemini' ? '도슨트 답변' : '현장 안내 답변'}
+                  {qaReply.source === 'gemini' ? t('도슨트 답변') : t('현장 안내 답변')}
                 </Text>
               </View>
             </View>
@@ -357,20 +360,20 @@ function HeritageDetailContent({
         <View style={styles.noteCard}>
           <View style={styles.noteHeader}>
             <Ionicons name="create-outline" size={18} color={THEME.accent} />
-            <Text style={styles.noteTitle}>내 한 줄 답사 메모</Text>
+            <Text style={styles.noteTitle}>{t('내 한 줄 답사 메모')}</Text>
           </View>
           <TextInput
             value={noteDraft}
             onChangeText={setNoteDraft}
-            placeholder="현장에서 느낀 점이나 기억하고 싶은 장면을 적어 보세요"
+            placeholder={t('현장에서 느낀 점이나 기억하고 싶은 장면을 적어 보세요')}
             placeholderTextColor={THEME.inkMuted}
             multiline
             numberOfLines={3}
             style={styles.noteInput}
-            accessibilityLabel="답사 메모 입력"
+            accessibilityLabel={t('답사 메모 입력')}
           />
           <Button
-            label={noteSavedFeedback ? '메모가 저장되었습니다' : '답사 메모 저장'}
+            label={noteSavedFeedback ? t('메모가 저장되었습니다') : t('답사 메모 저장')}
             icon={noteSavedFeedback ? 'checkmark' : undefined}
             variant="outline"
             onPress={handleSaveNote}
@@ -380,7 +383,7 @@ function HeritageDetailContent({
         {/* Walking Interlude */}
         {heritage.walkingInterlude ? (
           <Card style={styles.cardGap}>
-            <SectionTitle title="다음 장소로 걸어가며 듣는 이야기" icon="stroll" />
+            <SectionTitle title={t('다음 장소로 걸어가며 듣는 이야기')} icon="stroll" />
             <View style={styles.scriptBlock}>
               <Text style={styles.walkInterludeTitle}>
                 {heritage.walkingInterlude.title}
@@ -392,12 +395,14 @@ function HeritageDetailContent({
             <Button
               label={
                 isWalkLoading
-                  ? '이동 이야기 준비 중'
+                  ? t('이동 이야기 준비 중')
                   : isWalkSpeaking
-                    ? '이동 이야기 멈추기'
+                    ? t('이동 이야기 멈추기')
                     : heritage.walkingInterlude.durationLabel
-                      ? `걸어가며 듣기 (${heritage.walkingInterlude.durationLabel})`
-                      : '걸어가며 듣기'
+                      ? t('걸어가며 듣기 ({duration})', {
+                          duration: heritage.walkingInterlude.durationLabel,
+                        })
+                      : t('걸어가며 듣기')
               }
               icon={isWalkSpeaking ? 'stop' : 'walk'}
               variant="solid"
@@ -411,11 +416,11 @@ function HeritageDetailContent({
           <Pressable
             onPress={() => router.replace(`/heritage/${nextItem.id}`)}
             accessibilityRole="button"
-            accessibilityLabel={`다음 답사 동선 ${nextItem.order}. ${nextItem.name}`}
+            accessibilityLabel={t('다음 답사 동선 {order}. {name}', { order: nextItem.order, name: nextItem.name })}
             style={({ pressed }) => [styles.nextStopCard, pressed && styles.pressed]}
           >
             <View style={styles.nextStopCol}>
-              <Text style={styles.nextStopLabel}>다음 답사 동선</Text>
+              <Text style={styles.nextStopLabel}>{t('다음 답사 동선')}</Text>
               <Text style={styles.nextStopTitle}>
                 {nextItem.order}. {nextItem.name}
               </Text>

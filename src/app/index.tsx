@@ -16,6 +16,7 @@ import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, 
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
+import { useT } from '@/i18n';
 
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -100,6 +101,7 @@ const THEME_TILES = [
 ];
 
 export default function MainHomeScreen() {
+  const t = useT();
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -230,7 +232,7 @@ export default function MainHomeScreen() {
           {/* 머리글 */}
           <View style={styles.topHeader}>
             <PageTitle title="나길동" icon="home" />
-            <Text style={styles.brandSub}>나의 길동무 · 문화유산 답사 도슨트</Text>
+            <Text style={styles.brandSub}>{t('나의 길동무 · 문화유산 답사 도슨트')}</Text>
           </View>
 
           {allCourses.length === 0 && remoteCoursesError ? (
@@ -244,11 +246,11 @@ export default function MainHomeScreen() {
               </View>
               <View style={styles.dataErrorBody}>
                 <Text style={styles.dataErrorTitle}>
-                  답사 코스를 불러오지 못했습니다
+                  {t('답사 코스를 불러오지 못했습니다')}
                 </Text>
                 <Text style={styles.dataErrorMessage}>{remoteCoursesError}</Text>
                 <Button
-                  label={cloudSyncing ? '확인 중' : '다시 확인'}
+                  label={cloudSyncing ? t('확인 중') : t('다시 확인')}
                   icon="refresh"
                   disabled={cloudSyncing}
                   onPress={() => void syncCloudNow()}
@@ -262,7 +264,7 @@ export default function MainHomeScreen() {
           <View style={styles.heroSection}>
             {recommended.length === 0 ? (
               <View style={styles.heroSkeleton}>
-                <Text style={styles.heroSkeletonText}>코스를 불러오는 중…</Text>
+                <Text style={styles.heroSkeletonText}>{t('코스를 불러오는 중…')}</Text>
               </View>
             ) : (
             <View style={styles.carouselFrameWrap}>
@@ -308,7 +310,7 @@ export default function MainHomeScreen() {
                       onPress={() => handleOpenCourse(c.id)}
                       onPressIn={pauseHero}
                       accessibilityRole="button"
-                      accessibilityLabel={`${c.title} 코스 열기`}
+                      accessibilityLabel={t('{title} 코스 열기', { title: c.title })}
                       style={({ pressed }) => [
                         styles.featuredCard,
                         pressed && styles.pressed,
@@ -325,7 +327,7 @@ export default function MainHomeScreen() {
                               color={THEME.onAccent}
                             />
                             <Text style={styles.popularBadgeText}>
-                              {badgeLabel}
+                              {t(badgeLabel)}
                             </Text>
                           </View>
                           <View style={styles.featuredBottom}>
@@ -336,8 +338,10 @@ export default function MainHomeScreen() {
                               style={styles.featuredMeta}
                               numberOfLines={1}
                             >
-                              {c.region || '대한민국'} · 약{' '}
-                              {c.totalWalkMinutes || 60}분
+                              {t(c.region || '대한민국')} ·{' '}
+                              {t('약 {minutes}분', {
+                                minutes: c.totalWalkMinutes || 60,
+                              })}
                             </Text>
                           </View>
                         </View>
@@ -354,7 +358,7 @@ export default function MainHomeScreen() {
                     disabled={activeSlide === 0}
                     hitSlop={4}
                     accessibilityRole="button"
-                    accessibilityLabel="이전 추천 코스"
+                    accessibilityLabel={t('이전 추천 코스')}
                     accessibilityState={{ disabled: activeSlide === 0 }}
                     style={({ pressed }) => [
                       styles.sideArrowBtn,
@@ -375,7 +379,7 @@ export default function MainHomeScreen() {
                     disabled={activeSlide >= recommended.length - 1}
                     hitSlop={4}
                     accessibilityRole="button"
-                    accessibilityLabel="다음 추천 코스"
+                    accessibilityLabel={t('다음 추천 코스')}
                     accessibilityState={{
                       disabled: activeSlide >= recommended.length - 1,
                     }}
@@ -417,14 +421,14 @@ export default function MainHomeScreen() {
           <View style={styles.section}>
             <View style={styles.sectionPad}>
               <SectionTitle
-                title="코스 찾기"
+                title={t('코스 찾기')}
                 icon="route"
                 right={
                   <SegmentedControl
                     compact
                     options={[
-                      { value: 'region', label: '지역별' },
-                      { value: 'theme', label: '테마별' },
+                      { value: 'region', label: t('지역별') },
+                      { value: 'theme', label: t('테마별') },
                     ]}
                     value={browseMode}
                     onChange={setBrowseMode}
@@ -441,14 +445,14 @@ export default function MainHomeScreen() {
               <Pressable
                 onPress={() => router.push('/nearby')}
                 accessibilityRole="button"
-                accessibilityLabel="지금 여기, 가까운 문화유산 찾기"
+                accessibilityLabel={t('지금 여기, 가까운 문화유산 찾기')}
                 style={({ pressed }) => [
                   styles.nearbyTile,
                   pressed && styles.pressed,
                 ]}
               >
                 <Ionicons name="navigate-outline" size={24} color={THEME.onPrimary} />
-                <Text style={styles.nearbyTileLabel}>지금 여기</Text>
+                <Text style={styles.nearbyTileLabel}>{t('지금 여기')}</Text>
               </Pressable>
 
               {tiles.map((tile) => (
@@ -464,7 +468,7 @@ export default function MainHomeScreen() {
                     })
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`${tile.label} 코스 보기`}
+                  accessibilityLabel={t('{label} 코스 보기', { label: t(tile.label) })}
                   style={({ pressed }) => [
                     styles.regionTile,
                     pressed && styles.pressed,
@@ -473,7 +477,7 @@ export default function MainHomeScreen() {
                   <CoverImage source={tile.image} />
                   <PhotoScrim height="58%" />
                   <View style={styles.regionLabelWrap}>
-                    <Text style={styles.regionLabel}>{tile.label}</Text>
+                    <Text style={styles.regionLabel}>{t(tile.label)}</Text>
                   </View>
                 </Pressable>
               ))}
@@ -483,13 +487,22 @@ export default function MainHomeScreen() {
           {/* 내 답사 현황 */}
           <View style={styles.section}>
             <View style={styles.sectionPad}>
-              <SectionTitle title="내 답사 현황" icon="notebook" />
+              <SectionTitle title={t('내 답사 현황')} icon="notebook" />
             </View>
             {hasActiveCourse ? (
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityRole="button"
-                accessibilityLabel={`${courseCompleted ? '완주한' : '진행 중인'} 코스 ${activeBundle.course.title}, 스팟 ${activeStampedCount}/${activeStops.length}, 이어하기`}
+                accessibilityLabel={t(
+                  courseCompleted
+                    ? '완주한 코스 {title}, 스팟 {done}/{total}, 이어하기'
+                    : '진행 중인 코스 {title}, 스팟 {done}/{total}, 이어하기',
+                  {
+                    title: activeBundle.course.title,
+                    done: activeStampedCount,
+                    total: activeStops.length,
+                  }
+                )}
                 style={({ pressed }) => [
                   styles.statusCard,
                   pressed && styles.pressed,
@@ -508,7 +521,7 @@ export default function MainHomeScreen() {
                 </View>
                 <View style={styles.statusBody}>
                   <Text style={styles.resumeLabel}>
-                    {courseCompleted ? '완주한 코스' : '진행 중인 코스'}
+                    {courseCompleted ? t('완주한 코스') : t('진행 중인 코스')}
                   </Text>
                   <Text style={styles.resumeTitle} numberOfLines={1}>
                     {activeBundle.course.title}
@@ -521,14 +534,17 @@ export default function MainHomeScreen() {
                     />
                     <Text style={styles.nextSpotText} numberOfLines={1}>
                       {nextSpot
-                        ? `다음: ${nextSpot.name}${nextSpotDistance ? ` · ${nextSpotDistance}` : ''}`
-                        : '모든 스팟을 둘러봤어요'}
+                        ? `${t('다음: {name}', { name: nextSpot.name })}${nextSpotDistance ? ` · ${nextSpotDistance}` : ''}`
+                        : t('모든 스팟을 둘러봤어요')}
                     </Text>
                   </View>
                   <View
                     style={styles.stampRow}
                     accessibilityRole="progressbar"
-                    accessibilityLabel={`스팟 ${activeStampedCount}/${activeStops.length}`}
+                    accessibilityLabel={t('스팟 {done}/{total}', {
+                      done: activeStampedCount,
+                      total: activeStops.length,
+                    })}
                   >
                     <View style={styles.stampDots}>
                       {activeStops.map((stop) => (
@@ -544,7 +560,10 @@ export default function MainHomeScreen() {
                       ))}
                     </View>
                     <Text style={styles.stampCount}>
-                      스팟 {activeStampedCount}/{activeStops.length}
+                      {t('스팟 {done}/{total}', {
+                        done: activeStampedCount,
+                        total: activeStops.length,
+                      })}
                     </Text>
                   </View>
                 </View>
@@ -558,7 +577,7 @@ export default function MainHomeScreen() {
               <Pressable
                 onPress={() => router.push('/explore')}
                 accessibilityRole="button"
-                accessibilityLabel="답사 코스 고르기"
+                accessibilityLabel={t('답사 코스 고르기')}
                 style={({ pressed }) => [
                   styles.statusCard,
                   styles.statusEmptyCard,
@@ -575,11 +594,11 @@ export default function MainHomeScreen() {
                 <View style={styles.statusBody}>
                   <Text style={styles.resumeTitle} numberOfLines={1}>
                     {remoteCoursesError
-                      ? '아직 고른 코스가 없어요'
-                      : '코스를 불러오는 중…'}
+                      ? t('아직 고른 코스가 없어요')
+                      : t('코스를 불러오는 중…')}
                   </Text>
                   <Text style={styles.nextSpotText} numberOfLines={2}>
-                    마음에 드는 코스를 골라 첫 답사를 시작해 보세요
+                    {t('마음에 드는 코스를 골라 첫 답사를 시작해 보세요')}
                   </Text>
                 </View>
                 <Ionicons
@@ -595,7 +614,7 @@ export default function MainHomeScreen() {
           {photoSpots.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionPad}>
-                <SectionTitle title="눈여겨볼 풍경" icon="landscape" />
+                <SectionTitle title={t('눈여겨볼 풍경')} icon="landscape" />
               </View>
               <View style={styles.photoSpotWrap}>
               <ScrollView
@@ -622,7 +641,7 @@ export default function MainHomeScreen() {
                       onPress={() => router.push(`/heritage/${spot.id}`)}
                       onPressIn={pausePhotoSpots}
                       accessibilityRole="button"
-                      accessibilityLabel={`${spot.name} 자세히 보기`}
+                      accessibilityLabel={t('{name} 자세히 보기', { name: spot.name })}
                       style={({ pressed }) => [
                         styles.photoSpotCard,
                         pressed && styles.pressed,
@@ -643,11 +662,11 @@ export default function MainHomeScreen() {
                             color={THEME.onAccent}
                           />
                           <Text style={styles.photoSpotLabel}>
-                            {
+                            {t(
                               PHOTO_SPOT_LABELS[
                                 index % PHOTO_SPOT_LABELS.length
                               ]
-                            }
+                            )}
                           </Text>
                         </View>
                         <View style={styles.photoSpotOverlay}>

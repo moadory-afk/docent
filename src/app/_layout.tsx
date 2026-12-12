@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CURRENT_FONT, FONT, THEME } from '@/constants/theme';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
+import { LanguageProvider, useT } from '@/i18n';
 
 function useWebFonts() {
   useEffect(() => {
@@ -57,6 +58,15 @@ function useWebFonts() {
 
 export default function RootLayout() {
   useWebFonts();
+  return (
+    <LanguageProvider>
+      <RootContent />
+    </LanguageProvider>
+  );
+}
+
+function RootContent() {
+  const t = useT();
   const content = (
     <SafeAreaProvider>
       <DocentProvider>
@@ -76,15 +86,15 @@ export default function RootLayout() {
           <Stack.Screen
             name="nearby"
             options={{
-              title: '지금 당신 곁에 문화유산',
-              headerBackTitle: '뒤로',
+              title: t('지금 당신 곁에 문화유산'),
+              headerBackTitle: t('뒤로'),
             }}
           />
           <Stack.Screen
             name="heritage/[id]"
             options={{
               title: '나길동',
-              headerBackTitle: '뒤로',
+              headerBackTitle: t('뒤로'),
             }}
           />
           <Stack.Screen name="admin/add-course" options={{ headerShown: false }} />
