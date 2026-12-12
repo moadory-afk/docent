@@ -12,7 +12,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { AudioEqualizer, StaggerCard } from '@/components/BouncyMotion';
-import { Chip, EmptyState, SegmentedControl } from '@/components/ui';
+import { Chip, EmptyState, SealMark, SegmentedControl } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
@@ -296,7 +296,7 @@ export default function ExploreCoursesScreen() {
         {/* 머리글 */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
-            <View style={styles.sealMark} />
+            <SealMark char="답" size={22} />
             <Text style={styles.headerTitle}>답사 코스 고르기</Text>
           </View>
           <Text style={styles.headerSub}>
@@ -679,12 +679,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
-  },
-  sealMark: {
-    width: 10,
-    height: 10,
-    borderRadius: RADIUS.sm,
-    backgroundColor: THEME.accent,
   },
   headerTitle: {
     ...TYPE.display,

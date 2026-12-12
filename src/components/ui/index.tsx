@@ -139,6 +139,32 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+/**
+ * 낙관(도장) 마크. 테라코타 바탕에 흰 글자 한 자, 살짝 기울여 찍은 느낌.
+ * 글자는 보통 제목 첫 글자를 쓴다.
+ */
+export function SealMark({ char, size = 20 }: { char: string; size?: number }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.sealMark,
+        { width: size, height: size, borderRadius: Math.round(size * 0.24) },
+      ]}
+    >
+      <Text
+        style={[
+          styles.sealMarkChar,
+          { fontSize: Math.round(size * 0.6), lineHeight: Math.round(size * 0.72) },
+        ]}
+      >
+        {char.slice(0, 1)}
+      </Text>
+    </View>
+  );
+}
+
 /** 명조 제목 + 낙관 마크 섹션 헤더. */
 export function SectionTitle({
   title,
@@ -151,7 +177,7 @@ export function SectionTitle({
 }) {
   return (
     <View style={styles.sectionRow}>
-      <View style={styles.sealMark} />
+      <SealMark char={title} />
       <Text style={styles.sectionTitle}>{title}</Text>
       {actionLabel ? (
         <Pressable
@@ -348,10 +374,24 @@ const styles = StyleSheet.create({
     marginBottom: SPACE.md,
   },
   sealMark: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
     backgroundColor: THEME.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '-2deg' }],
+    borderWidth: 1,
+    borderColor: 'rgba(255,253,248,0.35)',
+    shadowColor: THEME.accent,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  sealMarkChar: {
+    color: '#FFFDF8',
+    fontFamily: FONT.serif,
+    fontWeight: '800',
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   sectionTitle: {
     ...TYPE.heading,

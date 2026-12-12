@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, St
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, Card, EmptyState, SegmentedControl } from '@/components/ui';
+import { Button, Card, EmptyState, SealMark, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 export default function NotesAndSettingsScreen() {
@@ -257,7 +257,7 @@ export default function NotesAndSettingsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.pageHeader}>
         <View style={styles.titleRow}>
-          <View style={styles.sealMark} />
+          <SealMark char="내" size={22} />
           <Text style={styles.pageTitle}>내 산책</Text>
         </View>
         <Text style={styles.pageSubtitle}>걸어온 길과 남긴 스탬프를 모아 봅니다.</Text>
@@ -522,7 +522,6 @@ const styles = StyleSheet.create({
   content: { padding: SPACE.lg, gap: SPACE.lg, paddingBottom: SPACE.xxl },
   pageHeader: { gap: SPACE.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  sealMark: { width: 12, height: 12, borderRadius: RADIUS.sm, backgroundColor: THEME.accent },
   pageTitle: { ...TYPE.display, fontFamily: FONT.serif, color: THEME.ink },
   pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   cardGap: { gap: SPACE.md },

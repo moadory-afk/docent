@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, CoverImage, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, SealMark, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -217,7 +217,7 @@ export default function MainHomeScreen() {
           {/* 머리글 */}
           <View style={styles.topHeader}>
             <View style={styles.brandRow}>
-              <View style={styles.sealMark} />
+              <SealMark char="문" size={22} />
               <Text style={styles.brandTitle}>문화유산 도슨트</Text>
             </View>
             <Text style={styles.brandSub}>걸으며 기록하는 답사 노트</Text>
@@ -722,12 +722,6 @@ const styles = StyleSheet.create({
     gap: SPACE.xs,
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  sealMark: {
-    width: 10,
-    height: 10,
-    borderRadius: RADIUS.sm,
-    backgroundColor: THEME.accent,
-  },
   brandTitle: {
     ...TYPE.display,
     fontFamily: FONT.serif,
