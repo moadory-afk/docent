@@ -319,7 +319,7 @@ export function HeritageMap({
           const isStamped = Boolean(stamps[item.id]);
           const badgeSize = Math.min(
             30,
-            Math.max(22, Math.round(sealSizes.spot * 0.3))
+            Math.max(16, Math.round(sealSizes.spot * 0.3))
           );
           const badgeFont = Math.round(badgeSize * 0.6);
           return (

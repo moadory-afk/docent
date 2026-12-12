@@ -675,7 +675,7 @@ export function HeritageMap({
       const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
       const spotSize = sealSizes.spot;
       const spotWrap = spotSize + 16;
-      const badgeSize = Math.min(30, Math.max(22, Math.round(spotSize * 0.3)));
+      const badgeSize = Math.min(30, Math.max(16, Math.round(spotSize * 0.3)));
       const badgeFont = Math.round(badgeSize * 0.6);
       const orderBadge = `<div style="position:absolute;right:-7px;bottom:-7px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
       const stampedBadge = isStamped

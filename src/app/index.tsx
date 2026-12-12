@@ -485,7 +485,7 @@ export default function MainHomeScreen() {
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityRole="button"
-                accessibilityLabel={`${courseCompleted ? '완주한' : '진행 중인'} 코스 ${activeBundle.course.title}, 스탬프 ${activeStampedCount}/${activeStops.length}, 이어하기`}
+                accessibilityLabel={`${courseCompleted ? '완주한' : '진행 중인'} 코스 ${activeBundle.course.title}, 스팟 ${activeStampedCount}/${activeStops.length}, 이어하기`}
                 style={({ pressed }) => [
                   styles.statusCard,
                   pressed && styles.pressed,
@@ -523,7 +523,7 @@ export default function MainHomeScreen() {
                   <View
                     style={styles.stampRow}
                     accessibilityRole="progressbar"
-                    accessibilityLabel={`스탬프 ${activeStampedCount}/${activeStops.length}`}
+                    accessibilityLabel={`스팟 ${activeStampedCount}/${activeStops.length}`}
                   >
                     <View style={styles.stampDots}>
                       {activeStops.map((stop) => (
@@ -539,7 +539,7 @@ export default function MainHomeScreen() {
                       ))}
                     </View>
                     <Text style={styles.stampCount}>
-                      스탬프 {activeStampedCount}/{activeStops.length}
+                      스팟 {activeStampedCount}/{activeStops.length}
                     </Text>
                   </View>
                 </View>
@@ -948,6 +948,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
+    flex: 1,
+    textAlign: 'right',
   },
   photoSpotScroll: { paddingHorizontal: SPACE.lg, gap: PHOTO_GAP },
   photoSpotCard: {
