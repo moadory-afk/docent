@@ -79,11 +79,14 @@ export function PlayButton({
   loading,
   onPress,
   accessibilityLabel,
+  size = 48,
 }: {
   playing?: boolean;
   loading?: boolean;
   onPress?: (event: any) => void;
   accessibilityLabel: string;
+  /** 원형 지름. 스팟명 옆에서는 글자 크기와 같은 높이로 줄여 쓴다. */
+  size?: number;
 }) {
   const [bars] = useState(() => [
     new Animated.Value(0.45),
@@ -137,11 +140,14 @@ export function PlayButton({
   return (
     <Pressable
       onPress={onPress}
+      // 작게 표시해도 터치 영역은 hitSlop으로 확보한다
+      hitSlop={Math.max(0, Math.round((44 - size) / 2))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ busy: !!loading, selected: !!playing }}
       style={({ pressed }) => [
         styles.playBtn,
+        { width: size, height: size },
         active && styles.playBtnActive,
         pressed && styles.pressed,
       ]}
@@ -171,17 +177,24 @@ export function PlayButton({
       {loading ? (
         <ActivityIndicator size="small" color={THEME.onAccent} />
       ) : playing ? (
-        <View style={styles.equalizer}>
+        <View style={[styles.equalizer, { height: Math.round(size * 0.38) }]}>
           {bars.map((bar, i) => (
             <Animated.View
               key={i}
-              style={[styles.equalizerBar, { transform: [{ scaleY: bar }] }]}
+              style={[
+                styles.equalizerBar,
+                {
+                  height: Math.round(size * 0.38),
+                  width: Math.max(2, size * 0.07),
+                  transform: [{ scaleY: bar }],
+                },
+              ]}
             />
           ))}
         </View>
       ) : (
         <View style={styles.playIconOffset}>
-          <DocentIcon name="play" size={22} color={THEME.onPrimary} filled />
+          <DocentIcon name="play" size={Math.round(size * 0.46)} color={THEME.onPrimary} filled />
         </View>
       )}
     </Pressable>
@@ -550,7 +563,7 @@ export function CoverImage({
 }
 
 /** 사진 위 텍스트용 하단 그라데이션 스크림. 부모는 position relative 필요. */
-export function PhotoScrim({ height = '62%' }: { height?: number | `${number}%` }) {
+export function PhotoScrim({ height = '62%', opacity = 1 }: { height?: number | `${number}%`; opacity?: number }) {
   if (Platform.OS === 'web') {
     return (
       <View
@@ -559,6 +572,7 @@ export function PhotoScrim({ height = '62%' }: { height?: number | `${number}%` 
           styles.scrim,
           { height },
           {
+            opacity,
             // RN 웹 전용 CSS 그라데이션
             backgroundImage:
               'linear-gradient(to bottom, rgba(24,28,24,0) 0%, rgba(24,28,24,0.35) 55%, rgba(24,28,24,0.62) 100%)',
@@ -570,7 +584,7 @@ export function PhotoScrim({ height = '62%' }: { height?: number | `${number}%` 
   return (
     <View
       pointerEvents="none"
-      style={[styles.scrim, { height, backgroundColor: THEME.scrim }]}
+      style={[styles.scrim, { height, opacity, backgroundColor: THEME.scrim }]}
     />
   );
 }

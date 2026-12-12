@@ -47,6 +47,21 @@ const FALLBACK_IMG =
 
 const SPEED_OPTIONS = [0.8, 1.0, 1.2, 1.5];
 
+// 포켓 사진: 로딩 실패 시 폴백 이미지로 교체해 빈/흰 화면이 남지 않게 한다.
+function PocketCoverImage({ uri }: { uri: string }) {
+  // uri가 바뀌면 부모의 key로 다시 마운트돼 초기값이 갱신된다
+  const [src, setSrc] = useState(uri);
+  return (
+    <CoverImage
+      source={{ uri: src }}
+      style={{ backgroundColor: THEME.primary }}
+      onError={() => {
+        if (src !== FALLBACK_IMG) setSrc(FALLBACK_IMG);
+      }}
+    />
+  );
+}
+
 export default function LiveDocentScreen() {
   const {
     activeBundle,
@@ -94,6 +109,8 @@ export default function LiveDocentScreen() {
   // 애니메이션 세대 번호. 취소된 옛 애니메이션 콜백이 새 이동을 덮어
   // 오프셋을 밀린 채 남기는 경합을 막는다.
   const pocketAnimTokenRef = useRef(0);
+  // 애니메이션 콜백이 유실돼도 잠금이 풀리도록 하는 안전장치 타이머
+  const pocketWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
   const windowWidth = useWindowDimensions().width;
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
@@ -163,13 +180,40 @@ export default function LiveDocentScreen() {
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
 
-  // 버튼/모드 전환 등으로 스팟이 바뀌면 캐러셀 오프셋을 확실히 0으로.
-  // 밀린 오프셋이 남으면 첫 스팟 등에서 빈 화면이 보인다.
-  useEffect(() => {
-    if (!pocketAnimatingRef.current) {
-      pocketSwipeX.setValue(0);
+  // 캐러셀 애니메이션 취소 + 오프셋 0 강제. 스와이프 외 이동과
+  // 스팟/모드 변경은 항상 이 경로를 거쳐 밀린 오프셋이 남지 않게 한다.
+  const cancelPocketAnimation = React.useCallback(() => {
+    pocketAnimTokenRef.current += 1;
+    if (pocketWatchdogRef.current) {
+      clearTimeout(pocketWatchdogRef.current);
+      pocketWatchdogRef.current = null;
     }
-  }, [focusHeritage.id, pocketMode, pocketSwipeX]);
+    pocketSwipeX.stopAnimation();
+    pocketSwipeX.setValue(0);
+    pocketAnimatingRef.current = false;
+  }, [pocketSwipeX]);
+
+  // 콜백 유실 대비: 일정 시간 안에 끝나지 않은 애니메이션은 강제 복구.
+  // (콜백이 안 오면 pocketAnimatingRef가 true로 남아 이후 스와이프가
+  // 전부 막히고, 밀린 오프셋 위치에서 화면이 멈춘 것처럼 보인다)
+  const armPocketWatchdog = React.useCallback(
+    (token: number) => {
+      if (pocketWatchdogRef.current) clearTimeout(pocketWatchdogRef.current);
+      pocketWatchdogRef.current = setTimeout(() => {
+        if (token === pocketAnimTokenRef.current && pocketAnimatingRef.current) {
+          cancelPocketAnimation();
+        }
+      }, 700);
+    },
+    [cancelPocketAnimation]
+  );
+
+  // 스팟/모드가 바뀌면 진행 중 애니메이션까지 취소하고 오프셋을 0으로.
+  // 애니메이션 중에 외부 요인(GPS 최근접 변경, 버튼, 모드 전환)으로
+  // 스팟이 바뀌면 옛 애니메이션이 새 화면을 밀어낼 수 있다.
+  useEffect(() => {
+    cancelPocketAnimation();
+  }, [focusHeritage.id, pocketMode, cancelPocketAnimation]);
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
@@ -206,15 +250,6 @@ export default function LiveDocentScreen() {
     : '없음';
   const nextSpotName = nextStop ? nextStop.name : '없음';
 
-  // 포켓 캐러셀 애니메이션 취소 + 오프셋 0 강제. 버튼·모드 전환 등
-  // 스와이프 외 이동은 항상 이 경로를 거쳐 밀린 오프셋이 남지 않게 한다.
-  const cancelPocketAnimation = React.useCallback(() => {
-    pocketAnimTokenRef.current += 1;
-    pocketSwipeX.stopAnimation();
-    pocketSwipeX.setValue(0);
-    pocketAnimatingRef.current = false;
-  }, [pocketSwipeX]);
-
   // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
   const goToStop = React.useCallback(
     (index: number) => {
@@ -239,6 +274,10 @@ export default function LiveDocentScreen() {
           !pocketAnimatingRef.current &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        // 새 제스처 시작 시 이전 스프링/타이머를 정리해 경합을 없앤다
+        onPanResponderGrant: () => {
+          cancelPocketAnimation();
+        },
         // 캐러셀: 손가락을 따라 트랙이 실시간으로 움직이고, 이전/다음
         // 사진이 옆에 붙어 함께 보인다. 경계(첫/마지막)에서는 저항감만 준다.
         onPanResponderMove: (_, gesture) => {
@@ -258,26 +297,35 @@ export default function LiveDocentScreen() {
             (Math.abs(gesture.dx) > 60 || Math.abs(gesture.vx) > 0.45) &&
             (isNext ? !!nextStop : !!prevStop);
           if (!committed) {
+            const springToken = ++pocketAnimTokenRef.current;
             Animated.spring(pocketSwipeX, {
               toValue: 0,
-              useNativeDriver: true,
+              useNativeDriver: false,
               tension: 90,
               friction: 12,
-            }).start();
+            }).start(() => {
+              if (springToken !== pocketAnimTokenRef.current) return;
+              pocketSwipeX.setValue(0);
+              pocketAnimatingRef.current = false;
+            });
             return;
           }
-          const baseIndex = currentStopIdx >= 0 ? currentStopIdx : simStopIndex;
+          // 기준은 화면에 보이는 스팟(currentStopIdx, 출발점=-1)으로 통일.
+          // simStopIndex와 섞으면 GPS 모드에서 엉뚱한 스팟으로 튄다.
+          const baseIndex = currentStopIdx;
           const nextIndex = isNext
             ? Math.min(activeStops.length - 1, baseIndex + 1)
             : Math.max(-1, baseIndex - 1);
           pocketAnimatingRef.current = true;
           const token = ++pocketAnimTokenRef.current;
+          armPocketWatchdog(token);
           // 인접 페이지가 화면을 다 채우는 지점까지 밀고, 그 자리에서
           // 현재 스팟을 교체한 뒤 오프셋을 0으로 되돌리면 이음새가 없다.
           Animated.timing(pocketSwipeX, {
             toValue: isNext ? -width : width,
             duration: 200,
-            useNativeDriver: true,
+            // 웹에서 native driver 값과 setValue가 어긋나지 않게 JS 드라이버 사용
+            useNativeDriver: false,
           }).start(({ finished }) => {
             // 취소된 옛 애니메이션 콜백은 무시한다. 버튼 이동 등으로
             // 이미 정리된 오프셋/인덱스를 다시 덮으면 빈 화면이 된다.
@@ -291,28 +339,28 @@ export default function LiveDocentScreen() {
         },
         onPanResponderTerminate: () => {
           const token = ++pocketAnimTokenRef.current;
-          pocketAnimatingRef.current = false;
           Animated.spring(pocketSwipeX, {
             toValue: 0,
-            useNativeDriver: true,
+            useNativeDriver: false,
             tension: 90,
             friction: 12,
-          }).start(({ finished }) => {
-            if (finished && token === pocketAnimTokenRef.current) {
-              pocketSwipeX.setValue(0);
-            }
+          }).start(() => {
+            if (token !== pocketAnimTokenRef.current) return;
+            pocketSwipeX.setValue(0);
+            pocketAnimatingRef.current = false;
           });
         },
       }),
     [
       activeStops.length,
       currentStopIdx,
-      simStopIndex,
       setSimStopIndex,
       pocketSwipeX,
       pocketWidth,
       prevStop,
       nextStop,
+      cancelPocketAnimation,
+      armPocketWatchdog,
     ]
   );
 
@@ -458,7 +506,10 @@ export default function LiveDocentScreen() {
         ) : pocketMode ? (
           <View
             style={styles.pocketGestureArea}
-            onLayout={(e) => setPocketWidth(e.nativeEvent.layout.width)}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0) setPocketWidth(w);
+            }}
             {...pocketPanResponder.panHandlers}
           >
             {/* 캐러셀 트랙: 이전 | 현재 | 다음 페이지를 붙여 두고
@@ -497,12 +548,11 @@ export default function LiveDocentScreen() {
                     key={`${pageIdx}-${page.id}`}
                     style={[styles.pocketBg, { width: pocketWidth }]}
                   >
-                    <CoverImage
-                      source={{
-                        uri: page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
-                      }}
+                    <PocketCoverImage
+                      key={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
+                      uri={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
                     />
-                    <PhotoScrim height="58%" />
+                    <PhotoScrim height="36%" opacity={0.45} />
                     <View style={styles.pocketInfo}>
                       <Text style={styles.pocketSpotSub}>
                         {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
@@ -520,14 +570,13 @@ export default function LiveDocentScreen() {
                         </Text>
                         {pageIdx === 1 ? (
                           <PlayButton
+                            size={TYPE.display.fontSize}
                             playing={isSpeaking}
                             loading={isAudioLoading}
                             onPress={() => speakHeritage(focusHeritage)}
                             accessibilityLabel={playLabel}
                           />
-                        ) : (
-                          <View style={styles.spotPlaySpacer} />
-                        )}
+                        ) : null}
                       </View>
                     </View>
                   </View>
@@ -553,6 +602,7 @@ export default function LiveDocentScreen() {
                 {focusHeritage.name}
               </Text>
               <PlayButton
+                size={TYPE.heading.fontSize}
                 playing={isSpeaking}
                 loading={isAudioLoading}
                 onPress={() => speakHeritage(focusHeritage)}
@@ -1165,12 +1215,18 @@ const styles = StyleSheet.create({
     zIndex: 500,
     overflow: 'hidden',
     backgroundColor: THEME.primary,
-  },
+    // 웹에서 브라우저 뒤로가기/스크롤 제스처가 스와이프를 가로채
+    // 제스처가 중간에 끊기는 것을 막는다
+    touchAction: 'none',
+    userSelect: 'none',
+  } as any,
   pocketTrack: {
     flex: 1,
+    height: '100%',
     flexDirection: 'row',
   },
   pocketBg: {
+    height: '100%',
     flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
@@ -1192,55 +1248,74 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.xl,
     paddingBottom: SPACE.xl,
     gap: SPACE.sm,
+    alignItems: 'flex-start',
   },
   pocketSpotSub: {
     ...TYPE.record,
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
-    opacity: 0.9,
+    opacity: 0.92,
+    textAlign: 'left',
+    textShadowColor: 'rgba(24,28,24,0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   pocketSpotTitle: {
     ...TYPE.display,
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
+    textAlign: 'left',
+    textShadowColor: 'rgba(24,28,24,0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 8,
   },
-  // 스팟명 + 바로 오른쪽 재생 버튼 (지도 카드·포켓 공용)
+  // 스팟명 바로 뒤에 붙는 재생 버튼 (지도·포켓 공용, 전체 좌측 정렬)
   spotTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.md,
+    justifyContent: 'flex-start',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    gap: SPACE.sm,
   },
   spotTitleText: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
   },
-  // 포켓 인접 페이지: 재생 버튼 폭만큼 비워 스와이프 중 제목 폭이 흔들리지 않게
-  spotPlaySpacer: { width: 48, height: 48 },
-  // 지도 모드 스팟 카드: 지도 아래쪽 종이 카드에 포켓과 같은 정보 구성
+  // 지도 모드 스팟 표시: 배경은 거의 투명하게 해 지도가 잘 보이게 하고
+  // 글자 그림자로만 가독성을 유지한다
   mapSpotCard: {
     position: 'absolute',
     left: SPACE.md,
-    right: SPACE.md,
     bottom: SPACE.md,
+    maxWidth: '88%',
     zIndex: 600,
-    backgroundColor: THEME.card,
+    backgroundColor: 'rgba(255,253,248,0.14)',
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: 'rgba(231,223,206,0.30)',
     borderRadius: RADIUS.lg,
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
     gap: SPACE.xs,
-    ...SHADOW.floating,
+    alignItems: 'flex-start',
   },
   mapSpotSub: {
     ...TYPE.record,
     fontFamily: FONT.sans,
-    color: THEME.inkMuted,
+    color: THEME.ink,
+    textAlign: 'left',
+    textShadowColor: 'rgba(250,246,238,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   mapSpotTitle: {
     ...TYPE.heading,
     fontFamily: FONT.serif,
     color: THEME.ink,
+    textAlign: 'left',
+    textShadowColor: 'rgba(250,246,238,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   menuBackdrop: {
     position: 'absolute',
