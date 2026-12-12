@@ -118,7 +118,10 @@ export function SegmentedControl<T extends string>({
   compact?: boolean;
 }) {
   return (
-    <View style={styles.segment} accessibilityRole="tablist">
+    <View
+      style={[styles.segment, compact && styles.segmentCompact]}
+      accessibilityRole="tablist"
+    >
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -136,6 +139,7 @@ export function SegmentedControl<T extends string>({
             ]}
           >
             <Text
+              numberOfLines={1}
               style={[styles.segmentLabel, active && styles.segmentLabelActive]}
             >
               {o.label}
@@ -266,8 +270,8 @@ export function BottomTabBar({
       style={[
         styles.bottomTabBar,
         {
-          height: 68 + Math.max(0, insets.bottom - 12),
-          paddingBottom: Math.max(insets.bottom, 12),
+          height: 56 + Math.max(0, insets.bottom - 6),
+          paddingBottom: Math.max(insets.bottom, 6),
         },
       ]}
     >
@@ -472,9 +476,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SPACE.md,
   },
-  segmentItemCompact: { flex: 0, minHeight: 36, paddingHorizontal: SPACE.md },
+  // compact 토글은 제목 줄에서 눌려 줄어들면 라벨이 한 자씩 꺾이므로 너비를 고정한다
+  segmentCompact: { flexShrink: 0 },
+  segmentItemCompact: {
+    flex: 0,
+    flexShrink: 0,
+    minHeight: 36,
+    paddingHorizontal: SPACE.md,
+  },
   segmentItemActive: { backgroundColor: THEME.primary, ...SHADOW.card },
-  segmentLabel: { ...TYPE.body, fontWeight: '600', color: THEME.inkMuted, fontFamily: FONT.sans },
+  segmentLabel: {
+    ...TYPE.body,
+    fontWeight: '600',
+    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+    flexShrink: 0,
+  },
   segmentLabelActive: { color: THEME.onPrimary },
   sectionRow: {
     flexDirection: 'row',
@@ -496,7 +513,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.card,
     borderTopWidth: 1,
     borderTopColor: THEME.border,
-    paddingTop: SPACE.sm,
+    paddingTop: 4,
   },
   bottomTabItem: {
     flex: 1,
