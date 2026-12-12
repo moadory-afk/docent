@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- 변형: 종이 크림 바탕 + 지붕선 + 테라코타 해 -->
+  <rect width="1024" height="1024" fill="#FAF6EE"/>
+  <circle cx="716" cy="300" r="86" fill="#9E472A"/>
+  <path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/>
+  <path d="M212 640 H812" stroke="#2E4739" stroke-width="42" stroke-linecap="round"/>
+  <path d="M300 640 V832 H724 V640" fill="none" stroke="#2E4739" stroke-width="42" stroke-linejoin="round"/>
+  <rect x="472" y="700" width="80" height="132" rx="18" fill="#9E472A"/>
+</svg>

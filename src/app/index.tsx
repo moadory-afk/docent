@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { DocentIcon } from '@/components/icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Button, CoverImage, PhotoScrim, SealMark, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
@@ -674,7 +675,7 @@ export default function MainHomeScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="home" size={23} color={THEME.primary} />
+          <DocentIcon name="home" size={24} filled color={THEME.primary} />
           <Text style={[styles.bottomTabLabel, styles.bottomTabLabelActive]}>
             홈
           </Text>
@@ -689,7 +690,7 @@ export default function MainHomeScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="compass-outline" size={23} color={THEME.inkLight} />
+          <DocentIcon name="tour" size={24} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>투어 플레이</Text>
         </Pressable>
         <Pressable
@@ -702,7 +703,7 @@ export default function MainHomeScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="map-outline" size={22} color={THEME.inkLight} />
+          <DocentIcon name="route" size={24} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>답사 코스</Text>
         </Pressable>
         <Pressable
@@ -715,7 +716,7 @@ export default function MainHomeScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="journal-outline" size={22} color={THEME.inkLight} />
+          <DocentIcon name="notebook" size={24} color={THEME.inkLight} />
           <Text style={styles.bottomTabLabel}>내 산책</Text>
         </Pressable>
       </View>

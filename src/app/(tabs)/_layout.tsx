@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { DocentIcon, type IconName } from '@/components/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, THEME, TYPE } from '@/constants/theme';
 
@@ -10,13 +10,12 @@ type TabKey = 'home' | 'live' | 'course' | 'notes';
 const TAB_ITEMS: {
   key: TabKey;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconFocused: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
 }[] = [
-  { key: 'home', label: '홈', icon: 'home-outline', iconFocused: 'home' },
-  { key: 'live', label: '투어 플레이', icon: 'compass-outline', iconFocused: 'compass' },
-  { key: 'course', label: '답사 코스', icon: 'map-outline', iconFocused: 'map' },
-  { key: 'notes', label: '내 산책', icon: 'journal-outline', iconFocused: 'journal' },
+  { key: 'home', label: '홈', icon: 'home' },
+  { key: 'live', label: '투어 플레이', icon: 'tour' },
+  { key: 'course', label: '답사 코스', icon: 'route' },
+  { key: 'notes', label: '내 산책', icon: 'notebook' },
 ];
 
 /**
@@ -56,9 +55,10 @@ function FieldNoteTabBar({ state }: any) {
             accessibilityState={{ selected: focused }}
             style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
           >
-            <Ionicons
-              name={focused ? item.iconFocused : item.icon}
-              size={23}
+            <DocentIcon
+              name={item.icon}
+              size={24}
+              filled={focused}
               color={focused ? THEME.primary : THEME.inkLight}
             />
             <Text
@@ -94,7 +94,7 @@ export default function TabLayout() {
             style={{ paddingLeft: 14, paddingRight: 6, paddingVertical: 6 }}
             accessibilityLabel="메인 홈으로"
           >
-            <Ionicons name="home-outline" size={21} color={THEME.primary} />
+            <DocentIcon name="home" size={22} color={THEME.primary} />
           </Pressable>
         ),
       }}
