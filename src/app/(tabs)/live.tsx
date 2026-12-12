@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
+  Easing,
+  Image,
   PanResponder,
   Platform,
   Pressable,
@@ -31,6 +33,7 @@ import {
 import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/courses';
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
+import { optimizedImageUrl } from '@/utils/imageProxy';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -47,13 +50,19 @@ const FALLBACK_IMG =
 
 const SPEED_OPTIONS = [0.8, 1.0, 1.2, 1.5];
 
+// 포켓 사진 너비. 화면 폭(최대 440px)의 약 2배인 800이면 충분하고,
+// 1080보다 픽셀이 45% 적어 프록시 변환·전송·디코딩이 모두 빠르다.
+// 인접 스팟 프리로드도 같은 URL을 써야 캐시가 맞는다.
+const POCKET_IMAGE_WIDTH = 800;
+
 // 포켓 사진: 로딩 실패 시 폴백 이미지로 교체해 빈/흰 화면이 남지 않게 한다.
-function PocketCoverImage({ uri }: { uri: string }) {
+// memo로 감싸 부모 리렌더(위치 갱신 등) 때 이미지 요소가 다시 그려지지 않게 한다.
+const PocketCoverImage = React.memo(function PocketCoverImage({ uri }: { uri: string }) {
   // uri가 바뀌면 부모의 key로 다시 마운트돼 초기값이 갱신된다
   const [src, setSrc] = useState(uri);
   return (
     <CoverImage
-      width={1080}
+      width={POCKET_IMAGE_WIDTH}
       source={{ uri: src }}
       style={{ backgroundColor: THEME.primary }}
       onError={() => {
@@ -61,7 +70,7 @@ function PocketCoverImage({ uri }: { uri: string }) {
       }}
     />
   );
-}
+});
 
 function LiveDocentScreenInner() {
   const {
@@ -112,10 +121,20 @@ function LiveDocentScreenInner() {
       void ensureCourseDetail(activeBundle.course.id);
     }
   }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
-  // 포켓 스와이프 드래그 오프셋. 애니메이션 값/콜백/잠금을 쓰지 않고
-  // React 상태 하나로만 관리한다. 제스처가 끝나면 무조건 0으로 돌아가므로
-  // 오프셋이 밀린 채 남거나 스와이프가 잠기는 상태가 구조적으로 없다.
-  const [pocketDragX, setPocketDragX] = useState(0);
+  // 포켓 스와이프 드래그 오프셋. React 상태로 두면 손가락이 움직일 때마다
+  // 화면 전체(지도·시트·메뉴 포함)가 리렌더돼 전환이 끊긴다.
+  // Animated.Value로 transform만 갱신해 드래그 중 리렌더를 없앤다.
+  const [pocketDrag] = useState(() => new Animated.Value(0));
+  const pocketDragValueRef = useRef(0);
+  // 스냅 애니메이션 진행/무효화 토큰. 완료 콜백이 유실돼도 워치독이
+  // 커밋과 잠금 해제를 보장하므로 오프셋이 밀린 채 남지 않는다.
+  const pocketSnapTokenRef = useRef(0);
+  const pocketAnimatingRef = useRef(false);
+  const pocketSnapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 커밋 후 새 인덱스가 렌더되기 전에 오프셋을 0으로 되돌리면 옛 페이지가
+  // 한 프레임 번쩍인다. 기대 인덱스가 렌더된 뒤(layout effect) 되돌린다.
+  const pocketPendingResetRef = useRef<number | null>(null);
+  const pocketGrantDxRef = useRef(0);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
   const windowWidth = useWindowDimensions().width;
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
@@ -185,8 +204,6 @@ function LiveDocentScreenInner() {
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
 
-  // 드래그 오프셋은 제스처 종료/취소와 버튼 이동에서 항상 0으로 돌아간다.
-  // 현재 스팟은 인덱스 상태만으로 렌더되므로 어떤 경로로 바뀌어도 표시된다.
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
@@ -223,55 +240,235 @@ function LiveDocentScreenInner() {
     : '없음';
   const nextSpotName = nextStop ? nextStop.name : '없음';
 
+  // 포켓 스냅: 손을 뗀 지점에서 목표(다음/이전 페이지 또는 제자리)까지
+  // 짧게 애니메이션한 뒤 인덱스를 커밋한다. 예전에는 오프셋을 즉시 0으로
+  // 되돌리고 인덱스만 바꿔, 남은 거리만큼 사진이 순간 이동해 끊겨 보였다.
+  const cancelPocketSnap = React.useCallback(() => {
+    pocketSnapTokenRef.current += 1;
+    pocketAnimatingRef.current = false;
+    pocketPendingResetRef.current = null;
+    if (pocketSnapTimerRef.current) {
+      clearTimeout(pocketSnapTimerRef.current);
+      pocketSnapTimerRef.current = null;
+    }
+    pocketDrag.stopAnimation();
+    pocketDrag.setValue(0);
+    pocketDragValueRef.current = 0;
+  }, [pocketDrag]);
+
+  const settlePocket = React.useCallback(
+    (targetOffset: number, commitIndex: number | null, velocity = 0) => {
+      const token = ++pocketSnapTokenRef.current;
+      if (pocketSnapTimerRef.current) clearTimeout(pocketSnapTimerRef.current);
+      pocketAnimatingRef.current = true;
+      const distance = Math.abs(targetOffset - pocketDragValueRef.current);
+      // 남은 거리에 비례하되 160~300ms로 제한해 답답하지 않게 한다.
+      const duration = Math.max(
+        160,
+        Math.min(300, Math.round(140 + distance * 0.45 - Math.abs(velocity) * 40))
+      );
+      let finished = false;
+      const finish = () => {
+        if (finished || pocketSnapTokenRef.current !== token) return;
+        finished = true;
+        pocketAnimatingRef.current = false;
+        if (pocketSnapTimerRef.current) {
+          clearTimeout(pocketSnapTimerRef.current);
+          pocketSnapTimerRef.current = null;
+        }
+        if (commitIndex === null) {
+          pocketDrag.setValue(0);
+          pocketDragValueRef.current = 0;
+          return;
+        }
+        // 오프셋은 ±한 페이지에 둔 채 인덱스만 바꾼다. 새 페이지가 같은
+        // 자리에 렌더된 뒤 아래 layout effect가 오프셋을 0으로 되돌린다.
+        pocketPendingResetRef.current = commitIndex;
+        setSimStopIndex(commitIndex);
+        // 인덱스가 기대와 다르게 렌더되는 예외 상황에서도 오프셋이
+        // 밀린 채 남지 않도록 워치독으로 강제 복원한다.
+        pocketSnapTimerRef.current = setTimeout(() => {
+          if (pocketPendingResetRef.current === commitIndex) {
+            pocketPendingResetRef.current = null;
+            pocketDrag.setValue(0);
+            pocketDragValueRef.current = 0;
+          }
+        }, 160);
+      };
+      Animated.timing(pocketDrag, {
+        toValue: targetOffset,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished: done }) => {
+        pocketDragValueRef.current = targetOffset;
+        if (done) finish();
+      });
+      // 완료 콜백이 유실돼도 커밋·잠금 해제가 보장된다.
+      pocketSnapTimerRef.current = setTimeout(finish, duration + 200);
+    },
+    [pocketDrag, setSimStopIndex]
+  );
+
+  // 커밋된 인덱스가 렌더되면(페인트 전) 오프셋을 0으로 되돌린다.
+  useLayoutEffect(() => {
+    if (
+      pocketPendingResetRef.current !== null &&
+      pocketPendingResetRef.current === currentStopIdx
+    ) {
+      pocketPendingResetRef.current = null;
+      pocketDrag.setValue(0);
+      pocketDragValueRef.current = 0;
+    }
+  }, [currentStopIdx, pocketDrag]);
+
+  // 모드를 떠나거나 코스가 바뀌면 진행 중 스냅을 취소하고 제자리로.
+  useEffect(() => {
+    if (!pocketMode) cancelPocketSnap();
+  }, [pocketMode, cancelPocketSnap]);
+  useEffect(() => {
+    cancelPocketSnap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCourse.id]);
+
+  // 인접 스팟 사진 프리로드: 현재±1은 이미 렌더돼 로딩 중이므로,
+  // 현재 사진과 경쟁하지 않게 잠시 뒤 ±2를 미리 받아 둔다. 연속으로
+  // 넘길 때 다음 사진이 이미 캐시에 있어 빈 화면 없이 바로 뜬다.
+  const pocketPrefetchedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const targets: (string | undefined)[] = [];
+    if (pocketMode) {
+      for (const idx of [currentStopIdx - 2, currentStopIdx + 2]) {
+        const stop = idx === -1 ? activeIntro : activeStops[idx];
+        if (stop) targets.push(stop.imageUrl || activeCourse.coverImageUrl);
+      }
+    } else if (mode === 'map') {
+      // 포켓 진입 시 첫 사진이 바로 뜨도록 지도 모드에서 미리 받아 둔다.
+      targets.push(
+        focusHeritage.imageUrl || activeCourse.coverImageUrl,
+        nextStop?.imageUrl || activeCourse.coverImageUrl
+      );
+    }
+    const urls = targets
+      .filter((u): u is string => !!u)
+      .map((u) => optimizedImageUrl(u, POCKET_IMAGE_WIDTH))
+      .filter((u) => !pocketPrefetchedRef.current.has(u));
+    if (urls.length === 0) return;
+    const timer = setTimeout(() => {
+      urls.forEach((u) => {
+        pocketPrefetchedRef.current.add(u);
+        void Image.prefetch(u).catch(() => {
+          pocketPrefetchedRef.current.delete(u);
+        });
+      });
+    }, pocketMode ? 350 : 800);
+    return () => clearTimeout(timer);
+  }, [
+    pocketMode,
+    mode,
+    currentStopIdx,
+    activeStops,
+    activeIntro,
+    activeCourse.coverImageUrl,
+    focusHeritage.imageUrl,
+    nextStop,
+  ]);
+
   // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
+  // 포켓 모드에서 인접 스팟으로 갈 때는 스와이프와 같은 스냅으로 넘긴다.
   const goToStop = React.useCallback(
     (index: number) => {
-      setPocketDragX(0);
-      setSimStopIndex(Math.max(-1, Math.min(activeStops.length - 1, index)));
+      const clamped = Math.max(-1, Math.min(activeStops.length - 1, index));
+      if (pocketMode && Math.abs(clamped - currentStopIdx) === 1) {
+        if (pocketAnimatingRef.current) return;
+        settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
+        return;
+      }
+      cancelPocketSnap();
+      setSimStopIndex(clamped);
     },
-    [activeStops.length, setSimStopIndex]
+    [
+      activeStops.length,
+      setSimStopIndex,
+      pocketMode,
+      currentStopIdx,
+      pocketWidth,
+      settlePocket,
+      cancelPocketSnap,
+    ]
   );
 
   const pocketPanResponder = useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs -- 핸들러 안에서만 ref를 읽는다
       PanResponder.create({
         // GPS 모드에서도 첫 스와이프부터 동작한다. 스와이프로 스팟을
         // 옮기면 setSimStopIndex가 sim 모드로 전환한다.
+        // 스냅 애니메이션 중에는 새 제스처를 받지 않는다(최대 300ms).
         onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+          !pocketAnimatingRef.current &&
+          Math.abs(gesture.dx) > 8 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        onPanResponderGrant: () => {
-          setPocketDragX(0);
+          !pocketAnimatingRef.current &&
+          Math.abs(gesture.dx) > 8 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderGrant: (_, gesture) => {
+          // 캡처 시점까지의 이동량을 기준으로 삼아 페이지가 튀지 않게 한다.
+          pocketGrantDxRef.current = gesture.dx;
         },
         // 드래그 중 미리보기: 현재 페이지와 인접 페이지가 함께 움직인다.
+        // Animated.Value만 갱신하므로 React 리렌더가 일어나지 않는다.
         // 경계에서는 저항감만 주고, 오프셋은 한 페이지 폭 안으로 제한한다.
         onPanResponderMove: (_, gesture) => {
+          const dx = gesture.dx - pocketGrantDxRef.current;
           const atBoundary =
-            (gesture.dx < 0 && !nextStop) || (gesture.dx > 0 && !prevStop);
+            (dx < 0 && !nextStop) || (dx > 0 && !prevStop);
           const limit = Math.max(280, pocketWidth);
-          const dx = atBoundary ? gesture.dx * 0.35 : gesture.dx;
-          setPocketDragX(Math.max(-limit, Math.min(limit, dx)));
+          const eased = atBoundary ? dx * 0.35 : dx;
+          const value = Math.max(-limit, Math.min(limit, eased));
+          pocketDragValueRef.current = value;
+          pocketDrag.setValue(value);
         },
-        // 종료 시점에 인덱스만 바꾸고 오프셋은 같은 렌더에서 0으로.
-        // 애니메이션 완료 콜백에 의존하지 않으므로 멈출 수 없다.
+        // 손을 떼면 남은 거리를 스냅 애니메이션으로 마저 넘긴다.
         onPanResponderRelease: (_, gesture) => {
-          const isNext = gesture.dx < 0;
+          const dx = gesture.dx - pocketGrantDxRef.current;
+          const isNext = dx < 0;
           const committed =
-            (Math.abs(gesture.dx) > 60 || Math.abs(gesture.vx) > 0.45) &&
+            (Math.abs(dx) > 60 || Math.abs(gesture.vx) > 0.45) &&
             (isNext ? !!nextStop : !!prevStop);
-          setPocketDragX(0);
-          if (!committed) return;
+          if (!committed) {
+            settlePocket(0, null, gesture.vx);
+            return;
+          }
           const nextIndex = isNext
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
-          setSimStopIndex(nextIndex);
+          settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
         onPanResponderTerminate: () => {
-          setPocketDragX(0);
+          settlePocket(0, null);
         },
       }),
-    [activeStops.length, currentStopIdx, setSimStopIndex, pocketWidth, prevStop, nextStop]
+    [
+      activeStops.length,
+      currentStopIdx,
+      pocketWidth,
+      prevStop,
+      nextStop,
+      pocketDrag,
+      settlePocket,
+    ]
+  );
+
+  // 페이지별 translateX 노드: 드래그 값 + 페이지 위치. 렌더마다 새로
+  // 만들지 않고 너비가 바뀔 때만 다시 만든다.
+  const pocketPageTransforms = useMemo(
+    () =>
+      [-pocketWidth, 0, pocketWidth].map((base) => ({
+        transform: [{ translateX: Animated.add(pocketDrag, base) }],
+      })),
+    [pocketDrag, pocketWidth]
   );
 
   // 재생 상태: speakHeritage는 재생 중 다시 누르면 정지하는 토글이다.
@@ -418,47 +615,42 @@ function LiveDocentScreenInner() {
             style={styles.pocketGestureArea}
             onLayout={(e) => {
               const w = e.nativeEvent.layout.width;
-              if (w > 0) setPocketWidth(w);
+              // 같은 너비면 상태 갱신을 건너뛰어 불필요한 리렌더를 막는다.
+              if (w > 0) {
+                setPocketWidth((prev) => (Math.abs(prev - w) > 1 ? w : prev));
+              }
             }}
             {...pocketPanResponder.panHandlers}
           >
-            {/* 현재 스팟은 인덱스 상태만으로 항상 렌더된다. 드래그 중에는
-                인접 페이지가 옆에서 함께 들어오지만, 오프셋은 상태 하나로만
-                관리되고 종료 시 0으로 돌아가 빈 화면이 남을 수 없다. */}
+            {/* 현재 스팟은 인덱스 상태만으로 항상 렌더된다. 페이지 key는
+                스팟 id로 고정해, 인덱스가 바뀌어도 이미지 요소가 재사용돼
+                다시 디코딩하거나 깜빡이지 않는다. */}
             {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
               if (!page) {
                 return (
-                  <View
+                  <Animated.View
                     key={`empty-${pageIdx}`}
                     style={[
                       styles.pocketBg,
                       styles.pocketEmptyPage,
-                      {
-                        width: pocketWidth,
-                        transform: [
-                          { translateX: (pageIdx - 1) * pocketWidth + pocketDragX },
-                        ],
-                      },
+                      { width: pocketWidth },
+                      pocketPageTransforms[pageIdx],
                     ]}
                   >
                     <Text style={styles.pocketEmptyText}>
                       {pageIdx === 0 ? '처음 스팟이에요' : '마지막 스팟이에요'}
                     </Text>
-                  </View>
+                  </Animated.View>
                 );
               }
               const pageStopIdx = activeStops.findIndex((stop) => stop.id === page.id);
               return (
-                <View
-                  key={`${pageIdx}-${page.id}`}
+                <Animated.View
+                  key={page.id}
                   style={[
                     styles.pocketBg,
-                    {
-                      width: pocketWidth,
-                      transform: [
-                        { translateX: (pageIdx - 1) * pocketWidth + pocketDragX },
-                      ],
-                    },
+                    { width: pocketWidth },
+                    pocketPageTransforms[pageIdx],
                   ]}
                 >
                   <PocketCoverImage
@@ -490,7 +682,7 @@ function LiveDocentScreenInner() {
                       ) : null}
                     </View>
                   </View>
-                </View>
+                </Animated.View>
               );
             })}
           </View>
@@ -1194,6 +1386,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
+    // 웹에서 transform 레이어를 미리 올려 스와이프 중 페인트를 줄인다
+    ...(Platform.OS === 'web'
+      ? ({ willChange: 'transform', backfaceVisibility: 'hidden' } as object)
+      : null),
   },
   pocketEmptyPage: {
     justifyContent: 'center',

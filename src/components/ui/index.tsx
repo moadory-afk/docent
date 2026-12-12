@@ -543,7 +543,7 @@ export function CoverImage({
   onLoad?: () => void;
   onLoadEnd?: () => void;
   onError?: () => void;
-  /** 원격 사진이면 이 너비로 리사이즈 프록시를 경유한다(마커 160/카드 480/히어로 800/포켓 1080). */
+  /** 원격 사진이면 이 너비로 리사이즈 프록시를 경유한다(마커 160/카드 480/히어로·포켓 800). */
   width?: ImageWidth;
 }) {
   // 프록시 실패 시 원본으로 한 번 더 시도한 뒤에야 onError를 알린다.
