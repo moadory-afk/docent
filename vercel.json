@@ -3,6 +3,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/studio",
+      "destination": "/api/studio"
+    },
+    {
+      "source": "/studio/(.*)",
+      "destination": "/api/studio/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -53,5 +61,15 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/studio.js": {
+      "maxDuration": 60,
+      "includeFiles": "scripts/tts-web-server.mjs"
+    },
+    "api/studio/[...path].js": {
+      "maxDuration": 60,
+      "includeFiles": "scripts/tts-web-server.mjs"
+    }
+  }
 }

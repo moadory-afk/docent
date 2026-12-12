@@ -55,20 +55,40 @@ const geminiApiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '').trim();
 const naverMapClientId = (env.EXPO_PUBLIC_NAVER_MAP_CLIENT_ID || '').trim();
 const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || '').trim();
 const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || '').trim();
+const studioPassword = (env.STUDIO_PASSWORD || '').trim();
+const googleCredentialsJson = (env.GOOGLE_CREDENTIALS_JSON || '').trim();
 
-if (!supabaseUrl || !secretKey) {
-  console.error('.env.local에 EXPO_PUBLIC_SUPABASE_URL 과 SUPABASE_SECRET_KEY가 필요합니다.');
-  process.exit(1);
+let supabaseClient = null;
+function getSupabase() {
+  if (!supabaseUrl || !secretKey) {
+    throw new Error('서버 환경변수 EXPO_PUBLIC_SUPABASE_URL 과 SUPABASE_SECRET_KEY가 필요합니다.');
+  }
+  if (!supabaseClient) {
+    supabaseClient = createClient(supabaseUrl, secretKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return supabaseClient;
 }
-
-const supabase = createClient(supabaseUrl, secretKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 
 let ttsClient = null;
 function getTtsClient() {
   if (!ttsClient) {
-    ttsClient = new textToSpeech.TextToSpeechClient();
+    if (googleCredentialsJson) {
+      let credentials;
+      try {
+        credentials = JSON.parse(googleCredentialsJson);
+      } catch {
+        throw new Error('GOOGLE_CREDENTIALS_JSON 환경변수가 올바른 JSON이 아닙니다.');
+      }
+      ttsClient = new textToSpeech.TextToSpeechClient({
+        credentials,
+        projectId: credentials.project_id,
+      });
+    } else {
+      // 로컬: GOOGLE_APPLICATION_CREDENTIALS 파일 경로 방식
+      ttsClient = new textToSpeech.TextToSpeechClient();
+    }
   }
   return ttsClient;
 }
@@ -887,8 +907,8 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
 }
 
 async function fetchAllCourseBundlesFromDb(courseId = null) {
-  let courseQuery = supabase.from('courses').select('*');
-  let spotQuery = supabase.from('heritage_spots').select('*').order('order_num', { ascending: true });
+  let courseQuery = getSupabase().from('courses').select('*');
+  let spotQuery = getSupabase().from('heritage_spots').select('*').order('order_num', { ascending: true });
 
   if (courseId) {
     courseQuery = courseQuery.eq('id', courseId);
@@ -928,7 +948,7 @@ async function persistCourseBundleToDb(bundle) {
     routePoints,
   };
 
-  const { error: cErr } = await supabase.from('courses').upsert({
+  const { error: cErr } = await getSupabase().from('courses').upsert({
     id: course.id,
     title: course.title,
     subtitle: course.subtitle || '',
@@ -994,12 +1014,12 @@ async function persistCourseBundleToDb(bundle) {
   const activeIds = new Set(spotPayloads.map((p) => p.id));
   const removedIds = [...existingMap.keys()].filter((id) => !activeIds.has(id));
   if (removedIds.length > 0) {
-    const { error: delErr } = await supabase.from('heritage_spots').delete().in('id', removedIds);
+    const { error: delErr } = await getSupabase().from('heritage_spots').delete().in('id', removedIds);
     if (delErr) throw new Error(`삭제된 스팟 정리 실패: ${delErr.message}`);
   }
 
   if (spotPayloads.length > 0) {
-    const { error: sErr } = await supabase.from('heritage_spots').upsert(spotPayloads);
+    const { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
     if (sErr) throw new Error(`heritage_spots 업서트 실패: ${sErr.message}`);
   }
 
@@ -1007,15 +1027,25 @@ async function persistCourseBundleToDb(bundle) {
 }
 
 async function deleteCourseFromDb(courseId) {
-  const { error: spErr } = await supabase.from('heritage_spots').delete().eq('course_id', courseId);
+  const { error: spErr } = await getSupabase().from('heritage_spots').delete().eq('course_id', courseId);
   if (spErr) throw new Error(`heritage_spots 삭제 실패: ${spErr.message}`);
 
-  const { error: cErr } = await supabase.from('courses').delete().eq('id', courseId);
+  const { error: cErr } = await getSupabase().from('courses').delete().eq('id', courseId);
   if (cErr) throw new Error(`courses 삭제 실패: ${cErr.message}`);
 }
 
 // 8. HTTP 유틸리티
 function readJsonBody(req) {
+  if (req.body !== undefined && req.body !== null && req.body !== '') {
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      return Promise.resolve(req.body);
+    }
+    try {
+      return Promise.resolve(JSON.parse(String(req.body)));
+    } catch (err) {
+      return Promise.reject(new Error(`JSON 파싱 오류: ${err.message}`));
+    }
+  }
   return new Promise((resolve, reject) => {
     let raw = '';
     let bytes = 0;
@@ -1633,7 +1663,7 @@ const HTML_UI = `<!doctype html>
     <div id="log">초기화 중...</div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>`;
 
@@ -2115,7 +2145,7 @@ async function getPedestrianPolylineCoords(orderedWaypoints) {
     return clientWalkRouteCache.get(cacheKey);
   }
   try {
-    const data = await postJson('/api/route/walking', {
+    const data = await postJson('api/route/walking', {
       waypoints: orderedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng })),
     });
     if (Array.isArray(data.coords) && data.coords.length >= 2) {
@@ -2658,7 +2688,7 @@ async function uploadImageFileToServer(file, folderPrefix) {
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const data = await postJson('/api/image/upload', {
+        const data = await postJson('api/image/upload', {
           fileName: file.name,
           mimeType: file.type || 'image/jpeg',
           dataUrl: reader.result,
@@ -2856,7 +2886,7 @@ createSearchCoverBtn.addEventListener('click', async () => {
   createSearchCoverBtn.disabled = true;
   appendLog('[코스 실사 검색] "' + q + '" 후보 사진 조회 중...');
   try {
-    const found = await postJson('/api/photo/search', {
+    const found = await postJson('api/photo/search', {
       query: q,
       name: createState.title,
       region: createState.region,
@@ -2922,7 +2952,7 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
   generateConceptOutlineBtn.disabled = true;
   appendLog('[컨셉 코스 생성] AI가 코스 초안, 좌표, 실사 사진을 생성하는 중...');
   try {
-    const data = await postJson('/api/course/outline', {
+    const data = await postJson('api/course/outline', {
       concept,
       spotCount: Number(conceptSpotCountInput.value) || 4,
       model: conceptModelSelect.value,
@@ -3047,7 +3077,7 @@ async function saveNewCourse(goNextTab = '') {
   const payload = buildCourseSavePayload(createState);
   appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
   try {
-    await postJson('/api/courses/save', payload);
+    await postJson('api/courses/save', payload);
     appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
@@ -3182,7 +3212,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     searchBtn.disabled = true;
     appendLog('[썸네일 검색] "' + spotLabel + '" 후보 사진 조회 중...');
     try {
-      const found = await postJson('/api/photo/search', {
+      const found = await postJson('api/photo/search', {
         name: spotLabel,
         region: regionContext || '',
         era: sp.era || '',
@@ -3424,7 +3454,7 @@ editSearchCoverBtn.addEventListener('click', async () => {
   const q = ((regionVal ? regionVal + ' ' : '') + (titleVal || '문화유산')).trim();
   editSearchCoverBtn.disabled = true;
   try {
-    const found = await postJson('/api/photo/search', {
+    const found = await postJson('api/photo/search', {
       query: q,
       name: titleVal,
       region: regionVal,
@@ -3517,7 +3547,7 @@ async function handleSaveEditedCourse() {
 
   appendLog('[DB 수정 저장] "' + payload.course.title + '" 좌표·경로포인트·사진 반영 중...');
   try {
-    await postJson('/api/courses/save', payload);
+    await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
@@ -3534,7 +3564,7 @@ document.getElementById('deleteCourseDbBtn').addEventListener('click', async () 
   const targetTitle = editingBundle.course.title || targetId;
   appendLog('[DB 삭제] "' + targetTitle + '" 삭제 요청 중...');
   try {
-    await postJson('/api/courses/delete', { courseId: targetId });
+    await postJson('api/courses/delete', { courseId: targetId });
     appendLog('[DB 삭제 완료] "' + targetTitle + '" 삭제됨.');
     editingBundle = null;
     await loadCourses();
@@ -3617,7 +3647,7 @@ personaSelect.addEventListener('change', () => {
 document.getElementById('fetchVoicesBtn').addEventListener('click', async () => {
   appendLog('[보이스 동기화] Google Cloud ko-KR 무료 보이스 조회 중...');
   try {
-    const res = await fetch('/api/voices?live=1');
+    const res = await fetch('api/voices?live=1');
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '보이스 조회 실패');
     allVoices = data.voices || [];
@@ -3692,7 +3722,7 @@ async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, sh
   appendLog('[시나리오 생성] ' + label + ' (' + persona + ')');
   try {
     const sc = ensurePointPersonaScript(pointObj, persona);
-    const data = await postJson('/api/scenario/generate', {
+    const data = await postJson('api/scenario/generate', {
       courseTitle: activeCourseBundle.course.title || '',
       region: activeCourseBundle.course.region || '',
       theme: activeCourseBundle.course.theme || '',
@@ -3767,7 +3797,7 @@ async function saveScenariosToDb() {
 
   appendLog('[시나리오 DB 저장] "' + payload.course.title + '" 시나리오 저장 중...');
   try {
-    await postJson('/api/courses/save', payload);
+    await postJson('api/courses/save', payload);
     setScenarioDirty(false);
     appendLog('[시나리오 DB 저장 완료] 최신 시나리오가 DB에 반영되었습니다.');
     await loadCourses(payload.course.id);
@@ -3931,7 +3961,7 @@ previewVoiceBtn.addEventListener('click', async () => {
   previewVoiceBtn.disabled = true;
   appendLog('[보이스 미리듣기] ' + voiceName + ' (속도: ' + rateInput.value + ')');
   try {
-    const res = await fetch('/api/preview', {
+    const res = await fetch('api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: sampleText, voiceName, speakingRate: rateInput.value }),
@@ -3972,7 +4002,7 @@ uploadBtn.addEventListener('click', async () => {
   uploadBtn.disabled = true;
   logEl.textContent = 'TTS 작업을 시작합니다...';
   try {
-    const data = await postJson('/api/generate', {
+    const data = await postJson('api/generate', {
       courseId: activeCourseBundle.course.id,
       persona: personaSelect.value,
       voiceName,
@@ -3991,7 +4021,7 @@ uploadBtn.addEventListener('click', async () => {
 
 async function loadInitialVoices() {
   try {
-    const res = await fetch('/api/voices');
+    const res = await fetch('api/voices');
     const data = await res.json();
     allVoices = data.voices || [];
     populateVoiceSelect('ko-KR-Neural2-B');
@@ -4004,7 +4034,7 @@ async function loadCourses(keepId) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch('/api/courses', { signal: controller.signal });
+    const res = await fetch('api/courses', { signal: controller.signal });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '코스 목록 조회 실패 (' + res.status + ')');
     coursesData = Array.isArray(data) ? data : [];
@@ -4047,11 +4077,63 @@ loadInitialVoices();
 loadCourses();
 `;
 
-// 10. HTTP 서버 라우팅
-const server = http.createServer(async (req, res) => {
+// 10. HTTP 서버 라우팅 (로컬 직접 실행 + Vercel 서버 함수 공용 핸들러)
+const isDirectRun = (() => {
+  try {
+    return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  } catch {
+    return false;
+  }
+})();
+
+function timingSafeEqualText(a, b) {
+  const hashA = crypto.createHash('sha256').update(String(a)).digest();
+  const hashB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+// 인증: STUDIO_PASSWORD 설정 시 Basic Auth(사용자명 admin) 필수.
+// 미설정 시 서버 함수(웹 배포)에서는 비활성 503, 로컬 직접 실행(127.0.0.1 전용)만 허용.
+function checkStudioAuth(req, res) {
+  if (!studioPassword) {
+    if (isDirectRun) return true;
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('TTS 스튜디오가 비활성화되어 있습니다. Vercel 환경변수 STUDIO_PASSWORD를 설정하세요.');
+    return false;
+  }
+  const header = req.headers?.authorization || '';
+  const match = /^Basic\s+(.+)$/i.exec(header);
+  if (match) {
+    const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+    const sep = decoded.indexOf(':');
+    const user = sep === -1 ? decoded : decoded.slice(0, sep);
+    const pass = sep === -1 ? '' : decoded.slice(sep + 1);
+    if (timingSafeEqualText(user, 'admin') && timingSafeEqualText(pass, studioPassword)) {
+      return true;
+    }
+  }
+  res.writeHead(401, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'WWW-Authenticate': 'Basic realm="Docent Studio", charset="UTF-8"',
+  });
+  res.end('인증이 필요합니다.');
+  return false;
+}
+
+export async function handleStudioRequest(req, res) {
+  if (!checkStudioAuth(req, res)) return;
   try {
     const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
-    const urlPath = fullUrl.pathname;
+    // /studio 접두사(웹 배포)와 /api/studio 접두사(Vercel 함수 경로)를 벗겨 내부 경로로 정규화
+    let urlPath = fullUrl.pathname;
+    if (urlPath === '/studio' || urlPath === '/api/studio') {
+      res.writeHead(308, { Location: '/studio/' });
+      res.end();
+      return;
+    }
+    if (urlPath.startsWith('/studio/')) urlPath = urlPath.slice('/studio'.length);
+    else if (urlPath.startsWith('/api/studio/')) urlPath = urlPath.slice('/api/studio'.length);
 
     if (req.method === 'GET' && urlPath === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -4115,13 +4197,13 @@ const server = http.createServer(async (req, res) => {
       const safeBase = toSafeStorageSegment(path.basename(fileName || 'photo', path.extname(fileName || 'photo')), 'photo').slice(0, 30);
       const storagePath = `images/${safeFolder}/${Date.now()}_${safeBase}${ext}`;
 
-      const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(storagePath, buffer, {
+      const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, buffer, {
         contentType: detectedMime,
         upsert: true,
       });
       if (upErr) throw new Error(`Storage 이미지 업로드 실패: ${upErr.message}`);
 
-      const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+      const { data: pub } = getSupabase().storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
       return sendJson(res, 200, { publicUrl: pub.publicUrl, storagePath });
     }
 
@@ -4232,20 +4314,20 @@ const server = http.createServer(async (req, res) => {
         const safeCacheId = toSafeStorageSegment(job.cacheId, 'point');
         const storagePath = `audio/${safeCourseId}/gcp_tts_v1_${safeCacheId}_${safePersona}.mp3`;
 
-        const { error: upErr } = await supabase.storage.from(STORAGE_BUCKET).upload(storagePath, mp3Buffer, {
+        const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, mp3Buffer, {
           contentType: 'audio/mpeg',
           upsert: true,
         });
         if (upErr) throw new Error(`Storage 업로드 실패 (${storagePath}): ${upErr.message}`);
 
-        const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+        const { data: pub } = getSupabase().storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
         job.currentAudio[job.kind] = pub.publicUrl;
         uploadedCount += 1;
         logs.push(`  + [업로드 완료] ${job.point.name} (${job.kind})`);
 
         if (job.isIntro) {
           job.point.audioUrls = job.currentAudio;
-          const { error: uErr } = await supabase.from('courses').update({ intro_json: job.point }).eq('id', course.id);
+          const { error: uErr } = await getSupabase().from('courses').update({ intro_json: job.point }).eq('id', course.id);
           if (uErr) throw new Error(`courses intro_json 갱신 실패: ${uErr.message}`);
         } else {
           const { error: uErr } = await supabase
@@ -4266,9 +4348,14 @@ const server = http.createServer(async (req, res) => {
     console.error('서버 오류:', err);
     sendJson(res, 500, { error: err.message || '알 수 없는 서버 오류' });
   }
-});
+}
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n도슨트 코스 빌더 & TTS 스튜디오 실행 중: http://127.0.0.1:${PORT}\n`);
-  console.log(`네이버 실사 검색 API: ${naverImageClientId && naverImageClientSecret ? '활성화됨' : '미설정 (Wikimedia 폴백)'}`);
-});
+if (isDirectRun) {
+  const server = http.createServer(handleStudioRequest);
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`\n도슨트 코스 빌더 & TTS 스튜디오 실행 중: http://127.0.0.1:${PORT}\n`);
+    console.log(`네이버 실사 검색 API: ${naverImageClientId && naverImageClientSecret ? '활성화됨' : '미설정 (Wikimedia 폴백)'}`);
+    if (!studioPassword) console.log('STUDIO_PASSWORD 미설정: 로컬 전용으로 인증 없이 실행 중입니다.');
+    if (!supabaseUrl || !secretKey) console.log('주의: EXPO_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY 미설정 — 코스 저장·조회는 동작하지 않습니다.');
+  });
+}

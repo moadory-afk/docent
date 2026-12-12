@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
@@ -454,6 +454,45 @@ export default function NotesAndSettingsScreen() {
           })}
         </Card>
         <Card style={styles.cardGap}>
+          <Text style={styles.cardHeading}>관리자</Text>
+          <Text style={styles.helperText}>
+            코스 등록과 TTS 스튜디오는 관리자용입니다. 스튜디오는 비밀번호로 보호돼요.
+          </Text>
+          <Pressable
+            onPress={() => router.push('/admin/add-course')}
+            accessibilityRole="button"
+            accessibilityLabel="새 답사 코스 등록 열기"
+            style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
+          >
+            <Ionicons name="add-circle-outline" size={20} color={THEME.primary} />
+            <View style={styles.adminRowText}>
+              <Text style={styles.adminRowTitle}>새 답사 코스 등록</Text>
+              <Text style={styles.adminRowDesc}>앱 안에서 코스와 스팟을 등록합니다.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              const studioUrl = 'https://docent1.vercel.app/studio/';
+              if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                window.open(studioUrl, '_blank', 'noopener,noreferrer');
+              } else {
+                void Linking.openURL(studioUrl);
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="TTS 스튜디오 열기, 새 창"
+            style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
+          >
+            <Ionicons name="mic-outline" size={20} color={THEME.primary} />
+            <View style={styles.adminRowText}>
+              <Text style={styles.adminRowTitle}>코스 빌더 · TTS 스튜디오</Text>
+              <Text style={styles.adminRowDesc}>어느 PC에서든 docent1.vercel.app/studio 로 접속할 수 있어요.</Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={THEME.inkMuted} />
+          </Pressable>
+        </Card>
+        <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>기록 관리</Text>
           <Text style={styles.helperText}>
             이 기기에 저장된 스탬프, 체크, 답사 메모를 관리합니다.
@@ -819,6 +858,20 @@ const styles = StyleSheet.create({
   fontPreviewTitle: { fontSize: 20, lineHeight: 28, letterSpacing: -0.4, color: THEME.ink },
   fontPreviewBody: { ...TYPE.body, color: THEME.inkMuted },
   fontOptionDesc: { ...TYPE.caption, color: THEME.inkLight },
+  adminRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    minHeight: 56,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.bg,
+    padding: SPACE.md,
+  },
+  adminRowText: { flex: 1, gap: 2 },
+  adminRowTitle: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
+  adminRowDesc: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
