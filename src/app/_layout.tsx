@@ -1,12 +1,14 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CURRENT_FONT, FONT, THEME } from '@/constants/theme';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
 import { LanguageProvider, useT } from '@/i18n';
+import { MorningMistBackground } from '@/components/MorningMist';
+import { shouldSkipWelcome, shouldSkipWelcomeSync } from '@/services/auth';
 
 function useWebFonts() {
   useEffect(() => {
@@ -67,6 +69,32 @@ export default function RootLayout() {
 
 function RootContent() {
   const t = useT();
+  const pathname = usePathname();
+  // 최초 접속 게이트: 홈('/')으로 처음 들어온 새 사용자만 웰컴 화면으로 보낸다.
+  // 기존 사용자(앱 상태·로그인 세션 있음)와 딥링크 진입은 건드리지 않는다.
+  const gateDoneRef = useRef(false);
+  const [gatePending, setGatePending] = useState(
+    () => shouldSkipWelcomeSync() !== true,
+  );
+
+  useEffect(() => {
+    if (gateDoneRef.current) return;
+    if (pathname !== '/') {
+      // 딥링크 진입은 게이트를 적용하지 않는다(스플래시는 홈에서만 보인다)
+      gateDoneRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    shouldSkipWelcome().then((skip) => {
+      if (cancelled) return;
+      gateDoneRef.current = true;
+      setGatePending(false);
+      if (!skip) router.replace('/welcome');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
   const content = (
     <SafeAreaProvider>
       <DocentProvider>
@@ -80,6 +108,8 @@ function RootContent() {
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="welcome" options={{ headerShown: false }} />
+          <Stack.Screen name="auth" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="course-start" options={{ headerShown: false }} />
           <Stack.Screen name="explore" options={{ headerShown: false }} />
@@ -100,6 +130,11 @@ function RootContent() {
           <Stack.Screen name="admin/add-course" options={{ headerShown: false }} />
         </Stack>
         <PwaInstallPrompt />
+        {gatePending && pathname === '/' && (
+          <View style={styles.gateSplash} pointerEvents="none">
+            <MorningMistBackground />
+          </View>
+        )}
       </DocentProvider>
     </SafeAreaProvider>
   );
@@ -116,6 +151,14 @@ function RootContent() {
 }
 
 const styles = StyleSheet.create({
+  gateSplash: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: THEME.bg,
+  },
   webOuter: {
     flex: 1,
     backgroundColor: '#E9E1CF',

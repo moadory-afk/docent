@@ -46,6 +46,7 @@ export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
+  const [manageTab, setManageTab] = useState<'language' | 'font' | 'admin' | 'records'>('language');
   // 글꼴 미리보기용 전체 폰트는 설정 탭을 열 때만 로드한다(첫 화면 속도).
   useEffect(() => {
     if (activeTab !== 'manage' || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -517,6 +518,19 @@ export default function NotesAndSettingsScreen() {
 
       {activeTab === 'manage' && (
         <>
+        <View style={styles.manageTabs}>
+          <SegmentedControl
+            options={[
+              { value: 'language', label: t('언어') },
+              { value: 'font', label: t('글꼴') },
+              { value: 'admin', label: t('관리자') },
+              { value: 'records', label: t('기록 관리') },
+            ]}
+            value={manageTab}
+            onChange={setManageTab}
+          />
+        </View>
+        {manageTab === 'language' && (
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>{t('언어')}</Text>
           <Text style={styles.helperText}>
@@ -560,6 +574,8 @@ export default function NotesAndSettingsScreen() {
             );
           })}
         </Card>
+        )}
+        {manageTab === 'font' && (
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>{t('글꼴')}</Text>
           <Text style={styles.helperText}>
@@ -613,6 +629,8 @@ export default function NotesAndSettingsScreen() {
             );
           })}
         </Card>
+        )}
+        {manageTab === 'admin' && (
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>{t('관리자')}</Text>
           <Text style={styles.helperText}>
@@ -652,6 +670,8 @@ export default function NotesAndSettingsScreen() {
             <Ionicons name="open-outline" size={18} color={THEME.inkMuted} />
           </Pressable>
         </Card>
+        )}
+        {manageTab === 'records' && (
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>{t('기록 관리')}</Text>
           <Text style={styles.helperText}>
@@ -667,6 +687,7 @@ export default function NotesAndSettingsScreen() {
             <Text style={styles.resetBtnText}>{t('스탬프 · 체크 · 메모 초기화')}</Text>
           </Pressable>
         </Card>
+        )}
         </>
       )}
 
@@ -722,6 +743,7 @@ const styles = StyleSheet.create({
   pageHeader: { gap: SPACE.xs },
   pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   cardGap: { gap: SPACE.md },
+  manageTabs: { marginTop: SPACE.md },
   cardHeading: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
   bookHeader: { gap: 2 },
   bookTitle: { ...TYPE.heading, fontFamily: FONT.serif, color: THEME.ink },

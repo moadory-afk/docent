@@ -1,0 +1,188 @@
+import type { TranslationDict } from '../types';
+
+// 최초 접속(웰컴)·회원가입·로그인 화면 문구.
+const dict: TranslationDict = {
+  '나길동 앱 아이콘': {
+    en: '나길동 app icon',
+    ja: '나길동のアプリアイコン',
+    zh: '나길동 应用图标',
+    fr: "Icône de l'application 나길동",
+  },
+  '나의 길동무와 떠나는 답사': {
+    en: 'Heritage walks with your travel companion',
+    ja: '旅の道連れと出かける踏査',
+    zh: '与您的旅伴一起探访',
+    fr: 'Des visites du patrimoine avec votre compagnon de route',
+  },
+  '옛길을 걷고, 이야기를 듣습니다': {
+    en: 'Walk old paths, listen to their stories',
+    ja: '古い道を歩き、物語を聴きます',
+    zh: '走过古道，聆听故事',
+    fr: 'Marchez sur les anciens chemins, écoutez leurs histoires',
+  },
+  '시작하기': { en: 'Get started', ja: 'はじめる', zh: '开始', fr: 'Commencer' },
+  '이미 계정이 있어요': {
+    en: 'I already have an account',
+    ja: 'すでにアカウントがあります',
+    zh: '我已有账号',
+    fr: "J'ai déjà un compte",
+  },
+  '로그인': { en: 'Log in', ja: 'ログイン', zh: '登录', fr: 'Se connecter' },
+  '회원가입': { en: 'Sign up', ja: '会員登録', zh: '注册', fr: "S'inscrire" },
+  '또는': { en: 'or', ja: 'または', zh: '或', fr: 'ou' },
+  '카카오로 계속하기': {
+    en: 'Continue with Kakao',
+    ja: 'Kakaoで続ける',
+    zh: '使用 Kakao 继续',
+    fr: 'Continuer avec Kakao',
+  },
+  '준비 중': {
+    en: 'Coming soon',
+    ja: '準備中',
+    zh: '即将推出',
+    fr: 'Bientôt disponible',
+  },
+  '카카오 로그인은 준비 중이에요. 이메일로 먼저 시작해 주세요.': {
+    en: 'Kakao login is coming soon. Please start with email for now.',
+    ja: 'Kakaoログインは準備中です。まずはメールで始めてください。',
+    zh: 'Kakao 登录即将推出，请先使用邮箱开始。',
+    fr: "La connexion Kakao arrive bientôt. Commencez d'abord par e-mail.",
+  },
+  '게스트로 둘러보기': {
+    en: 'Browse as a guest',
+    ja: 'ゲストとして見る',
+    zh: '以访客身份浏览',
+    fr: 'Explorer en invité',
+  },
+  '스탬프와 내 코스를 안전하게 보관해요': {
+    en: 'Keep your stamps and routes safe',
+    ja: 'スタンプとマイコースを安全に保管します',
+    zh: '安全保存您的印章和路线',
+    fr: 'Gardez vos tampons et vos parcours en sécurité',
+  },
+  '다시 오셨네요, 길동무님': {
+    en: 'Welcome back, fellow traveler',
+    ja: 'お帰りなさい、道連れさん',
+    zh: '欢迎回来，旅伴',
+    fr: 'Bon retour, compagnon de route',
+  },
+  '이름': { en: 'Name', ja: '名前', zh: '姓名', fr: 'Nom' },
+  '길동무 이름': {
+    en: 'Your name',
+    ja: 'お名前',
+    zh: '您的姓名',
+    fr: 'Votre nom',
+  },
+  '이메일': { en: 'Email', ja: 'メールアドレス', zh: '邮箱', fr: 'E-mail' },
+  '비밀번호': { en: 'Password', ja: 'パスワード', zh: '密码', fr: 'Mot de passe' },
+  '6자 이상': {
+    en: 'At least 6 characters',
+    ja: '6文字以上',
+    zh: '至少 6 个字符',
+    fr: '6 caractères minimum',
+  },
+  '비밀번호를 잊으셨나요?': {
+    en: 'Forgot your password?',
+    ja: 'パスワードをお忘れですか？',
+    zh: '忘记密码？',
+    fr: 'Mot de passe oublié ?',
+  },
+  '가입하고 시작하기': {
+    en: 'Sign up and start',
+    ja: '登録してはじめる',
+    zh: '注册并开始',
+    fr: "S'inscrire et commencer",
+  },
+  '계정이 없으신가요?': {
+    en: "Don't have an account?",
+    ja: 'アカウントをお持ちでないですか？',
+    zh: '还没有账号？',
+    fr: "Vous n'avez pas de compte ?",
+  },
+  '이름을 입력해 주세요.': {
+    en: 'Please enter your name.',
+    ja: '名前を入力してください。',
+    zh: '请输入姓名。',
+    fr: 'Veuillez saisir votre nom.',
+  },
+  '이메일 형식을 확인해 주세요.': {
+    en: 'Please check the email format.',
+    ja: 'メールアドレスの形式を確認してください。',
+    zh: '请检查邮箱格式。',
+    fr: "Veuillez vérifier le format de l'e-mail.",
+  },
+  '비밀번호는 6자 이상으로 정해 주세요.': {
+    en: 'Please choose a password of at least 6 characters.',
+    ja: 'パスワードは6文字以上にしてください。',
+    zh: '密码请设为至少 6 个字符。',
+    fr: 'Choisissez un mot de passe de 6 caractères minimum.',
+  },
+  '확인 메일을 보냈어요. 메일함에서 확인을 누른 뒤 로그인해 주세요.': {
+    en: 'We sent a confirmation email. Please confirm it, then log in.',
+    ja: '確認メールを送りました。メールを確認してからログインしてください。',
+    zh: '确认邮件已发送。请确认后登录。',
+    fr: 'Nous avons envoyé un e-mail de confirmation. Confirmez-le, puis connectez-vous.',
+  },
+  '비밀번호를 다시 받으려면 이메일을 먼저 입력해 주세요.': {
+    en: 'Enter your email first to reset your password.',
+    ja: 'パスワード再設定のため、まずメールアドレスを入力してください。',
+    zh: '请先输入邮箱以重置密码。',
+    fr: "Saisissez d'abord votre e-mail pour réinitialiser le mot de passe.",
+  },
+  '비밀번호 재설정 메일을 보냈어요.': {
+    en: 'We sent a password reset email.',
+    ja: 'パスワード再設定メールを送りました。',
+    zh: '密码重置邮件已发送。',
+    fr: 'Nous avons envoyé un e-mail de réinitialisation du mot de passe.',
+  },
+  '아직 로그인 서버가 연결되지 않았어요.': {
+    en: 'The login server is not connected yet.',
+    ja: 'ログインサーバーはまだ接続されていません。',
+    zh: '登录服务器尚未连接。',
+    fr: "Le serveur de connexion n'est pas encore connecté.",
+  },
+  '아직 로그인 서버가 연결되지 않았어요. 게스트로 먼저 둘러보실 수 있어요.': {
+    en: 'The login server is not connected yet. You can browse as a guest first.',
+    ja: 'ログインサーバーはまだ接続されていません。まずゲストとしてご覧いただけます。',
+    zh: '登录服务器尚未连接。您可以先以访客身份浏览。',
+    fr: "Le serveur de connexion n'est pas encore connecté. Vous pouvez d'abord explorer en invité.",
+  },
+  '이메일 또는 비밀번호가 맞지 않아요.': {
+    en: 'The email or password does not match.',
+    ja: 'メールアドレスまたはパスワードが一致しません。',
+    zh: '邮箱或密码不正确。',
+    fr: "L'e-mail ou le mot de passe ne correspond pas.",
+  },
+  '이미 가입된 이메일이에요. 로그인해 주세요.': {
+    en: 'This email is already registered. Please log in.',
+    ja: 'すでに登録されたメールアドレスです。ログインしてください。',
+    zh: '该邮箱已注册，请登录。',
+    fr: 'Cet e-mail est déjà inscrit. Veuillez vous connecter.',
+  },
+  '메일함에서 확인 메일을 먼저 눌러 주세요.': {
+    en: 'Please confirm your email first.',
+    ja: 'まずメールの確認リンクを押してください。',
+    zh: '请先点击确认邮件。',
+    fr: "Veuillez d'abord confirmer votre e-mail.",
+  },
+  '요청이 많아요. 잠시 뒤 다시 시도해 주세요.': {
+    en: 'Too many requests. Please try again shortly.',
+    ja: 'リクエストが多すぎます。少し待ってから再試行してください。',
+    zh: '请求过多，请稍后再试。',
+    fr: 'Trop de demandes. Réessayez dans un instant.',
+  },
+  '네트워크 연결을 확인해 주세요.': {
+    en: 'Please check your network connection.',
+    ja: 'ネットワーク接続を確認してください。',
+    zh: '请检查网络连接。',
+    fr: 'Veuillez vérifier votre connexion réseau.',
+  },
+  '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.': {
+    en: 'Something went wrong. Please try again shortly.',
+    ja: '問題が発生しました。少し待ってから再試行してください。',
+    zh: '出了点问题，请稍后再试。',
+    fr: "Un problème est survenu. Réessayez dans un instant.",
+  },
+};
+
+export default dict;
