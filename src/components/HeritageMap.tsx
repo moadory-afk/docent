@@ -17,17 +17,24 @@ function SealPhoto({
   imageUrl,
   size,
   lightBorder,
+  circular = false,
 }: {
   imageUrl?: string;
   size: number;
   lightBorder?: boolean;
+  /** 코스 마커는 원형, 스팟 마커는 둥근 사각 */
+  circular?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   return (
     <View
       style={[
         styles.sealPhoto,
-        { width: size, height: size },
+        {
+          width: size,
+          height: size,
+          borderRadius: circular ? size / 2 : Math.round(size * 0.18),
+        },
         lightBorder && styles.markerSealInnerLight,
       ]}
     >
@@ -262,9 +269,8 @@ export function HeritageMap({
                         {
                           width: sealSizes.course,
                           height: sealSizes.course,
-                          borderRadius: Math.round(sealSizes.course * 0.22),
+                          borderRadius: sealSizes.course / 2,
                           transform: [
-                            { rotate: '-5deg' },
                             {
                               scale: isActiveCourse
                                 ? Math.min(
@@ -279,8 +285,9 @@ export function HeritageMap({
                     >
                       <SealPhoto
                         imageUrl={cm.imageUrl}
-                        size={sealSizes.course - 10}
+                        size={sealSizes.course - 16}
                         lightBorder={isActiveCourse}
+                        circular
                       />
                     </View>
                     <Callout tooltip>
@@ -311,8 +318,8 @@ export function HeritageMap({
           const isActive = item.id === activeId;
           const isStamped = Boolean(stamps[item.id]);
           const badgeSize = Math.min(
-            21,
-            Math.max(15, Math.round(sealSizes.spot * 0.36))
+            30,
+            Math.max(22, Math.round(sealSizes.spot * 0.3))
           );
           const badgeFont = Math.round(badgeSize * 0.6);
           return (
@@ -350,7 +357,7 @@ export function HeritageMap({
                 >
                   <SealPhoto
                     imageUrl={item.imageUrl || undefined}
-                    size={sealSizes.spot - 8}
+                    size={sealSizes.spot - 14}
                     lightBorder={isStamped || isActive}
                   />
                   {isStamped ? (
@@ -481,7 +488,7 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 7,
     backgroundColor: 'rgba(255,253,248,0.94)',
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: THEME.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -509,8 +516,8 @@ const styles = StyleSheet.create({
   },
   orderBadge: {
     position: 'absolute',
-    right: -5,
-    bottom: -5,
+    right: -7,
+    bottom: -7,
     minWidth: 15,
     height: 15,
     paddingHorizontal: 3,
@@ -526,8 +533,8 @@ const styles = StyleSheet.create({
   },
   stampedBadge: {
     position: 'absolute',
-    left: -5,
-    top: -5,
+    left: -7,
+    top: -7,
     width: 15,
     height: 15,
     borderRadius: 8,
@@ -569,11 +576,10 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 9,
     backgroundColor: 'rgba(255,253,248,0.96)',
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: THEME.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ rotate: '-5deg' }],
     shadowColor: '#000',
     shadowOpacity: 0.2,
     shadowRadius: 3,
@@ -582,7 +588,7 @@ const styles = StyleSheet.create({
   courseSealActive: {
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
-    transform: [{ rotate: '-5deg' }, { scale: 1.12 }],
+    transform: [{ scale: 1.12 }],
   },
   courseCalloutHint: {
     color: 'rgba(255,255,255,0.75)',

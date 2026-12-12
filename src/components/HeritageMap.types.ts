@@ -14,14 +14,14 @@ export interface CourseMapMarker {
 
 /**
  * 줌 레벨에 따른 스탬프 마커 크기(px). 확대할수록 사진이 잘 보이게
- * 커지되, 겹침을 막기 위해 최대 크기를 제한한다.
- * - 코스 도장: 줌 14 이하 44px → 줌 18 이상 72px (기본 줌 16에서 58px)
- * - 스팟 도장: 줌 14 이하 36px → 줌 18 이상 60px (기본 줌 16에서 48px)
+ * 커지되, 겹침을 막기 위해 최대 크기를 제한한다. (기존 크기의 2배)
+ * - 코스 마커(원형): 줌 14 이하 88px → 줌 18 이상 144px (기본 줌 16에서 116px)
+ * - 스팟 마커(사각 도장): 줌 14 이하 72px → 줌 18 이상 120px (기본 줌 16에서 96px)
  * 정수 줌 단계로만 크기가 바뀌므로, 호출 쪽은 줌을 14~18로 눌러
  * 상태로 들고 있으면 크기가 실제로 변할 때만 마커를 다시 그리게 된다.
  */
-export const SEAL_COURSE_MAX_SIZE = 72;
-export const SEAL_SPOT_MAX_SIZE = 60;
+export const SEAL_COURSE_MAX_SIZE = 144;
+export const SEAL_SPOT_MAX_SIZE = 120;
 
 export function clampSealZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return 16;
@@ -34,8 +34,8 @@ export function sealMarkerSizesForZoom(zoom: number): {
 } {
   const stepsAboveBase = clampSealZoom(zoom) - 14;
   return {
-    course: Math.min(SEAL_COURSE_MAX_SIZE, 44 + stepsAboveBase * 7),
-    spot: Math.min(SEAL_SPOT_MAX_SIZE, 36 + stepsAboveBase * 6),
+    course: Math.min(SEAL_COURSE_MAX_SIZE, 88 + stepsAboveBase * 14),
+    spot: Math.min(SEAL_SPOT_MAX_SIZE, 72 + stepsAboveBase * 12),
   };
 }
 

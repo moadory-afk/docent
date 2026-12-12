@@ -629,21 +629,21 @@ export default function MainHomeScreen() {
                           }}
                         />
                         <PhotoScrim height="60%" />
+                        <View style={styles.photoSpotBadge}>
+                          <Ionicons
+                            name="camera-outline"
+                            size={13}
+                            color={THEME.onAccent}
+                          />
+                          <Text style={styles.photoSpotLabel}>
+                            {
+                              PHOTO_SPOT_LABELS[
+                                index % PHOTO_SPOT_LABELS.length
+                              ]
+                            }
+                          </Text>
+                        </View>
                         <View style={styles.photoSpotOverlay}>
-                          <View style={styles.photoSpotBadge}>
-                            <Ionicons
-                              name="camera-outline"
-                              size={13}
-                              color={THEME.onAccent}
-                            />
-                            <Text style={styles.photoSpotLabel}>
-                              {
-                                PHOTO_SPOT_LABELS[
-                                  index % PHOTO_SPOT_LABELS.length
-                                ]
-                              }
-                            </Text>
-                          </View>
                           <Text style={styles.photoSpotName} numberOfLines={1}>
                             {spot.name}
                           </Text>
@@ -967,7 +967,10 @@ const styles = StyleSheet.create({
     gap: SPACE.xs,
   },
   photoSpotBadge: {
-    alignSelf: 'flex-start',
+    position: 'absolute',
+    top: SPACE.md,
+    right: SPACE.md,
+    zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.xs,
@@ -975,7 +978,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     paddingHorizontal: SPACE.sm,
     paddingVertical: SPACE.xs,
-    marginBottom: SPACE.xs,
   },
   photoSpotLabel: {
     ...TYPE.caption,

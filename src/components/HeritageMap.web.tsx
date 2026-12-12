@@ -111,13 +111,18 @@ function sealMotifSvg(): string {
   return `<svg viewBox="0 0 1024 1024" style="position:absolute;inset:0;width:100%;height:100%;display:block;" aria-hidden="true"><rect width="1024" height="1024" fill="#FAF6EE"/><circle cx="716" cy="300" r="86" fill="#9E472A"/><path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/><ellipse cx="428" cy="726" rx="62" ry="96" fill="#9E472A" transform="rotate(-14 428 726)"/><ellipse cx="606" cy="826" rx="62" ry="96" fill="#2E4739" transform="rotate(-14 606 826)"/></svg>`;
 }
 
-// 도장 안쪽(사진) HTML. 모티프를 깔고 그 위에 대표 이미지를 덮어,
+// 마커 안쪽(사진) HTML. 모티프를 깔고 그 위에 대표 이미지를 덮어,
 // 이미지 로딩 실패 시 onerror로 이미지만 숨겨 모티프가 보이게 한다.
-function sealPhotoHtml(imageUrl: string | undefined, innerBorder: string): string {
+// radius: 코스 마커는 원형('50%'), 스팟 마커는 둥근 사각(px 값).
+function sealPhotoHtml(
+  imageUrl: string | undefined,
+  innerBorder: string,
+  radius: string
+): string {
   const img = imageUrl
     ? `<img src="${escapeHtml(imageUrl)}" alt="" loading="lazy" draggable="false" onerror="this.style.display='none'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"/>`
     : '';
-  return `<div style="position:relative;width:100%;height:100%;border-radius:5px;overflow:hidden;background:#FAF6EE;">${sealMotifSvg()}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:5px;pointer-events:none;"></div></div>`;
+  return `<div style="position:relative;width:100%;height:100%;border-radius:${radius};overflow:hidden;background:#FAF6EE;">${sealMotifSvg()}${img}<div style="position:absolute;inset:0;border:1px solid ${innerBorder};border-radius:${radius};pointer-events:none;"></div></div>`;
 }
 
 function isDomesticMapCoords(coords: { latitude: number; longitude: number }): boolean {
@@ -519,9 +524,9 @@ export function HeritageMap({
     }
     stopLayersRef.current = [];
 
-    // Overview mode: 코스마다 부드러운 원 + 낙관 도장 마커. 도장 안에는
+    // Overview mode: 코스마다 부드러운 원 + 원형 사진 마커. 마커 안에는
     // 글자가 아니라 코스 대표 이미지를 넣고(없으면 지붕선+발자국 모티프),
-    // 도장을 눌러 강조된 코스만 위에 코스명을 표시한다.
+    // 마커를 눌러 강조된 코스만 위에 코스명을 표시한다.
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
       routeSignatureRef.current = '';
       courseMarkers.forEach((cm) => {
@@ -549,8 +554,8 @@ export function HeritageMap({
           className: 'docent-course-pin',
           html: `<div style="position:relative;width:${courseWrap}px;height:${courseWrap}px;transform:translate(-50%,-50%);cursor:pointer;">
             ${courseNameLabel}
-            <div style="position:absolute;left:50%;top:50%;width:${courseSize}px;height:${courseSize}px;border-radius:${Math.round(courseSize * 0.22)}px;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:2px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:3px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${courseScale});">
-              ${sealPhotoHtml(cm.imageUrl, isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)')}
+            <div style="position:absolute;left:50%;top:50%;width:${courseSize}px;height:${courseSize}px;border-radius:50%;background:${isActiveCourse ? THEME.primary : 'rgba(255,253,248,0.96)'};border:3px solid ${isActiveCourse ? THEME.primary : THEME.accent};padding:5px;box-sizing:border-box;box-shadow:0 2px 8px rgba(0,0,0,0.26)${isActiveCourse ? `,0 0 0 3px ${THEME.accent}` : ''};transform:translate(-50%,-50%) scale(${courseScale});">
+              ${sealPhotoHtml(cm.imageUrl, isActiveCourse ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)', '50%')}
             </div>
           </div>`,
           iconSize: [0, 0],
@@ -670,11 +675,11 @@ export function HeritageMap({
       const innerBorder = isStamped || isActive ? 'rgba(255,255,255,0.78)' : 'rgba(158,71,42,0.55)';
       const spotSize = sealSizes.spot;
       const spotWrap = spotSize + 16;
-      const badgeSize = Math.min(21, Math.max(15, Math.round(spotSize * 0.36)));
+      const badgeSize = Math.min(30, Math.max(22, Math.round(spotSize * 0.3)));
       const badgeFont = Math.round(badgeSize * 0.6);
-      const orderBadge = `<div style="position:absolute;right:-5px;bottom:-5px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
+      const orderBadge = `<div style="position:absolute;right:-7px;bottom:-7px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
       const stampedBadge = isStamped
-        ? `<div style="position:absolute;left:-5px;top:-5px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
+        ? `<div style="position:absolute;left:-7px;top:-7px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
         : '';
       const spotLabelBottom = Math.round(spotWrap / 2 + spotSize / 2 + 8);
       const spotScale = isActive
@@ -688,8 +693,8 @@ export function HeritageMap({
         className: 'docent-stop-pin',
         html: `<div style="position:relative;width:${spotWrap}px;height:${spotWrap}px;transform:translate(-50%,-50%);">
           ${activeNameLabel}
-          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:${bg};border:2px solid ${sealBorder};padding:2px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
-            ${sealPhotoHtml(item.imageUrl || undefined, innerBorder)}
+          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:${bg};border:3px solid ${sealBorder};padding:4px;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
+            ${sealPhotoHtml(item.imageUrl || undefined, innerBorder, `${Math.round(spotSize * 0.18)}px`)}
             ${stampedBadge}
             ${orderBadge}
           </div>
