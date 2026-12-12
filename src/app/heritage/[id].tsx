@@ -17,7 +17,7 @@ import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { Button, Card, EmptyState, PageTitle, SectionTitle } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { findHeritageAcrossCourses, findHeritageInBundle } from '@/data/courses';
+import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript } from '@/data/courses';
 import { askHeritageDocent } from '@/services/geminiDocent';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
 import { formatDistance } from '@/utils/geo';
@@ -90,7 +90,7 @@ function HeritageDetailContent({
 
   const dist = distancesById[heritage.id];
   const isStamped = Boolean(stamps[heritage.id]);
-  const script = heritage.scripts[persona];
+  const script = getPersonaScript(heritage, persona);
   const nextItem = heritage.nextId
     ? findHeritageInBundle(bundle, heritage.nextId)
     : undefined;

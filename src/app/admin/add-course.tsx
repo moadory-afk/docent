@@ -163,7 +163,7 @@ export default function AdminAddCourseScreen() {
             body: baseStory,
           },
           kids: {
-            title: `어린이를 위한 ${draft.name.trim()}`,
+            title: `KIDS를 위한 ${draft.name.trim()}`,
             durationLabel: '약 1분',
             body: `${draft.name.trim()}에 왔어요! ${baseStory}`,
           },

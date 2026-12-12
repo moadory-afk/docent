@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
-import { BUILTIN_COURSES } from '@/data/courses';
+import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript } from '@/data/courses';
 import {
   downloadCourseNarration,
   GeminiTtsError,
@@ -677,6 +677,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const activeStops = activeBundle.stops;
   const activeCourse = activeBundle.course;
 
+  // 선택한 해설 종류가 이 코스 DB에 없으면 사용 가능한 첫 종류로 대체해 보여준다.
+  // 저장된 선택 자체는 유지돼, 해당 해설이 있는 코스로 돌아가면 원래 선택이 살아난다.
+  const availablePersonas = getAvailablePersonas(activeBundle);
+  const persona: DocentPersona =
+    activeBundle.stops.length === 0 ||
+    availablePersonas.length === 0 ||
+    availablePersonas.includes(persisted.persona)
+      ? persisted.persona
+      : availablePersonas[0];
+
   const setSimStopIndex = useCallback(
     (index: number) => {
       const clamped = Math.max(-1, Math.min(activeStops.length - 1, index));
@@ -746,6 +756,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const setPersona = useCallback((persona: DocentPersona) => {
     setPersisted((prev) => ({ ...prev, persona }));
   }, []);
+
 
   const setSpeechRate = useCallback((speechRate: number) => {
     setPersisted((prev) => ({ ...prev, speechRate }));
@@ -1104,8 +1115,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   const speakHeritage = useCallback(
     (heritage: HeritagePoint, personaOverride?: DocentPersona) => {
-      const targetPersona = personaOverride ?? persisted.persona;
-      const script = heritage.scripts[targetPersona];
+      const targetPersona = personaOverride ?? persona;
+      const script = getPersonaScript(heritage, targetPersona);
       void playGuidedSpeech({
         speechId: heritage.id,
         cacheId: heritage.id,
@@ -1115,7 +1126,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         remoteAudioUrl: heritage.audioUrls?.[targetPersona],
       });
     },
-    [persisted.persona, playGuidedSpeech]
+    [persona, playGuidedSpeech]
   );
 
   const speakWalkingInterlude = useCallback(
@@ -1126,11 +1137,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         cacheId: `${heritage.id}_walk`,
         title: heritage.walkingInterlude.title,
         body: heritage.walkingInterlude.body,
-        persona: persisted.persona,
+        persona,
         remoteAudioUrl: heritage.audioUrls?.walk,
       });
     },
-    [persisted.persona, playGuidedSpeech]
+    [persona, playGuidedSpeech]
   );
 
   const resetAllProgress = useCallback(async () => {
@@ -1374,15 +1385,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const courseAudioStats = useMemo(() => {
     // Re-evaluate whenever cacheVersion increments
     void cacheVersion;
-    const local = getCourseCachedStats(activeBundle, persisted.persona);
+    const local = getCourseCachedStats(activeBundle, persona);
     let cloudCount = 0;
     const allPoints = [activeBundle.intro, ...activeBundle.stops];
     for (const p of allPoints) {
-      if (p.audioUrls?.[persisted.persona]) cloudCount += 1;
+      if (p.audioUrls?.[persona]) cloudCount += 1;
       if (p.walkingInterlude && p.audioUrls?.walk) cloudCount += 1;
     }
     return { ...local, cloudCount };
-  }, [activeBundle, persisted.persona, cacheVersion]);
+  }, [activeBundle, persona, cacheVersion]);
 
   const cancelCourseAudioDownload = useCallback(() => {
     cancelDownloadRef.current = true;
@@ -1405,7 +1416,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
 
     cancelDownloadRef.current = false;
-    const stats = getCourseCachedStats(activeBundle, persisted.persona);
+    const stats = getCourseCachedStats(activeBundle, persona);
     setAudioDownload({
       downloading: true,
       completed: stats.cachedCount,
@@ -1427,7 +1438,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     const result = await downloadCourseNarration({
       bundle: activeBundle,
-      persona: persisted.persona,
+      persona,
       apiKey,
       shouldCancel: () => cancelDownloadRef.current,
       onProgress: ({ completed, succeeded, failed, total }) => {
@@ -1460,7 +1471,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ? `${result.failed}개 항목을 받지 못했습니다. API 키 또는 네트워크를 확인해 주세요.`
           : null,
     });
-  }, [activeBundle, persisted.geminiApiKey, persisted.persona]);
+  }, [activeBundle, persisted.geminiApiKey, persona]);
 
   const uploadActiveCourseAudioToCloud = useCallback(async () => {
     if (userProfile?.role !== 'admin') {
@@ -1485,7 +1496,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
 
     cancelDownloadRef.current = false;
-    const targetPersona = persisted.persona;
+    const targetPersona = persona;
     const allPoints = [activeBundle.intro, ...activeBundle.stops];
 
     interface CloudTask {
@@ -1501,7 +1512,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     const tasks: CloudTask[] = [];
     for (const point of allPoints) {
       const isIntro = point.id === activeBundle.intro.id;
-      const script = point.scripts[targetPersona];
+      const script = getPersonaScript(point, targetPersona);
       tasks.push({
         pointId: point.id,
         isIntro,
@@ -1654,7 +1665,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ? `${failed}개 항목 업로드에 실패했습니다. 네트워크 및 관리자 권한을 확인해 주세요.`
           : null,
     });
-  }, [activeBundle, persisted.geminiApiKey, persisted.persona, userProfile]);
+  }, [activeBundle, persisted.geminiApiKey, persona, userProfile]);
 
   const value: DocentContextValue = {
     allCourses,
@@ -1676,7 +1687,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     nearestHeritage,
     nearestDistance,
     activeZoneHeritage,
-    persona: persisted.persona,
+    persona,
     setPersona,
     speechRate: persisted.speechRate,
     setSpeechRate,

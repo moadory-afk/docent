@@ -1579,7 +1579,7 @@ const HTML_UI = `<!doctype html>
           <label for="personaSelect">페르소나</label>
           <select id="personaSelect">
             <option value="story">story (스토리텔링)</option>
-            <option value="kids">kids (어린이)</option>
+            <option value="kids">kids (KIDS)</option>
             <option value="architecture">architecture (건축/해설)</option>
             <option value="travelogue">travelogue (기행문)</option>
           </select>

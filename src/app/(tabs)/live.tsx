@@ -29,7 +29,7 @@ import {
   TYPE,
 } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { DocentPersona } from '@/types/heritage';
+import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/courses';
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
@@ -45,12 +45,6 @@ const EXPANDED_HEIGHT = Math.min(
 const FALLBACK_IMG =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const PERSONA_ORDER: DocentPersona[] = [
-  'story',
-  'kids',
-  'architecture',
-  'travelogue',
-];
 const SPEED_OPTIONS = [0.8, 1.0, 1.2, 1.5];
 
 export default function LiveDocentScreen() {
@@ -93,6 +87,10 @@ export default function LiveDocentScreen() {
   }, [params.mode]);
   const pocketMode = mode === 'pocket';
   const courseMode = mode === 'course';
+  const availablePersonas = useMemo(
+    () => getAvailablePersonas(activeBundle),
+    [activeBundle]
+  );
   const pocketSwipeX = useRef(new Animated.Value(0)).current;
   const pocketAnimatingRef = useRef(false);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
@@ -593,40 +591,58 @@ export default function LiveDocentScreen() {
               </Pressable>
               {showPersonaMenu ? (
                 <View style={styles.popupMenu}>
-                  {PERSONA_ORDER.map((p) => (
+                  {PERSONA_ORDER.map((p) => {
+                    const disabled = !availablePersonas.includes(p);
+                    return (
                     <Pressable
                       key={p}
+                      disabled={disabled}
                       onPress={() => {
                         setPersona(p);
                         setShowPersonaMenu(false);
                       }}
                       style={({ pressed }) => [
                         styles.popupItem,
-                        persona === p && styles.popupItemActive,
-                        pressed && styles.pressed,
+                        persona === p && !disabled && styles.popupItemActive,
+                        disabled && styles.popupItemDisabled,
+                        pressed && !disabled && styles.pressed,
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={PERSONA_META[p].label}
-                      accessibilityState={{ selected: persona === p }}
+                      accessibilityLabel={
+                        disabled
+                          ? `${PERSONA_META[p].label}, 해설 준비 중`
+                          : PERSONA_META[p].label
+                      }
+                      accessibilityState={{
+                        selected: persona === p && !disabled,
+                        disabled,
+                      }}
                     >
                       <Ionicons
                         name={PERSONA_META[p].icon}
                         size={16}
-                        color={persona === p ? THEME.primary : THEME.inkMuted}
+                        color={
+                          persona === p && !disabled
+                            ? THEME.primary
+                            : THEME.inkMuted
+                        }
                       />
                       <Text
                         style={[
                           styles.popupItemText,
-                          persona === p && styles.popupItemTextActive,
+                          persona === p && !disabled && styles.popupItemTextActive,
                         ]}
                       >
                         {PERSONA_META[p].shortLabel}
                       </Text>
-                      {persona === p ? (
+                      {disabled ? (
+                        <Text style={styles.popupItemDisabledReason}>준비 중</Text>
+                      ) : persona === p ? (
                         <Ionicons name="checkmark" size={15} color={THEME.primary} />
                       ) : null}
                     </Pressable>
-                  ))}
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
@@ -737,7 +753,7 @@ export default function LiveDocentScreen() {
           <View style={[styles.lyricsOverlay, { top: 128 + headerHeight }]}>
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
-                {focusHeritage.scripts[persona].title}
+                {getPersonaScript(focusHeritage, persona).title}
               </Text>
               <Pressable
                 onPress={() => setShowLyrics(false)}
@@ -753,7 +769,7 @@ export default function LiveDocentScreen() {
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.lyricsBody}>
-                {focusHeritage.scripts[persona].body}
+                {getPersonaScript(focusHeritage, persona).body}
               </Text>
             </ScrollView>
           </View>
@@ -1196,6 +1212,15 @@ const styles = StyleSheet.create({
   popupItemTextActive: {
     color: THEME.primary,
     fontWeight: '600',
+  },
+  popupItemDisabled: {
+    opacity: 0.45,
+  },
+  popupItemDisabledReason: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
   },
   lyricsOverlay: {
     position: 'absolute',

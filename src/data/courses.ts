@@ -1,6 +1,8 @@
 import {
   CourseRegionCategory,
   CourseTheme,
+  DocentPersona,
+  DocentScript,
   HeritageCourseBundle,
   HeritagePoint,
 } from '@/types/heritage';
@@ -24,6 +26,49 @@ export const THEME_FILTERS: ('전체' | CourseTheme)[] = [
 ];
 
 export const BUILTIN_COURSES: HeritageCourseBundle[] = [];
+
+export const PERSONA_ORDER: DocentPersona[] = [
+  'story',
+  'kids',
+  'architecture',
+  'travelogue',
+];
+
+/** 해당 스팟에 실제 해설 본문이 있는지 (DB scripts_json에 키가 없거나 비어 있으면 없음). */
+export function hasPersonaScript(
+  point: HeritagePoint,
+  persona: DocentPersona
+): boolean {
+  return Boolean(point.scripts?.[persona]?.body?.trim());
+}
+
+/**
+ * 코스에서 실제로 들을 수 있는 해설 종류.
+ * 인트로·스팟 중 한 곳이라도 해당 종류의 해설 본문이 DB에 있어야 사용 가능으로 본다.
+ */
+export function getAvailablePersonas(
+  bundle: HeritageCourseBundle
+): DocentPersona[] {
+  const points = [bundle.intro, ...bundle.stops];
+  return PERSONA_ORDER.filter((persona) =>
+    points.some((point) => hasPersonaScript(point, persona))
+  );
+}
+
+/**
+ * 스팟 해설 조회. 해당 종류가 이 스팟에만 없으면 이야기형 등
+ * 있는 해설로 폴백해 화면이 깨지지 않게 한다.
+ */
+export function getPersonaScript(
+  point: HeritagePoint,
+  persona: DocentPersona
+): DocentScript {
+  if (hasPersonaScript(point, persona)) return point.scripts[persona];
+  for (const fallback of PERSONA_ORDER) {
+    if (hasPersonaScript(point, fallback)) return point.scripts[fallback];
+  }
+  return { title: '해설 준비 중', durationLabel: '', body: '이 장소의 해설은 아직 준비 중입니다.' };
+}
 
 export function findHeritageInBundle(
   bundle: HeritageCourseBundle,

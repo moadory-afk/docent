@@ -194,35 +194,50 @@ export function Chip({
   selected,
   onPress,
   icon,
+  disabled,
+  disabledReason,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
   icon?: IconName;
+  disabled?: boolean;
+  /** 비활성 이유 (예: 준비 중) — 라벨 옆에 작게 표시 */
+  disabledReason?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       hitSlop={4}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: !!selected }}
+      accessibilityLabel={disabled && disabledReason ? `${label}, ${disabledReason}` : label}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       style={({ pressed }) => [
         styles.chip,
-        selected && styles.chipSelected,
-        pressed && styles.pressed,
+        selected && !disabled && styles.chipSelected,
+        disabled && styles.disabled,
+        pressed && !disabled && styles.pressed,
       ]}
     >
       {icon ? (
         <Ionicons
           name={icon}
           size={15}
-          color={selected ? THEME.onPrimary : THEME.inkMuted}
+          color={selected && !disabled ? THEME.onPrimary : THEME.inkMuted}
         />
       ) : null}
-      <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>
+      <Text
+        style={[
+          styles.chipLabel,
+          selected && !disabled && styles.chipLabelSelected,
+        ]}
+      >
         {label}
       </Text>
+      {disabled && disabledReason ? (
+        <Text style={styles.chipDisabledReason}>{disabledReason}</Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -233,7 +248,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   compact,
 }: {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean; disabledReason?: string }[];
   value: T;
   onChange: (v: T) => void;
   /** 제목 줄 우측에 얹는 작은 토글 (너비 자동, 높이 44 유지) */
@@ -245,19 +260,25 @@ export function SegmentedControl<T extends string>({
       accessibilityRole="tablist"
     >
       {options.map((o) => {
-        const active = o.value === value;
+        const active = o.value === value && !o.disabled;
         return (
           <Pressable
             key={o.value}
             onPress={() => onChange(o.value)}
+            disabled={o.disabled}
             accessibilityRole="tab"
-            accessibilityLabel={o.label}
-            accessibilityState={{ selected: active }}
+            accessibilityLabel={
+              o.disabled && o.disabledReason
+                ? `${o.label}, ${o.disabledReason}`
+                : o.label
+            }
+            accessibilityState={{ selected: active, disabled: !!o.disabled }}
             style={({ pressed }) => [
               styles.segmentItem,
               compact && styles.segmentItemCompact,
               active && styles.segmentItemActive,
-              pressed && styles.pressed,
+              o.disabled && styles.disabled,
+              pressed && !o.disabled && styles.pressed,
             ]}
           >
             <Text
@@ -266,6 +287,11 @@ export function SegmentedControl<T extends string>({
             >
               {o.label}
             </Text>
+            {o.disabled && o.disabledReason ? (
+              <Text numberOfLines={1} style={styles.segmentDisabledReason}>
+                {o.disabledReason}
+              </Text>
+            ) : null}
           </Pressable>
         );
       })}
@@ -617,6 +643,7 @@ const styles = StyleSheet.create({
   chipSelected: { backgroundColor: THEME.primary, borderColor: THEME.primary },
   chipLabel: { ...TYPE.body, fontWeight: '600', color: THEME.inkMuted, fontFamily: FONT.sans },
   chipLabelSelected: { color: THEME.onPrimary },
+  chipDisabledReason: { fontSize: 11, lineHeight: 15, color: THEME.inkMuted, fontFamily: FONT.sans },
   segment: {
     flexDirection: 'row',
     backgroundColor: THEME.cardWarm,
@@ -651,6 +678,13 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   segmentLabelActive: { color: THEME.onPrimary },
+  segmentDisabledReason: {
+    fontSize: 10,
+    lineHeight: 13,
+    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+    flexShrink: 0,
+  },
   sectionRow: {
     flexDirection: 'row',
     alignItems: 'center',

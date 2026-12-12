@@ -3,25 +3,22 @@ import { StyleSheet, View } from 'react-native';
 import * as Speech from 'expo-speech';
 import { PERSONA_META, SPACE } from '@/constants/theme';
 import { Chip } from '@/components/ui';
+import { PERSONA_ORDER } from '@/data/courses';
 import { DocentPersona } from '@/types/heritage';
-
-const PERSONA_ORDER: DocentPersona[] = [
-  'story',
-  'kids',
-  'architecture',
-  'travelogue',
-];
 
 /** 도슨트 페르소나 선택 칩 — 공용 Chip 기반. */
 export function PersonaChips({
   value,
   onChange,
   playSampleOnTap = false,
+  availablePersonas,
 }: {
   value: DocentPersona;
   onChange: (next: DocentPersona) => void;
   compact?: boolean;
   playSampleOnTap?: boolean;
+  /** 실제 해설 데이터가 있는 종류만. 없으면 전부 사용 가능으로 본다. */
+  availablePersonas?: DocentPersona[];
 }) {
   const handleSelect = (key: DocentPersona) => {
     onChange(key);
@@ -36,15 +33,21 @@ export function PersonaChips({
 
   return (
     <View style={styles.row}>
-      {PERSONA_ORDER.map((key) => (
-        <Chip
-          key={key}
-          label={PERSONA_META[key].shortLabel}
-          icon={PERSONA_META[key].icon}
-          selected={value === key}
-          onPress={() => handleSelect(key)}
-        />
-      ))}
+      {PERSONA_ORDER.map((key) => {
+        const disabled =
+          availablePersonas !== undefined && !availablePersonas.includes(key);
+        return (
+          <Chip
+            key={key}
+            label={PERSONA_META[key].shortLabel}
+            icon={PERSONA_META[key].icon}
+            selected={value === key}
+            disabled={disabled}
+            disabledReason={disabled ? '준비 중' : undefined}
+            onPress={() => handleSelect(key)}
+          />
+        );
+      })}
     </View>
   );
 }

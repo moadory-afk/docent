@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
+import { getPersonaScript } from '@/data/courses';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { DocentPersona, HeritagePoint } from '@/types/heritage';
 
@@ -27,7 +28,7 @@ export function AudioGuideBar({
   const isLoading = audioLoadingId === heritage.id;
   const active = isSpeaking || isLoading;
   const isCached = isGeminiSpeechCached(heritage.id, persona);
-  const script = heritage.scripts[persona];
+  const script = getPersonaScript(heritage, persona);
 
   const statusText = isLoading
     ? 'AI 성우 나레이션을 만들고 있어요'

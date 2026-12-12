@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, CoverImage, PhotoScrim, SegmentedControl, TitleIcon } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
+import { getAvailablePersonas } from '@/data/courses';
 import { DocentPersona } from '@/types/heritage';
 
 const FALLBACK_IMAGE =
@@ -67,6 +68,7 @@ export default function CourseStartScreen() {
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeNames = activeBundle.stops.map((stop) => stop.name);
+  const availablePersonas = getAvailablePersonas(activeBundle);
   const insets = useSafeAreaInsets();
 
   const goBack = () => {
@@ -217,10 +219,15 @@ export default function CourseStartScreen() {
             <View style={styles.settingGroup}>
               <Text style={styles.settingLabel}>해설 종류</Text>
               <SegmentedControl
-                options={PERSONAS.map((item) => ({
-                  value: item,
-                  label: PERSONA_META[item].shortLabel,
-                }))}
+                options={PERSONAS.map((item) => {
+                  const disabled = !availablePersonas.includes(item);
+                  return {
+                    value: item,
+                    label: PERSONA_META[item].shortLabel,
+                    disabled,
+                    disabledReason: disabled ? '준비 중' : undefined,
+                  };
+                })}
                 value={persona}
                 onChange={setPersona}
               />

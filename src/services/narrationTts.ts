@@ -5,6 +5,7 @@ import {
   HeritageCourseBundle,
   HeritagePoint,
 } from '@/types/heritage';
+import { getPersonaScript } from '@/data/courses';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
 
@@ -172,7 +173,7 @@ export function getCourseAudioTasks(
 
   // Prioritize main spot narrations before walking interludes so Free Tier limits cover all spots first
   for (const point of points) {
-    const script = point.scripts[persona];
+    const script = getPersonaScript(point, persona);
     mainTasks.push({
       cacheId: point.id,
       title: `${point.name}. ${script.title}`,
@@ -418,7 +419,7 @@ export async function getOrCreateGeminiNarrationUri(params: {
   apiKey: string;
 }): Promise<string> {
   const { heritage, persona, apiKey } = params;
-  const script = heritage.scripts[persona];
+  const script = getPersonaScript(heritage, persona);
   return getOrCreateGeminiSpeechUri({
     cacheId: heritage.id,
     title: `${heritage.name}. ${script.title}`,

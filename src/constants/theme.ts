@@ -193,8 +193,8 @@ export const PERSONA_META = {
     sampleGreeting: '오늘 저와 함께 옛사람들의 이야기를 들으며 천천히 걸어볼까요?',
   },
   kids: {
-    label: '어린이 눈높이',
-    shortLabel: '어린이',
+    label: 'KIDS 눈높이',
+    shortLabel: 'KIDS',
     icon: 'compass-outline',
     characterName: '꼬마 탐험대장',
     description: '쉽고 재미있는 전설과 퀴즈식 해설',
