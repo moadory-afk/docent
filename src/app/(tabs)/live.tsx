@@ -557,9 +557,7 @@ export default function LiveDocentScreen() {
                       <Text style={styles.pocketSpotSub}>
                         {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
                         {getBearingDirection(currentCoords, page.coords)}
-                        {pageStopIdx >= 0
-                          ? ` · ${pageStopIdx + 1} / ${activeStops.length}번째 스팟`
-                          : ' · 답사 출발점'}
+                        {pageStopIdx < 0 ? ' · 답사 출발점' : ''}
                       </Text>
                       <View style={styles.spotTitleRow}>
                         <Text
@@ -570,7 +568,7 @@ export default function LiveDocentScreen() {
                         </Text>
                         {pageIdx === 1 ? (
                           <PlayButton
-                            size={TYPE.display.fontSize}
+                            size={36}
                             playing={isSpeaking}
                             loading={isAudioLoading}
                             onPress={() => speakHeritage(focusHeritage)}
@@ -593,16 +591,14 @@ export default function LiveDocentScreen() {
             <Text style={styles.mapSpotSub} numberOfLines={1}>
               {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))} ·{' '}
               {getBearingDirection(currentCoords, focusHeritage.coords)}
-              {currentStopIdx >= 0
-                ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
-                : ' · 답사 출발점'}
+              {currentStopIdx < 0 ? ' · 답사 출발점' : ''}
             </Text>
             <View style={styles.spotTitleRow}>
               <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={2}>
                 {focusHeritage.name}
               </Text>
               <PlayButton
-                size={TYPE.heading.fontSize}
+                size={36}
                 playing={isSpeaking}
                 loading={isAudioLoading}
                 onPress={() => speakHeritage(focusHeritage)}
@@ -1251,7 +1247,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   pocketSpotSub: {
-    ...TYPE.record,
+    ...TYPE.caption,
+    fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
     opacity: 0.92,
@@ -1262,6 +1259,8 @@ const styles = StyleSheet.create({
   },
   pocketSpotTitle: {
     ...TYPE.display,
+    fontSize: 30,
+    lineHeight: 40,
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
     textAlign: 'left',
@@ -1300,7 +1299,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   mapSpotSub: {
-    ...TYPE.record,
+    ...TYPE.caption,
+    fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.ink,
     textAlign: 'left',
@@ -1309,7 +1309,9 @@ const styles = StyleSheet.create({
     textShadowRadius: 6,
   },
   mapSpotTitle: {
-    ...TYPE.heading,
+    ...TYPE.display,
+    fontSize: 30,
+    lineHeight: 40,
     fontFamily: FONT.serif,
     color: THEME.ink,
     textAlign: 'left',
