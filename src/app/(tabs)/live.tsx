@@ -4,6 +4,7 @@ import {
   Animated,
   Dimensions,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
@@ -29,6 +31,9 @@ import {
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
 import { formatDistance, getBearingDirection } from '@/utils/geo';
+
+// 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
+const HEADER_HEIGHT = 61;
 
 // 핸들(44) + 제목 행(44) 터치 타깃을 담는 접힌 높이
 const COLLAPSED_HEIGHT = 120;
@@ -224,6 +229,8 @@ export default function LiveDocentScreen() {
       ? '해설 정지'
       : '현재 스팟 해설 재생';
 
+  const insets = useSafeAreaInsets();
+  const headerHeight = insets.top + HEADER_HEIGHT;
   const menuOpen = showPersonaMenu || showSpeedMenu;
   const closeMenus = () => {
     setShowPersonaMenu(false);
@@ -232,8 +239,18 @@ export default function LiveDocentScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header Row: Title + Right GPS/가상 Button (홈 버튼 없음) */}
-      <View style={styles.customHeader}>
+      {/* Top Header: 지도 모드에서는 반투명 종이색으로 지도 위에 얹히고,
+          포켓/코스 모드에서는 불투명 유지 (홈 버튼 없음) */}
+      <View
+        style={[
+          styles.customHeader,
+          { paddingTop: insets.top + SPACE.sm },
+          mode === 'map' && styles.customHeaderTranslucent,
+          mode === 'map' &&
+            Platform.OS === 'web' &&
+            ({ backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' } as object),
+        ]}
+      >
         <PageTitle title="투어 플레이" icon="tour" />
         <Pressable
           onPress={() =>
@@ -270,7 +287,7 @@ export default function LiveDocentScreen() {
         </Pressable>
       </View>
 
-      {/* Main Stage: Map Mode OR Pocket Mode (헤더 아래) */}
+      {/* Main Stage: 헤더 뒤까지 채워 지도 모드에서 지도가 헤더 아래로 비친다 */}
       <View style={styles.stageWrap}>
         {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다 */}
         <View style={styles.mapLayer} pointerEvents={mode === 'map' ? 'auto' : 'none'}>
@@ -286,6 +303,7 @@ export default function LiveDocentScreen() {
             followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
             fitAllMarkers={locationMode === 'sim'}
             fullScreen
+            controlsTopInset={headerHeight + SPACE.md}
             userHeading={gpsHeading}
             onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
             onSimMoveToCoords={setCustomSimCoords}
@@ -295,7 +313,7 @@ export default function LiveDocentScreen() {
           <View style={styles.courseLayer}>
             <CourseModePanel
               currentStopId={focusHeritage.id}
-              topInset={76}
+              topInset={76 + headerHeight}
               onMoveToStop={(stopIdx) => {
                 setSimStopIndex(stopIdx);
                 setMode('map');
@@ -366,7 +384,7 @@ export default function LiveDocentScreen() {
         ) : null}
 
         {/* Floating Mode Switch (지도 모드 | 포켓 모드) + Horizontal Controls (이야기 | 속도 | 해설보기) */}
-        <View style={styles.floatingTopStack}>
+        <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
           <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
               onPress={() => setMode('map')}
@@ -623,7 +641,7 @@ export default function LiveDocentScreen() {
 
         {/* 해설 글 오버레이 */}
         {showLyrics ? (
-          <View style={styles.lyricsOverlay}>
+          <View style={[styles.lyricsOverlay, { top: 128 + headerHeight }]}>
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
                 {focusHeritage.scripts[persona].title}
@@ -829,14 +847,24 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   customHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 960,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
+    paddingBottom: SPACE.sm,
     backgroundColor: THEME.card,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
+  },
+  // 지도 모드 전용: 반투명 종이 크림 (웹에서는 backdrop blur 추가)
+  customHeaderTranslucent: {
+    backgroundColor: 'rgba(250, 246, 238, 0.82)',
+    borderBottomColor: 'rgba(231, 223, 206, 0.6)',
   },
   gpsChip: {
     flexDirection: 'row',
@@ -944,7 +972,6 @@ const styles = StyleSheet.create({
   },
   floatingTopStack: {
     position: 'absolute',
-    top: SPACE.md,
     left: SPACE.md,
     right: 54,
     zIndex: 1000,
@@ -1045,7 +1072,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: SPACE.md,
     right: SPACE.md,
-    top: 128,
     bottom: 96,
     zIndex: 950,
     backgroundColor: THEME.scrim,
