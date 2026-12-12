@@ -245,12 +245,6 @@ export function HeritageMap({
           />
         </Pressable>
       ) : null}
-
-      {showMapControls ? <View style={styles.legendBadge}>
-        <Text style={styles.legendText}>
-          {isSimMode ? '지도를 탭해 가상 위치 이동 가능' : '실시간 GPS 반경 감지 중'}
-        </Text>
-      </View> : null}
     </View>
   );
 }

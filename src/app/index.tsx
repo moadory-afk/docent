@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
+import { formatDistance, getDistanceMeters } from '@/utils/geo';
 
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -111,14 +112,17 @@ export default function MainHomeScreen() {
     activeBundle,
     selectCourse,
     stamps,
-    coursePlans,
+    currentCoords,
+    locationMode,
+    gpsStatus,
     remoteCoursesError,
     syncCloudNow,
     cloudSyncing,
   } = useDocent();
 
-  const recommended =
-    allCourses.length > 0 ? allCourses.slice(0, 5) : [activeBundle];
+  // 코스가 아직 안 왔으면 폴백 이미지를 보여주지 않는다.
+  // 먼저 보였다가 실제 코스로 바뀌는 현상의 원인이었다.
+  const recommended = allCourses.slice(0, 5);
 
   const pauseHero = () => {
     heroPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
@@ -153,27 +157,18 @@ export default function MainHomeScreen() {
     return () => clearInterval(timer);
   }, [recommended.length]);
 
-  const totalStampsCount = Object.keys(stamps).length;
-  const plannedCount = Object.values(coursePlans).filter(
-    (s) => s === 'planned'
-  ).length;
-  const completedCount = allCourses.filter(({ course, stops }) => {
-    const done = stops.filter((s) => stamps[s.id]).length;
-    return (
-      coursePlans[course.id] === 'completed' ||
-      (stops.length > 0 && done >= stops.length)
-    );
-  }).length;
-
-  const totalSpotsCount = allCourses.reduce(
-    (sum, b) => sum + b.stops.length,
-    0
-  );
-
-  const progressPercent =
-    totalSpotsCount > 0
-      ? Math.round((totalStampsCount / totalSpotsCount) * 100)
-      : 0;
+  // 내 답사 현황 카드: 진행 중 코스의 다음 스팟과 스탬프 도장 표시
+  const activeStops = activeBundle.stops;
+  const hasActiveCourse = allCourses.length > 0 && activeStops.length > 0;
+  const activeStampedCount = activeStops.filter((stop) => stamps[stop.id]).length;
+  const nextSpot = activeStops.find((stop) => !stamps[stop.id]);
+  const courseCompleted =
+    hasActiveCourse && activeStampedCount >= activeStops.length;
+  // 거리는 실제 GPS가 잡혔을 때만 표시한다. 가상 위치 기준 거리는 오해를 준다.
+  const nextSpotDistance =
+    nextSpot && locationMode === 'gps' && gpsStatus === 'active'
+      ? formatDistance(getDistanceMeters(currentCoords, nextSpot.coords))
+      : null;
 
   const allSpotsFlat = allCourses.flatMap((b) =>
     b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
@@ -230,8 +225,8 @@ export default function MainHomeScreen() {
         <View style={styles.inner}>
           {/* 머리글 */}
           <View style={styles.topHeader}>
-            <PageTitle title="문화유산 도슨트" icon="home" />
-            <Text style={styles.brandSub}>걸으며 기록하는 답사 노트</Text>
+            <PageTitle title="나길동" icon="home" />
+            <Text style={styles.brandSub}>나의 길동무 · 문화유산 답사 도슨트</Text>
           </View>
 
           {allCourses.length === 0 && remoteCoursesError ? (
@@ -261,6 +256,11 @@ export default function MainHomeScreen() {
 
           {/* 추천 코스 히어로 */}
           <View style={styles.heroSection}>
+            {recommended.length === 0 ? (
+              <View style={styles.heroSkeleton}>
+                <Text style={styles.heroSkeletonText}>코스를 불러오는 중…</Text>
+              </View>
+            ) : (
             <View style={styles.carouselFrameWrap}>
               <ScrollView
                 ref={carouselRef}
@@ -406,6 +406,7 @@ export default function MainHomeScreen() {
                 </>
               ) : null}
             </View>
+            )}
           </View>
 
           {/* 코스 찾기 */}
@@ -480,96 +481,109 @@ export default function MainHomeScreen() {
             <View style={styles.sectionPad}>
               <SectionTitle title="내 답사 현황" icon="notebook" />
             </View>
-            <View style={styles.statusCard}>
+            {hasActiveCourse ? (
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityRole="button"
-                accessibilityLabel={`진행 중인 코스 ${activeBundle.course.title} 이어하기`}
+                accessibilityLabel={`${courseCompleted ? '완주한' : '진행 중인'} 코스 ${activeBundle.course.title}, 스탬프 ${activeStampedCount}/${activeStops.length}, 이어하기`}
                 style={({ pressed }) => [
-                  styles.resumeRow,
+                  styles.statusCard,
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={styles.resumeTextCol}>
-                  <Text style={styles.resumeLabel}>진행 중인 코스</Text>
+                <View style={styles.statusThumb}>
+                  <CoverImage
+                    source={{
+                      uri:
+                        activeBundle.course.coverImageUrl ||
+                        activeBundle.intro.imageUrl ||
+                        FALLBACK_COURSE_IMAGE,
+                    }}
+                  />
+                </View>
+                <View style={styles.statusBody}>
+                  <Text style={styles.resumeLabel}>
+                    {courseCompleted ? '완주한 코스' : '진행 중인 코스'}
+                  </Text>
                   <Text style={styles.resumeTitle} numberOfLines={1}>
                     {activeBundle.course.title}
                   </Text>
+                  <View style={styles.nextSpotRow}>
+                    <Ionicons
+                      name="location-outline"
+                      size={14}
+                      color={THEME.accent}
+                    />
+                    <Text style={styles.nextSpotText} numberOfLines={1}>
+                      {nextSpot
+                        ? `다음: ${nextSpot.name}${nextSpotDistance ? ` · ${nextSpotDistance}` : ''}`
+                        : '모든 스팟을 둘러봤어요'}
+                    </Text>
+                  </View>
+                  <View
+                    style={styles.stampRow}
+                    accessibilityRole="progressbar"
+                    accessibilityLabel={`스탬프 ${activeStampedCount}/${activeStops.length}`}
+                  >
+                    <View style={styles.stampDots}>
+                      {activeStops.map((stop) => (
+                        <View
+                          key={stop.id}
+                          style={[
+                            styles.stampDot,
+                            stamps[stop.id]
+                              ? styles.stampDotDone
+                              : styles.stampDotTodo,
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <Text style={styles.stampCount}>
+                      스탬프 {activeStampedCount}/{activeStops.length}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.resumeBtn}>
-                  <Text style={styles.resumeBtnText}>이어하기</Text>
-                  <Ionicons name="play" size={14} color={THEME.onPrimary} />
-                </View>
-              </Pressable>
-
-              <View style={styles.progressHeader}>
-                <Text style={styles.progressLabel}>답사 진행률</Text>
-                <Text style={styles.progressValue}>{progressPercent}%</Text>
-              </View>
-              <View
-                style={styles.progressTrack}
-                accessibilityRole="progressbar"
-                accessibilityLabel={`답사 진행률 ${progressPercent}퍼센트`}
-              >
-                <View
-                  style={[
-                    styles.progressFill,
-                    { width: `${progressPercent}%` },
-                  ]}
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={THEME.inkLight}
                 />
-              </View>
-
-              <View style={styles.statsRow}>
-                <Pressable
-                  onPress={() => router.push('/notes')}
-                  accessibilityRole="button"
-                  accessibilityLabel={`스탬프 ${totalStampsCount}개, 내 산책 보기`}
-                  style={({ pressed }) => [
-                    styles.statBox,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.statNum}>
-                    {totalStampsCount}/{totalSpotsCount}
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => router.push('/explore')}
+                accessibilityRole="button"
+                accessibilityLabel="답사 코스 고르기"
+                style={({ pressed }) => [
+                  styles.statusCard,
+                  styles.statusEmptyCard,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.statusEmptyIcon}>
+                  <Ionicons
+                    name="book-outline"
+                    size={24}
+                    color={THEME.primary}
+                  />
+                </View>
+                <View style={styles.statusBody}>
+                  <Text style={styles.resumeTitle} numberOfLines={1}>
+                    {remoteCoursesError
+                      ? '아직 고른 코스가 없어요'
+                      : '코스를 불러오는 중…'}
                   </Text>
-                  <Text style={styles.statLabel}>스탬프</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    router.push({
-                      pathname: '/explore',
-                      params: { status: 'planned' },
-                    })
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={`예정한 코스 ${plannedCount}개 보기`}
-                  style={({ pressed }) => [
-                    styles.statBox,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.statNum}>{plannedCount}</Text>
-                  <Text style={styles.statLabel}>예정</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    router.push({
-                      pathname: '/explore',
-                      params: { status: 'completed' },
-                    })
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={`완주한 코스 ${completedCount}개 보기`}
-                  style={({ pressed }) => [
-                    styles.statBox,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.statNum}>{completedCount}</Text>
-                  <Text style={styles.statLabel}>완주</Text>
-                </Pressable>
-              </View>
-            </View>
+                  <Text style={styles.nextSpotText} numberOfLines={2}>
+                    마음에 드는 코스를 골라 첫 답사를 시작해 보세요
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={THEME.inkLight}
+                />
+              </Pressable>
+            )}
           </View>
 
           {/* 눈여겨볼 풍경 */}
@@ -677,7 +691,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   safeArea: { flex: 1, backgroundColor: THEME.bg },
   screen: { flex: 1, backgroundColor: THEME.bg },
-  content: { paddingBottom: SPACE.xxl, alignItems: 'center' },
+  content: { paddingBottom: SPACE.lg, alignItems: 'center' },
   inner: { width: '100%', maxWidth: 640 },
   topHeader: {
     paddingHorizontal: SPACE.lg,
@@ -717,7 +731,22 @@ const styles = StyleSheet.create({
     color: THEME.inkMuted,
   },
   dataErrorRetry: { alignSelf: 'flex-start' },
-  heroSection: { marginBottom: SPACE.xl },
+  heroSection: { marginBottom: SPACE.lg },
+  heroSkeleton: {
+    height: HERO_HEIGHT,
+    marginHorizontal: SPACE.lg,
+    borderRadius: RADIUS.lg,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOW.card,
+  },
+  heroSkeletonText: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.85,
+  },
   carouselFrameWrap: { position: 'relative' },
   carouselContent: {
     paddingHorizontal: SPACE.lg,
@@ -800,7 +829,8 @@ const styles = StyleSheet.create({
   dot: { height: 6, borderRadius: RADIUS.pill },
   dotActive: { width: 16, backgroundColor: THEME.onPrimary },
   dotInactive: { width: 6, backgroundColor: THEME.onPrimary, opacity: 0.45 },
-  section: { marginBottom: SPACE.xl, gap: SPACE.md },
+  // 제목-본문 간격은 SectionTitle 자체 marginBottom(12)만 사용해 이중 여백 제거
+  section: { marginBottom: SPACE.lg, gap: 0 },
   sectionPad: { paddingHorizontal: SPACE.lg },
   regionScrollContent: { paddingHorizontal: SPACE.lg, gap: SPACE.md },
   nearbyTile: {
@@ -845,24 +875,36 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
     textAlign: 'center',
   },
+  // 내 답사 현황 A안: 커버 썸네일 + 다음 스팟 + 스탬프 도장, 카드 전체가 이어하기
   statusCard: {
     marginHorizontal: SPACE.lg,
     backgroundColor: THEME.card,
     borderRadius: RADIUS.lg,
-    padding: SPACE.lg,
+    padding: SPACE.md,
     borderWidth: 1,
     borderColor: THEME.border,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: SPACE.md,
     ...SHADOW.card,
   },
-  resumeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.md,
-    minHeight: 48,
+  statusThumb: {
+    width: 76,
+    height: 76,
+    borderRadius: RADIUS.md,
+    overflow: 'hidden',
+    backgroundColor: THEME.primarySoft,
   },
-  resumeTextCol: { flex: 1, gap: SPACE.xs },
+  statusBody: { flex: 1, gap: SPACE.xs },
+  statusEmptyCard: { minHeight: 92 },
+  statusEmptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   resumeLabel: {
     ...TYPE.caption,
     fontWeight: '600',
@@ -874,68 +916,36 @@ const styles = StyleSheet.create({
     fontFamily: FONT.serif,
     color: THEME.ink,
   },
-  resumeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    backgroundColor: THEME.primary,
-    paddingHorizontal: SPACE.md,
-    minHeight: 44,
-    borderRadius: RADIUS.md,
-  },
-  resumeBtnText: {
+  nextSpotRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  nextSpotText: {
     ...TYPE.body,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.onPrimary,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  progressLabel: {
-    ...TYPE.caption,
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
+    flexShrink: 1,
   },
-  progressValue: {
-    ...TYPE.record,
-    fontFamily: FONT.sans,
-    color: THEME.primary,
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primarySoft,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primary,
-  },
-  statsRow: { flexDirection: 'row', gap: SPACE.sm },
-  statBox: {
-    flex: 1,
-    minHeight: 56,
-    backgroundColor: THEME.bg,
-    borderRadius: RADIUS.md,
-    paddingVertical: SPACE.sm,
+  stampRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: SPACE.sm,
+    marginTop: SPACE.xs,
+  },
+  stampDots: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    flexShrink: 1,
+  },
+  // 낙관 도장: 찍은 곳은 테라코타 채움, 남은 곳은 빈 테두리
+  stampDot: { width: 13, height: 13, borderRadius: 4 },
+  stampDotDone: { backgroundColor: THEME.accent },
+  stampDotTodo: {
+    backgroundColor: THEME.card,
     borderWidth: 1,
     borderColor: THEME.border,
-    gap: SPACE.xs,
   },
-  statNum: {
-    ...TYPE.title,
-    fontWeight: '700',
-    fontFamily: FONT.sans,
-    color: THEME.primary,
-  },
-  statLabel: {
+  stampCount: {
     ...TYPE.caption,
+    fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },

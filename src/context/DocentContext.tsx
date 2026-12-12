@@ -73,6 +73,7 @@ export type LocationMode = 'sim' | 'gps';
 export type GpsStatus = 'idle' | 'requesting' | 'active' | 'denied' | 'error';
 
 const STORAGE_KEY = 'docent_app_state_v1';
+const REMOTE_COURSES_CACHE_KEY = 'docent_remote_courses_v1';
 
 interface PersistedState {
   activeCourseId: string;
@@ -412,9 +413,31 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // 지난번 코스 캐시를 먼저 보여줘 홈 히어로가 폴백 이미지에서
+    // 실제 코스로 바뀌는 깜빡임을 없앤다. 최신 데이터가 오면 교체된다.
+    AsyncStorage.getItem(REMOTE_COURSES_CACHE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        try {
+          const cached = JSON.parse(raw) as HeritageCourseBundle[];
+          if (Array.isArray(cached) && cached.length > 0) {
+            setRemoteCourses((prev) => (prev.length > 0 ? prev : cached));
+          }
+        } catch {
+          // 캐시 손상은 무시하고 네트워크 결과만 기다린다
+        }
+      })
+      .catch(() => undefined);
+
     fetchRemoteCourses()
       .then((courses) => {
         setRemoteCourses(courses);
+        if (courses.length > 0) {
+          AsyncStorage.setItem(
+            REMOTE_COURSES_CACHE_KEY,
+            JSON.stringify(courses)
+          ).catch(() => undefined);
+        }
         setRemoteCoursesError(
           courses.length > 0
             ? null

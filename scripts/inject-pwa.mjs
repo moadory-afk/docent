@@ -15,6 +15,8 @@ html = html.replace(
   '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />'
 );
 html = html.replace('<html lang="en">', '<html lang="ko">');
+// 웹 문서 제목을 앱 이름으로 고정
+html = html.replace(/<title>[^<]*<\/title>/i, '<title>나길동 · 문화유산 답사 도슨트</title>');
 
 const pwaHead = `
     <link rel="manifest" href="/manifest.json" />
@@ -22,7 +24,7 @@ const pwaHead = `
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="문화유산 도슨트" />
+    <meta name="apple-mobile-web-app-title" content="나길동" />
     <meta name="theme-color" content="#F4EFE6" />
     <script>
       (function () {

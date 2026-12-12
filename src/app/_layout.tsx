@@ -13,11 +13,39 @@ function useWebFonts() {
     if (document.getElementById('field-note-fonts')) return;
     const style = document.createElement('style');
     style.id = 'field-note-fonts';
+    // 선택된 글꼴만 로드한다. 7종 전부 @import하면 직렬 로딩으로
+    // 첫 화면 폰트 적용이 늦어진다. 설정 미리보기용 전체 로드는
+    // 내 산책 설정 화면에서 따로 주입한다.
+    const FONT_CSS: Record<string, string[]> = {
+      pretendard: [
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+      ],
+      suit: [
+        'https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/variable/woff2/SUIT-Variable.css',
+      ],
+      plex: [
+        'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap',
+      ],
+      'noto-serif': [
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+        'https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&display=swap',
+      ],
+      'gowun-batang': [
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+        'https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap',
+      ],
+      'nanum-myeongjo': [
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+        'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&display=swap',
+      ],
+      maruburi: [
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+        'https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css',
+      ],
+    };
+    const urls = FONT_CSS[CURRENT_FONT.id] ?? FONT_CSS.pretendard;
     style.textContent = `
-      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-      @import url('https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/variable/woff2/SUIT-Variable.css');
-      @import url('https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css');
-      @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Serif+KR:wght@400;600;700;900&display=swap');
+      ${urls.map((u) => `@import url('${u}');`).join('\n      ')}
       body, input, textarea, button { font-family: ${FONT.sans}; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
     `;
     document.head.appendChild(style);
@@ -52,7 +80,7 @@ export default function RootLayout() {
           <Stack.Screen
             name="heritage/[id]"
             options={{
-              title: '문화유산 도슨트',
+              title: '나길동',
               headerBackTitle: '뒤로',
             }}
           />

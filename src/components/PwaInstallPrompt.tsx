@@ -113,7 +113,7 @@ export function PwaInstallPrompt() {
             <Ionicons name="phone-portrait-outline" size={20} color={THEME.primary} />
           </View>
           <View style={styles.bannerTextCol}>
-            <Text style={styles.title}>홈 화면에 추가해 보세요</Text>
+            <Text style={styles.title}>나길동을 홈 화면에 추가해 보세요</Text>
             <Text style={styles.desc} numberOfLines={expanded ? undefined : 2}>
               주소창 없이 전체 화면으로, 답사 노트를 바로 펼칠 수 있어요.
             </Text>

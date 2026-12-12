@@ -806,14 +806,6 @@ export function HeritageMap({
           />
         </Pressable>
       </View> : null}
-
-      {showMapControls ? <View style={styles.legendBadge}>
-        <Text style={styles.legendText}>
-          {isSimMode
-            ? '가상 답사 · 지도 탭 이동 / 손가락 확대·드래그'
-            : '실시간 GPS · 손가락 확대·드래그 가능'}
-        </Text>
-      </View> : null}
     </View>
   );
 }

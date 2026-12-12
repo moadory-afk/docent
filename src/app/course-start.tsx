@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -121,7 +120,7 @@ export default function CourseStartScreen() {
           </Pressable>
           <View style={styles.heroText}>
             <Text style={[styles.title, { wordBreak: 'keep-all' } as any]}>{course.title}</Text>
-            {course.subtitle ? (
+            {course.subtitle && course.subtitle !== course.title ? (
               <Text style={[styles.subtitle, { wordBreak: 'keep-all' } as any]}>{course.subtitle}</Text>
             ) : null}
           </View>
@@ -153,23 +152,6 @@ export default function CourseStartScreen() {
               </Text>
             </Pressable>
           </View>
-
-          {course.stamp ? (
-            <View style={styles.courseStampBadge}>
-              {course.stamp.imageUrl ? (
-                <Image
-                  source={{ uri: course.stamp.imageUrl }}
-                  style={styles.courseStampImage}
-                  resizeMode="cover"
-                />
-              ) : (
-                <Ionicons name="ribbon-outline" size={16} color={THEME.accent} />
-              )}
-              <Text style={styles.courseStampText}>
-                {course.stamp.label || '코스 스탬프'}
-              </Text>
-            </View>
-          ) : null}
 
           <View style={styles.metaRow}>
             {metaItems.map((item) => (
@@ -423,29 +405,6 @@ const styles = StyleSheet.create({
     color: THEME.primary,
   },
   saveCourseTextActive: { color: THEME.onPrimary },
-  courseStampBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: SPACE.sm,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: THEME.accent,
-    backgroundColor: THEME.accentSoft,
-  },
-  courseStampImage: {
-    width: 28,
-    height: 28,
-    borderRadius: RADIUS.pill,
-  },
-  courseStampText: {
-    ...TYPE.caption,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.accent,
-  },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   metaBadge: {
     flexDirection: 'row',

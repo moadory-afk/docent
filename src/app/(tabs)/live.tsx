@@ -164,6 +164,14 @@ export default function LiveDocentScreen() {
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
 
+  // 버튼/모드 전환 등으로 스팟이 바뀌면 캐러셀 오프셋을 확실히 0으로.
+  // 밀린 오프셋이 남으면 첫 스팟 등에서 빈 화면이 보인다.
+  useEffect(() => {
+    if (!pocketAnimatingRef.current) {
+      pocketSwipeX.setValue(0);
+    }
+  }, [focusHeritage.id, pocketMode, pocketSwipeX]);
+
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
     currentStopIdx > 0
@@ -226,14 +234,19 @@ export default function LiveDocentScreen() {
             toValue: isNext ? -width : width,
             duration: 200,
             useNativeDriver: true,
-          }).start(() => {
-            setSimStopIndex(nextIndex);
+          }).start(({ finished }) => {
+            // 중단된 애니메이션(finished=false)에서는 스팟을 바꾸지 않고
+            // 오프셋만 되돌린다. 안 그러면 트랙이 밀린 채 남아
+            // 빈/흰 화면이 보이고 이후 스와이프도 막힌다.
+            if (finished) {
+              setSimStopIndex(nextIndex);
+            }
             pocketSwipeX.setValue(0);
             pocketAnimatingRef.current = false;
           });
         },
         onPanResponderTerminate: () => {
-          if (pocketAnimatingRef.current) return;
+          pocketAnimatingRef.current = false;
           Animated.spring(pocketSwipeX, {
             toValue: 0,
             useNativeDriver: true,
@@ -265,6 +278,13 @@ export default function LiveDocentScreen() {
       ? '해설 정지'
       : '현재 스팟 해설 재생';
 
+  // 헤더: 코스명 + 스탬프 진행. 코스가 없으면 「투어 플레이」 폴백.
+  const hasCourse = activeStops.length > 0 && !!activeCourse.title;
+  const stampedCount = activeStops.filter((s) => stamps[s.id]).length;
+  const stampRatio = activeStops.length
+    ? Math.min(1, stampedCount / activeStops.length)
+    : 0;
+
   const insets = useSafeAreaInsets();
   const headerHeight = insets.top + HEADER_HEIGHT;
   const menuOpen = showPersonaMenu || showSpeedMenu;
@@ -287,7 +307,34 @@ export default function LiveDocentScreen() {
             ({ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' } as object),
         ]}
       >
-        <PageTitle title="투어 플레이" icon="tour" />
+        {hasCourse ? (
+          <View
+            style={styles.headerCourse}
+            accessibilityLabel={`${activeCourse.title}, 스탬프 ${stampedCount}/${activeStops.length}`}
+          >
+            <TitleIcon name="tour" size={24} />
+            <View style={styles.headerCourseText}>
+              <Text style={styles.headerCourseTitle} numberOfLines={1}>
+                {activeCourse.title}
+              </Text>
+              <View style={styles.headerStampRow}>
+                <Text style={styles.headerStampText}>
+                  스탬프 {stampedCount}/{activeStops.length}
+                </Text>
+                <View style={styles.headerStampTrack}>
+                  <View
+                    style={[
+                      styles.headerStampFill,
+                      { width: `${Math.round(stampRatio * 100)}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+          </View>
+        ) : (
+          <PageTitle title="투어 플레이" icon="tour" />
+        )}
         <Pressable
           onPress={() =>
             setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
@@ -380,7 +427,6 @@ export default function LiveDocentScreen() {
               ]}
             >
               {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
-                const isCenter = pageIdx === 1;
                 if (!page) {
                   return (
                     <View
@@ -412,26 +458,6 @@ export default function LiveDocentScreen() {
                       <Text style={styles.pocketSpotTitle} numberOfLines={2}>
                         {page.name}
                       </Text>
-                      {isCenter ? (
-                        <View style={styles.pocketPlayRow}>
-                          <PlayButton
-                            playing={isSpeaking}
-                            loading={isAudioLoading}
-                            onPress={() => speakHeritage(focusHeritage)}
-                            accessibilityLabel={playLabel}
-                          />
-                          <Text style={styles.pocketPlayText}>
-                            {isAudioLoading
-                              ? '해설을 불러오는 중…'
-                              : isSpeaking
-                                ? `${PERSONA_META[persona].shortLabel} 해설 재생 중`
-                                : `${PERSONA_META[persona].shortLabel} 해설 듣기`}
-                          </Text>
-                        </View>
-                      ) : (
-                        // 재생 버튼은 현재 페이지에만. 제목 높이를 맞추는 여백
-                        <View style={styles.pocketPlaySpacer} />
-                      )}
                     </View>
                   </View>
                 );
@@ -755,7 +781,15 @@ export default function LiveDocentScreen() {
 
           <View style={styles.sheetBarRow}>
             <Pressable
-              onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
+              onPress={() =>
+                // 다음 버튼과 동일하게 화면에 보이는 스팟 기준으로 이동.
+                // simStopIndex 기준이면 GPS 모드에서 첫 스팟으로 갈 때 어긋난다.
+                setSimStopIndex(
+                  currentStopIdx >= 0
+                    ? Math.max(-1, currentStopIdx - 1)
+                    : Math.max(-1, simStopIndex - 1)
+                )
+              }
               style={({ pressed }) => [
                 styles.sheetNavBtn,
                 !prevStop && styles.sheetNavBtnDim,
@@ -930,6 +964,44 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(250, 246, 238, 0.64)',
     borderBottomColor: 'rgba(231, 223, 206, 0.45)',
   },
+  // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 헤더 높이(61) 안에 들어가게 작게.
+  headerCourse: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    marginRight: SPACE.sm,
+    minWidth: 0,
+  },
+  headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
+  headerCourseTitle: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    fontFamily: FONT.serif,
+    color: THEME.ink,
+  },
+  headerStampRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  headerStampText: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  headerStampTrack: {
+    width: 72,
+    height: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.border,
+    overflow: 'hidden',
+  },
+  headerStampFill: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.accent,
+  },
   gpsChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -988,6 +1060,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 500,
     overflow: 'hidden',
+    backgroundColor: THEME.primary,
   },
   pocketTrack: {
     flex: 1,
@@ -1015,18 +1088,6 @@ const styles = StyleSheet.create({
   pocketSpotTitle: {
     ...TYPE.display,
     fontFamily: FONT.serif,
-    color: THEME.onPrimary,
-  },
-  pocketPlayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.md,
-    marginTop: SPACE.xs,
-  },
-  pocketPlaySpacer: { height: 48, marginTop: SPACE.xs },
-  pocketPlayText: {
-    ...TYPE.bodyStrong,
-    fontFamily: FONT.sans,
     color: THEME.onPrimary,
   },
   menuBackdrop: {

@@ -10,6 +10,19 @@ import { useDocent } from '@/context/DocentContext';
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
+  // 글꼴 미리보기용 전체 폰트는 설정 탭을 열 때만 로드한다(첫 화면 속도).
+  useEffect(() => {
+    if (activeTab !== 'manage' || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (document.getElementById('field-note-fonts-all')) return;
+    const style = document.createElement('style');
+    style.id = 'field-note-fonts-all';
+    style.textContent = `
+      @import url('https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/variable/woff2/SUIT-Variable.css');
+      @import url('https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css');
+      @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Serif+KR:wght@400;600;700;900&display=swap');
+    `;
+    document.head.appendChild(style);
+  }, [activeTab]);
   const [resetVisible, setResetVisible] = useState(false);
   const [bookPageIndex, setBookPageIndex] = useState(0);
   const [flipping, setFlipping] = useState<{ dir: 1 | -1; from: number; to: number } | null>(null);

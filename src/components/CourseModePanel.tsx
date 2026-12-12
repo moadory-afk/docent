@@ -159,7 +159,7 @@ export function CourseModePanel({
               variant="text"
               onPress={() => {
                 void Share.share({
-                  message: `[문화유산 도슨트] ${activeCourse.title} 답사 기록\n- 방문 스팟: ${stampedCount} / ${totalCount}곳 (${progressPct}%)\n- 예상 도보: 약 ${activeCourse.totalWalkMinutes}분\n- 동행 도슨트: ${PERSONA_META[persona].characterName} (${PERSONA_META[persona].label})`,
+                  message: `[나길동] ${activeCourse.title} 답사 기록\n- 방문 스팟: ${stampedCount} / ${totalCount}곳 (${progressPct}%)\n- 예상 도보: 약 ${activeCourse.totalWalkMinutes}분\n- 동행 도슨트: ${PERSONA_META[persona].characterName} (${PERSONA_META[persona].label})`,
                 }).catch(() => {});
               }}
             />
