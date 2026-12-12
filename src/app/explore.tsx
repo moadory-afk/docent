@@ -513,11 +513,7 @@ export default function ExploreCoursesScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
+      <View style={styles.fixedWrap}>
       <View style={styles.inner}>
         {/* 머리글 */}
         <View style={styles.header}>
@@ -532,9 +528,6 @@ export default function ExploreCoursesScreen() {
             </Pressable>
             <PageTitle title="답사 코스 고르기" icon="route" />
           </View>
-          <Text style={styles.headerSub}>
-            원하는 코스를 내 코스에 담고, 진행·완료 내역을 한눈에 관리하세요.
-          </Text>
         </View>
 
         {/* 검색 */}
@@ -593,7 +586,7 @@ export default function ExploreCoursesScreen() {
               </Text>
               <Ionicons
                 name={openFilter === 'region' ? 'chevron-up' : 'chevron-down'}
-                size={16}
+                size={14}
                 color={THEME.inkMuted}
               />
               </View>
@@ -624,7 +617,7 @@ export default function ExploreCoursesScreen() {
               </Text>
               <Ionicons
                 name={openFilter === 'theme' ? 'chevron-up' : 'chevron-down'}
-                size={16}
+                size={14}
                 color={THEME.inkMuted}
               />
               </View>
@@ -680,7 +673,7 @@ export default function ExploreCoursesScreen() {
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dropdownLabel}>나의 코스</Text>
+            <Text style={styles.dropdownLabel}>내 코스</Text>
             <View style={styles.dropdownValueRow}>
             <Text
               style={[
@@ -762,6 +755,14 @@ export default function ExploreCoursesScreen() {
           ) : null}
         </View>
 
+      </View>
+      </View>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.inner}>
         {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
         {filtered.length === 0 ? (
           <EmptyState
@@ -840,8 +841,15 @@ export default function ExploreCoursesScreen() {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   screen: { flex: 1, backgroundColor: THEME.bg },
+  fixedWrap: {
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.sm,
+    alignItems: 'center',
+  },
   content: {
-    padding: SPACE.lg,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
     paddingBottom: SPACE.xxl,
     alignItems: 'center',
   },
@@ -860,7 +868,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -887,14 +894,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dropdownWrap: { gap: SPACE.sm },
-  dropdownRow: { flexDirection: 'row', gap: SPACE.sm },
+  dropdownRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: 6 },
   dropdownBtn: {
     flex: 1,
-    justifyContent: 'center',
-    gap: 2,
-    minHeight: 52,
-    paddingHorizontal: SPACE.sm,
-    paddingVertical: SPACE.sm,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    minHeight: 40,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
     borderRadius: RADIUS.md,
     backgroundColor: THEME.card,
     borderWidth: 1,
@@ -902,6 +911,7 @@ const styles = StyleSheet.create({
   },
   dropdownBtnOpen: { borderColor: THEME.primary },
   dropdownLabel: {
+    flexShrink: 0,
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '600',
@@ -909,13 +919,17 @@ const styles = StyleSheet.create({
     color: THEME.inkMuted,
   },
   dropdownValueRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 1,
   },
   dropdownValue: {
     ...TYPE.caption,
+    fontSize: 12,
     flex: 1,
+    minWidth: 0,
     fontWeight: '700',
     fontFamily: FONT.sans,
     color: THEME.ink,
