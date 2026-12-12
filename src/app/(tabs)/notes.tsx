@@ -3,7 +3,8 @@ import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressa
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, Card, EmptyState, SegmentedControl, TitleIcon } from '@/components/ui';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 export default function NotesAndSettingsScreen() {
@@ -254,12 +255,10 @@ export default function NotesAndSettingsScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.pageHeader}>
-        <View style={styles.titleRow}>
-          <TitleIcon name="notebook" size={28} />
-          <Text style={styles.pageTitle}>내 산책</Text>
-        </View>
+        <PageTitle title="내 산책" icon="notebook" />
         <Text style={styles.pageSubtitle}>걸어온 길과 남긴 스탬프를 모아 봅니다.</Text>
       </View>
 
@@ -532,7 +531,7 @@ export default function NotesAndSettingsScreen() {
               />
               <Button
                 label="초기화"
-                variant="accent"
+                variant="danger"
                 onPress={confirmReset}
                 style={styles.modalActionBtn}
               />
@@ -541,6 +540,7 @@ export default function NotesAndSettingsScreen() {
         </View>
       </Modal>
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -560,8 +560,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: THEME.bg },
   content: { padding: SPACE.lg, gap: SPACE.lg, paddingBottom: SPACE.xxl },
   pageHeader: { gap: SPACE.xs },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  pageTitle: { ...TYPE.display, fontFamily: FONT.serif, color: THEME.ink },
   pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   cardGap: { gap: SPACE.md },
   cardHeading: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },

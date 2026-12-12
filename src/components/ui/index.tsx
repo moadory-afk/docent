@@ -12,12 +12,14 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { DocentIcon, type IconName as DocentIconName } from '@/components/icons';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-/** 솔리드(딥그린)/아웃라인/텍스트 3종만 허용. 최소 높이 48. */
+/** 버튼 색 규칙: 일반 메인=solid(딥그린), 핵심 행동(화면 대표 CTA 최대 1개)만 accent(테라코타), 파괴적 행동=danger. 최소 높이 48. */
 export function Button({
   label,
   onPress,
@@ -28,7 +30,7 @@ export function Button({
 }: {
   label: string;
   onPress?: () => void;
-  variant?: 'solid' | 'accent' | 'outline' | 'text';
+  variant?: 'solid' | 'accent' | 'danger' | 'outline' | 'text';
   icon?: IconName;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -36,7 +38,7 @@ export function Button({
   const fg =
     variant === 'solid'
       ? THEME.onPrimary
-      : variant === 'accent'
+      : variant === 'accent' || variant === 'danger'
         ? THEME.onAccent
         : THEME.primary;
   return (
@@ -50,6 +52,7 @@ export function Button({
         styles.btn,
         variant === 'solid' && styles.btnSolid,
         variant === 'accent' && styles.btnAccent,
+        variant === 'danger' && styles.btnDanger,
         variant === 'outline' && styles.btnOutline,
         variant === 'text' && styles.btnText,
         pressed && styles.pressed,
@@ -106,10 +109,13 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  compact,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  /** 제목 줄 우측에 얹는 작은 토글 (너비 자동, 높이 44 유지) */
+  compact?: boolean;
 }) {
   return (
     <View style={styles.segment} accessibilityRole="tablist">
@@ -124,6 +130,7 @@ export function SegmentedControl<T extends string>({
             accessibilityState={{ selected: active }}
             style={({ pressed }) => [
               styles.segmentItem,
+              compact && styles.segmentItemCompact,
               active && styles.segmentItemActive,
               pressed && styles.pressed,
             ]}
@@ -172,16 +179,20 @@ export function SectionTitle({
   icon,
   actionLabel,
   onAction,
+  right,
 }: {
   title: string;
   icon?: DocentIconName;
   actionLabel?: string;
   onAction?: () => void;
+  /** 제목 줄 우측 요소 (예: 지역별/테마별 토글) */
+  right?: React.ReactNode;
 }) {
   return (
     <View style={styles.sectionRow}>
       {icon ? <TitleIcon name={icon} /> : null}
       <Text style={styles.sectionTitle}>{title}</Text>
+      {right}
       {actionLabel ? (
         <Pressable
           onPress={onAction}
@@ -194,6 +205,98 @@ export function SectionTitle({
           <Ionicons name="chevron-forward" size={15} color={THEME.primary} />
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * 전 화면 상단 페이지 제목: TYPE.pageTitle(24) + A-1 제목 아이콘(26)으로 통일.
+ * 네이티브 헤더와 중복되지 않도록 각 화면은 이 제목 하나만 쓴다.
+ */
+export function PageTitle({
+  title,
+  icon,
+  style,
+}: {
+  title: string;
+  icon?: DocentIconName;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.pageTitleRow, style]}>
+      {icon ? <TitleIcon name={icon} size={26} /> : null}
+      <Text style={styles.pageTitleText} numberOfLines={1}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+export type BottomTabKey = 'home' | 'live' | 'notes';
+
+const BOTTOM_TABS: { key: BottomTabKey; label: string; icon: DocentIconName }[] = [
+  { key: 'home', label: '홈', icon: 'home' },
+  { key: 'live', label: '투어 플레이', icon: 'tour' },
+  { key: 'notes', label: '내 산책', icon: 'notebook' },
+];
+
+/**
+ * 하단 메뉴 공용 컴포넌트. 홈 수제 탭바와 (tabs) 커스텀 탭바가
+ * 이 하나를 공유해 높이·패딩·아이콘·라벨이 전환 시 1px도 바뀌지 않는다.
+ * 높이 공식: 68 + 안전영역 초과분(max(0, insets.bottom - 12)).
+ */
+export function BottomTabBar({
+  active,
+  onActivePress,
+}: {
+  active: BottomTabKey;
+  /** 이미 선택된 탭을 다시 눌렀을 때 (예: 홈 맨 위로 스크롤) */
+  onActivePress?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const onPress = (key: BottomTabKey) => {
+    if (key === active) {
+      onActivePress?.();
+      return;
+    }
+    router.navigate(key === 'home' ? '/' : `/${key}`);
+  };
+  return (
+    <View
+      style={[
+        styles.bottomTabBar,
+        {
+          height: 68 + Math.max(0, insets.bottom - 12),
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
+      ]}
+    >
+      {BOTTOM_TABS.map((item) => {
+        const focused = item.key === active;
+        return (
+          <Pressable
+            key={item.key}
+            onPress={() => onPress(item.key)}
+            accessibilityRole="tab"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected: focused }}
+            style={({ pressed }) => [styles.bottomTabItem, pressed && styles.pressed]}
+          >
+            <DocentIcon
+              name={item.icon}
+              size={24}
+              filled={focused}
+              color={focused ? THEME.primary : THEME.inkLight}
+            />
+            <Text
+              numberOfLines={1}
+              style={[styles.bottomTabLabel, focused && styles.bottomTabLabelActive]}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -332,6 +435,7 @@ const styles = StyleSheet.create({
   },
   btnSolid: { backgroundColor: THEME.primary },
   btnAccent: { backgroundColor: THEME.accent },
+  btnDanger: { backgroundColor: THEME.danger },
   btnOutline: {
     backgroundColor: THEME.card,
     borderWidth: 1,
@@ -368,6 +472,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SPACE.md,
   },
+  segmentItemCompact: { flex: 0, minHeight: 36, paddingHorizontal: SPACE.md },
   segmentItemActive: { backgroundColor: THEME.primary, ...SHADOW.card },
   segmentLabel: { ...TYPE.body, fontWeight: '600', color: THEME.inkMuted, fontFamily: FONT.sans },
   segmentLabelActive: { color: THEME.onPrimary },
@@ -384,6 +489,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionAction: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  pageTitleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
+  pageTitleText: { ...TYPE.pageTitle, fontFamily: FONT.serif, color: THEME.ink, flex: 1 },
+  bottomTabBar: {
+    flexDirection: 'row',
+    backgroundColor: THEME.card,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+    paddingTop: SPACE.sm,
+  },
+  bottomTabItem: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  bottomTabLabel: {
+    ...TYPE.caption,
+    lineHeight: 15,
+    fontFamily: FONT.sans,
+    color: THEME.inkLight,
+  },
+  bottomTabLabelActive: { fontWeight: '600', color: THEME.primary },
   sectionActionLabel: { ...TYPE.body, fontWeight: '600', color: THEME.primary, fontFamily: FONT.sans },
   card: {
     backgroundColor: THEME.card,

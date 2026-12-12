@@ -145,6 +145,8 @@ export const TYPE = {
   // 제목: 자간 살짝 음수, 행간 넉넉히. 굵기는 선택한 글꼴에 맞춤
   // (명조 700~900, 고딕 800 등 — FONT_OPTIONS.headingWeight)
   heading: { fontSize: 20, lineHeight: 29, fontWeight: CURRENT_FONT.headingWeight, letterSpacing: -0.4 },
+  // 전 화면 상단 페이지 제목 통일 크기 (홈/내 산책/투어 플레이 등)
+  pageTitle: { fontSize: 24, lineHeight: 32, fontWeight: CURRENT_FONT.headingWeight, letterSpacing: -0.5 },
   display: { fontSize: 28, lineHeight: 38, fontWeight: CURRENT_FONT.headingWeight, letterSpacing: -0.7 },
   // 숫자/날짜/스탬프 기록 요소 포인트
   record: { fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: 0.4 },

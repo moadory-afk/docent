@@ -13,6 +13,7 @@ import {
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
+import { PageTitle } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
@@ -202,7 +203,7 @@ export default function CourseEditScreen() {
         >
           <Ionicons name="chevron-back" size={22} color={THEME.ink} />
         </Pressable>
-        <Text style={styles.pageTitle} numberOfLines={1}>나만의 답사 코스</Text>
+        <PageTitle title="나만의 답사 코스" icon="route" />
         <Pressable
           onPress={save}
           style={({ pressed }) => [
@@ -509,7 +510,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
   },
-  pageTitle: { ...TYPE.heading, fontFamily: FONT.serif, flex: 1, color: THEME.ink },
   saveErrorBar: {
     flexDirection: 'row',
     alignItems: 'center',

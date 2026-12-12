@@ -258,7 +258,7 @@ export function CourseModePanel({
             <Button
               label={`생성 · 업로드 중 (${audioDownload.completed}/${audioDownload.total}) · 취소`}
               icon="close-circle-outline"
-              variant="accent"
+              variant="outline"
               onPress={cancelCourseAudioDownload}
             />
           ) : cloudComplete ? (

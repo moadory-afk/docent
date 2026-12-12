@@ -41,13 +41,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="course-start" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="explore"
-            options={{
-              title: '코스 탐색',
-              headerBackTitle: '뒤로',
-            }}
-          />
+          <Stack.Screen name="explore" options={{ headerShown: false }} />
           <Stack.Screen
             name="nearby"
             options={{
@@ -62,13 +56,7 @@ export default function RootLayout() {
               headerBackTitle: '뒤로',
             }}
           />
-          <Stack.Screen
-            name="admin/add-course"
-            options={{
-              title: '관리자 · 코스 등록',
-              headerBackTitle: '뒤로',
-            }}
-          />
+          <Stack.Screen name="admin/add-course" options={{ headerShown: false }} />
         </Stack>
         <PwaInstallPrompt />
       </DocentProvider>

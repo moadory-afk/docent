@@ -13,7 +13,7 @@ import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HeritageMap } from '@/components/HeritageMap';
-import { Card, Chip, EmptyState } from '@/components/ui';
+import { Card, Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
@@ -205,9 +205,7 @@ export default function NearbyHeritageScreen() {
             <Ionicons name="arrow-back" size={22} color={THEME.ink} />
           </Pressable>
           <View style={styles.headerTitleCol}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              지금 당신 곁에 문화유산
-            </Text>
+            <PageTitle title="지금 당신 곁에 문화유산" icon="gps" />
             <View style={styles.gpsRow}>
               <Ionicons
                 name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
@@ -436,11 +434,6 @@ const styles = StyleSheet.create({
   headerTitleCol: {
     flex: 1,
     gap: 2,
-  },
-  headerTitle: {
-    ...TYPE.heading,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
   },
   gpsRow: {
     flexDirection: 'row',

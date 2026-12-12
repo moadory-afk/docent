@@ -15,7 +15,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
-import { Button, CoverImage, PhotoScrim, TitleIcon } from '@/components/ui';
+import { Button, CoverImage, PageTitle, PhotoScrim, TitleIcon } from '@/components/ui';
 import {
   FONT,
   PERSONA_META,
@@ -242,7 +242,7 @@ export default function LiveDocentScreen() {
           >
             <Ionicons name="home-outline" size={22} color={THEME.primary} />
           </Pressable>
-          <Text style={styles.headerTitle}>투어 플레이</Text>
+          <PageTitle title="투어 플레이" icon="tour" />
         </View>
         <Pressable
           onPress={() =>
@@ -766,7 +766,7 @@ export default function LiveDocentScreen() {
           {focusHeritage.approachCue ? (
             <View style={styles.paperSection}>
               <View style={styles.fieldSectionHeader}>
-                <TitleIcon name="compass" size={22} />
+                <TitleIcon name="compass" />
                 <Text style={styles.fieldSectionTitle}>다가가는 길</Text>
               </View>
               <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
@@ -775,7 +775,7 @@ export default function LiveDocentScreen() {
 
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
-              <TitleIcon name="eye" size={22} />
+              <TitleIcon name="eye" />
               <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
             </View>
             {focusHeritage.checklist.length > 0 ? (
@@ -792,7 +792,7 @@ export default function LiveDocentScreen() {
 
           <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
-              <TitleIcon name="chat" size={22} />
+              <TitleIcon name="chat" />
               <Text style={styles.fieldSectionTitle}>현장 담벼락</Text>
             </View>
             <TextInput
@@ -851,11 +851,6 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  headerTitle: {
-    ...TYPE.heading,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
   },
   gpsChip: {
     flexDirection: 'row',
@@ -1237,8 +1232,7 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   fieldSectionTitle: {
-    ...TYPE.title,
-    fontWeight: '700',
+    ...TYPE.heading,
     fontFamily: FONT.serif,
     color: THEME.ink,
     flex: 1,

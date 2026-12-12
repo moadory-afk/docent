@@ -12,7 +12,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { AudioEqualizer, StaggerCard } from '@/components/BouncyMotion';
-import { Chip, EmptyState, SegmentedControl, TitleIcon } from '@/components/ui';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Chip, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
@@ -287,6 +288,7 @@ export default function ExploreCoursesScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
@@ -296,8 +298,15 @@ export default function ExploreCoursesScreen() {
         {/* 머리글 */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
-            <TitleIcon name="route" size={28} />
-            <Text style={styles.headerTitle}>답사 코스 고르기</Text>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))}
+              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="뒤로 가기"
+            >
+              <Ionicons name="chevron-back" size={22} color={THEME.ink} />
+            </Pressable>
+            <PageTitle title="답사 코스 고르기" icon="route" />
           </View>
           <Text style={styles.headerSub}>
             원하는 코스를 예정 목록에 담고, 진행·완료 내역을 한눈에 관리하세요.
@@ -662,6 +671,7 @@ export default function ExploreCoursesScreen() {
         </View>
       </View>
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -680,11 +690,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACE.sm,
   },
-  headerTitle: {
-    ...TYPE.display,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
-    flex: 1,
+  backButton: {
+    width: 44,
+    height: 44,
+    marginLeft: -SPACE.sm,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   searchWrap: {
@@ -871,8 +883,8 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
   },
   planToggleBtnActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
   },
   doneToggleBtnActive: {
     backgroundColor: THEME.primary,

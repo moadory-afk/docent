@@ -11,9 +11,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { DocentIcon } from '@/components/icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { Button, CoverImage, PhotoScrim, SectionTitle, SegmentedControl, TitleIcon } from '@/components/ui';
+import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 
 const FALLBACK_COURSE_IMAGE =
@@ -231,10 +230,7 @@ export default function MainHomeScreen() {
         <View style={styles.inner}>
           {/* 머리글 */}
           <View style={styles.topHeader}>
-            <View style={styles.brandRow}>
-              <TitleIcon name="home" size={28} />
-              <Text style={styles.brandTitle}>문화유산 도슨트</Text>
-            </View>
+            <PageTitle title="문화유산 도슨트" icon="home" />
             <Text style={styles.brandSub}>걸으며 기록하는 답사 노트</Text>
           </View>
 
@@ -255,7 +251,6 @@ export default function MainHomeScreen() {
                 <Button
                   label={cloudSyncing ? '확인 중' : '다시 확인'}
                   icon="refresh"
-                  variant="accent"
                   disabled={cloudSyncing}
                   onPress={() => void syncCloudNow()}
                   style={styles.dataErrorRetry}
@@ -416,14 +411,20 @@ export default function MainHomeScreen() {
           {/* 코스 찾기 */}
           <View style={styles.section}>
             <View style={styles.sectionPad}>
-              <SectionTitle title="코스 찾기" icon="route" />
-              <SegmentedControl
-                options={[
-                  { value: 'region', label: '지역별' },
-                  { value: 'theme', label: '테마별' },
-                ]}
-                value={browseMode}
-                onChange={setBrowseMode}
+              <SectionTitle
+                title="코스 찾기"
+                icon="route"
+                right={
+                  <SegmentedControl
+                    compact
+                    options={[
+                      { value: 'region', label: '지역별' },
+                      { value: 'theme', label: '테마별' },
+                    ]}
+                    value={browseMode}
+                    onChange={setBrowseMode}
+                  />
+                }
               />
             </View>
 
@@ -661,52 +662,13 @@ export default function MainHomeScreen() {
         </View>
       </ScrollView>
 
-      {/* 하단 탭바: (tabs) 체계와 이름·아이콘 통일 (홈/투어 플레이/내 산책) */}
-      <View style={styles.bottomTabBar}>
-        <Pressable
-          onPress={() =>
-            mainScrollRef.current?.scrollTo({ y: 0, animated: true })
-          }
-          accessibilityRole="tab"
-          accessibilityLabel="홈"
-          accessibilityState={{ selected: true }}
-          style={({ pressed }) => [
-            styles.bottomTabItem,
-            pressed && styles.pressed,
-          ]}
-        >
-          <DocentIcon name="home" size={24} filled color={THEME.primary} />
-          <Text style={[styles.bottomTabLabel, styles.bottomTabLabelActive]}>
-            홈
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/live')}
-          accessibilityRole="tab"
-          accessibilityLabel="투어 플레이"
-          accessibilityState={{ selected: false }}
-          style={({ pressed }) => [
-            styles.bottomTabItem,
-            pressed && styles.pressed,
-          ]}
-        >
-          <DocentIcon name="tour" size={24} color={THEME.inkLight} />
-          <Text style={styles.bottomTabLabel}>투어 플레이</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/notes')}
-          accessibilityRole="tab"
-          accessibilityLabel="내 산책"
-          accessibilityState={{ selected: false }}
-          style={({ pressed }) => [
-            styles.bottomTabItem,
-            pressed && styles.pressed,
-          ]}
-        >
-          <DocentIcon name="notebook" size={24} color={THEME.inkLight} />
-          <Text style={styles.bottomTabLabel}>내 산책</Text>
-        </Pressable>
-      </View>
+      {/* 하단 메뉴: (tabs) 화면과 공용 BottomTabBar 공유 (높이 동일) */}
+      <BottomTabBar
+        active="home"
+        onActivePress={() =>
+          mainScrollRef.current?.scrollTo({ y: 0, animated: true })
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -722,12 +684,6 @@ const styles = StyleSheet.create({
     paddingTop: SPACE.lg,
     paddingBottom: SPACE.md,
     gap: SPACE.xs,
-  },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  brandTitle: {
-    ...TYPE.display,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
   },
   brandSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   dataErrorCard: {
@@ -1041,27 +997,4 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.border,
   },
   photoDotActive: { width: 16, backgroundColor: THEME.primary },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: THEME.card,
-    borderTopWidth: 1,
-    borderTopColor: THEME.border,
-    height: 68,
-    paddingBottom: 12,
-    paddingTop: SPACE.sm,
-  },
-  bottomTabItem: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  bottomTabLabel: {
-    ...TYPE.caption,
-    lineHeight: 15,
-    fontFamily: FONT.sans,
-    color: THEME.inkLight,
-  },
-  bottomTabLabelActive: { fontWeight: '600', color: THEME.primary },
 });

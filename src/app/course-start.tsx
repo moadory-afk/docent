@@ -130,7 +130,7 @@ export default function CourseStartScreen() {
         <Card style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleRow}>
-              <TitleIcon name="map" size={24} />
+              <TitleIcon name="map" />
               <Text style={styles.overviewTitle}>코스 소개</Text>
             </View>
             <Pressable
@@ -277,6 +277,7 @@ export default function CourseStartScreen() {
             <Button
               label="이 설정으로 탐방 시작"
               icon="play"
+              variant="accent"
               onPress={() => {
                 setIsStartSettingsOpen(false);
                 router.replace('/live');
@@ -334,6 +335,7 @@ export default function CourseStartScreen() {
           <Button
             label="탐방 시작하기"
             icon="play"
+            variant="accent"
             onPress={() => setIsStartSettingsOpen(true)}
           />
         </View>

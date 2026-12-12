@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { PageTitle } from '@/components/ui';
+import { SPACE, THEME } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import {
   CourseRegionCategory,
@@ -268,6 +270,7 @@ export default function AdminAddCourseScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.flex} edges={['top']}>
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -277,8 +280,18 @@ export default function AdminAddCourseScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        <View style={styles.pageHeaderRow}>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="뒤로 가기"
+          >
+            <Ionicons name="chevron-back" size={22} color={THEME.ink} />
+          </Pressable>
+          <PageTitle title="새 답사 코스 등록" icon="settings" />
+        </View>
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>관리자 · 새 답사 코스 등록</Text>
 
           <Text style={styles.label}>코스 이름 *</Text>
           <TextInput
@@ -497,6 +510,7 @@ export default function AdminAddCourseScreen() {
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -513,6 +527,14 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
     paddingBottom: 36,
+  },
+  pageHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  backButton: {
+    width: 44,
+    height: 44,
+    marginLeft: -SPACE.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   card: {
     backgroundColor: THEME.card,
@@ -573,8 +595,8 @@ const styles = StyleSheet.create({
     borderColor: THEME.primary,
   },
   pillThemeActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
   },
   pillText: {
     fontSize: 12,
@@ -633,7 +655,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: THEME.primary,
+    backgroundColor: THEME.accent,
     paddingVertical: 14,
     borderRadius: 14,
   },

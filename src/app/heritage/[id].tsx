@@ -14,7 +14,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AudioGuideBar } from '@/components/AudioGuideBar';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
-import { Button, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { Button, Card, EmptyState, PageTitle, SectionTitle } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { findHeritageAcrossCourses, findHeritageInBundle } from '@/data/courses';
@@ -140,7 +140,7 @@ function HeritageDetailContent({
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Stack.Screen options={{ title: heritage.name }} />
+      <Stack.Screen options={{ title: '' }} />
 
       <ScrollView
         style={styles.screen}
@@ -164,9 +164,7 @@ function HeritageDetailContent({
           </View>
 
           <View style={styles.titleBlock}>
-            <Text style={styles.title}>
-              {heritage.order}. {heritage.name}
-            </Text>
+            <PageTitle title={`${heritage.order}. ${heritage.name}`} icon="pin" />
             {subMeta ? <Text style={styles.subMeta}>{subMeta}</Text> : null}
           </View>
 
@@ -201,7 +199,7 @@ function HeritageDetailContent({
               <Ionicons
                 name={isStamped ? 'checkmark-circle' : 'ribbon-outline'}
                 size={18}
-                color={isStamped ? THEME.onPrimary : THEME.accent}
+                color={THEME.onPrimary}
               />
               <Text
                 style={[
@@ -392,7 +390,7 @@ function HeritageDetailContent({
                       : '걸어가며 듣기'
               }
               icon={isWalkSpeaking ? 'stop' : 'walk'}
-              variant={isWalkSpeaking || isWalkLoading ? 'solid' : 'accent'}
+              variant="solid"
               onPress={() => speakWalkingInterlude(heritage)}
             />
           </Card>
@@ -467,11 +465,6 @@ const styles = StyleSheet.create({
     color: THEME.primary,
   },
   titleBlock: { gap: SPACE.xs },
-  title: {
-    ...TYPE.heading,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
-  },
   subMeta: {
     ...TYPE.body,
     fontFamily: FONT.sans,
@@ -501,7 +494,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: SPACE.lg,
     borderRadius: RADIUS.md,
-    backgroundColor: THEME.accentSoft,
+    backgroundColor: THEME.accent,
     borderWidth: 1,
     borderColor: THEME.accent,
   },
@@ -512,7 +505,7 @@ const styles = StyleSheet.create({
   stampWideText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
-    color: THEME.accent,
+    color: THEME.onAccent,
   },
   stampWideTextDone: {
     color: THEME.onPrimary,
