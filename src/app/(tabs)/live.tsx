@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   ImageBackground,
@@ -14,12 +15,22 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
-import { PERSONA_META, THEME } from '@/constants/theme';
+import { Button, PhotoScrim } from '@/components/ui';
+import {
+  FONT,
+  PERSONA_META,
+  RADIUS,
+  SHADOW,
+  SPACE,
+  THEME,
+  TYPE,
+} from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { DocentPersona } from '@/types/heritage';
 import { formatDistance, getBearingDirection } from '@/utils/geo';
 
-const COLLAPSED_HEIGHT = 96;
+// 핸들(44) + 제목 행(44) 터치 타깃을 담는 접힌 높이
+const COLLAPSED_HEIGHT = 120;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -52,6 +63,8 @@ export default function LiveDocentScreen() {
     activeZoneHeritage,
     notifyRadiusMeters,
     stamps,
+    speakingId,
+    audioLoadingId,
     speakHeritage,
     persona,
     setPersona,
@@ -189,6 +202,21 @@ export default function LiveDocentScreen() {
   const bgImage =
     focusHeritage.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG;
 
+  // 재생 상태: speakHeritage는 재생 중 다시 누르면 정지하는 토글이다.
+  const isSpeaking = speakingId === focusHeritage.id;
+  const isAudioLoading = audioLoadingId === focusHeritage.id;
+  const playLabel = isAudioLoading
+    ? '해설 불러오는 중, 눌러서 취소'
+    : isSpeaking
+      ? '해설 정지'
+      : '현재 스팟 해설 재생';
+
+  const menuOpen = showPersonaMenu || showSpeedMenu;
+  const closeMenus = () => {
+    setShowPersonaMenu(false);
+    setShowSpeedMenu(false);
+  };
+
   return (
     <View style={styles.screen}>
       {/* Top Header Row: Home + Title + Right GPS/가상 Button */}
@@ -196,10 +224,11 @@ export default function LiveDocentScreen() {
         <View style={styles.headerLeftRow}>
           <Pressable
             onPress={() => router.navigate('/')}
-            style={styles.homeIconBtn}
+            style={({ pressed }) => [styles.homeIconBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
             accessibilityLabel="홈으로"
           >
-            <Ionicons name="home-outline" size={20} color={THEME.primary} />
+            <Ionicons name="home-outline" size={22} color={THEME.primary} />
           </Pressable>
           <Text style={styles.headerTitle}>투어 플레이</Text>
         </View>
@@ -207,12 +236,22 @@ export default function LiveDocentScreen() {
           onPress={() =>
             setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
           }
-          style={styles.gpsChip}
+          style={({ pressed }) => [
+            styles.gpsChip,
+            locationMode === 'gps' ? styles.gpsChipGps : styles.gpsChipSim,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            locationMode === 'gps'
+              ? 'GPS 모드, 눌러서 가상 모드로 전환'
+              : '가상 모드, 눌러서 GPS 모드로 전환'
+          }
         >
           <Ionicons
             name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
-            size={13}
-            color={locationMode === 'gps' ? THEME.mint : THEME.accent}
+            size={16}
+            color={locationMode === 'gps' ? THEME.primary : THEME.accent}
           />
           <Text style={styles.gpsChipText}>
             {locationMode === 'gps' ? 'GPS' : '가상'}
@@ -232,7 +271,48 @@ export default function LiveDocentScreen() {
               style={styles.pocketBg}
               imageStyle={styles.pocketBgImg}
             >
-              <View pointerEvents="none" style={styles.pocketOverlay} />
+              <PhotoScrim height="72%" />
+              <View style={styles.pocketInfo}>
+                <Text style={styles.pocketSpotSub}>
+                  {formatDistance(nearestDistance)} · {bearingLabel}
+                  {currentStopIdx >= 0
+                    ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
+                    : ' · 답사 출발점'}
+                </Text>
+                <Text style={styles.pocketSpotTitle} numberOfLines={2}>
+                  {focusHeritage.name}
+                </Text>
+                <View style={styles.pocketPlayRow}>
+                  <Pressable
+                    onPress={() => speakHeritage(focusHeritage)}
+                    style={({ pressed }) => [
+                      styles.pocketPlayBtn,
+                      (isSpeaking || isAudioLoading) && styles.playBtnActive,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={playLabel}
+                    accessibilityState={{ busy: isAudioLoading }}
+                  >
+                    {isAudioLoading ? (
+                      <ActivityIndicator size="small" color={THEME.onAccent} />
+                    ) : (
+                      <Ionicons
+                        name={isSpeaking ? 'stop' : 'play'}
+                        size={26}
+                        color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
+                      />
+                    )}
+                  </Pressable>
+                  <Text style={styles.pocketPlayText}>
+                    {isAudioLoading
+                      ? '해설을 불러오는 중…'
+                      : isSpeaking
+                        ? `${PERSONA_META[persona].shortLabel} 해설 재생 중`
+                        : `${PERSONA_META[persona].shortLabel} 해설 듣기`}
+                  </Text>
+                </View>
+              </View>
             </ImageBackground>
           </Animated.View>
         ) : (
@@ -253,16 +333,35 @@ export default function LiveDocentScreen() {
           />
         )}
 
+        {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
+        {menuOpen ? (
+          <Pressable
+            style={styles.menuBackdrop}
+            onPress={closeMenus}
+            accessibilityRole="button"
+            accessibilityLabel="메뉴 닫기"
+          />
+        ) : null}
+
         {/* Floating Mode Switch (지도 모드 | 포켓 모드) + Horizontal Controls (이야기 | 속도 | 해설보기) */}
         <View style={styles.floatingTopStack}>
-          <View style={styles.topSwitchPill}>
+          <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
               onPress={() => setPocketMode(false)}
-              style={[
+              style={({ pressed }) => [
                 styles.topSwitchBtn,
                 !pocketMode && styles.topSwitchBtnActive,
+                pressed && styles.pressed,
               ]}
+              accessibilityRole="tab"
+              accessibilityLabel="지도 모드"
+              accessibilityState={{ selected: !pocketMode }}
             >
+              <Ionicons
+                name="map-outline"
+                size={16}
+                color={!pocketMode ? THEME.onPrimary : THEME.inkMuted}
+              />
               <Text
                 style={[
                   styles.topSwitchText,
@@ -274,11 +373,20 @@ export default function LiveDocentScreen() {
             </Pressable>
             <Pressable
               onPress={() => setPocketMode(true)}
-              style={[
+              style={({ pressed }) => [
                 styles.topSwitchBtn,
                 pocketMode && styles.topSwitchBtnActive,
+                pressed && styles.pressed,
               ]}
+              accessibilityRole="tab"
+              accessibilityLabel="포켓 모드"
+              accessibilityState={{ selected: pocketMode }}
             >
+              <Ionicons
+                name="headset-outline"
+                size={16}
+                color={pocketMode ? THEME.onPrimary : THEME.inkMuted}
+              />
               <Text
                 style={[
                   styles.topSwitchText,
@@ -297,11 +405,33 @@ export default function LiveDocentScreen() {
                   setShowPersonaMenu((v) => !v);
                   setShowSpeedMenu(false);
                 }}
-                style={styles.leftControlBtn}
+                style={({ pressed }) => [
+                  styles.leftControlBtn,
+                  showPersonaMenu && styles.leftControlBtnActive,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`해설 스타일 ${PERSONA_META[persona].label}, 눌러서 변경`}
+                accessibilityState={{ expanded: showPersonaMenu }}
               >
-                <Text style={styles.leftControlText}>
-                  {PERSONA_META[persona].shortLabel} ▾
+                <Ionicons
+                  name={PERSONA_META[persona].icon}
+                  size={16}
+                  color={showPersonaMenu ? THEME.onPrimary : THEME.primary}
+                />
+                <Text
+                  style={[
+                    styles.leftControlText,
+                    showPersonaMenu && styles.leftControlTextActive,
+                  ]}
+                >
+                  {PERSONA_META[persona].shortLabel}
                 </Text>
+                <Ionicons
+                  name={showPersonaMenu ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={showPersonaMenu ? THEME.onPrimary : THEME.inkMuted}
+                />
               </Pressable>
               {showPersonaMenu ? (
                 <View style={styles.popupMenu}>
@@ -312,11 +442,20 @@ export default function LiveDocentScreen() {
                         setPersona(p);
                         setShowPersonaMenu(false);
                       }}
-                      style={[
+                      style={({ pressed }) => [
                         styles.popupItem,
                         persona === p && styles.popupItemActive,
+                        pressed && styles.pressed,
                       ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={PERSONA_META[p].label}
+                      accessibilityState={{ selected: persona === p }}
                     >
+                      <Ionicons
+                        name={PERSONA_META[p].icon}
+                        size={16}
+                        color={persona === p ? THEME.primary : THEME.inkMuted}
+                      />
                       <Text
                         style={[
                           styles.popupItemText,
@@ -325,6 +464,9 @@ export default function LiveDocentScreen() {
                       >
                         {PERSONA_META[p].shortLabel}
                       </Text>
+                      {persona === p ? (
+                        <Ionicons name="checkmark" size={15} color={THEME.primary} />
+                      ) : null}
                     </Pressable>
                   ))}
                 </View>
@@ -337,49 +479,88 @@ export default function LiveDocentScreen() {
                   setShowSpeedMenu((v) => !v);
                   setShowPersonaMenu(false);
                 }}
-                style={styles.leftControlBtn}
+                style={({ pressed }) => [
+                  styles.leftControlBtn,
+                  showSpeedMenu && styles.leftControlBtnActive,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`재생 속도 ${speechRate.toFixed(1)}배, 눌러서 변경`}
+                accessibilityState={{ expanded: showSpeedMenu }}
               >
-                <Text style={styles.leftControlText}>
-                  {speechRate.toFixed(1)}x ▾
+                <Ionicons
+                  name="speedometer-outline"
+                  size={16}
+                  color={showSpeedMenu ? THEME.onPrimary : THEME.primary}
+                />
+                <Text
+                  style={[
+                    styles.leftControlText,
+                    showSpeedMenu && styles.leftControlTextActive,
+                  ]}
+                >
+                  {speechRate.toFixed(1)}x
                 </Text>
+                <Ionicons
+                  name={showSpeedMenu ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={showSpeedMenu ? THEME.onPrimary : THEME.inkMuted}
+                />
               </Pressable>
               {showSpeedMenu ? (
                 <View style={styles.popupMenu}>
-                  {SPEED_OPTIONS.map((spd) => (
-                    <Pressable
-                      key={spd}
-                      onPress={() => {
-                        setSpeechRate(spd);
-                        setShowSpeedMenu(false);
-                      }}
-                      style={[
-                        styles.popupItem,
-                        Math.abs(speechRate - spd) < 0.05 &&
-                          styles.popupItemActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.popupItemText,
-                          Math.abs(speechRate - spd) < 0.05 &&
-                            styles.popupItemTextActive,
+                  {SPEED_OPTIONS.map((spd) => {
+                    const selected = Math.abs(speechRate - spd) < 0.05;
+                    return (
+                      <Pressable
+                        key={spd}
+                        onPress={() => {
+                          setSpeechRate(spd);
+                          setShowSpeedMenu(false);
+                        }}
+                        style={({ pressed }) => [
+                          styles.popupItem,
+                          selected && styles.popupItemActive,
+                          pressed && styles.pressed,
                         ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`재생 속도 ${spd.toFixed(1)}배`}
+                        accessibilityState={{ selected }}
                       >
-                        {spd.toFixed(1)}x
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          style={[
+                            styles.popupItemText,
+                            selected && styles.popupItemTextActive,
+                          ]}
+                        >
+                          {spd.toFixed(1)}x
+                        </Text>
+                        {selected ? (
+                          <Ionicons name="checkmark" size={15} color={THEME.primary} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
 
             <Pressable
               onPress={() => setShowLyrics((v) => !v)}
-              style={[
+              style={({ pressed }) => [
                 styles.leftControlBtn,
                 showLyrics && styles.leftControlBtnActive,
+                pressed && styles.pressed,
               ]}
+              accessibilityRole="button"
+              accessibilityLabel={showLyrics ? '해설 글 닫기' : '해설 글 보기'}
+              accessibilityState={{ selected: showLyrics }}
             >
+              <Ionicons
+                name="document-text-outline"
+                size={16}
+                color={showLyrics ? THEME.onPrimary : THEME.primary}
+              />
               <Text
                 style={[
                   styles.leftControlText,
@@ -392,15 +573,20 @@ export default function LiveDocentScreen() {
           </View>
         </View>
 
-        {/* Melon-style Lyrics Overlay (lighter translucent background) */}
+        {/* 해설 글 오버레이 */}
         {showLyrics ? (
           <View style={styles.lyricsOverlay}>
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
                 {focusHeritage.scripts[persona].title}
               </Text>
-              <Pressable onPress={() => setShowLyrics(false)}>
-                <Ionicons name="close" size={18} color="#FFFFFF" />
+              <Pressable
+                onPress={() => setShowLyrics(false)}
+                style={({ pressed }) => [styles.lyricsCloseBtn, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="해설 글 닫기"
+              >
+                <Ionicons name="close" size={20} color={THEME.onPrimary} />
               </Pressable>
             </View>
             <ScrollView
@@ -414,21 +600,30 @@ export default function LiveDocentScreen() {
           </View>
         ) : null}
 
-        {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (000m) | 다음스팟 > */}
+        {/* Bottom Spot Navigation Bar: < 이전스팟 | 현재스팟 (거리) | 다음스팟 > */}
         <View style={styles.bottomSpotNav}>
           <Pressable
             onPress={() => setSimStopIndex(Math.max(-1, simStopIndex - 1))}
-            style={styles.spotNavSideBtn}
+            style={({ pressed }) => [styles.spotNavSideBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              prevStop ? `이전 스팟 ${prevStop.name}으로 이동` : '처음 스팟입니다'
+            }
           >
-            <Ionicons name="chevron-back" size={16} color="#FFFFFF" />
+            <Ionicons name="chevron-back" size={18} color={THEME.onPrimary} />
             <Text style={styles.spotNavSideText} numberOfLines={1}>
               {prevStop ? prevStop.name.split(' ')[0] : '처음'}
             </Text>
           </Pressable>
 
-          <Text style={styles.spotNavCurrent} numberOfLines={1}>
-            {focusHeritage.name} ({Math.round(nearestDistance)}m)
-          </Text>
+          <View style={styles.spotNavCurrentWrap}>
+            <Text style={styles.spotNavCurrent} numberOfLines={1}>
+              {focusHeritage.name}
+            </Text>
+            <Text style={styles.spotNavDistance}>
+              {formatDistance(nearestDistance)} · {bearingLabel}
+            </Text>
+          </View>
 
           <Pressable
             onPress={() => {
@@ -442,12 +637,16 @@ export default function LiveDocentScreen() {
                 moveToNextSimStop();
               }
             }}
-            style={styles.spotNavSideBtn}
+            style={({ pressed }) => [styles.spotNavSideBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              nextStop ? `다음 스팟 ${nextStop.name}으로 이동` : '마지막 스팟입니다'
+            }
           >
             <Text style={styles.spotNavSideText} numberOfLines={1}>
               {nextStop ? nextStop.name.split(' ')[0] : '마지막'}
             </Text>
-            <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+            <Ionicons name="chevron-forward" size={18} color={THEME.onPrimary} />
           </Pressable>
         </View>
       </View>
@@ -457,7 +656,10 @@ export default function LiveDocentScreen() {
         <View {...panResponder.panHandlers} style={styles.sheetHeader}>
           <Pressable
             onPress={() => animateSheet(!expanded)}
-            style={styles.handleTouch}
+            style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? '현장 정보 접기' : '현장 정보 펼치기'}
+            accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
             <Text style={styles.swipeHint}>
@@ -477,10 +679,24 @@ export default function LiveDocentScreen() {
               </Text>
               <Pressable
                 onPress={() => speakHeritage(focusHeritage)}
-                style={styles.sheetPlayBtn}
-                accessibilityLabel="현재 스팟 해설 재생"
+                style={({ pressed }) => [
+                  styles.sheetPlayBtn,
+                  (isSpeaking || isAudioLoading) && styles.playBtnActive,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={playLabel}
+                accessibilityState={{ busy: isAudioLoading }}
               >
-                <Ionicons name="play" size={15} color="#FFFFFF" />
+                {isAudioLoading ? (
+                  <ActivityIndicator size="small" color={THEME.onAccent} />
+                ) : (
+                  <Ionicons
+                    name={isSpeaking ? 'stop' : 'play'}
+                    size={20}
+                    color={isSpeaking ? THEME.onAccent : THEME.onPrimary}
+                  />
+                )}
               </Pressable>
             </View>
           </View>
@@ -494,13 +710,16 @@ export default function LiveDocentScreen() {
           <Text style={styles.sheetSubtitle}>{focusHeritage.summary}</Text>
 
           {focusHeritage.approachCue ? (
-            <View style={styles.cueBox}>
-              <Ionicons name="compass-outline" size={15} color={THEME.primary} />
+            <View style={styles.paperSection}>
+              <View style={styles.fieldSectionHeader}>
+                <Ionicons name="compass-outline" size={17} color={THEME.accent} />
+                <Text style={styles.fieldSectionTitle}>다가가는 길</Text>
+              </View>
               <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
             </View>
           ) : null}
 
-          <View style={styles.fieldNoteSection}>
+          <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
               <Ionicons name="eye-outline" size={17} color={THEME.primary} />
               <Text style={styles.fieldSectionTitle}>현장에서 놓치지 말아야 할 것</Text>
@@ -517,7 +736,7 @@ export default function LiveDocentScreen() {
             )}
           </View>
 
-          <View style={styles.wallSection}>
+          <View style={styles.paperSection}>
             <View style={styles.fieldSectionHeader}>
               <Ionicons name="chatbubbles-outline" size={17} color={THEME.primary} />
               <Text style={styles.fieldSectionTitle}>현장 담벼락</Text>
@@ -532,17 +751,18 @@ export default function LiveDocentScreen() {
               placeholderTextColor={THEME.inkLight}
               multiline
               style={styles.wallInput}
+              accessibilityLabel="현장 담벼락 한 줄 메모"
             />
-            <Pressable
+            <Button
+              label={wallSaved ? '담벼락에 저장됨' : '담벼락에 남기기'}
+              icon={wallSaved ? 'checkmark' : 'create-outline'}
+              variant={wallSaved ? 'outline' : 'solid'}
               onPress={() => {
                 saveNote(focusHeritage.id, wallDraft.trim());
                 setWallSaved(true);
               }}
               style={styles.wallSaveBtn}
-            >
-              <Ionicons name={wallSaved ? 'checkmark' : 'create-outline'} size={15} color="#FFFFFF" />
-              <Text style={styles.wallSaveText}>{wallSaved ? '담벼락에 저장됨' : '담벼락에 남기기'}</Text>
-            </Pressable>
+            />
           </View>
         </ScrollView>
       </Animated.View>
@@ -555,83 +775,53 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.bg,
   },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   customHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    backgroundColor: THEME.card,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
   },
   headerLeftRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACE.xs,
   },
   homeIconBtn: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
     color: THEME.ink,
-  },
-  floatingTopStack: {
-    position: 'absolute',
-    top: 10,
-    left: 12,
-    right: 54,
-    zIndex: 1000,
-    gap: 8,
-  },
-  horizontalControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-  },
-  controlWrap: {
-    position: 'relative',
-  },
-  topSwitchPill: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: THEME.bg,
-    borderRadius: 999,
-    padding: 3,
-  },
-  topSwitchBtn: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
-  topSwitchBtnActive: {
-    backgroundColor: THEME.primary,
-  },
-  topSwitchText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: THEME.inkMuted,
-  },
-  topSwitchTextActive: {
-    color: '#FFFFFF',
   },
   gpsChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: THEME.bg,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    gap: SPACE.xs,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: THEME.border,
+  },
+  gpsChipGps: {
+    backgroundColor: THEME.primarySoft,
+    borderColor: THEME.primary,
+  },
+  gpsChipSim: {
+    backgroundColor: THEME.accentSoft,
+    borderColor: THEME.accent,
   },
   gpsChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   stageWrap: {
@@ -643,326 +833,380 @@ const styles = StyleSheet.create({
   },
   pocketBg: {
     flex: 1,
+    justifyContent: 'flex-end',
   },
   pocketBgImg: {
     resizeMode: 'cover',
   },
-  pocketOverlay: {
-    flex: 1,
-    backgroundColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 12,
+  pocketInfo: {
+    paddingHorizontal: SPACE.xl,
+    // 하단 스팟 내비게이션 바 위로 띄운다
+    paddingBottom: 92,
+    gap: SPACE.sm,
   },
   pocketSpotSub: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 13,
-    fontWeight: '700',
+    ...TYPE.record,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.9,
   },
   pocketSpotTitle: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '800',
-    textAlign: 'center',
+    ...TYPE.display,
+    fontFamily: FONT.serif,
+    color: THEME.onPrimary,
   },
-  leftControlsCol: {
+  pocketPlayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    marginTop: SPACE.xs,
+  },
+  pocketPlayBtn: {
+    width: 60,
+    height: 60,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOW.floating,
+  },
+  pocketPlayText: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+  },
+  menuBackdrop: {
     position: 'absolute',
-    top: 12,
-    left: 12,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 900,
+  },
+  floatingTopStack: {
+    position: 'absolute',
+    top: SPACE.md,
+    left: SPACE.md,
+    right: 54,
     zIndex: 1000,
-    gap: 6,
+    gap: SPACE.sm,
+  },
+  topSwitchPill: {
+    flexDirection: 'row',
+    backgroundColor: THEME.cardWarm,
+    borderRadius: RADIUS.pill,
+    padding: SPACE.xs,
+    gap: SPACE.xs,
+    ...SHADOW.card,
+  },
+  topSwitchBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: RADIUS.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.xs,
+  },
+  topSwitchBtnActive: {
+    backgroundColor: THEME.primary,
+  },
+  topSwitchText: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  topSwitchTextActive: {
+    color: THEME.onPrimary,
+  },
+  horizontalControlsRow: {
+    flexDirection: 'row',
     alignItems: 'flex-start',
+    gap: SPACE.sm,
+  },
+  controlWrap: {
+    position: 'relative',
   },
   leftControlBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.card,
     borderWidth: 1,
     borderColor: THEME.border,
+    ...SHADOW.card,
   },
   leftControlBtnActive: {
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
   },
   leftControlText: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   leftControlTextActive: {
-    color: '#FFFFFF',
+    color: THEME.onPrimary,
   },
   popupMenu: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 4,
+    marginTop: SPACE.sm,
+    backgroundColor: THEME.card,
+    borderRadius: RADIUS.md,
+    padding: SPACE.xs,
     borderWidth: 1,
     borderColor: THEME.border,
-    shadowColor: '#000',
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
-    minWidth: 92,
+    minWidth: 132,
+    ...SHADOW.floating,
   },
   popupItem: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.sm,
   },
   popupItemActive: {
     backgroundColor: THEME.primarySoft,
   },
   popupItemText: {
-    fontSize: 12.5,
-    fontWeight: '600',
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.ink,
+    flex: 1,
   },
   popupItemTextActive: {
     color: THEME.primary,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   lyricsOverlay: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    top: 102,
-    bottom: 132,
+    left: SPACE.md,
+    right: SPACE.md,
+    top: 128,
+    bottom: 96,
     zIndex: 950,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    borderRadius: 16,
-    padding: 14,
-    gap: 8,
+    backgroundColor: THEME.scrim,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.lg,
+    gap: SPACE.sm,
   },
   lyricsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACE.sm,
   },
   lyricsTitle: {
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
     flex: 1,
-    color: '#FFFFFF',
-    fontSize: 14.5,
-    fontWeight: '800',
+    color: THEME.onPrimary,
+  },
+  lyricsCloseBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   lyricsScroll: {
     flex: 1,
   },
   lyricsBody: {
-    color: 'rgba(255,255,255,0.92)',
-    fontSize: 14,
-    lineHeight: 22,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
   bottomSpotNav: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 10,
+    left: SPACE.md,
+    right: SPACE.md,
+    bottom: SPACE.md,
     zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    borderRadius: 14,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    minHeight: 58,
-    gap: 6,
+    backgroundColor: THEME.primary,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.sm,
+    gap: SPACE.sm,
+    ...SHADOW.floating,
   },
   spotNavSideBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minWidth: 94,
-    minHeight: 42,
-    paddingHorizontal: 8,
+    gap: SPACE.xs,
+    minWidth: 88,
+    minHeight: 48,
+    paddingHorizontal: SPACE.sm,
+    borderRadius: RADIUS.md,
     justifyContent: 'center',
   },
   spotNavSideText: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.85,
+  },
+  spotNavCurrentWrap: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
   },
   spotNavCurrent: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
+    color: THEME.onPrimary,
     textAlign: 'center',
   },
+  spotNavDistance: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.85,
+  },
   sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: THEME.card,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
     borderTopWidth: 1,
     borderColor: THEME.border,
     overflow: 'hidden',
+    ...SHADOW.floating,
   },
   sheetHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 10,
-    gap: 6,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.xs,
+    paddingBottom: SPACE.md,
+    gap: SPACE.xs,
   },
   handleTouch: {
+    minHeight: 44,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
+    gap: SPACE.xs,
   },
   handleBar: {
     width: 40,
     height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.border,
   },
   swipeHint: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: THEME.inkLight,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
   sheetTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACE.sm,
   },
   sheetTitleActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACE.md,
   },
   sheetPlayBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.pill,
     backgroundColor: THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // 재생 중(진행) = 테라코타
+  playBtnActive: {
+    backgroundColor: THEME.accent,
+  },
   sheetCourseTitle: {
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
     flex: 1,
-    fontSize: 15.5,
-    fontWeight: '800',
     color: THEME.ink,
   },
   sheetCourseMeta: {
-    fontSize: 12,
-    fontWeight: '700',
+    ...TYPE.record,
+    fontFamily: FONT.sans,
     color: THEME.primary,
   },
   sheetScroll: {
     flex: 1,
   },
   sheetContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 10,
+    paddingHorizontal: SPACE.lg,
+    paddingBottom: SPACE.xl,
+    gap: SPACE.md,
   },
   sheetSubtitle: {
-    fontSize: 13.5,
-    lineHeight: 20,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
-  cueBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 7,
-    backgroundColor: THEME.primarySoft,
-    borderRadius: 12,
-    padding: 11,
-  },
-  cueText: {
-    flex: 1,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: THEME.primary,
-    fontWeight: '600',
-  },
-  fieldNoteSection: {
-    marginTop: 14,
-    padding: 13,
-    borderRadius: 14,
-    backgroundColor: '#FFF8EC',
+  // 시트 안 섹션은 종이 톤 하나로 통일
+  paperSection: {
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.cardWarm,
     borderWidth: 1,
-    borderColor: '#F0D8B0',
-    gap: 8,
+    borderColor: THEME.border,
+    gap: SPACE.sm,
   },
   fieldSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
   },
   fieldSectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
+    ...TYPE.title,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
+    color: THEME.ink,
+    flex: 1,
+  },
+  cueText: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     color: THEME.ink,
   },
   fieldNoteRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 7,
+    gap: SPACE.sm,
     paddingLeft: 2,
   },
   fieldNoteText: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
     flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
     color: THEME.ink,
   },
   emptyFieldNote: {
-    fontSize: 12,
-    color: THEME.inkLight,
-  },
-  wallSection: {
-    marginTop: 12,
-    padding: 13,
-    borderRadius: 14,
-    backgroundColor: '#F3F7F4',
-    borderWidth: 1,
-    borderColor: THEME.border,
-    gap: 9,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
   wallInput: {
-    minHeight: 58,
-    borderRadius: 10,
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    minHeight: 64,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    backgroundColor: THEME.card,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
     color: THEME.ink,
-    fontSize: 13,
     textAlignVertical: 'top',
   },
   wallSaveBtn: {
     alignSelf: 'flex-end',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: THEME.primary,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  wallSaveText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  detailLinkBtn: {
-    backgroundColor: THEME.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  detailLinkText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '700',
   },
 });

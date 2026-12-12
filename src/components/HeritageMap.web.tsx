@@ -563,7 +563,7 @@ export function HeritageMap({
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
       // Keep the normal marker palette; only the currently selected virtual spot is red.
-      const bg = isSimMode && isActive ? '#DC2626' : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
+      const bg = isSimMode && isActive ? THEME.danger : isActive ? THEME.accent : isStamped ? THEME.gold : '#FFFFFF';
       const fg = isActive || isStamped ? '#FFFFFF' : THEME.primary;
       const border = isActive || isStamped ? '#FFFFFF' : THEME.primary;
       const label = isStamped ? '✓' : String(item.order);
@@ -589,7 +589,7 @@ export function HeritageMap({
     routePoints.forEach((point, index) => {
       const routeIcon = L.divIcon({
         className: 'docent-route-pin',
-        html: `<div style="width:24px;height:24px;border-radius:12px;background:#7C3AED;color:#FFFFFF;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.28);transform:translate(-50%,-50%);">P${index + 1}</div>`,
+        html: `<div style="width:24px;height:24px;border-radius:12px;background:#2E4739;color:#FFFFFF;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,0.28);transform:translate(-50%,-50%);">P${index + 1}</div>`,
         iconSize: [24, 24],
         iconAnchor: [12, 12],
       });
@@ -640,7 +640,7 @@ export function HeritageMap({
       currentCoords.latitude,
       currentCoords.longitude,
     ];
-    const color = isSimMode ? THEME.accent : '#007AFF';
+    const color = isSimMode ? THEME.accent : THEME.primary;
     const label = '내 위치';
 
     const effectiveHeading = compassHeading ?? userHeading;
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: '#EAE4D3',
+    backgroundColor: THEME.cardWarm,
   },
   containerFull: {
     flex: 1,

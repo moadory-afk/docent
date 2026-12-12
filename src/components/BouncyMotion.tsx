@@ -8,7 +8,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { THEME } from '@/constants/theme';
+import { RADIUS, THEME } from '@/constants/theme';
 
 interface BouncyPressableProps extends PressableProps {
   style?: StyleProp<ViewStyle>;
@@ -20,6 +20,7 @@ export function BouncyPressable({
   children,
   onPressIn,
   onPressOut,
+  accessibilityRole,
   ...rest
 }: BouncyPressableProps) {
   const [scale] = useState(() => new Animated.Value(1));
@@ -45,8 +46,13 @@ export function BouncyPressable({
   };
 
   return (
-    <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut} {...rest}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>
+    <Pressable
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      accessibilityRole={accessibilityRole ?? 'button'}
+      {...rest}
+    >
+      <Animated.View style={[styles.touchMin, style, { transform: [{ scale }] }]}>
         {children}
       </Animated.View>
     </Pressable>
@@ -55,7 +61,7 @@ export function BouncyPressable({
 
 export function AudioEqualizer({
   active,
-  color = '#FFFFFF',
+  color = THEME.onPrimary,
 }: {
   active: boolean;
   color?: string;
@@ -199,6 +205,8 @@ export function StaggerCard({
 }
 
 const styles = StyleSheet.create({
+  // 터치 영역 최소 44px (호출부 스타일이 명시하면 그쪽이 우선)
+  touchMin: { minHeight: 44 },
   eqRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -206,9 +214,9 @@ const styles = StyleSheet.create({
     height: 14,
   },
   eqBar: {
-    width: 2.5,
+    width: 3,
     height: 13,
-    borderRadius: 2,
+    borderRadius: RADIUS.pill,
   },
   radarWrap: {
     width: 14,
@@ -220,11 +228,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
   },
   radarCore: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
   },
 });

@@ -16,6 +16,7 @@ import { HeritageMap } from '@/components/HeritageMap';
 import { useDocent } from '@/context/DocentContext';
 import { HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 
 class MapErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -35,7 +36,7 @@ class MapErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <View style={styles.mapFallback}>
-          <Ionicons name="map-outline" size={30} color="#64748B" />
+          <Ionicons name="map-outline" size={30} color={THEME.inkMuted} />
           <Text style={styles.mapFallbackTitle}>지도를 불러오지 못했습니다</Text>
           <Text style={styles.mapFallbackText}>아래 스팟 카드로 순서를 편집하고 저장할 수 있습니다.</Text>
         </View>
@@ -55,6 +56,7 @@ export default function CourseEditScreen() {
   const [draftStops, setDraftStops] = useState<HeritagePoint[]>(activeBundle.stops);
   const [selectedId, setSelectedId] = useState<string | undefined>(activeBundle.stops[0]?.id);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     setDraftStops(activeBundle.stops);
@@ -174,10 +176,17 @@ export default function CourseEditScreen() {
   };
 
   const save = async () => {
+    if (saving) return;
     setSaving(true);
-    await saveCourseOrder(activeBundle.course.id, orderIds);
-    setSaving(false);
-    router.back();
+    setSaveError(null);
+    try {
+      await saveCourseOrder(activeBundle.course.id, orderIds);
+      router.back();
+    } catch {
+      setSaveError('저장에 실패했어요. 연결을 확인하고 다시 시도해 주세요.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -185,20 +194,38 @@ export default function CourseEditScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={styles.pageHeader}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="이전">
-          <Ionicons name="chevron-back" size={22} color="#1F2937" />
+        <Pressable
+          onPress={() => router.back()}
+          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="이전"
+        >
+          <Ionicons name="chevron-back" size={22} color={THEME.ink} />
         </Pressable>
         <Text style={styles.pageTitle} numberOfLines={1}>나만의 답사 코스</Text>
         <Pressable
           onPress={save}
-          style={[styles.saveHeaderButton, saving && styles.saveButtonDisabled]}
+          style={({ pressed }) => [
+            styles.saveHeaderButton,
+            saving && styles.saveButtonDisabled,
+            pressed && styles.pressed,
+          ]}
           disabled={saving}
+          accessibilityRole="button"
           accessibilityLabel="코스 순서 저장"
+          accessibilityState={{ disabled: saving, busy: saving }}
         >
-          <Ionicons name="checkmark" size={17} color="#FFFFFF" />
+          <Ionicons name="checkmark" size={17} color={THEME.onPrimary} />
           <Text style={styles.saveButtonText}>{saving ? '저장 중' : '저장'}</Text>
         </Pressable>
       </View>
+
+      {saveError ? (
+        <View style={styles.saveErrorBar} accessibilityRole="alert">
+          <Ionicons name="alert-circle-outline" size={16} color={THEME.danger} />
+          <Text style={styles.saveErrorText}>{saveError}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.mapWrap}>
         <MapErrorBoundary>
@@ -269,12 +296,11 @@ export default function CourseEditScreen() {
                 dragActive={!!draggingId}
                 dragY={dragY}
                 isSelected={selectedId === stop.id}
-                isFirst={index === 0}
-                distanceLabel={getSafeDistanceLabel(
-                  index === 0 ? activeBundle.intro?.coords : draftStops[index - 1]?.coords,
-                  stop?.coords
-                )}
-                walkMinutes={stop.walkMinutesFromPrev}
+                legLabel={
+                  index === 0
+                    ? '출발 지점'
+                    : getLegLabel(draftStops[index - 1]?.coords, stop?.coords)
+                }
                 onSelect={() => setSelectedId(stop.id)}
                 onDelete={() => removeStop(stop.id)}
                 onDragStart={(moveY) => beginDrag(stop.id, index, moveY)}
@@ -299,15 +325,19 @@ export default function CourseEditScreen() {
   );
 }
 
-function getSafeDistanceLabel(
+// 실제 좌표가 있을 때만 거리·도보 시간을 계산한다. 없으면 표기를 생략(null).
+function getLegLabel(
   from: HeritagePoint['coords'] | undefined,
   to: HeritagePoint['coords'] | undefined,
-): string {
-  if (!from || !to) return '거리 확인 중';
+): string | null {
+  if (!from || !to) return null;
   try {
-    return formatDistance(getDistanceMeters(from, to));
+    const meters = getDistanceMeters(from, to);
+    if (!Number.isFinite(meters) || meters <= 0) return null;
+    const walkMinutes = Math.max(1, Math.round(meters / 67)); // 도보 약 4km/h
+    return `이전 스팟에서 ${formatDistance(meters)} · 도보 약 ${walkMinutes}분`;
   } catch {
-    return '거리 확인 중';
+    return null;
   }
 }
 
@@ -321,9 +351,7 @@ function SortableStopRow({
   dragActive,
   dragY,
   isSelected,
-  isFirst,
-  distanceLabel,
-  walkMinutes,
+  legLabel,
   onSelect,
   onDelete,
   onDragStart,
@@ -339,9 +367,7 @@ function SortableStopRow({
   dragActive: boolean;
   dragY: Animated.Value;
   isSelected: boolean;
-  isFirst: boolean;
-  distanceLabel: string;
-  walkMinutes: number;
+  legLabel: string | null;
   onSelect: () => void;
   onDelete: () => void;
   onDragStart: (moveY: number) => void;
@@ -424,34 +450,37 @@ function SortableStopRow({
       </View>
       <Pressable
         onPress={onSelect}
-        style={[
+        style={({ pressed }) => [
           styles.stopRow,
           isSelected && styles.stopRowSelected,
           isDragging && styles.stopRowDragging,
+          pressed && !isDragging && styles.pressed,
         ]}
+        accessibilityRole="button"
         accessibilityLabel={`${index + 1}번 ${item.name}`}
+        accessibilityState={{ selected: isSelected }}
       >
         <View style={styles.stopMain}>
           <Text style={styles.stopName} numberOfLines={1}>{item.name}</Text>
-          <Text style={styles.stopSub} numberOfLines={1}>
-            {isFirst ? '출발 지점' : `이전 스팟에서 ${distanceLabel} · 도보 약 ${walkMinutes}분`}
-          </Text>
+          {legLabel ? (
+            <Text style={styles.stopSub} numberOfLines={1}>{legLabel}</Text>
+          ) : null}
         </View>
         <View style={styles.perforation} pointerEvents="none" />
         <Pressable
           onPress={onDelete}
-          style={styles.deleteButton}
+          style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+          accessibilityRole="button"
           accessibilityLabel={`${item.name} 삭제`}
-          hitSlop={8}
         >
-          <Ionicons name="trash-outline" size={17} color="#CBD5E1" />
+          <Ionicons name="trash-outline" size={19} color={THEME.danger} />
         </Pressable>
         <View
           {...handleProps}
           style={[styles.dragHandle, isDragging && styles.dragHandleActive]}
           accessibilityLabel={`${item.name} 순서 이동 핸들`}
         >
-          <Ionicons name="reorder-three" size={24} color={isDragging ? '#FFFFFF' : '#94A3B8'} />
+          <Ionicons name="reorder-three" size={24} color={isDragging ? THEME.onPrimary : THEME.inkMuted} />
         </View>
       </Pressable>
     </Animated.View>
@@ -459,34 +488,84 @@ function SortableStopRow({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4EFE3' },
-  pageHeader: { height: 58, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F4EFE3' },
-  backButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  pageTitle: { flex: 1, color: '#1F2937', fontSize: 18, fontWeight: '900' },
-  mapWrap: { height: 300, position: 'relative', backgroundColor: '#122531' },
-  mapFallback: { height: 270, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 24, backgroundColor: '#E2E8F0' },
-  mapFallbackTitle: { color: '#334155', fontSize: 15, fontWeight: '900' },
-  mapFallbackText: { color: '#64748B', fontSize: 12, fontWeight: '600', textAlign: 'center' },
- 
+  pressed: { opacity: 0.82 },
+  screen: { flex: 1, backgroundColor: THEME.bg },
+  pageHeader: {
+    minHeight: 60,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    backgroundColor: THEME.bg,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  pageTitle: { ...TYPE.heading, fontFamily: FONT.serif, flex: 1, color: THEME.ink },
+  saveErrorBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    marginHorizontal: SPACE.lg,
+    marginBottom: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.dangerSoft,
+    borderWidth: 1,
+    borderColor: THEME.danger,
+  },
+  saveErrorText: { ...TYPE.caption, fontFamily: FONT.sans, flex: 1, color: THEME.danger },
+  mapWrap: { height: 300, position: 'relative', backgroundColor: THEME.primary },
+  mapFallback: {
+    height: 270,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.xl,
+    backgroundColor: THEME.cardWarm,
+  },
+  mapFallbackTitle: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
+  mapFallbackText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, textAlign: 'center' },
   saveHeaderButton: {
-    minWidth: 72,
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    minWidth: 76,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    backgroundColor: '#2563EB',
+    gap: SPACE.xs,
+    backgroundColor: THEME.primary,
   },
   saveButtonDisabled: { opacity: 0.6 },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  list: { flex: 1, backgroundColor: '#F4EFE3' },
-  listContent: { padding: 16, gap: 14 },
-  listHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
-  listTitle: { color: '#1F2937', fontSize: 19, fontWeight: '900', letterSpacing: -0.3 },
-  listHint: { color: '#94A3B8', fontSize: 11.5, fontWeight: '600', marginTop: 3 },
-  listMeta: { color: '#64748B', fontSize: 11, fontWeight: '700', marginTop: 4 },
+  saveButtonText: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.onPrimary },
+  list: { flex: 1, backgroundColor: THEME.bg },
+  listContent: { padding: SPACE.lg, gap: SPACE.md },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: SPACE.md,
+  },
+  listTitle: { ...TYPE.heading, fontFamily: FONT.serif, color: THEME.ink },
+  listHint: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted, marginTop: 2 },
+  listMeta: {
+    ...TYPE.caption,
+    fontFamily: FONT.serif,
+    letterSpacing: 0.4,
+    fontWeight: '600',
+    color: THEME.inkMuted,
+    marginTop: SPACE.xs,
+  },
   routeList: { position: 'relative' },
   routeRail: {
     position: 'absolute',
@@ -496,22 +575,28 @@ const styles = StyleSheet.create({
     width: 0,
     borderLeftWidth: 2,
     borderStyle: 'dashed',
-    borderColor: '#C9B992',
+    borderColor: THEME.gold,
   },
   dropPlaceholder: {
     position: 'absolute',
     left: 52,
     right: 0,
     height: 68,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#2563EB',
-    backgroundColor: 'rgba(37, 99, 235, 0.07)',
+    borderColor: THEME.primary,
+    backgroundColor: THEME.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dropPlaceholderText: { color: '#2563EB', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
+  dropPlaceholderText: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    letterSpacing: 0.4,
+    color: THEME.primary,
+  },
   rowWrap: {
     position: 'absolute',
     left: 0,
@@ -519,72 +604,79 @@ const styles = StyleSheet.create({
     height: 78,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACE.md,
   },
   nodeBadge: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFBF0',
+    backgroundColor: THEME.card,
     borderWidth: 2,
-    borderColor: '#C9B992',
+    borderColor: THEME.gold,
     zIndex: 2,
   },
-  nodeBadgeActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
-  nodeBadgeText: { color: '#8A6D3B', fontSize: 15, fontWeight: '900' },
-  nodeBadgeTextActive: { color: '#FFFFFF' },
+  nodeBadgeActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  nodeBadgeText: { ...TYPE.record, fontFamily: FONT.serif, color: THEME.accent },
+  nodeBadgeTextActive: { color: THEME.onPrimary },
   stopRow: {
     flex: 1,
     height: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    backgroundColor: THEME.card,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#E7DFC9',
-    paddingLeft: 16,
-    paddingRight: 6,
-    shadowColor: '#7A5C2E',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    borderColor: THEME.border,
+    paddingLeft: SPACE.lg,
+    paddingRight: SPACE.xs,
+    ...SHADOW.card,
     userSelect: 'none',
-  },
-  stopRowSelected: { borderColor: '#2563EB' },
+  } as any,
+  stopRowSelected: { borderColor: THEME.primary, borderWidth: 1.5 },
   stopRowDragging: {
-    borderColor: '#2563EB',
-    shadowColor: '#1E3A8A',
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
+    borderColor: THEME.primary,
+    borderWidth: 1.5,
+    ...SHADOW.floating,
   },
-  stopMain: { flex: 1, gap: 3, paddingRight: 8 },
-  stopName: { color: '#1F2937', fontSize: 15.5, fontWeight: '900', letterSpacing: -0.2 },
-  stopSub: { color: '#94A3B8', fontSize: 11.5, fontWeight: '600' },
+  stopMain: { flex: 1, gap: 2, paddingRight: SPACE.sm },
+  stopName: { ...TYPE.title, fontFamily: FONT.sans, color: THEME.ink },
+  stopSub: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   perforation: {
     width: 0,
     alignSelf: 'stretch',
-    marginVertical: 8,
+    marginVertical: SPACE.sm,
     borderLeftWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#E7DFC9',
+    borderColor: THEME.border,
   },
-  deleteButton: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
+  deleteButton: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.dangerSoft,
+    marginLeft: SPACE.xs,
+  },
   dragHandle: {
     width: 44,
     height: 52,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F8F5EC',
+    backgroundColor: THEME.cardWarm,
     touchAction: 'none',
     cursor: 'grab',
   } as any,
-  dragHandleActive: { backgroundColor: '#2563EB' },
-  emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 28 },
+  dragHandleActive: { backgroundColor: THEME.primary },
+  emptyText: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    textAlign: 'center',
+    paddingVertical: SPACE.xl,
+  },
   bottomSpace: { height: 40 },
 });

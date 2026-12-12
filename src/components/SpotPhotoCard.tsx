@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/constants/theme';
+import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
+import { PhotoScrim } from '@/components/ui';
 
 interface SpotPhotoCardProps {
   imageUrl: string;
@@ -67,7 +68,7 @@ export function SpotPhotoCard({
         />
       ) : (
         <View style={styles.fallback}>
-          <Ionicons name="image-outline" size={28} color={THEME.inkLight} />
+          <Ionicons name="image-outline" size={28} color={THEME.inkMuted} />
           <Text style={styles.fallbackText}>사진을 불러올 수 없습니다</Text>
         </View>
       )}
@@ -78,8 +79,9 @@ export function SpotPhotoCard({
         </View>
       ) : null}
 
+      <PhotoScrim height="45%" />
       <View style={styles.captionBar}>
-        <Ionicons name="camera-outline" size={12} color="#FFFFFF" />
+        <Ionicons name="camera-outline" size={14} color={THEME.onPrimary} />
         <Text style={styles.captionText} numberOfLines={1}>
           {caption}
         </Text>
@@ -89,7 +91,12 @@ export function SpotPhotoCard({
 
   if (onPress) {
     return (
-      <Pressable onPress={onPress} accessibilityRole="button">
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={caption}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
         {content}
       </Pressable>
     );
@@ -99,18 +106,16 @@ export function SpotPhotoCard({
 }
 
 const styles = StyleSheet.create({
+  pressed: { opacity: 0.88 },
   container: {
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
     backgroundColor: THEME.cardWarm,
     borderWidth: 1,
     borderColor: THEME.border,
     position: 'relative',
   },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
+  image: { width: '100%', height: '100%' },
   loadingOverlay: {
     position: 'absolute',
     top: 0,
@@ -119,18 +124,15 @@ const styles = StyleSheet.create({
     left: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(247, 243, 235, 0.55)',
   },
   fallback: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: SPACE.sm,
+    padding: SPACE.lg,
   },
-  fallbackText: {
-    fontSize: 12,
-    color: THEME.inkMuted,
-  },
+  fallbackText: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted, textAlign: 'center' },
   captionBar: {
     position: 'absolute',
     left: 0,
@@ -138,15 +140,15 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(31, 36, 33, 0.62)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
   },
   captionText: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 11,
+    ...TYPE.caption,
     fontWeight: '600',
+    fontFamily: FONT.sans,
+    flex: 1,
+    color: THEME.onPrimary,
   },
 });
