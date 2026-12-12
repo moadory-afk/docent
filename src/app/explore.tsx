@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -162,6 +163,31 @@ export default function ExploreCoursesScreen() {
   const [openFilter, setOpenFilter] = useState<
     'region' | 'theme' | 'difficulty' | 'status' | null
   >(null);
+  const [slideState, setSlideState] = useState({ key: '', index: 0 });
+  const { width: windowWidth } = useWindowDimensions();
+
+  // 필터가 하나라도 걸리면 가로 슬라이드, 없으면 작은 카드 2열 그리드.
+  const hasFilter =
+    regionFilter !== '전체' ||
+    themeFilter !== '전체' ||
+    difficultyFilter !== '전체' ||
+    statusFilter !== 'all';
+  const innerWidth = Math.min(windowWidth - SPACE.lg * 2, 640);
+  const gridGap = SPACE.md;
+  const gridCardWidth = (innerWidth - gridGap) / 2;
+  const carouselGap = SPACE.md;
+  const carouselCardWidth = Math.round(innerWidth * 0.78);
+  const carouselInterval = carouselCardWidth + carouselGap;
+  const carouselSidePadding = Math.max(
+    0,
+    (innerWidth - carouselCardWidth) / 2
+  );
+
+  // 필터 조건이 바뀌면 슬라이드를 첫 카드로 되돌린다.
+  const filterKey = `${regionFilter}|${themeFilter}|${difficultyFilter}|${statusFilter}`;
+  const activeSlide = slideState.key === filterKey ? slideState.index : 0;
+  const setActiveSlide = (index: number) =>
+    setSlideState({ key: filterKey, index });
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
@@ -281,6 +307,210 @@ export default function ExploreCoursesScreen() {
     setQuery('');
   };
 
+
+  const renderCourseCard = (
+    bundle: (typeof allCourses)[number],
+    idx: number,
+    variant: 'grid' | 'carousel'
+  ) => {
+    const { course, stops } = bundle;
+    const isGrid = variant === 'grid';
+    const cardWidth = isGrid ? gridCardWidth : carouselCardWidth;
+    const isSelected = activeBundle.course.id === course.id;
+    const stampedCount = stops.filter((s) => stamps[s.id]).length;
+    const { isCompleted, isInProgress, isPlanned } = getEffectiveStatus(
+      course.id,
+      stampedCount,
+      stops.length
+    );
+    const isSaved = coursePlans[course.id] === 'planned';
+    const regionLabel = normalizeRegionCategory(
+      course.regionCategory,
+      course.region,
+      course.title
+    );
+    const statusLabel = isCompleted
+      ? '완료'
+      : isInProgress
+        ? '진행 중'
+        : isPlanned
+          ? '예정'
+          : isSelected
+            ? '선택됨'
+            : null;
+
+    return (
+      <View key={course.id} style={{ width: cardWidth }}>
+        <StaggerCard index={idx}>
+          <Pressable
+            onPress={() => handleSelectCourse(course.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${course.title} 코스 열기`}
+            style={({ pressed }) => [
+              styles.courseCard,
+              isGrid && styles.courseCardGrid,
+              isSelected && styles.courseCardActive,
+              !isGrid && idx !== activeSlide && styles.courseCardDimmed,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.photoWrap}>
+              <SpotPhotoCard
+                imageUrl={course.coverImageUrl}
+                caption={`${course.region} · ${course.theme}`}
+                height={
+                  isGrid
+                    ? gridCardWidth - SPACE.sm * 2
+                    : carouselCardWidth - SPACE.lg * 2
+                }
+                onPress={() => handleSelectCourse(course.id)}
+              />
+              {isGrid && statusLabel ? (
+                <View style={styles.gridStatusPill}>
+                  <Text style={styles.gridStatusText}>{statusLabel}</Text>
+                </View>
+              ) : null}
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  toggleCoursePlanned(course.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isSaved ? '내 코스에서 빼기' : '내 코스에 담기'
+                }
+                accessibilityState={{ selected: isSaved }}
+                style={({ pressed }) => [
+                  styles.saveBtn,
+                  isGrid && styles.saveBtnGrid,
+                  isSaved && styles.saveBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                  size={15}
+                  color={isSaved ? THEME.onAccent : THEME.accent}
+                />
+                <Text
+                  style={[
+                    styles.saveBtnText,
+                    isSaved && styles.saveBtnTextActive,
+                  ]}
+                >
+                  {isGrid
+                    ? isSaved
+                      ? '담김'
+                      : '담기'
+                    : isSaved
+                      ? '내 코스에 담김'
+                      : '내 코스에 담기'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {isGrid ? (
+              <View style={styles.courseTextCol}>
+                <Text style={styles.gridCourseTitle} numberOfLines={2}>
+                  {course.title}
+                </Text>
+                <Text style={styles.gridCourseInfo} numberOfLines={1}>
+                  {`${regionLabel} · ${course.totalWalkMinutes}분 · 스팟 ${stampedCount}/${stops.length}`}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.badgesRow}>
+                  <View style={styles.tagPill}>
+                    <Text style={styles.tagText}>{regionLabel}</Text>
+                  </View>
+                  <View style={styles.tagPillWarm}>
+                    <Text style={styles.tagTextWarm}>{course.difficulty}</Text>
+                  </View>
+                  {isCompleted ? (
+                    <View style={styles.statusPillDone}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={14}
+                        color={THEME.primary}
+                      />
+                      <Text style={styles.statusPillDoneText}>완료</Text>
+                    </View>
+                  ) : isInProgress ? (
+                    <View style={styles.statusPillProgress}>
+                      <Ionicons
+                        name="walk-outline"
+                        size={14}
+                        color={THEME.accent}
+                      />
+                      <Text style={styles.statusPillProgressText}>
+                        진행 중
+                      </Text>
+                    </View>
+                  ) : isPlanned ? (
+                    <View style={styles.statusPillPlanned}>
+                      <Ionicons
+                        name="bookmark"
+                        size={13}
+                        color={THEME.accent}
+                      />
+                      <Text style={styles.statusPillPlannedText}>예정</Text>
+                    </View>
+                  ) : null}
+                  {isSelected ? (
+                    <View style={styles.selectedPill}>
+                      <Text style={styles.selectedText}>선택됨</Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={styles.courseTextCol}>
+                  <Text style={styles.courseTitle} numberOfLines={2}>
+                    {course.title}
+                  </Text>
+                  <Text style={styles.courseSub} numberOfLines={2}>
+                    {course.subtitle}
+                  </Text>
+                </View>
+
+                <View style={styles.metaRow}>
+                  <View style={styles.metaItem}>
+                    <Ionicons
+                      name="time-outline"
+                      size={15}
+                      color={THEME.inkMuted}
+                    />
+                    <Text style={styles.metaText}>
+                      {course.totalWalkMinutes}분
+                    </Text>
+                  </View>
+                  <View style={styles.metaItem}>
+                    <Ionicons
+                      name="headset-outline"
+                      size={15}
+                      color={THEME.inkMuted}
+                    />
+                    <Text style={styles.metaText}>{stops.length}개 스팟</Text>
+                  </View>
+                  <View style={styles.metaItem}>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={15}
+                      color={THEME.inkMuted}
+                    />
+                    <Text style={styles.metaText}>
+                      {stampedCount}/{stops.length}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
+          </Pressable>
+        </StaggerCard>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
     <ScrollView
@@ -350,7 +580,8 @@ export default function ExploreCoursesScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.dropdownLabel}>지역별</Text>
+              <Text style={styles.dropdownLabel}>지역</Text>
+              <View style={styles.dropdownValueRow}>
               <Text
                 style={[
                   styles.dropdownValue,
@@ -365,6 +596,7 @@ export default function ExploreCoursesScreen() {
                 size={16}
                 color={THEME.inkMuted}
               />
+              </View>
             </Pressable>
             <Pressable
               onPress={() =>
@@ -379,7 +611,8 @@ export default function ExploreCoursesScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.dropdownLabel}>테마별</Text>
+              <Text style={styles.dropdownLabel}>테마</Text>
+              <View style={styles.dropdownValueRow}>
               <Text
                 style={[
                   styles.dropdownValue,
@@ -394,9 +627,8 @@ export default function ExploreCoursesScreen() {
                 size={16}
                 color={THEME.inkMuted}
               />
+              </View>
             </Pressable>
-          </View>
-          <View style={styles.dropdownRow}>
           <Pressable
             onPress={() =>
               setOpenFilter(
@@ -412,7 +644,8 @@ export default function ExploreCoursesScreen() {
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dropdownLabel}>걷는 강도</Text>
+            <Text style={styles.dropdownLabel}>강도</Text>
+            <View style={styles.dropdownValueRow}>
             <Text
               style={[
                 styles.dropdownValue,
@@ -429,6 +662,7 @@ export default function ExploreCoursesScreen() {
               size={16}
               color={THEME.inkMuted}
             />
+            </View>
           </Pressable>
           <Pressable
             onPress={() =>
@@ -447,6 +681,7 @@ export default function ExploreCoursesScreen() {
             ]}
           >
             <Text style={styles.dropdownLabel}>나의 코스</Text>
+            <View style={styles.dropdownValueRow}>
             <Text
               style={[
                 styles.dropdownValue,
@@ -462,6 +697,7 @@ export default function ExploreCoursesScreen() {
               size={16}
               color={THEME.inkMuted}
             />
+            </View>
           </Pressable>
           </View>
           {openFilter === 'region' ? (
@@ -526,173 +762,75 @@ export default function ExploreCoursesScreen() {
           ) : null}
         </View>
 
-        {/* 코스 목록 */}
-        <View style={styles.list}>
-          {filtered.map((bundle, idx) => {
-            const { course, stops } = bundle;
-            const isSelected = activeBundle.course.id === course.id;
-            const stampedCount = stops.filter((s) => stamps[s.id]).length;
-            const { isCompleted, isInProgress, isPlanned } =
-              getEffectiveStatus(course.id, stampedCount, stops.length);
-            const isSaved = coursePlans[course.id] === 'planned';
-            const regionLabel = normalizeRegionCategory(
-              course.regionCategory,
-              course.region,
-              course.title
-            );
-
-            return (
-              <StaggerCard key={course.id} index={idx}>
-                <Pressable
-                  onPress={() => handleSelectCourse(course.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${course.title} 코스 열기`}
-                  style={({ pressed }) => [
-                    styles.courseCard,
-                    isSelected && styles.courseCardActive,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={styles.photoWrap}>
-                    <SpotPhotoCard
-                      imageUrl={course.coverImageUrl}
-                      caption={`${course.region} · ${course.theme}`}
-                      height={160}
-                      onPress={() => handleSelectCourse(course.id)}
-                    />
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        toggleCoursePlanned(course.id);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isSaved
-                          ? '내 코스에서 빼기'
-                          : '내 코스에 담기'
-                      }
-                      accessibilityState={{ selected: isSaved }}
-                      style={({ pressed }) => [
-                        styles.saveBtn,
-                        isSaved && styles.saveBtnActive,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={isSaved ? 'bookmark' : 'bookmark-outline'}
-                        size={15}
-                        color={isSaved ? THEME.onAccent : THEME.accent}
-                      />
-                      <Text
-                        style={[
-                          styles.saveBtnText,
-                          isSaved && styles.saveBtnTextActive,
-                        ]}
-                      >
-                        {isSaved ? '내 코스에 담김' : '내 코스에 담기'}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.badgesRow}>
-                    <View style={styles.tagPill}>
-                      <Text style={styles.tagText}>{regionLabel}</Text>
-                    </View>
-                    <View style={styles.tagPillWarm}>
-                      <Text style={styles.tagTextWarm}>{course.difficulty}</Text>
-                    </View>
-                    {isCompleted ? (
-                      <View style={styles.statusPillDone}>
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={14}
-                          color={THEME.primary}
-                        />
-                        <Text style={styles.statusPillDoneText}>완료</Text>
-                      </View>
-                    ) : isInProgress ? (
-                      <View style={styles.statusPillProgress}>
-                        <Ionicons
-                          name="walk-outline"
-                          size={14}
-                          color={THEME.accent}
-                        />
-                        <Text style={styles.statusPillProgressText}>
-                          진행 중
-                        </Text>
-                      </View>
-                    ) : isPlanned ? (
-                      <View style={styles.statusPillPlanned}>
-                        <Ionicons
-                          name="bookmark"
-                          size={13}
-                          color={THEME.accent}
-                        />
-                        <Text style={styles.statusPillPlannedText}>예정</Text>
-                      </View>
-                    ) : null}
-                    {isSelected ? (
-                      <View style={styles.selectedPill}>
-                        <Text style={styles.selectedText}>선택됨</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.courseTextCol}>
-                    <Text style={styles.courseTitle} numberOfLines={2}>
-                      {course.title}
-                    </Text>
-                    <Text style={styles.courseSub} numberOfLines={2}>
-                      {course.subtitle}
-                    </Text>
-                  </View>
-
-                  <View style={styles.metaRow}>
-                    <View style={styles.metaItem}>
-                      <Ionicons
-                        name="time-outline"
-                        size={15}
-                        color={THEME.inkMuted}
-                      />
-                      <Text style={styles.metaText}>
-                        {course.totalWalkMinutes}분
-                      </Text>
-                    </View>
-                    <View style={styles.metaItem}>
-                      <Ionicons
-                        name="headset-outline"
-                        size={15}
-                        color={THEME.inkMuted}
-                      />
-                      <Text style={styles.metaText}>{stops.length}개 스팟</Text>
-                    </View>
-                    <View style={styles.metaItem}>
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={15}
-                        color={THEME.inkMuted}
-                      />
-                      <Text style={styles.metaText}>
-                        {stampedCount}/{stops.length}
-                      </Text>
-                    </View>
-                  </View>
-
-                </Pressable>
-              </StaggerCard>
-            );
-          })}
-
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon="leaf-outline"
-              title="조건에 맞는 답사 코스가 없습니다"
-              message="지역이나 테마를 바꿔 다시 살펴보세요."
-              actionLabel="필터 초기화"
-              onAction={resetFilters}
-            />
-          ) : null}
-        </View>
+        {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon="leaf-outline"
+            title="조건에 맞는 답사 코스가 없습니다"
+            message="지역이나 테마를 바꿔 다시 살펴보세요."
+            actionLabel="필터 초기화"
+            onAction={resetFilters}
+          />
+        ) : hasFilter ? (
+          <View key={filterKey} style={styles.carouselWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={carouselInterval}
+              decelerationRate="fast"
+              scrollEventThrottle={16}
+              contentContainerStyle={[
+                styles.carouselContent,
+                { paddingHorizontal: carouselSidePadding },
+              ]}
+              onScroll={(e) => {
+                const idx = Math.round(
+                  e.nativeEvent.contentOffset.x / carouselInterval
+                );
+                const clamped = Math.max(
+                  0,
+                  Math.min(filtered.length - 1, idx)
+                );
+                if (clamped !== activeSlide) setActiveSlide(clamped);
+              }}
+              onMomentumScrollEnd={(e) => {
+                const idx = Math.round(
+                  e.nativeEvent.contentOffset.x / carouselInterval
+                );
+                setActiveSlide(
+                  Math.max(0, Math.min(filtered.length - 1, idx))
+                );
+              }}
+            >
+              {filtered.map((bundle, idx) =>
+                renderCourseCard(bundle, idx, 'carousel')
+              )}
+            </ScrollView>
+            <View style={styles.carouselIndicator} pointerEvents="none">
+              {filtered.length <= 12 ? (
+                filtered.map((bundle, i) => (
+                  <View
+                    key={bundle.course.id}
+                    style={[
+                      styles.carouselDot,
+                      i === activeSlide && styles.carouselDotActive,
+                    ]}
+                  />
+                ))
+              ) : (
+                <Text style={styles.carouselCount}>
+                  {activeSlide + 1} / {filtered.length}
+                </Text>
+              )}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.gridList}>
+            {filtered.map((bundle, idx) =>
+              renderCourseCard(bundle, idx, 'grid')
+            )}
+          </View>
+        )}
       </View>
     </ScrollView>
     </SafeAreaView>
@@ -752,11 +890,11 @@ const styles = StyleSheet.create({
   dropdownRow: { flexDirection: 'row', gap: SPACE.sm },
   dropdownBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    minHeight: 44,
-    paddingHorizontal: SPACE.md,
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 52,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.sm,
     borderRadius: RADIUS.md,
     backgroundColor: THEME.card,
     borderWidth: 1,
@@ -764,15 +902,21 @@ const styles = StyleSheet.create({
   },
   dropdownBtnOpen: { borderColor: THEME.primary },
   dropdownLabel: {
-    ...TYPE.caption,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
+  dropdownValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
   dropdownValue: {
-    ...TYPE.body,
+    ...TYPE.caption,
     flex: 1,
-    fontWeight: '600',
+    fontWeight: '700',
     fontFamily: FONT.sans,
     color: THEME.ink,
   },
@@ -787,7 +931,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
   },
-  list: { gap: SPACE.lg },
+  gridList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACE.md,
+  },
+  carouselWrap: { gap: SPACE.md },
+  carouselContent: { gap: SPACE.md },
+  carouselIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 18,
+  },
+  carouselDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: THEME.border,
+  },
+  carouselDotActive: {
+    width: 16,
+    backgroundColor: THEME.primary,
+  },
+  carouselCount: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
   courseCard: {
     backgroundColor: THEME.card,
     borderRadius: RADIUS.lg,
@@ -798,6 +971,38 @@ const styles = StyleSheet.create({
     ...SHADOW.card,
   },
   courseCardActive: { borderColor: THEME.primary, borderWidth: 2 },
+  courseCardGrid: { padding: SPACE.sm, gap: SPACE.sm },
+  courseCardDimmed: { opacity: 0.72 },
+  gridStatusPill: {
+    position: 'absolute',
+    top: SPACE.sm,
+    left: SPACE.sm,
+    zIndex: 3,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  gridStatusText: {
+    ...TYPE.caption,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
+  },
+  gridCourseTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    fontFamily: FONT.serif,
+    color: THEME.ink,
+  },
+  gridCourseInfo: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
   photoWrap: { position: 'relative' },
   saveBtn: {
     position: 'absolute',
@@ -813,6 +1018,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,253,248,0.92)',
     borderWidth: 1,
     borderColor: THEME.border,
+  },
+  saveBtnGrid: {
+    minHeight: 32,
+    paddingHorizontal: SPACE.sm,
   },
   saveBtnActive: {
     backgroundColor: THEME.accent,
