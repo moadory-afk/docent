@@ -8,6 +8,7 @@ import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/compone
 import { useDocent } from '@/context/DocentContext';
 import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
+import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -46,7 +47,12 @@ export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
-  const [manageTab, setManageTab] = useState<'language' | 'font' | 'admin' | 'records'>('language');
+  const [manageTab, setManageTab] = useState<'account' | 'language' | 'font' | 'admin' | 'records'>('account');
+  const contentScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  // 메뉴를 바꾸면 고정 메뉴 아래 내용만 맨 위부터 보여준다.
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [activeTab, manageTab]);
   // 글꼴 미리보기용 전체 폰트는 설정 탭을 열 때만 로드한다(첫 화면 속도).
   useEffect(() => {
     if (activeTab !== 'manage' || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -61,6 +67,35 @@ export default function NotesAndSettingsScreen() {
     document.head.appendChild(style);
   }, [activeTab]);
   const [resetVisible, setResetVisible] = useState(false);
+  const [signedInUser, setSignedInUser] = useState<SignedInUser | null>(null);
+  const [accountChecked, setAccountChecked] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== 'manage' || manageTab !== 'account') return;
+    let cancelled = false;
+    getSignedInUser().then((user) => {
+      if (cancelled) return;
+      setSignedInUser(user);
+      setAccountChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, manageTab]);
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setAccountMessage(null);
+    const result = await signOutAccount();
+    setSigningOut(false);
+    if (!result.ok) {
+      setAccountMessage(t(result.messageKey));
+      return;
+    }
+    setSignedInUser(null);
+    router.replace('/welcome');
+  };
   const [bookPageIndex, setBookPageIndex] = useState(0);
   const [flipping, setFlipping] = useState<{ dir: 1 | -1; from: number; to: number } | null>(null);
   const flippingRef = useRef<{ dir: 1 | -1; from: number; to: number } | null>(null);
@@ -328,7 +363,8 @@ export default function NotesAndSettingsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    {/* 메뉴바 위(제목·상단 탭)는 고정하고, 아래 내용만 스크롤한다. */}
+    <View style={styles.fixedHeader}>
       <View style={styles.pageHeader}>
         <PageTitle title={t('내 산책')} icon="notebook" />
         <Text style={styles.pageSubtitle}>{t('걸어온 길과 남긴 스탬프를 모아 봅니다.')}</Text>
@@ -343,6 +379,27 @@ export default function NotesAndSettingsScreen() {
         value={activeTab}
         onChange={setActiveTab}
       />
+
+      {activeTab === 'manage' && (
+        <SegmentedControl
+          options={[
+            { value: 'account', label: t('계정') },
+            { value: 'language', label: t('언어') },
+            { value: 'font', label: t('글꼴') },
+            { value: 'admin', label: t('관리자') },
+            { value: 'records', label: t('기록 관리') },
+          ]}
+          value={manageTab}
+          onChange={setManageTab}
+        />
+      )}
+    </View>
+    <ScrollView
+      ref={contentScrollRef}
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
 
       {activeTab === 'stampbook' && (
         <>
@@ -518,18 +575,75 @@ export default function NotesAndSettingsScreen() {
 
       {activeTab === 'manage' && (
         <>
-        <View style={styles.manageTabs}>
-          <SegmentedControl
-            options={[
-              { value: 'language', label: t('언어') },
-              { value: 'font', label: t('글꼴') },
-              { value: 'admin', label: t('관리자') },
-              { value: 'records', label: t('기록 관리') },
-            ]}
-            value={manageTab}
-            onChange={setManageTab}
-          />
-        </View>
+        {manageTab === 'account' && (
+        <Card style={styles.cardGap}>
+          <Text style={styles.cardHeading}>{t('계정')}</Text>
+          {signedInUser ? (
+            <>
+              <Text style={styles.helperText}>
+                {t('{name}님으로 로그인되어 있어요', {
+                  name: signedInUser.displayName || signedInUser.email,
+                })}
+              </Text>
+              {signedInUser.displayName && signedInUser.email ? (
+                <Text style={styles.helperText}>{signedInUser.email}</Text>
+              ) : null}
+              <Text style={styles.helperText}>
+                {t('로그아웃하면 이 기기에서 로그인 정보가 지워져요.')}
+              </Text>
+              {accountMessage ? (
+                <Text style={styles.accountError}>{accountMessage}</Text>
+              ) : null}
+              <Pressable
+                onPress={handleSignOut}
+                disabled={signingOut}
+                accessibilityRole="button"
+                accessibilityLabel={t('로그아웃')}
+                style={({ pressed }) => [styles.resetBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="log-out-outline" size={18} color={THEME.danger} />
+                <Text style={styles.resetBtnText}>
+                  {signingOut ? t('로그아웃 중…') : t('로그아웃')}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={styles.helperText}>
+                {accountChecked
+                  ? t('로그인하면 스탬프와 내 코스를 안전하게 보관할 수 있어요.')
+                  : t('로그인 정보를 확인하고 있어요.')}
+              </Text>
+              <Pressable
+                onPress={() => router.push('/auth?mode=login')}
+                accessibilityRole="button"
+                accessibilityLabel={t('로그인')}
+                style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
+              >
+                <Ionicons name="person-outline" size={20} color={THEME.primary} />
+                <View style={styles.adminRowText}>
+                  <Text style={styles.adminRowTitle}>{t('로그인')}</Text>
+                  <Text style={styles.adminRowDesc}>{t('이미 계정이 있어요')}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/auth?mode=signup')}
+                accessibilityRole="button"
+                accessibilityLabel={t('회원가입')}
+                style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
+              >
+                <Ionicons name="person-add-outline" size={20} color={THEME.primary} />
+                <View style={styles.adminRowText}>
+                  <Text style={styles.adminRowTitle}>{t('회원가입')}</Text>
+                  <Text style={styles.adminRowDesc}>{t('스탬프와 내 코스를 안전하게 보관해요')}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
+              </Pressable>
+            </>
+          )}
+        </Card>
+        )}
         {manageTab === 'language' && (
         <Card style={styles.cardGap}>
           <Text style={styles.cardHeading}>{t('언어')}</Text>
@@ -690,6 +804,7 @@ export default function NotesAndSettingsScreen() {
         )}
         </>
       )}
+    </ScrollView>
 
       <Modal
         visible={resetVisible}
@@ -720,7 +835,6 @@ export default function NotesAndSettingsScreen() {
           </View>
         </View>
       </Modal>
-    </ScrollView>
     </SafeAreaView>
   );
 }
@@ -739,11 +853,24 @@ function resolveStampColor(color: string): string {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.82 },
   screen: { flex: 1, backgroundColor: THEME.bg },
-  content: { padding: SPACE.lg, gap: SPACE.lg, paddingBottom: SPACE.xxl },
+  // 제목·메뉴바 고정 영역: 메뉴바가 조금 더 위로 오도록 상단 여백과 간격을 줄인다.
+  fixedHeader: {
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+    paddingBottom: SPACE.sm,
+    gap: SPACE.sm,
+    backgroundColor: THEME.bg,
+  },
+  scroll: { flex: 1, backgroundColor: THEME.bg },
+  content: {
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+    gap: SPACE.lg,
+    paddingBottom: SPACE.xxl,
+  },
   pageHeader: { gap: SPACE.xs },
   pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   cardGap: { gap: SPACE.md },
-  manageTabs: { marginTop: SPACE.md },
   cardHeading: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
   bookHeader: { gap: 2 },
   bookTitle: { ...TYPE.heading, fontFamily: FONT.serif, color: THEME.ink },
@@ -1087,6 +1214,7 @@ const styles = StyleSheet.create({
   },
   journalNote: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   helperText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  accountError: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.danger },
   fontOption: {
     borderWidth: 1,
     borderColor: THEME.border,

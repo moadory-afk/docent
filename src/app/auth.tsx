@@ -17,7 +17,7 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
 import {
   isSupabaseConfigured,
-  markOnboarded,
+  markWelcomeShown,
   resetPassword,
   signInWithEmail,
   signUpWithEmail,
@@ -52,7 +52,7 @@ export default function AuthScreen() {
   };
 
   const enterApp = async () => {
-    await markOnboarded();
+    markWelcomeShown();
     router.replace('/');
   };
 

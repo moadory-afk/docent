@@ -183,6 +183,44 @@ const dict: TranslationDict = {
     zh: '出了点问题，请稍后再试。',
     fr: "Un problème est survenu. Réessayez dans un instant.",
   },
+  '계정': { en: 'Account', ja: 'アカウント', zh: '账号', fr: 'Compte' },
+  '로그아웃': { en: 'Log out', ja: 'ログアウト', zh: '退出登录', fr: 'Se déconnecter' },
+  '로그아웃 중…': {
+    en: 'Logging out…',
+    ja: 'ログアウト中…',
+    zh: '正在退出…',
+    fr: 'Déconnexion…',
+  },
+  '{name}님으로 로그인되어 있어요': {
+    en: 'Signed in as {name}',
+    ja: '{name}さんでログイン中です',
+    zh: '已以 {name} 登录',
+    fr: 'Connecté en tant que {name}',
+  },
+  '로그아웃하면 이 기기에서 로그인 정보가 지워져요.': {
+    en: 'Logging out removes your sign-in information from this device.',
+    ja: 'ログアウトすると、この端末からログイン情報が消えます。',
+    zh: '退出登录后，此设备上的登录信息将被清除。',
+    fr: 'La déconnexion efface vos informations de connexion de cet appareil.',
+  },
+  '로그아웃에 실패했어요. 잠시 뒤 다시 시도해 주세요.': {
+    en: 'Could not log out. Please try again shortly.',
+    ja: 'ログアウトできませんでした。少し待ってから再試行してください。',
+    zh: '退出登录失败，请稍后再试。',
+    fr: 'Impossible de se déconnecter. Réessayez dans un instant.',
+  },
+  '로그인하면 스탬프와 내 코스를 안전하게 보관할 수 있어요.': {
+    en: 'Log in to keep your stamps and routes safe.',
+    ja: 'ログインするとスタンプとマイコースを安全に保管できます。',
+    zh: '登录后可安全保存您的印章和路线。',
+    fr: 'Connectez-vous pour garder vos tampons et vos parcours en sécurité.',
+  },
+  '로그인 정보를 확인하고 있어요.': {
+    en: 'Checking your sign-in status.',
+    ja: 'ログイン情報を確認しています。',
+    zh: '正在确认登录信息。',
+    fr: 'Vérification de votre connexion.',
+  },
 };
 
 export default dict;

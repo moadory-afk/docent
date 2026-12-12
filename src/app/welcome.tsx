@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
-import { markOnboarded } from '@/services/auth';
+import { getSignedInUser, markWelcomeShown, signOutAccount, type SignedInUser } from '@/services/auth';
 import { LANGUAGE_OPTIONS, useLanguage, useT } from '@/i18n';
 
 // 최초 접속 화면 — 5번 '아침 안개' 안.
@@ -13,12 +13,45 @@ export default function WelcomeScreen() {
   const t = useT();
   const { language, setLanguage } = useLanguage();
   const [entering, setEntering] = useState(false);
+  // 로그인 정보가 있어도 이 화면은 먼저 보인다. 대신 시작하기가 바로 홈으로 간다.
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [signedInUser, setSignedInUser] = useState<SignedInUser | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
-  const enterAsGuest = async () => {
+  useEffect(() => {
+    let cancelled = false;
+    getSignedInUser().then((user) => {
+      if (cancelled) return;
+      setSignedInUser(user);
+      setCheckingSession(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const enterHome = () => {
     if (entering) return;
     setEntering(true);
-    await markOnboarded();
+    markWelcomeShown();
     router.replace('/');
+  };
+
+  const handleStart = () => {
+    if (checkingSession) return;
+    if (signedInUser) {
+      enterHome();
+    } else {
+      router.push('/auth?mode=signup');
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    const result = await signOutAccount();
+    setSigningOut(false);
+    if (result.ok) setSignedInUser(null);
   };
 
   return (
@@ -40,29 +73,56 @@ export default function WelcomeScreen() {
         </View>
 
         <View style={styles.actions}>
+          {signedInUser ? (
+            <Text style={styles.signedInText}>
+              {t('{name}님으로 로그인되어 있어요', {
+                name: signedInUser.displayName || signedInUser.email,
+              })}
+            </Text>
+          ) : null}
           <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-            onPress={() => router.push('/auth?mode=signup')}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              (pressed || checkingSession) && styles.pressed,
+            ]}
+            onPress={handleStart}
+            disabled={checkingSession}
             accessibilityRole="button"
+            accessibilityState={{ disabled: checkingSession }}
           >
             <Text style={styles.primaryButtonText}>{t('시작하기')}</Text>
           </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.loginButton, pressed && styles.pressed]}
-            onPress={() => router.push('/auth?mode=login')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.loginButtonText}>
-              {t('이미 계정이 있어요')} · {t('로그인')}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.guestButton, pressed && styles.pressed]}
-            onPress={enterAsGuest}
-            accessibilityRole="button"
-          >
-            <Text style={styles.guestButtonText}>{t('게스트로 둘러보기')}</Text>
-          </Pressable>
+          {signedInUser ? (
+            <Pressable
+              style={({ pressed }) => [styles.loginButton, pressed && styles.pressed]}
+              onPress={handleSignOut}
+              disabled={signingOut}
+              accessibilityRole="button"
+            >
+              <Text style={styles.loginButtonText}>
+                {signingOut ? t('로그아웃 중…') : t('로그아웃')}
+              </Text>
+            </Pressable>
+          ) : (
+            <>
+              <Pressable
+                style={({ pressed }) => [styles.loginButton, pressed && styles.pressed]}
+                onPress={() => router.push('/auth?mode=login')}
+                accessibilityRole="button"
+              >
+                <Text style={styles.loginButtonText}>
+                  {t('이미 계정이 있어요')} · {t('로그인')}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.guestButton, pressed && styles.pressed]}
+                onPress={enterHome}
+                accessibilityRole="button"
+              >
+                <Text style={styles.guestButtonText}>{t('게스트로 둘러보기')}</Text>
+              </Pressable>
+            </>
+          )}
 
           <View style={styles.languageRow}>
             {LANGUAGE_OPTIONS.map((option) => {
@@ -130,6 +190,13 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: SPACE.sm,
+  },
+  signedInText: {
+    textAlign: 'center',
+    fontSize: 14,
+    color: THEME.inkMuted,
+    fontFamily: FONT.sans,
+    marginBottom: SPACE.xs,
   },
   primaryButton: {
     backgroundColor: THEME.primary,
