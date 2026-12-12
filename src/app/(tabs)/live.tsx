@@ -35,7 +35,7 @@ import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
 
-// 통합 바 접힌 높이: 손잡이(10) + 이전/재생/제목/다음 행(56) + 상하 여백(10)
+// 통합 바 접힌 높이: 손잡이(10) + 이전/제목/다음 행(56) + 상하 여백(10)
 const COLLAPSED_HEIGHT = 76;
 const EXPANDED_HEIGHT = Math.min(
   480,
@@ -57,10 +57,8 @@ export default function LiveDocentScreen() {
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
-    moveToNextSimStop,
     currentCoords,
     nearestHeritage,
-    nearestDistance,
     activeZoneHeritage,
     notifyRadiusMeters,
     stamps,
@@ -93,6 +91,9 @@ export default function LiveDocentScreen() {
   );
   const pocketSwipeX = useRef(new Animated.Value(0)).current;
   const pocketAnimatingRef = useRef(false);
+  // 애니메이션 세대 번호. 취소된 옛 애니메이션 콜백이 새 이동을 덮어
+  // 오프셋을 밀린 채 남기는 경합을 막는다.
+  const pocketAnimTokenRef = useRef(0);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
   const windowWidth = useWindowDimensions().width;
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
@@ -205,6 +206,24 @@ export default function LiveDocentScreen() {
     : '없음';
   const nextSpotName = nextStop ? nextStop.name : '없음';
 
+  // 포켓 캐러셀 애니메이션 취소 + 오프셋 0 강제. 버튼·모드 전환 등
+  // 스와이프 외 이동은 항상 이 경로를 거쳐 밀린 오프셋이 남지 않게 한다.
+  const cancelPocketAnimation = React.useCallback(() => {
+    pocketAnimTokenRef.current += 1;
+    pocketSwipeX.stopAnimation();
+    pocketSwipeX.setValue(0);
+    pocketAnimatingRef.current = false;
+  }, [pocketSwipeX]);
+
+  // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
+  const goToStop = React.useCallback(
+    (index: number) => {
+      cancelPocketAnimation();
+      setSimStopIndex(Math.max(-1, Math.min(activeStops.length - 1, index)));
+    },
+    [activeStops.length, cancelPocketAnimation, setSimStopIndex]
+  );
+
   const pocketPanResponder = useMemo(
     () =>
       PanResponder.create({
@@ -213,9 +232,11 @@ export default function LiveDocentScreen() {
         // 내비 버튼을 눌러 sim으로 바뀐 뒤에야 스와이프가 먹혔다.
         // 스와이프로 스팟을 옮기면 setSimStopIndex가 sim 모드로 전환한다.
         onMoveShouldSetPanResponder: (_, gesture) =>
+          !pocketAnimatingRef.current &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          !pocketAnimatingRef.current &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy),
         // 캐러셀: 손가락을 따라 트랙이 실시간으로 움직이고, 이전/다음
@@ -224,7 +245,10 @@ export default function LiveDocentScreen() {
           if (pocketAnimatingRef.current) return;
           const atBoundary =
             (gesture.dx < 0 && !nextStop) || (gesture.dx > 0 && !prevStop);
-          pocketSwipeX.setValue(atBoundary ? gesture.dx * 0.35 : gesture.dx);
+          // 오프셋이 한 페이지 폭을 넘으면 트랙 밖 빈 영역이 보인다.
+          const limit = Math.max(280, pocketWidth);
+          const dx = atBoundary ? gesture.dx * 0.35 : gesture.dx;
+          pocketSwipeX.setValue(Math.max(-limit, Math.min(limit, dx)));
         },
         onPanResponderRelease: (_, gesture) => {
           if (pocketAnimatingRef.current) return;
@@ -247,6 +271,7 @@ export default function LiveDocentScreen() {
             ? Math.min(activeStops.length - 1, baseIndex + 1)
             : Math.max(-1, baseIndex - 1);
           pocketAnimatingRef.current = true;
+          const token = ++pocketAnimTokenRef.current;
           // 인접 페이지가 화면을 다 채우는 지점까지 밀고, 그 자리에서
           // 현재 스팟을 교체한 뒤 오프셋을 0으로 되돌리면 이음새가 없다.
           Animated.timing(pocketSwipeX, {
@@ -254,9 +279,9 @@ export default function LiveDocentScreen() {
             duration: 200,
             useNativeDriver: true,
           }).start(({ finished }) => {
-            // 중단된 애니메이션(finished=false)에서는 스팟을 바꾸지 않고
-            // 오프셋만 되돌린다. 안 그러면 트랙이 밀린 채 남아
-            // 빈/흰 화면이 보이고 이후 스와이프도 막힌다.
+            // 취소된 옛 애니메이션 콜백은 무시한다. 버튼 이동 등으로
+            // 이미 정리된 오프셋/인덱스를 다시 덮으면 빈 화면이 된다.
+            if (token !== pocketAnimTokenRef.current) return;
             if (finished) {
               setSimStopIndex(nextIndex);
             }
@@ -265,13 +290,18 @@ export default function LiveDocentScreen() {
           });
         },
         onPanResponderTerminate: () => {
+          const token = ++pocketAnimTokenRef.current;
           pocketAnimatingRef.current = false;
           Animated.spring(pocketSwipeX, {
             toValue: 0,
             useNativeDriver: true,
             tension: 90,
             friction: 12,
-          }).start();
+          }).start(({ finished }) => {
+            if (finished && token === pocketAnimTokenRef.current) {
+              pocketSwipeX.setValue(0);
+            }
+          });
         },
       }),
     [
@@ -285,8 +315,6 @@ export default function LiveDocentScreen() {
       nextStop,
     ]
   );
-
-  const bearingLabel = getBearingDirection(currentCoords, focusHeritage.coords);
 
   // 재생 상태: speakHeritage는 재생 중 다시 누르면 정지하는 토글이다.
   const isSpeaking = speakingId === focusHeritage.id;
@@ -447,11 +475,20 @@ export default function LiveDocentScreen() {
             >
               {[prevStop, focusHeritage, nextStop].map((page, pageIdx) => {
                 if (!page) {
+                  // 경계 빈 페이지: 오버스와이프해도 빈 화면이 아니게 안내 표시
                   return (
                     <View
                       key={`empty-${pageIdx}`}
-                      style={[styles.pocketBg, { width: pocketWidth }]}
-                    />
+                      style={[
+                        styles.pocketBg,
+                        styles.pocketEmptyPage,
+                        { width: pocketWidth },
+                      ]}
+                    >
+                      <Text style={styles.pocketEmptyText}>
+                        {pageIdx === 0 ? '처음 스팟이에요' : '마지막 스팟이에요'}
+                      </Text>
+                    </View>
                   );
                 }
                 const pageStopIdx = activeStops.findIndex((stop) => stop.id === page.id);
@@ -474,14 +511,54 @@ export default function LiveDocentScreen() {
                           ? ` · ${pageStopIdx + 1} / ${activeStops.length}번째 스팟`
                           : ' · 답사 출발점'}
                       </Text>
-                      <Text style={styles.pocketSpotTitle} numberOfLines={2}>
-                        {page.name}
-                      </Text>
+                      <View style={styles.spotTitleRow}>
+                        <Text
+                          style={[styles.pocketSpotTitle, styles.spotTitleText]}
+                          numberOfLines={2}
+                        >
+                          {page.name}
+                        </Text>
+                        {pageIdx === 1 ? (
+                          <PlayButton
+                            playing={isSpeaking}
+                            loading={isAudioLoading}
+                            onPress={() => speakHeritage(focusHeritage)}
+                            accessibilityLabel={playLabel}
+                          />
+                        ) : (
+                          <View style={styles.spotPlaySpacer} />
+                        )}
+                      </View>
                     </View>
                   </View>
                 );
               })}
             </Animated.View>
+          </View>
+        ) : null}
+
+        {/* 지도 모드 스팟 카드: 포켓처럼 현재 스팟명을 보여주고
+            스팟명 바로 오른쪽에 재생 버튼을 둔다 */}
+        {mode === 'map' ? (
+          <View style={styles.mapSpotCard}>
+            <Text style={styles.mapSpotSub} numberOfLines={1}>
+              {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))} ·{' '}
+              {getBearingDirection(currentCoords, focusHeritage.coords)}
+              {currentStopIdx >= 0
+                ? ` · ${currentStopIdx + 1} / ${activeStops.length}번째 스팟`
+                : ' · 답사 출발점'}
+            </Text>
+            <View style={styles.spotTitleRow}>
+              <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={2}>
+                {focusHeritage.name}
+              </Text>
+              <PlayButton
+                playing={isSpeaking}
+                loading={isAudioLoading}
+                onPress={() => speakHeritage(focusHeritage)}
+                accessibilityLabel={playLabel}
+              />
+            </View>
           </View>
         ) : null}
 
@@ -801,9 +878,9 @@ export default function LiveDocentScreen() {
       {/* Swipe-up Bottom Sheet for Current Spot Info (코스 모드에서는 목록이 주인공) */}
       {!courseMode ? (
       <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
-        {/* 통합 바: 이전 | 재생 | 제목·거리 | 다음. 손잡이·제목 영역만
+        {/* 통합 바: 이전 | 제목 | 다음. 손잡이·제목 영역만
             스와이프/탭으로 펼치고, 버튼 영역은 제스처에서 제외한다.
-            펼친 상태에서도 이 행이 상단에 고정돼 이전/다음·재생 접근 유지 */}
+            재생은 지도/포켓 스팟명 옆 버튼으로 한다 */}
         <View style={styles.sheetHeader}>
           <Pressable
             {...panResponder.panHandlers}
@@ -818,15 +895,8 @@ export default function LiveDocentScreen() {
 
           <View style={styles.sheetBarRow}>
             <Pressable
-              onPress={() =>
-                // 다음 버튼과 동일하게 화면에 보이는 스팟 기준으로 이동.
-                // simStopIndex 기준이면 GPS 모드에서 첫 스팟으로 갈 때 어긋난다.
-                setSimStopIndex(
-                  currentStopIdx >= 0
-                    ? Math.max(-1, currentStopIdx - 1)
-                    : Math.max(-1, simStopIndex - 1)
-                )
-              }
+              disabled={!prevStop}
+              onPress={() => goToStop(currentStopIdx - 1)}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
                 !prevStop && styles.sheetNavBtnDim,
@@ -839,7 +909,6 @@ export default function LiveDocentScreen() {
             >
               <View style={styles.sheetNavDirRow}>
                 <Ionicons name="chevron-back" size={16} color={THEME.primary} />
-                <Text style={styles.sheetNavText}>이전</Text>
               </View>
               <Text
                 style={[styles.sheetNavSpotName, styles.sheetNavSpotNamePrev]}
@@ -849,19 +918,8 @@ export default function LiveDocentScreen() {
               </Text>
             </Pressable>
 
-            {/* 펼친 상세창에는 재생 버튼을 두지 않는다(접힌 통합 바 재생으로 충분).
-                자리만 비워 제목 위치가 흔들리지 않게 한다 */}
-            {expanded ? (
-              <View style={styles.sheetPlaySpacer} />
-            ) : (
-              <PlayButton
-                playing={isSpeaking}
-                loading={isAudioLoading}
-                onPress={() => speakHeritage(focusHeritage)}
-                accessibilityLabel={playLabel}
-              />
-            )}
-
+            {/* 제목을 이전/다음 사이 정중앙에 정렬한다(재생 버튼 없음) */}
+            <View style={styles.sheetCenterGroup}>
             <Pressable
               {...panResponder.panHandlers}
               onPress={() => animateSheet(!expanded)}
@@ -881,24 +939,16 @@ export default function LiveDocentScreen() {
                 ) : null}
                 <Text style={styles.sheetCourseMeta} numberOfLines={1}>
                   {currentStopIdx >= 0
-                    ? `${currentStopIdx + 1} / ${activeStops.length} · ${formatDistance(nearestDistance)} · ${bearingLabel}`
-                    : `전체 ${activeStops.length}개 스팟 · ${formatDistance(nearestDistance)}`}
+                    ? `${currentStopIdx + 1} / ${activeStops.length}`
+                    : `전체 ${activeStops.length}개 스팟`}
                 </Text>
               </View>
             </Pressable>
+            </View>
 
             <Pressable
-              onPress={() => {
-                // Advance from the spot currently shown on screen, even if the
-                // simulated index is still at the trailhead sentinel (-1).
-                if (locationMode === 'sim' && currentStopIdx >= 0) {
-                  setSimStopIndex(
-                    currentStopIdx >= activeStops.length - 1 ? -1 : currentStopIdx + 1
-                  );
-                } else {
-                  moveToNextSimStop();
-                }
-              }}
+              disabled={!nextStop}
+              onPress={() => goToStop(currentStopIdx + 1)}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
                 !nextStop && styles.sheetNavBtnDim,
@@ -910,7 +960,6 @@ export default function LiveDocentScreen() {
               }
             >
               <View style={[styles.sheetNavDirRow, styles.sheetNavDirRowNext]}>
-                <Text style={styles.sheetNavText}>다음</Text>
                 <Ionicons name="chevron-forward" size={16} color={THEME.primary} />
               </View>
               <Text
@@ -1128,6 +1177,16 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
   },
+  pocketEmptyPage: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pocketEmptyText: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.85,
+  },
   pocketInfo: {
     zIndex: 2,
     paddingHorizontal: SPACE.xl,
@@ -1144,6 +1203,44 @@ const styles = StyleSheet.create({
     ...TYPE.display,
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
+  },
+  // 스팟명 + 바로 오른쪽 재생 버튼 (지도 카드·포켓 공용)
+  spotTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+  },
+  spotTitleText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  // 포켓 인접 페이지: 재생 버튼 폭만큼 비워 스와이프 중 제목 폭이 흔들리지 않게
+  spotPlaySpacer: { width: 48, height: 48 },
+  // 지도 모드 스팟 카드: 지도 아래쪽 종이 카드에 포켓과 같은 정보 구성
+  mapSpotCard: {
+    position: 'absolute',
+    left: SPACE.md,
+    right: SPACE.md,
+    bottom: SPACE.md,
+    zIndex: 600,
+    backgroundColor: THEME.card,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    gap: SPACE.xs,
+    ...SHADOW.floating,
+  },
+  mapSpotSub: {
+    ...TYPE.record,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  mapSpotTitle: {
+    ...TYPE.heading,
+    fontFamily: FONT.serif,
+    color: THEME.ink,
   },
   menuBackdrop: {
     position: 'absolute',
@@ -1324,7 +1421,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.border,
   },
-  // 통합 바 행: 이전 | 재생 | 제목 | 다음 (접힌 높이 64 안에 들어간다)
+  // 통합 바 행: 이전 | 제목 | 다음
   sheetBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1353,14 +1450,9 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   sheetNavDirRowNext: { justifyContent: 'flex-end' },
-  sheetNavText: {
-    ...TYPE.caption,
-    fontWeight: '700',
-    fontFamily: FONT.sans,
-    color: THEME.primary,
-  },
   sheetNavSpotName: {
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: '600',
     lineHeight: 14,
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
@@ -1368,9 +1460,16 @@ const styles = StyleSheet.create({
   },
   sheetNavSpotNamePrev: { textAlign: 'left' },
   sheetNavSpotNameNext: { textAlign: 'right' },
-  sheetPlaySpacer: { width: 48, height: 48 },
-  sheetTitleWrap: {
+  // 제목 그룹을 이전/다음 사이 정중앙에 둔다(이전/다음 폭이 같아 화면 중앙과 일치)
+  sheetCenterGroup: {
     flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetTitleWrap: {
+    flexShrink: 1,
     minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1382,7 +1481,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT.serif,
     color: THEME.ink,
     textAlign: 'center',
-    width: '100%',
+    maxWidth: '100%',
   },
   sheetMetaRow: {
     flexDirection: 'row',
