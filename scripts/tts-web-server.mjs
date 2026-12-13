@@ -498,6 +498,62 @@ async function fetchPedestrianWalkingRoute(waypoints = []) {
 // 4. 실사 사진 검색 (네이버 우선 + Wikimedia 폴백)
 const photoSearchCache = new Map();
 
+// 네이버 썸네일(dthumb/search.pstatic)은 src 파라미터에 원본 URL이 인코딩돼 있다.
+// 원본을 꺼내 쓰면 작은 썸네일 대신 실제 사진을 저장할 수 있다.
+function extractOriginalFromNaverThumb(url) {
+  try {
+    const parsed = new URL(url);
+    if (!/(dthumb-phinf|search)\.pstatic\.net$/.test(parsed.hostname)) return '';
+    const src = (parsed.searchParams.get('src') || '').replace(/^"|"$/g, '').trim();
+    return src.startsWith('http') ? src : '';
+  } catch {
+    return '';
+  }
+}
+
+function normalizePhotoUrl(url) {
+  let value = String(url || '').trim().replace(/&amp;/g, '&');
+  // https 페이지에서 http 이미지는 혼합 콘텐츠로 차단돼 깨져 보인다.
+  if (value.startsWith('http://')) value = 'https://' + value.slice('http://'.length);
+  return value;
+}
+
+// 후보 URL이 실제로 이미지로 열리는지 서버에서 확인한다.
+// 원본 링크는 죽었거나 핫링크 차단된 경우가 많아, 확인 없이 보여주면 깨진 이미지가 많다.
+async function isLoadableImageUrl(url) {
+  if (!url || !url.startsWith('http')) return false;
+  try {
+    const res = await fetchWithTimeout(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+        Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8',
+        Range: 'bytes=0-2047',
+      },
+      redirect: 'follow',
+    }, 1800);
+    const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+    try { await res.body?.cancel(); } catch { /* 본문 취소 실패 무시 */ }
+    if (!res.ok) return false;
+    return contentType.startsWith('image/') || contentType.includes('octet-stream');
+  } catch {
+    return false;
+  }
+}
+
+// url이 열리면 그대로, 안 열리면 썸네일이 열리는 후보만 썸네일 URL로 살리고, 둘 다 안 되면 버린다.
+async function validatePhotoCandidates(candidates) {
+  const checked = await Promise.all(candidates.map(async (cand) => {
+    const url = normalizePhotoUrl(cand.url);
+    const thumbUrl = normalizePhotoUrl(cand.thumbUrl || cand.url);
+    if (await isLoadableImageUrl(url)) return { ...cand, url, thumbUrl };
+    if (thumbUrl !== url && await isLoadableImageUrl(thumbUrl)) {
+      return { ...cand, url: thumbUrl, thumbUrl };
+    }
+    return null;
+  }));
+  return checked.filter(Boolean);
+}
+
 async function fetchNaverImageCandidates(query, excludeSet) {
   if (!naverImageClientId || !naverImageClientSecret) return [];
 
@@ -528,9 +584,12 @@ async function fetchNaverImageCandidates(query, excludeSet) {
       const results = [];
 
       for (const item of items) {
-        const link = String(item.link || '').trim();
-        const thumbnail = String(item.thumbnail || '').trim();
-        const imageUrl = link.startsWith('http') ? link : thumbnail;
+        const link = normalizePhotoUrl(item.link);
+        const thumbnail = normalizePhotoUrl(item.thumbnail);
+        const extracted = extractOriginalFromNaverThumb(link);
+        const imageUrl = extracted
+          ? normalizePhotoUrl(extracted)
+          : (link.startsWith('http') ? link : thumbnail);
         const lower = imageUrl.toLowerCase();
         const w = Number(item.sizewidth) || 0;
         const h = Number(item.sizeheight) || 0;
@@ -647,7 +706,7 @@ async function fetchRealSpotPhotoCandidates({
         if (!item?.url || seenUrls.has(item.url)) continue;
         seenUrls.add(item.url);
         collected.push(item);
-        if (collected.length >= 10) return true;
+        if (collected.length >= 18) return true;
       }
       return false;
     };
@@ -659,7 +718,7 @@ async function fetchRealSpotPhotoCandidates({
       if (pushUnique(list)) break;
     }
 
-    if (collected.length < 10) {
+    if (collected.length < 18) {
       const fallbackQueries = [
         ...queries,
         cleanName ? `${cleanName} Busan` : '',
@@ -689,7 +748,13 @@ async function fetchRealSpotPhotoCandidates({
       })
       .sort((a, b) => b.score - a.score)
       .map(({ item }) => item);
-    baseCandidates = ranked.slice(0, 10);
+    // 깨진 후보를 걸러낸 뒤 상위 10장만 남긴다 (검증 실패분은 다음 순위로 채움).
+    // 10장이 채워지면 나머지 검증은 생략해 검색 지연을 줄인다.
+    const validated = [];
+    for (let i = 0; i < ranked.length && validated.length < 10; i += 8) {
+      validated.push(...await validatePhotoCandidates(ranked.slice(i, i + 8)));
+    }
+    baseCandidates = validated.slice(0, 10);
     if (baseCandidates.length > 0) photoSearchCache.set(cacheKey, baseCandidates);
   }
 
@@ -2423,6 +2488,14 @@ function updatePreviewImage(imgEl, url, fallbackUrl) {
     imgEl.removeAttribute('src');
     return;
   }
+  imgEl.referrerPolicy = 'no-referrer';
+  imgEl.onerror = () => {
+    const fallback = String(fallbackUrl || '').trim();
+    if (fallback && imgEl.src !== fallback) {
+      imgEl.title = '이미지를 불러오지 못해 기본 사진으로 표시 중입니다: ' + trimmed;
+      imgEl.src = fallback;
+    }
+  };
   imgEl.src = trimmed;
   imgEl.classList.remove('hidden');
 }
@@ -3022,10 +3095,15 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
     card.className = 'photo-candidate' + (selectedUrl && cand.url === selectedUrl ? ' selected' : '');
 
     const img = document.createElement('img');
+    img.referrerPolicy = 'no-referrer';
+    img.loading = 'lazy';
     img.src = cand.thumbUrl || cand.url;
     img.alt = cand.title || ('후보 ' + (idx + 1));
     img.onerror = () => {
-      if (cand.url && img.src !== cand.url) img.src = cand.url;
+      if (cand.url && img.src !== cand.url) { img.src = cand.url; return; }
+      card.disabled = true;
+      card.style.opacity = '0.45';
+      cap.textContent = (idx + 1) + '. 불러오기 실패';
     };
 
     const cap = document.createElement('div');
