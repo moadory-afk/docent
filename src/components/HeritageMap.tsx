@@ -339,13 +339,13 @@ export function HeritageMap({
         {items.map((item) => {
           const isActive = item.id === activeId;
           const isStamped = Boolean(stamps[item.id]);
-          // 순서 배지도 마커와 함께 커져 최대 60px(기존 최대의 두 배)까지.
+          // 스팟 숫자 폰트 2배: 배지도 함께 키워 최대 120px까지.
           const badgeSize = Math.min(
-            60,
-            Math.max(16, Math.round(sealSizes.spot * 0.3))
+            120,
+            Math.max(32, Math.round(sealSizes.spot * 0.6))
           );
           const badgeFont = Math.round(badgeSize * 0.6);
-          const badgeOffset = Math.max(7, Math.round(badgeSize * 0.23));
+          const badgeOffset = Math.max(14, Math.round(badgeSize * 0.23));
           return (
             <Marker
               key={item.id}
