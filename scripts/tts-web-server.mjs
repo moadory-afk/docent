@@ -3115,6 +3115,24 @@ const HTML_UI = `<!doctype html>
       margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0;
     }
     .voice-popup-foot .spacer { flex: 1; }
+    /* 자체 확인 모달 (브라우저 기본 confirm 대체) */
+    .confirm-modal-overlay {
+      position: fixed; inset: 0; z-index: 1300; background: rgba(15, 23, 42, 0.55);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .confirm-modal-panel {
+      width: min(460px, 100%); background: #ffffff; border: 1px solid #cbd5e1;
+      border-radius: 14px; padding: 18px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .confirm-modal-title { margin: 0 0 10px; font-size: 1.02rem; color: #0f172a; }
+    .confirm-modal-message {
+      margin: 0; font-size: 0.9rem; line-height: 1.6; color: #334155;
+      white-space: pre-line; word-break: keep-all;
+    }
+    .confirm-modal-foot {
+      display: flex; justify-content: flex-end; gap: 8px;
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0;
+    }
     .tts-usage-grid { overflow-x: auto; }
     table.tts-usage-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
     table.tts-usage-table th, table.tts-usage-table td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: middle; white-space: nowrap; }
@@ -4140,6 +4158,81 @@ function appendLog(msg) {
 window.addEventListener('error', (e) => {
   appendLog('! 화면 스크립트 오류: ' + e.message);
 });
+
+// 브라우저 기본 confirm() 대체 자체 확인 모달.
+// 기본 confirm은 자동화 환경에서 자동 취소돼 삭제·번역이 실행되지 않으므로 쓰지 않는다.
+// 확인 버튼을 누르면 true, 취소·배경 클릭·Esc면 false를 돌려준다.
+let confirmModalQueue = Promise.resolve();
+function showConfirmModal(message, options) {
+  const opts = options || {};
+  const run = () => new Promise((resolve) => {
+    const previouslyFocused = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-modal-overlay';
+    const panel = document.createElement('div');
+    panel.className = 'confirm-modal-panel';
+    panel.setAttribute('role', 'alertdialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', opts.title || '확인');
+    const title = document.createElement('h3');
+    title.className = 'confirm-modal-title';
+    title.textContent = opts.title || '확인';
+    const body = document.createElement('p');
+    body.className = 'confirm-modal-message';
+    body.textContent = String(message || '');
+    const foot = document.createElement('div');
+    foot.className = 'confirm-modal-foot';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'secondary';
+    cancelBtn.textContent = opts.cancelLabel || '취소';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    if (opts.danger) confirmBtn.className = 'danger';
+    confirmBtn.textContent = opts.confirmLabel || '확인';
+    foot.append(cancelBtn, confirmBtn);
+    panel.append(title, body, foot);
+    overlay.appendChild(panel);
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', onKeydown, true);
+      overlay.remove();
+      if (previouslyFocused && previouslyFocused.focus) previouslyFocused.focus();
+      resolve(value);
+    };
+    const onKeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(false);
+      } else if (e.key === 'Tab') {
+        // 포커스를 취소·확인 버튼 안에 가둔다.
+        const buttons = [cancelBtn, confirmBtn];
+        const index = buttons.indexOf(document.activeElement);
+        e.preventDefault();
+        const next = e.shiftKey
+          ? buttons[(index <= 0 ? buttons.length : index) - 1]
+          : buttons[(index + 1) % buttons.length];
+        next.focus();
+      }
+    };
+    cancelBtn.addEventListener('click', () => finish(false));
+    confirmBtn.addEventListener('click', () => finish(true));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) finish(false);
+    });
+    document.addEventListener('keydown', onKeydown, true);
+    document.body.appendChild(overlay);
+    // 위험한 작업은 취소를, 그 외에는 확인을 기본 포커스로 둔다.
+    (opts.danger ? cancelBtn : confirmBtn).focus();
+  });
+  // 모달이 겹치지 않게 순서대로 보여준다.
+  const result = confirmModalQueue.then(run, run);
+  confirmModalQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 async function postJson(url, payload) {
   const res = await fetch(url, {
@@ -5731,9 +5824,10 @@ if (statusTranslateAllBtn) {
       const overwriteNote = skipExisting
         ? '이미 번역된 언어 ' + skipped + '개는 건너뜁니다.'
         : '이미 번역된 언어도 다시 번역해 덮어씁니다.';
-      if (!window.confirm('전 코스 ' + coursesData.length + '개의 코스 정보만 영·일·중·프로 번역해 DB에 저장할까요? (해설 시나리오 본문 제외)\\n'
+      if (!(await showConfirmModal('전 코스 ' + coursesData.length + '개의 코스 정보만 영·일·중·프로 번역해 DB에 저장할까요? (해설 시나리오 본문 제외)\\n'
         + '대상 ' + jobs.length + '개(코스×언어) · ' + overwriteNote + '\\n'
-        + '언어별 순차 처리라 오래 걸릴 수 있고, 중간에 멈춰도 완료분은 저장되며 다시 누르면 이어서 진행됩니다.')) {
+        + '언어별 순차 처리라 오래 걸릴 수 있고, 중간에 멈춰도 완료분은 저장되며 다시 누르면 이어서 진행됩니다.',
+        { title: '전 코스 번역생성', confirmLabel: '번역생성' }))) {
         appendLog('[전 코스 번역생성] 취소했습니다.');
         return;
       }
@@ -6926,12 +7020,13 @@ document.getElementById('deleteCourseDbBtn').addEventListener('click', async () 
   if (!editingBundle?.course?.id) return;
   const targetId = editingBundle.course.id;
   const targetTitle = editingBundle.course.title || targetId;
-  if (!window.confirm(
+  if (!(await showConfirmModal(
     '"' + targetTitle + '" 코스를 삭제할까요?\\n'
     + '코스·스팟 정보와 시나리오·번역은 물론, 인트로·스팟·이동 멘트의 '
     + '전 페르소나·전 언어 TTS 음성 파일까지 모두 삭제됩니다.\\n'
-    + '삭제한 내용은 되돌릴 수 없습니다.'
-  )) {
+    + '삭제한 내용은 되돌릴 수 없습니다.',
+    { title: '코스 삭제', confirmLabel: '삭제', danger: true }
+  ))) {
     appendLog('[DB 삭제] 취소했습니다.');
     return;
   }
@@ -8143,14 +8238,15 @@ function setScenarioGeneratingUi() {
 
 // 이미 있는 항목(O)을 골라 생성하면 기존 내용이 새 내용으로 업데이트된다는 주의경고.
 // 사용자가 취소하면 생성을 시작하지 않는다.
-function confirmOxOverwrite(targets, kindLabel) {
+async function confirmOxOverwrite(targets, kindLabel) {
   const existing = (targets || []).filter((target) => target.exists);
   if (!existing.length) return true;
   appendLog('[주의] 이미 생성된 ' + kindLabel + ' ' + existing.length
     + '개가 포함되어 있습니다. 생성하면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.');
-  return window.confirm(
+  return showConfirmModal(
     '이미 생성된 ' + kindLabel + ' ' + existing.length + '개가 포함되어 있습니다.\\n'
-    + '생성하면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.\\n계속할까요?'
+    + '생성하면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.\\n계속할까요?',
+    { title: '덮어쓰기 확인', confirmLabel: '계속' }
   );
 }
 
@@ -8431,7 +8527,7 @@ function openScenarioEditorPopup(pointObj, isIntro, idx, persona, displayName) {
       key: oxKey(pointObj.id, persona, lang),
       exists: scenarioBodyExists(pointObj, persona, isIntro, lang),
     };
-    if (!confirmOxOverwrite([target], '시나리오')) {
+    if (!(await confirmOxOverwrite([target], '시나리오'))) {
       return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
     }
     genBtn.disabled = true;
@@ -8971,7 +9067,7 @@ if (scenarioBulkGenerateBtn) {
       appendLog('[안내] 외국어 선정 ' + (targets.length - koTargets.length)
         + '개는 [일괄생성]에서 제외됩니다. 한글 생성 후 [번역생성]을 눌러 주세요.');
     }
-    if (!confirmOxOverwrite(koTargets, '시나리오')) {
+    if (!(await confirmOxOverwrite(koTargets, '시나리오'))) {
       return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
     }
     await generateSelectedScenarios([], [personaSelect.value], koTargets);
@@ -8990,7 +9086,7 @@ if (scenarioTranslateBtn) {
         ? '! 외국어 선정이 없습니다. 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
         : '! 번역 대상이 없습니다. 조회 결과에서 영·일·중·프 칸을 클릭해 선정하세요.');
     }
-    if (!confirmOxOverwrite(foreign, '번역 시나리오')) {
+    if (!(await confirmOxOverwrite(foreign, '번역 시나리오'))) {
       return appendLog('[안내] 기존 번역 업데이트를 취소했습니다.');
     }
     await translateSelectedScenarios(foreign);
@@ -9267,7 +9363,7 @@ if (ttsBulkGenerateBtn) {
     if (!targets.length) {
       return appendLog('! 생성 대상이 없습니다. 조회 결과에서 값 칸을 클릭해 선정하세요.');
     }
-    if (!confirmOxOverwrite(targets, '음성')) {
+    if (!(await confirmOxOverwrite(targets, '음성'))) {
       return appendLog('[안내] 기존 음성 업데이트를 취소했습니다.');
     }
     await generateTtsOxTargets(targets, ttsBulkGenerateBtn);
