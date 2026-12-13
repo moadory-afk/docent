@@ -363,6 +363,7 @@ function describeVoice(voiceName, ssmlGender) {
     family,
     gender,
     trait,
+    familyTrait: info.trait,
     detail: info.detail,
     recommended: info.recommended,
     quality: info.quality,
@@ -2069,12 +2070,37 @@ const HTML_UI = `<!doctype html>
     .map-notice {
       margin-top: 8px; font-size: 0.8rem; color: #475569;
     }
-    .ordered-seq-preview {
-      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+    .point-nav-bar {
+      margin-top: 10px; padding: 10px; border-radius: 10px;
       background: #eff6ff; border: 1px solid #bfdbfe;
-      font-size: 0.8rem; color: #1e3a8a; font-weight: 600;
-      line-height: 1.45;
     }
+    .point-nav-main { display: flex; align-items: center; gap: 10px; }
+    .point-nav-btn { flex: 0 0 auto; padding: 8px 12px; }
+    .point-nav-center { flex: 1; min-width: 0; text-align: center; }
+    .point-nav-title {
+      font-weight: 800; color: #1e3a8a;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .point-nav-sub {
+      margin-top: 2px; font-size: 0.78rem; color: #475569;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .point-nav-chips {
+      display: flex; gap: 6px; overflow-x: auto;
+      padding: 8px 2px 2px; scrollbar-gutter: stable;
+    }
+    .point-nav-chip {
+      flex: 0 0 auto; min-width: 38px; padding: 6px 10px; border-radius: 999px;
+      background: #ffffff; color: #1d4ed8; border: 1px solid #93c5fd; font-weight: 800;
+    }
+    .point-nav-chip.route { color: #047857; border-color: #6ee7b7; }
+    .point-nav-chip.active { background: #9e472a; border-color: #9e472a; color: #ffffff; }
+    .spot-coord-row {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+      grid-column: 1 / -1; min-width: 0;
+    }
+    .spot-coord-label { flex: 0 0 auto; font-size: 0.82rem; font-weight: 800; color: #475569; }
+    .spot-coord-row input { flex: 1 1 0; min-width: 0; }
     .route-pts-box {
       margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px;
     }
@@ -2249,14 +2275,34 @@ const HTML_UI = `<!doctype html>
     .toggle-group button:hover:not(.active) { background: #e2e8f0; }
     .player-inline { flex: 1 1 240px; min-width: 180px; }
     .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
-    .voice-table-wrap { margin-top: 8px; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
-    table.voice-select-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 0.84rem; }
-    table.voice-select-table th, table.voice-select-table td { padding: 8px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
-    table.voice-select-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
-    table.voice-select-table tr.voice-row-selected td { background: #eef4f0; }
-    table.voice-select-table tr:hover td { background: #f8fbff; }
-    table.voice-select-table label.voice-name-label { display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 700; color: #0f172a; margin: 0; }
-    table.voice-select-table td.quota-warning { background: #fef2f2; color: #991b1b; font-weight: 700; }
+    .voice-select-wrap { margin-top: 8px; }
+    .voice-model-summary {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; font-size: 0.84rem;
+    }
+    .voice-model-summary .summary-cell { padding: 8px 10px; background: #f8fafc; }
+    .voice-model-summary .summary-cell + .summary-cell { border-left: 1px solid #eef2f7; }
+    .voice-model-summary .summary-label { font-size: 0.72rem; font-weight: 700; color: #64748b; margin-bottom: 2px; }
+    .voice-model-summary .summary-value { color: #0f172a; line-height: 1.45; overflow-wrap: anywhere; }
+    .voice-model-summary .summary-value strong { font-size: 0.92rem; }
+    .voice-model-summary .summary-sub { display: block; font-size: 0.74rem; color: #64748b; margin-top: 1px; }
+    .voice-model-summary .summary-cell.quota-warning { background: #fef2f2; }
+    .voice-model-summary .summary-cell.quota-warning .summary-value { color: #991b1b; font-weight: 700; }
+    .voice-card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 8px; margin-top: 8px;
+    }
+    button.voice-card {
+      display: block; width: 100%; text-align: left; font: inherit; cursor: pointer;
+      padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+      background: #ffffff; color: #0f172a;
+    }
+    button.voice-card:hover { border-color: #2e4739; background: #f8fbff; }
+    button.voice-card.selected { border-color: #2e4739; background: #eef4f0; box-shadow: inset 0 0 0 1px #2e4739; }
+    button.voice-card .voice-card-name { font-weight: 700; font-size: 0.88rem; overflow-wrap: anywhere; }
+    button.voice-card .voice-card-check { color: #2e4739; font-weight: 800; margin-right: 4px; }
+    button.voice-card .voice-card-sub { display: block; margin-top: 2px; font-size: 0.74rem; color: #64748b; }
+    .voice-card-empty { padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 8px; font-size: 0.84rem; color: #475569; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
     .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
@@ -2569,7 +2615,6 @@ const HTML_UI = `<!doctype html>
         </div>
         <div id="createMapCanvas" class="map-canvas"></div>
         <div id="createMapNotice" class="map-notice"></div>
-        <div id="createOrderedSeqPreview" class="ordered-seq-preview"></div>
 
         <div class="route-pts-box">
           <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
@@ -2681,20 +2726,20 @@ const HTML_UI = `<!doctype html>
           </div>
           <div id="manageMapCanvas" class="map-canvas"></div>
           <div id="manageMapNotice" class="map-notice"></div>
-          <div id="manageOrderedSeqPreview" class="ordered-seq-preview"></div>
+          <div id="managePointNavBar" class="point-nav-bar" aria-label="포인트 이동"></div>
         </div>
         </section>
 
         <section class="manage-settings-frame" aria-label="스팟 설정">
-          <div class="route-pts-box">
+          <div id="manageRoutePointsBox" class="route-pts-box hidden">
             <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
-              <span class="section-title" style="margin-bottom:0;">사용자 추가 경로 포인트 (스팟 사이 위치 지정 · 수정 · 순서변경 · 삭제)</span>
+              <span id="manageRoutePointsTitle" class="section-title" style="margin-bottom:0;">경로 포인트 설정</span>
             </div>
             <div id="manageRoutePointsList"></div>
           </div>
 
-        <div class="section-head-row">
-          <span class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
+        <div id="manageSpotsHead" class="section-head-row">
+          <span id="manageSpotsTitle" class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
         </div>
         <div id="manageSpotsList"></div>
         </section>
@@ -2842,7 +2887,7 @@ const HTML_UI = `<!doctype html>
             <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
             <div id="voicePlayerBox" class="player-inline"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div>
           </div>
-          <div id="voiceDetailBox" class="voice-table-wrap">보이스를 불러오는 중...</div>
+          <div id="voiceDetailBox" class="voice-select-wrap">보이스를 불러오는 중...</div>
         </div>
         <div id="rateField" class="hidden"></div>
       </div>
@@ -2952,6 +2997,10 @@ let selectedStatusPoint = null;
 
 let createClickAddMode = false;
 let manageClickAddMode = false;
+// 코스관리 네비게이션 바에서 선택한 포인트(스팟 또는 경로 포인트).
+// 오른쪽 프레임에는 이 포인트만 표시한다.
+let manageSelectedPoint = { kind: 'spot', spotIdx: 0, routeIdx: -1 };
+let manageSelectedNavIndex = 0;
 
 const DEFAULT_COURSE_COVER = ${JSON.stringify(DEFAULT_COURSE_COVER_DATA_URL)};
 const SPOT_PALETTE = [
@@ -3238,7 +3287,6 @@ const createAddRoutePtBtn = document.getElementById('createAddRoutePtBtn');
 const createFitMapBtn = document.getElementById('createFitMapBtn');
 const createMapCanvas = document.getElementById('createMapCanvas');
 const createMapNotice = document.getElementById('createMapNotice');
-const createOrderedSeqPreview = document.getElementById('createOrderedSeqPreview');
 const createRoutePointsList = document.getElementById('createRoutePointsList');
 const createSpotsList = document.getElementById('createSpotsList');
 
@@ -3264,7 +3312,11 @@ const manageAddRoutePtBtn = document.getElementById('manageAddRoutePtBtn');
 const manageFitMapBtn = document.getElementById('manageFitMapBtn');
 const manageMapCanvas = document.getElementById('manageMapCanvas');
 const manageMapNotice = document.getElementById('manageMapNotice');
-const manageOrderedSeqPreview = document.getElementById('manageOrderedSeqPreview');
+const managePointNavBar = document.getElementById('managePointNavBar');
+const manageRoutePointsBox = document.getElementById('manageRoutePointsBox');
+const manageRoutePointsTitle = document.getElementById('manageRoutePointsTitle');
+const manageSpotsHead = document.getElementById('manageSpotsHead');
+const manageSpotsTitle = document.getElementById('manageSpotsTitle');
 const manageRoutePointsList = document.getElementById('manageRoutePointsList');
 const manageSpotsList = document.getElementById('manageSpotsList');
 
@@ -3515,7 +3567,7 @@ async function renderInteractiveCourseMap({
   badgeEl,
   statsBadgeEl,
   noticeEl,
-  seqPreviewEl,
+  focusWaypoint = null,
   overrideValue,
   regionText,
   spots,
@@ -3532,12 +3584,6 @@ async function renderInteractiveCourseMap({
   const currentSeq = ctrl.renderSeq;
 
   const orderedWaypoints = buildOrderedWaypoints(spots, routePoints);
-  if (seqPreviewEl) {
-    seqPreviewEl.textContent =
-      orderedWaypoints.length > 0
-        ? '🚶 실제 이동 순서: ' + orderedWaypoints.map((w) => w.title).join(' → ')
-        : '이동 순서에 표시할 스팟이나 경로 포인트가 없습니다.';
-  }
 
   const firstLat = Number(orderedWaypoints[0]?.lat ?? spots[0]?.lat ?? 35.2112);
   const firstLng = Number(orderedWaypoints[0]?.lng ?? spots[0]?.lng ?? 129.0834);
@@ -3638,7 +3684,7 @@ async function renderInteractiveCourseMap({
         title: (idx + 1) + '. ' + (sp.name || ('스팟 ' + (idx + 1))),
         icon: {
           content:
-            '<div style="background:#1d4ed8;color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
+            '<div style="background:' + (focusWaypoint && focusWaypoint.kind === 'spot' && focusWaypoint.spotIdx === idx ? '#9e472a' : '#1d4ed8') + ';color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
             (idx + 1) +
             '</div>',
           anchor: new nMaps.Point(14, 14),
@@ -3665,7 +3711,7 @@ async function renderInteractiveCourseMap({
         title: '경로 P' + (idx + 1) + ': ' + (rp.label || ''),
         icon: {
           content:
-            '<div style="background:#059669;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
+            '<div style="background:' + (focusWaypoint && focusWaypoint.kind === 'route' && focusWaypoint.routeIdx === idx ? '#9e472a' : '#059669') + ';color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
             (idx + 1) +
             '</div>',
           anchor: new nMaps.Point(13, 12),
@@ -3699,6 +3745,8 @@ async function renderInteractiveCourseMap({
       const bounds = new nMaps.LatLngBounds();
       allBoundsPts.forEach((ll) => bounds.extend(ll));
       nMap.fitBounds(bounds);
+    } else if (focusWaypoint && Number.isFinite(Number(focusWaypoint.lat)) && Number.isFinite(Number(focusWaypoint.lng))) {
+      nMap.setCenter(new nMaps.LatLng(Number(focusWaypoint.lat), Number(focusWaypoint.lng)));
     } else if (allBoundsPts.length > 0) {
       nMap.setCenter(allBoundsPts[0]);
     }
@@ -3747,7 +3795,7 @@ async function renderInteractiveCourseMap({
     const spotIcon = window.L.divIcon({
       className: '',
       html:
-        '<div style="background:#1d4ed8;color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
+        '<div style="background:' + (focusWaypoint && focusWaypoint.kind === 'spot' && focusWaypoint.spotIdx === idx ? '#9e472a' : '#1d4ed8') + ';color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">' +
         (idx + 1) +
         '</div>',
       iconSize: [28, 26],
@@ -3773,7 +3821,7 @@ async function renderInteractiveCourseMap({
     const rpIcon = window.L.divIcon({
       className: '',
       html:
-        '<div style="background:#059669;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
+        '<div style="background:' + (focusWaypoint && focusWaypoint.kind === 'route' && focusWaypoint.routeIdx === idx ? '#9e472a' : '#059669') + ';color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;">P' +
         (idx + 1) +
         '</div>',
       iconSize: [28, 22],
@@ -3803,6 +3851,8 @@ async function renderInteractiveCourseMap({
     lMap.invalidateSize();
     if (fitTrigger && boundsPairs.length > 0) {
       lMap.fitBounds(window.L.latLngBounds(boundsPairs), { padding: [24, 24] });
+    } else if (focusWaypoint && Number.isFinite(Number(focusWaypoint.lat)) && Number.isFinite(Number(focusWaypoint.lng))) {
+      lMap.panTo([Number(focusWaypoint.lat), Number(focusWaypoint.lng)]);
     }
   }, 60);
 }
@@ -3837,7 +3887,7 @@ function buildInsertPositionOptions(selectEl, spots, currentValue) {
   selectEl.value = String(clamped);
 }
 
-function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeCallback) {
+function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeCallback, onlyIdx = -1) {
   if (!listEl) return;
   listEl.innerHTML = '';
 
@@ -3850,6 +3900,7 @@ function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeC
   }
 
   routePointsArray.forEach((rp, idx) => {
+    if (onlyIdx >= 0 && idx !== onlyIdx) return;
     const row = document.createElement('div');
     row.className = 'route-pt-row';
 
@@ -4876,7 +4927,6 @@ function refreshCreateMap(fitTrigger = false, rebuildRouteList = true) {
     badgeEl: createMapEngineBadge,
     statsBadgeEl: createWalkStatsBadge,
     noticeEl: createMapNotice,
-    seqPreviewEl: createOrderedSeqPreview,
     overrideValue: createMapEngineOverride.value,
     regionText: createRegionInput.value,
     spots: createState.spots,
@@ -5322,13 +5372,24 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     return inp;
   };
 
+  // 좌표(위도·경도)는 한 줄에 나란히 표시한다.
+  const coordRow = document.createElement('div');
+  coordRow.className = 'spot-coord-row';
+  const coordLabel = document.createElement('span');
+  coordLabel.className = 'spot-coord-label';
+  coordLabel.textContent = '좌표';
+  coordRow.append(
+    coordLabel,
+    makeCoordInp('위도 (lat)', 'lat'),
+    makeCoordInp('경도 (lng)', 'lng')
+  );
+
   g.append(
     makeTextInp('스팟명 (예: 동래읍성 북문)', 'name'),
     makeTextInp('시대 (예: 조선 후기)', 'era'),
     makeTextInp('스팟 핵심 요약/특징', 'summary'),
     makeTextInp('현장 관람 포인트', 'approachCue'),
-    makeCoordInp('위도 (lat)', 'lat'),
-    makeCoordInp('경도 (lng)', 'lng')
+    coordRow
   );
 
   const photoRow = document.createElement('div');
@@ -5461,16 +5522,181 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   return box;
 }
 
+
+// ================= 코스관리 포인트 네비게이션 =================
+// 지도 아래 네비게이션 바(이전/다음·포인트 칩)로 이동하면 오른쪽 프레임에
+// 해당 스팟(또는 경로 포인트)만 표시하고 지도 중심도 그 포인트로 옮긴다.
+function manageWaypoints() {
+  if (!editingBundle) return [];
+  if (!Array.isArray(editingBundle.routePoints)) editingBundle.routePoints = [];
+  return buildOrderedWaypoints(editingBundle.stops, editingBundle.routePoints);
+}
+
+function resolveManageSelection(waypoints) {
+  if (!Array.isArray(waypoints) || waypoints.length === 0) return null;
+  let idx = waypoints.findIndex((w) => w.kind === manageSelectedPoint.kind
+    && (w.kind === 'spot' ? w.spotIdx === manageSelectedPoint.spotIdx : w.routeIdx === manageSelectedPoint.routeIdx));
+  if (idx < 0) idx = Math.max(0, Math.min(waypoints.length - 1, manageSelectedNavIndex));
+  manageSelectedNavIndex = idx;
+  const waypoint = waypoints[idx];
+  manageSelectedPoint = {
+    kind: waypoint.kind,
+    spotIdx: waypoint.kind === 'spot' ? waypoint.spotIdx : -1,
+    routeIdx: waypoint.kind === 'route' ? waypoint.routeIdx : -1,
+  };
+  return { waypoint, index: idx, total: waypoints.length };
+}
+
+function setManageSelection(kind, idx) {
+  manageSelectedPoint = {
+    kind,
+    spotIdx: kind === 'spot' ? idx : -1,
+    routeIdx: kind === 'route' ? idx : -1,
+  };
+  const waypoints = manageWaypoints();
+  const navIdx = waypoints.findIndex((w) => w.kind === kind
+    && (kind === 'spot' ? w.spotIdx === idx : w.routeIdx === idx));
+  if (navIdx >= 0) manageSelectedNavIndex = navIdx;
+}
+
+function manageWaypointTitle(waypoint) {
+  if (!waypoint || !editingBundle) return '';
+  if (waypoint.kind === 'spot') {
+    const sp = editingBundle.stops[waypoint.spotIdx];
+    return (waypoint.spotIdx + 1) + '. ' + ((sp && sp.name) || ('스팟 ' + (waypoint.spotIdx + 1)));
+  }
+  const rp = editingBundle.routePoints[waypoint.routeIdx];
+  return 'P' + (waypoint.routeIdx + 1) + ' ' + ((rp && rp.label) || ('경로 포인트 ' + (waypoint.routeIdx + 1)));
+}
+
+function renderManageNavBar() {
+  if (!managePointNavBar) return;
+  managePointNavBar.innerHTML = '';
+  const waypoints = manageWaypoints();
+  const sel = resolveManageSelection(waypoints);
+  if (!sel) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = '표시할 포인트가 없습니다.';
+    managePointNavBar.appendChild(empty);
+    return;
+  }
+
+  const main = document.createElement('div');
+  main.className = 'point-nav-main';
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'secondary point-nav-btn';
+  prevBtn.textContent = '‹ 이전';
+  prevBtn.disabled = sel.index <= 0;
+  prevBtn.addEventListener('click', () => selectManageWaypoint(sel.index - 1));
+
+  const center = document.createElement('div');
+  center.className = 'point-nav-center';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'point-nav-title';
+  titleEl.textContent = manageWaypointTitle(sel.waypoint);
+  titleEl.title = titleEl.textContent;
+  const subEl = document.createElement('div');
+  subEl.className = 'point-nav-sub';
+  subEl.textContent = (sel.index + 1) + ' / ' + sel.total
+    + ' · 좌표 ' + Number(sel.waypoint.lat).toFixed(6) + ', ' + Number(sel.waypoint.lng).toFixed(6);
+  center.append(titleEl, subEl);
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'secondary point-nav-btn';
+  nextBtn.textContent = '다음 ›';
+  nextBtn.disabled = sel.index >= sel.total - 1;
+  nextBtn.addEventListener('click', () => selectManageWaypoint(sel.index + 1));
+
+  main.append(prevBtn, center, nextBtn);
+  managePointNavBar.appendChild(main);
+
+  const chips = document.createElement('div');
+  chips.className = 'point-nav-chips';
+  waypoints.forEach((w, i) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'point-nav-chip' + (w.kind === 'route' ? ' route' : '') + (i === sel.index ? ' active' : '');
+    chip.textContent = w.kind === 'spot' ? String(w.spotIdx + 1) : 'P' + (w.routeIdx + 1);
+    chip.title = manageWaypointTitle(w);
+    chip.setAttribute('aria-label', manageWaypointTitle(w) + '로 이동');
+    if (i === sel.index) chip.setAttribute('aria-current', 'true');
+    chip.addEventListener('click', () => selectManageWaypoint(i));
+    chips.appendChild(chip);
+  });
+  managePointNavBar.appendChild(chips);
+  const activeChip = chips.querySelector('.point-nav-chip.active');
+  if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+    activeChip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function selectManageWaypoint(index) {
+  const waypoints = manageWaypoints();
+  if (!waypoints.length) return;
+  const clamped = Math.max(0, Math.min(waypoints.length - 1, index));
+  const waypoint = waypoints[clamped];
+  manageSelectedNavIndex = clamped;
+  manageSelectedPoint = {
+    kind: waypoint.kind,
+    spotIdx: waypoint.kind === 'spot' ? waypoint.spotIdx : -1,
+    routeIdx: waypoint.kind === 'route' ? waypoint.routeIdx : -1,
+  };
+  // 지도 중심을 먼저 옮기고, 이어서 마커 강조·오른쪽 프레임을 맞춘다.
+  const ctrl = mapControllers.manage;
+  if (ctrl.naverMap && window.naver && window.naver.maps) {
+    ctrl.naverMap.setCenter(new window.naver.maps.LatLng(waypoint.lat, waypoint.lng));
+  } else if (ctrl.leafletMap) {
+    ctrl.leafletMap.panTo([waypoint.lat, waypoint.lng]);
+  }
+  renderManageNavBar();
+  renderManageSpots();
+  refreshManageMap(false, false);
+}
+
+// 오른쪽 프레임의 경로 포인트 영역: 선택한 경로 포인트일 때만 그 하나를 표시한다.
+function renderManageRouteSection(sel) {
+  const selection = sel || resolveManageSelection(manageWaypoints());
+  const isRoute = Boolean(selection && selection.waypoint.kind === 'route');
+  if (manageRoutePointsBox) manageRoutePointsBox.classList.toggle('hidden', !isRoute);
+  if (manageSpotsHead) manageSpotsHead.classList.toggle('hidden', isRoute);
+  if (manageSpotsList) manageSpotsList.classList.toggle('hidden', isRoute);
+  if (!isRoute || !editingBundle) {
+    if (manageRoutePointsList) manageRoutePointsList.innerHTML = '';
+    return;
+  }
+  const routeIdx = selection.waypoint.routeIdx;
+  const selectedRouteObj = editingBundle.routePoints[routeIdx];
+  if (manageRoutePointsTitle) {
+    manageRoutePointsTitle.textContent = '경로 포인트 P' + (routeIdx + 1) + ' 설정';
+  }
+  renderRoutePointsEditor(
+    manageRoutePointsList,
+    editingBundle.routePoints,
+    editingBundle.stops,
+    (needListRebuild) => {
+      // 순서변경(↑↓)으로 배열 위치가 바뀌어도 같은 포인트를 계속 선택한다.
+      // 삭제된 경우엔 네비게이션 위치 기준 가장 가까운 포인트로 넘어간다.
+      const at = editingBundle.routePoints.indexOf(selectedRouteObj);
+      if (at >= 0) manageSelectedPoint.routeIdx = at;
+      if (needListRebuild) renderManageSpots();
+      refreshManageMap(false, needListRebuild);
+    },
+    routeIdx
+  );
+}
+
 // ================= 탭 2: 코스 수정/삭제 =================
 function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
   if (!editingBundle) return;
   if (!Array.isArray(editingBundle.routePoints)) editingBundle.routePoints = [];
 
-  if (rebuildRouteList) {
-    renderRoutePointsEditor(manageRoutePointsList, editingBundle.routePoints, editingBundle.stops, (needListRebuild) => {
-      refreshManageMap(false, needListRebuild);
-    });
-  }
+  if (rebuildRouteList) renderManageRouteSection();
+  renderManageNavBar();
+  const sel = resolveManageSelection(manageWaypoints());
 
   renderInteractiveCourseMap({
     key: 'manage',
@@ -5478,7 +5704,7 @@ function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
     badgeEl: manageMapEngineBadge,
     statsBadgeEl: manageWalkStatsBadge,
     noticeEl: manageMapNotice,
-    seqPreviewEl: manageOrderedSeqPreview,
+    focusWaypoint: sel ? sel.waypoint : null,
     overrideValue: manageMapEngineOverride.value,
     regionText: editCourseRegionInput.value,
     spots: editingBundle.stops,
@@ -5487,12 +5713,15 @@ function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
     fitTrigger,
     onAddRoutePointAt: (lat, lng) => {
       editingBundle.routePoints.push(makeRoutePoint(editingBundle.routePoints.length, lat, lng, editingBundle.stops));
+      setManageSelection('route', editingBundle.routePoints.length - 1);
+      renderManageSpots();
       refreshManageMap(false, true);
     },
     onMoveSpotAt: (idx, lat, lng) => {
       if (!editingBundle.stops[idx]) return;
       editingBundle.stops[idx].lat = lat;
       editingBundle.stops[idx].lng = lng;
+      setManageSelection('spot', idx);
       renderManageSpots();
       refreshManageMap(false, false);
     },
@@ -5500,6 +5729,8 @@ function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
       if (!editingBundle.routePoints[idx]) return;
       editingBundle.routePoints[idx].lat = lat;
       editingBundle.routePoints[idx].lng = lng;
+      setManageSelection('route', idx);
+      renderManageSpots();
       refreshManageMap(false, true);
     },
   });
@@ -5538,6 +5769,8 @@ manageAddRoutePtBtn.addEventListener('click', () => {
   editingBundle.routePoints.push(
     makeRoutePoint(editingBundle.routePoints.length, newLat, newLng, editingBundle.stops, '', '', defaultAfterOrder)
   );
+  setManageSelection('route', editingBundle.routePoints.length - 1);
+  renderManageSpots();
   refreshManageMap(false, true);
 });
 
@@ -5602,6 +5835,8 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseStampColorInput.value = stamp.color || '#2563EB';
   updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
+  manageSelectedPoint = { kind: 'spot', spotIdx: 0, routeIdx: -1 };
+  manageSelectedNavIndex = 0;
   renderManageSpots();
   refreshManageMap(true, true);
 }
@@ -5691,41 +5926,63 @@ document.getElementById('goTtsFromManageBtn').addEventListener('click', () => {
 function renderManageSpots() {
   if (!editingBundle) return;
   manageSpotsList.innerHTML = '';
+  const sel = resolveManageSelection(manageWaypoints());
+  renderManageRouteSection(sel);
+  if (!sel) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = '표시할 스팟이 없습니다.';
+    manageSpotsList.appendChild(empty);
+    return;
+  }
+  // 경로 포인트를 선택한 경우 오른쪽 프레임에는 그 경로 포인트만 표시한다.
+  if (sel.waypoint.kind === 'route') return;
+
+  const idx = sel.waypoint.spotIdx;
+  const sp = editingBundle.stops[idx];
+  if (!sp) return;
   const regionCtx = editCourseRegionInput.value.trim() || editingBundle.course.region || '';
-  editingBundle.stops.forEach((sp, idx) => {
-    manageSpotsList.appendChild(
-      createSpotEditorRow(
-        sp,
-        idx,
-        editingBundle.stops,
-        regionCtx,
-        () => {
-          editingBundle.stops.splice(idx, 1);
-          renderManageSpots();
-          refreshManageMap(false, true);
-        },
-        () => refreshManageMap(false, false),
-        () => refreshManageMap(false, true),
-        () => {
-          const current = editingBundle.stops[idx];
-          const next = editingBundle.stops[idx + 1];
-          const baseLat = Number(current?.lat) || 35.1796;
-          const baseLng = Number(current?.lng) || 129.0756;
-          const nextLat = Number(next?.lat) || baseLat + 0.0014;
-          const nextLng = Number(next?.lng) || baseLng + 0.0016;
-          editingBundle.stops.splice(idx + 1, 0, makeEmptySpot(
-            editingBundle.course.id + '-spot-' + Date.now().toString().slice(-6),
-            idx + 1,
-            Number(((baseLat + nextLat) / 2).toFixed(6)),
-            Number(((baseLng + nextLng) / 2).toFixed(6))
-          ));
-          renderManageSpots();
-          refreshManageMap(false, true);
-        },
-        'manage'
-      )
-    );
-  });
+  manageSpotsList.appendChild(
+    createSpotEditorRow(
+      sp,
+      idx,
+      editingBundle.stops,
+      regionCtx,
+      () => {
+        editingBundle.stops.splice(idx, 1);
+        // 삭제 후에는 네비게이션 위치 기준 가장 가까운 포인트를 표시한다.
+        manageSelectedPoint = { kind: 'spot', spotIdx: -1, routeIdx: -1 };
+        renderManageSpots();
+        refreshManageMap(false, true);
+      },
+      () => {
+        renderManageNavBar();
+        refreshManageMap(false, false);
+      },
+      () => {
+        renderManageNavBar();
+        refreshManageMap(false, false);
+      },
+      () => {
+        const current = editingBundle.stops[idx];
+        const next = editingBundle.stops[idx + 1];
+        const baseLat = Number(current?.lat) || 35.1796;
+        const baseLng = Number(current?.lng) || 129.0756;
+        const nextLat = Number(next?.lat) || baseLat + 0.0014;
+        const nextLng = Number(next?.lng) || baseLng + 0.0016;
+        editingBundle.stops.splice(idx + 1, 0, makeEmptySpot(
+          editingBundle.course.id + '-spot-' + Date.now().toString().slice(-6),
+          idx + 1,
+          Number(((baseLat + nextLat) / 2).toFixed(6)),
+          Number(((baseLng + nextLng) / 2).toFixed(6))
+        ));
+        setManageSelection('spot', idx + 1);
+        renderManageSpots();
+        refreshManageMap(false, true);
+      },
+      'manage'
+    )
+  );
 }
 
 async function handleSaveEditedCourse() {
@@ -5819,33 +6076,21 @@ function voiceOptionLabel(v, billing) {
     + ' (' + v.family + ' · ' + pricePart + ')';
 }
 
+function voiceDisplayName(v) {
+  if (v.family === 'Chirp 3: HD') return v.name.split('-Chirp3-HD-')[1] || v.shortName;
+  if (v.family === 'Gemini TTS') return v.name.replace(/^Gemini-/, '');
+  return v.shortName;
+}
+
 function renderVoiceDetail() {
   if (!voiceDetailBox) return;
   const list = window.__filteredVoices || [];
   voiceDetailBox.innerHTML = '';
-  if (!list.length) {
-    const empty = document.createElement('div');
-    empty.style.padding = '10px';
-    empty.textContent = '선택한 구분에 한국어 보이스가 없습니다. 다른 모델·성별을 선택해 주세요.';
-    voiceDetailBox.appendChild(empty);
-    return;
-  }
-  const table = document.createElement('table');
-  table.className = 'voice-select-table';
-  table.setAttribute('aria-label', '보이스 선택');
-  const thead = document.createElement('thead');
-  const headRow = document.createElement('tr');
-  for (const label of ['보이스', '추천 용도', '특성', '한도 소진율', '유료 단가']) {
-    const th = document.createElement('th');
-    th.scope = 'col';
-    th.textContent = label;
-    headRow.appendChild(th);
-  }
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-  const tbody = document.createElement('tbody');
-  for (const v of list) {
-    const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
+  const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
+  // 모델 공통 정보는 성별 필터에 걸려 목록이 비어도 보여준다.
+  const summaryVoice = list[0] || allVoices.find((v) => v.family === modelFilter) || null;
+  if (summaryVoice) {
+    const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(summaryVoice.family));
     const quotaWarning = Boolean(usageGroup && usageGroup.quotaChars > 0 && usageGroup.percent >= 90);
     const usageText = usageGroup && usageGroup.quotaChars > 0
       ? (quotaWarning ? '⚠ ' : '') + usageGroup.percent + '% (' + usageGroup.usedChars.toLocaleString()
@@ -5853,36 +6098,93 @@ function renderVoiceDetail() {
       : usageGroup
         ? usageGroup.usedChars.toLocaleString() + '자 누적 · 일일 한도'
         : '확인 중...';
-    const row = document.createElement('tr');
-    if (v.name === voiceSelect.value) row.className = 'voice-row-selected';
-    const nameCell = document.createElement('td');
-    const label = document.createElement('label');
-    label.className = 'voice-name-label';
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'voiceRadio';
-    radio.value = v.name;
-    radio.checked = v.name === voiceSelect.value;
-    radio.addEventListener('change', () => {
+    // 모델명·추천 용도·특성·한도 소진율·유료 단가는 모델 공통이라 한 번만 표시한다.
+    const summary = document.createElement('div');
+    summary.className = 'voice-model-summary';
+    summary.setAttribute('aria-label', '선택한 모델 정보');
+    const cells = [
+      ['모델명', summaryVoice.family, summaryVoice.quality, false],
+      ['추천 용도', summaryVoice.recommended, '', false],
+      ['특성', summaryVoice.familyTrait || summaryVoice.trait, summaryVoice.detail, false],
+      ['한도 소진율', usageText, summaryVoice.freeQuota, quotaWarning],
+      ['유료 단가', summaryVoice.paidRate, '', false],
+    ];
+    for (const [labelText, valueText, subText, warning] of cells) {
+      const cell = document.createElement('div');
+      cell.className = 'summary-cell' + (warning ? ' quota-warning' : '');
+      const label = document.createElement('div');
+      label.className = 'summary-label';
+      label.textContent = labelText;
+      cell.appendChild(label);
+      const value = document.createElement('div');
+      value.className = 'summary-value';
+      if (labelText === '모델명') {
+        const strong = document.createElement('strong');
+        strong.textContent = valueText;
+        value.appendChild(strong);
+      } else {
+        value.appendChild(document.createTextNode(valueText));
+      }
+      if (subText) {
+        const sub = document.createElement('span');
+        sub.className = 'summary-sub';
+        sub.textContent = subText;
+        value.appendChild(sub);
+      }
+      cell.appendChild(value);
+      summary.appendChild(cell);
+    }
+    voiceDetailBox.appendChild(summary);
+  }
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'voice-card-empty';
+    empty.textContent = '선택한 구분에 한국어 보이스가 없습니다. 다른 모델·성별을 선택해 주세요.';
+    voiceDetailBox.appendChild(empty);
+    return;
+  }
+  // 보이스마다 다른 것만 버튼식 카드로 보여준다 (예: Achernar (부드러운 음성)).
+  const traitVaries = new Set(list.map((v) => v.trait)).size > 1;
+  const genderVaries = new Set(list.map((v) => v.gender)).size > 1;
+  const grid = document.createElement('div');
+  grid.className = 'voice-card-grid';
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', '보이스 선택');
+  for (const v of list) {
+    const selected = v.name === voiceSelect.value;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'voice-card' + (selected ? ' selected' : '');
+    card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    card.title = v.name;
+    const nameLine = document.createElement('span');
+    nameLine.className = 'voice-card-name';
+    if (selected) {
+      const check = document.createElement('span');
+      check.className = 'voice-card-check';
+      check.textContent = '✓';
+      nameLine.appendChild(check);
+    }
+    nameLine.appendChild(document.createTextNode(
+      voiceDisplayName(v) + (traitVaries ? ' (' + v.trait + ')' : '')));
+    card.appendChild(nameLine);
+    const subParts = [];
+    if (genderVaries) subParts.push(v.gender);
+    if (v.personaDefault) subParts.push(v.personaDefault);
+    if (subParts.length) {
+      const sub = document.createElement('span');
+      sub.className = 'voice-card-sub';
+      sub.textContent = subParts.join(' · ');
+      card.appendChild(sub);
+    }
+    card.addEventListener('click', () => {
+      if (voiceSelect.value === v.name) return;
       voiceSelect.value = v.name;
       voiceSelect.dispatchEvent(new Event('change'));
     });
-    label.appendChild(radio);
-    label.appendChild(document.createTextNode(v.shortName + ' · ' + v.gender
-      + (v.personaDefault ? ' · ' + v.personaDefault : '')));
-    nameCell.appendChild(label);
-    row.appendChild(nameCell);
-    const cells = [v.recommended, v.trait + ' — ' + v.detail, usageText, v.paidRate];
-    cells.forEach((text, idx) => {
-      const td = document.createElement('td');
-      td.textContent = text;
-      if (idx === 2 && quotaWarning) td.className = 'quota-warning';
-      row.appendChild(td);
-    });
-    tbody.appendChild(row);
+    grid.appendChild(card);
   }
-  table.appendChild(tbody);
-  voiceDetailBox.appendChild(table);
+  voiceDetailBox.appendChild(grid);
 }
 
 function populateVoiceSelect(preferredName, forcePreferred) {
