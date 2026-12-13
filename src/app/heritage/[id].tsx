@@ -132,7 +132,7 @@ function HeritageDetailContent({
   const walkSpeechId = `${heritage.id}:walk`;
   const isWalkSpeaking = speakingId === walkSpeechId;
   const isWalkLoading = audioLoadingId === walkSpeechId;
-  const subMeta = [heritage.hanja, heritage.era].filter(Boolean).join(' · ');
+  const subMeta = [heritage.hanja, heritage.era, heritage.address].filter(Boolean).join(' · ');
 
   const cycleSpeechRate = () => {
     const idx = SPEECH_RATES.findIndex((r) => Math.abs(r - speechRate) < 0.05);

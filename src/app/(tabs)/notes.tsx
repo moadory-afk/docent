@@ -30,12 +30,12 @@ const DATE_LOCALES: Record<Language, string> = {
   fr: 'fr-FR',
 };
 
-// 스탬프 도장 사진: 160px 썸네일 프록시 경유, 실패 시 원본 재시도.
+// 스탬프 도장 사진: 320px 썸네일 프록시 경유, 실패 시 원본 재시도.
 function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
   const [proxyFailed, setProxyFailed] = useState(false);
   return (
     <Image
-      source={{ uri: proxyFailed ? uri : optimizedImageUrl(uri, 160) }}
+      source={{ uri: proxyFailed ? uri : optimizedImageUrl(uri, 320) }}
       style={[styles.bookStampImage, planned ? ({ filter: 'grayscale(100%)', opacity: 0.55 } as any) : null]}
       resizeMode="cover"
       onError={() => setProxyFailed(true)}
@@ -206,25 +206,30 @@ export default function NotesAndSettingsScreen() {
     const stamp = bundle.course.stamp;
     const color = stamp?.color || THEME.primary;
     const meta = statusMeta(status, color);
-    const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
+    // 오른쪽 페이지는 스탬프만 크게 — 페이지 안에 들어가는 최대 크기로 중앙에 찍는다.
+    const stampSize = Math.max(96, Math.min(pageWidth - SPACE.md * 2, bookHeight - SPACE.md * 2));
+    const ringInset = Math.max(8, Math.round(stampSize * 0.07));
     const content = (
-      <>
-        <Text style={styles.bookKicker}>{t('코스 스탬프')}</Text>
-        <View style={[styles.bookStampRing, { borderColor: meta.color }]}>
-          <View style={[styles.bookStampInnerRing, { borderColor: meta.color }]} />
-          {stamp?.imageUrl ? (
-            <StampImage uri={stamp.imageUrl} planned={status === 'planned'} />
-          ) : (
-            <Text style={[styles.bookStampIcon, { color: meta.color }]}>{stamp?.icon || '✦'}</Text>
-          )}
-        </View>
-        <Text style={[styles.bookStampLabel, { color: meta.color, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{stamp?.label || bundle.course.title}</Text>
-        <Text style={styles.bookStampDate}>{dates.length ? formatStampDate(dates[dates.length - 1]) : t('아직 스탬프가 없어요')}</Text>
-        <View style={styles.bookOpenButton}>
-          <Text style={styles.bookOpenButtonText}>{t('코스 보기')}</Text>
-          <Ionicons name="arrow-forward" size={16} color={THEME.primary} />
-        </View>
-      </>
+      <View
+        style={[
+          styles.bookStampRing,
+          { width: stampSize, height: stampSize, borderColor: meta.color },
+        ]}
+      >
+        <View
+          style={[
+            styles.bookStampInnerRing,
+            { top: ringInset, right: ringInset, bottom: ringInset, left: ringInset, borderColor: meta.color },
+          ]}
+        />
+        {stamp?.imageUrl ? (
+          <StampImage uri={stamp.imageUrl} planned={status === 'planned'} />
+        ) : (
+          <Text style={[styles.bookStampIcon, { color: meta.color, fontSize: Math.round(stampSize * 0.42), lineHeight: Math.round(stampSize * 0.5) }]}>
+            {stamp?.icon || '✦'}
+          </Text>
+        )}
+      </View>
     );
     if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight, { height: bookHeight }]}>{content}</View>;
     return (
@@ -989,7 +994,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: RADIUS.sm,
     borderBottomRightRadius: RADIUS.sm,
     alignItems: 'center',
-    paddingLeft: SPACE.xl,
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.md,
   },
   bookSpineShadow: {
     position: 'absolute',
@@ -1092,59 +1098,24 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   bookStampRing: {
-    width: 74,
-    height: 74,
     borderRadius: RADIUS.pill,
-    borderWidth: 3,
+    borderWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     backgroundColor: THEME.card,
-    marginTop: SPACE.sm,
     transform: [{ rotate: '-4deg' }],
   },
   bookStampInnerRing: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    bottom: 6,
-    left: 6,
     borderRadius: RADIUS.pill,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderStyle: 'dashed',
     opacity: 0.65,
     zIndex: 2,
   },
   bookStampImage: { width: '100%', height: '100%' },
-  bookStampIcon: { ...TYPE.display, fontFamily: FONT.serif },
-  bookStampLabel: {
-    ...TYPE.title,
-    fontSize: 14,
-    lineHeight: 19,
-    fontFamily: FONT.serif,
-    textAlign: 'center',
-    marginTop: SPACE.sm,
-    paddingHorizontal: SPACE.xs,
-  },
-  bookStampDate: {
-    ...TYPE.caption,
-    fontFamily: FONT.serif,
-    letterSpacing: 0.4,
-    fontWeight: '600',
-    color: THEME.inkMuted,
-    textAlign: 'center',
-  },
-  bookOpenButton: {
-    marginTop: 'auto',
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.primarySoft,
-  },
-  bookOpenButtonText: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.primary },
+  bookStampIcon: { fontFamily: FONT.serif },
   bookControls: {
     flexDirection: 'row',
     alignItems: 'center',

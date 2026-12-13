@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, EmptyState, PlayButton, SectionTitle } from '@/components/ui';
+import { Card, EmptyState, PlayButton, SectionTitle } from '@/components/ui';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { searchStopsWithAlias } from '@/data/courses';
@@ -222,9 +222,7 @@ export function CourseModePanel({
                   <View />
 
                   <View style={styles.footerActions}>
-                    <Chip
-                      label={t('여기 위치로 이동')}
-                      icon="navigate-outline"
+                    <Pressable
                       onPress={() => {
                         if (onMoveToStop) {
                           onMoveToStop(stopIdx);
@@ -233,7 +231,20 @@ export function CourseModePanel({
                           router.push('/live');
                         }
                       }}
-                    />
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('여기 위치로 이동')}
+                      style={({ pressed }) => [
+                        styles.moveIconButton,
+                        pressed && styles.moveIconButtonPressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name="navigate-outline"
+                        size={18}
+                        color={THEME.inkMuted}
+                      />
+                    </Pressable>
                   </View>
                 </View>
               )}
@@ -455,5 +466,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.md,
+  },
+  moveIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moveIconButtonPressed: {
+    opacity: 0.6,
   },
 });

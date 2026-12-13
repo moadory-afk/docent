@@ -7,6 +7,8 @@ import {
   HeritageCourseBundle,
   HeritagePoint,
   HeritageRoutePoint,
+  CourseTranslations,
+  SpotTranslations,
 } from '@/types/heritage';
 
 export interface UserProfile {
@@ -36,7 +38,10 @@ interface CourseRow {
   intro_summary: string | null;
   intro_image_url: string | null;
   intro_route_points: unknown;
+  intro_translations: SpotTranslations | null;
   stamp_json: CourseStamp | null;
+  translations_json?: CourseTranslations | null;
+  address?: string | null;
 }
 
 interface SpotRow {
@@ -57,6 +62,8 @@ interface SpotRow {
   image_caption: string;
   aliases: string[];
   next_id: string | null;
+  translations_json?: SpotTranslations | null;
+  address?: string | null;
 }
 
 // 코스 진입 시에만 받는 무거운 필드(대본·걷기 해설·오디오·체크리스트·FAQ).
@@ -70,6 +77,7 @@ export interface CourseDetail {
     audioUrls?: Partial<Record<AudioUrlKey, string>>;
     checklist: HeritagePoint['checklist'];
     faqs: HeritagePoint['faqs'];
+    translations?: SpotTranslations;
   }[];
 }
 
@@ -122,18 +130,27 @@ function orderSpotsByRoute(spots: HeritagePoint[]): HeritagePoint[] {
   return [...ordered, ...remaining];
 }
 
-const COURSE_LIST_COLUMNS =
+const COURSE_LIST_COLUMNS_BASE =
   'id, title, subtitle, region, region_category, theme, difficulty, ' +
   'cover_image_url, total_walk_minutes, reference_book, trailhead_name, ' +
   'trailhead_lat, trailhead_lng, stamp_json, ' +
   'intro_id:intro_json->>id, intro_name:intro_json->>name, ' +
   'intro_summary:intro_json->>summary, intro_image_url:intro_json->>imageUrl, ' +
-  'intro_route_points:intro_json->routePoints';
+  'intro_route_points:intro_json->routePoints, ' +
+  'intro_translations:intro_json->translations';
+// translations_json 컬럼(마이그레이션 20261213) 적용 전 DB에서도 목록이
+// 깨지지 않게, 컬럼이 없으면 빼고 다시 조회한다.
+const COURSE_LIST_COLUMNS = COURSE_LIST_COLUMNS_BASE + ', translations_json, address';
 
-const SPOT_LIST_COLUMNS =
+const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
   'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
   'image_url, image_caption, aliases, next_id';
+const SPOT_LIST_COLUMNS = SPOT_LIST_COLUMNS_BASE + ', translations_json, address';
+
+function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
+  return Boolean(error?.message && /translations_json|address/.test(error.message));
+}
 
 function routePointsFromIntro(
   intro: { routePoints?: unknown } | undefined
@@ -151,6 +168,7 @@ function routePointsFromIntro(
       latitude?: unknown;
       longitude?: unknown;
       insertAfterSpotOrder?: unknown;
+      translations?: HeritageRoutePoint['translations'];
     };
     const latitude = Number(point.lat ?? point.latitude);
     const longitude = Number(point.lng ?? point.longitude);
@@ -162,6 +180,7 @@ function routePointsFromIntro(
       note: String(point.note ?? ''),
       coords: { latitude, longitude },
       insertAfterSpotOrder: Number.isFinite(order) ? order : null,
+      translations: point.translations,
     }];
   });
 }
@@ -180,7 +199,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     );
   }
 
-  const [courseResult, spotResult] = await Promise.all([
+  let [courseResult, spotResult] = await Promise.all([
     supabase
       .from('courses')
       .select(COURSE_LIST_COLUMNS)
@@ -191,6 +210,19 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       .select(SPOT_LIST_COLUMNS)
       .order('order_num', { ascending: true }),
   ]);
+  if (isMissingTranslationsColumn(courseResult.error)) {
+    courseResult = (await supabase
+      .from('courses')
+      .select(COURSE_LIST_COLUMNS_BASE)
+      .eq('is_published', true)
+      .order('created_at', { ascending: true })) as typeof courseResult;
+  }
+  if (isMissingTranslationsColumn(spotResult.error)) {
+    spotResult = (await supabase
+      .from('heritage_spots')
+      .select(SPOT_LIST_COLUMNS_BASE)
+      .order('order_num', { ascending: true })) as typeof spotResult;
+  }
 
   if (courseResult.error) {
     throw new Error(`courses 조회 실패: ${courseResult.error.message}`);
@@ -213,6 +245,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       id: row.id,
       order: row.order_num,
       name: row.name,
+      address: row.address ?? '',
       hanja: row.hanja ?? '',
       designation: row.designation ?? '',
       era: row.era ?? '',
@@ -228,6 +261,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       checklist: [],
       faqs: [],
       nextId: row.next_id ?? undefined,
+      translations: row.translations_json ?? undefined,
     };
 
     const arr = spotsByCourse.get(row.course_id) ?? [];
@@ -245,6 +279,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       name: c.intro_name ?? c.trailhead_name ?? '답사 출발점',
       summary: c.intro_summary ?? '',
       imageUrl: c.intro_image_url ?? c.cover_image_url ?? '',
+      translations: c.intro_translations ?? undefined,
       routePoints: c.intro_route_points,
     } as unknown as HeritagePoint;
 
@@ -271,6 +306,8 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           longitude: c.trailhead_lng,
         },
         isCustom: true,
+        translations: c.translations_json ?? undefined,
+        address: c.address ?? '',
         stamp: {
           ...(c.stamp_json ?? {}),
           label: c.stamp_json?.label ?? `${c.title} 완주`,
@@ -295,7 +332,7 @@ export async function fetchCourseDetail(
   const supabase = getSupabase();
   if (!supabase) return null;
 
-  const [courseResult, spotResult] = await Promise.all([
+  const [courseResult, spotResultRaw] = await Promise.all([
     supabase
       .from('courses')
       .select('intro_json')
@@ -304,10 +341,19 @@ export async function fetchCourseDetail(
     supabase
       .from('heritage_spots')
       .select(
-        'id, scripts_json, walking_interlude_json, audio_urls_json, checklist_json, faqs_json'
+        'id, scripts_json, walking_interlude_json, audio_urls_json, checklist_json, faqs_json, translations_json'
       )
       .eq('course_id', courseId),
   ]);
+  let spotResult: typeof spotResultRaw = spotResultRaw;
+  if (isMissingTranslationsColumn(spotResult.error)) {
+    spotResult = (await supabase
+      .from('heritage_spots')
+      .select(
+        'id, scripts_json, walking_interlude_json, audio_urls_json, checklist_json, faqs_json'
+      )
+      .eq('course_id', courseId)) as typeof spotResultRaw;
+  }
 
   if (courseResult.error || spotResult.error) return null;
 
@@ -331,6 +377,7 @@ export async function fetchCourseDetail(
       faqs: Array.isArray(r.faqs_json)
         ? (r.faqs_json as HeritagePoint['faqs'])
         : [],
+      translations: (r.translations_json as SpotTranslations | null) ?? undefined,
     };
   });
 
@@ -364,6 +411,7 @@ export function mergeCourseDetail(
         audioUrls: found.audioUrls,
         checklist: found.checklist,
         faqs: found.faqs,
+        translations: found.translations ?? stop.translations,
       };
     }),
     routePoints: routePoints.length > 0 ? routePoints : bundle.routePoints,
@@ -379,7 +427,9 @@ export async function saveRemoteCourse(
 
   const { course, intro, stops } = bundle;
 
-  const { error: courseErr } = await supabase.from('courses').upsert({
+  // 번역이 있을 때만 translations_json을 포함한다. 없으면 컬럼을 빼서
+  // DB에 이미 저장된 번역을 덮어쓰지 않고, 마이그레이션 전 DB에서도 저장된다.
+  const coursePayload: Record<string, unknown> = {
     id: course.id,
     title: course.title,
     subtitle: course.subtitle,
@@ -397,41 +447,59 @@ export async function saveRemoteCourse(
     stamp_json: course.stamp ?? { label: `${course.title} 완주`, icon: '✦', color: '#2E4739', imageUrl: course.coverImageUrl },
     is_published: true,
     created_by: userId,
-  });
+  };
+  if (course.translations) coursePayload.translations_json = course.translations;
+  if (course.address) coursePayload.address = course.address;
 
+  let { error: courseErr } = await supabase.from('courses').upsert(coursePayload);
+  if (courseErr && isMissingTranslationsColumn(courseErr)) {
+    delete coursePayload.translations_json;
+    delete coursePayload.address;
+    ({ error: courseErr } = await supabase.from('courses').upsert(coursePayload));
+  }
   if (courseErr) {
     return { ok: false, error: courseErr.message };
   }
 
-  const spotPayloads = stops.map((s) => ({
-    id: s.id,
-    course_id: course.id,
-    order_num: s.order,
-    name: s.name,
-    hanja: s.hanja,
-    designation: s.designation,
-    era: s.era,
-    lat: s.coords.latitude,
-    lng: s.coords.longitude,
-    trigger_radius_meters: s.triggerRadiusMeters,
-    walk_minutes_from_prev: s.walkMinutesFromPrev,
-    summary: s.summary,
-    approach_cue: s.approachCue,
-    image_url: s.imageUrl,
-    image_caption: s.imageCaption,
-    aliases: s.aliases,
-    scripts_json: s.scripts,
-    walking_interlude_json: s.walkingInterlude ?? null,
-    checklist_json: s.checklist,
-    faqs_json: s.faqs,
-    audio_urls_json: s.audioUrls ?? {},
-    next_id: s.nextId ?? null,
-  }));
+  const spotPayloads = stops.map((s) => {
+    const payload: Record<string, unknown> = {
+      id: s.id,
+      course_id: course.id,
+      order_num: s.order,
+      name: s.name,
+      hanja: s.hanja,
+      designation: s.designation,
+      era: s.era,
+      lat: s.coords.latitude,
+      lng: s.coords.longitude,
+      trigger_radius_meters: s.triggerRadiusMeters,
+      walk_minutes_from_prev: s.walkMinutesFromPrev,
+      summary: s.summary,
+      approach_cue: s.approachCue,
+      image_url: s.imageUrl,
+      image_caption: s.imageCaption,
+      aliases: s.aliases,
+      scripts_json: s.scripts,
+      walking_interlude_json: s.walkingInterlude ?? null,
+      checklist_json: s.checklist,
+      faqs_json: s.faqs,
+      audio_urls_json: s.audioUrls ?? {},
+      next_id: s.nextId ?? null,
+    };
+    if (s.translations) payload.translations_json = s.translations;
+    if (s.address) payload.address = s.address;
+    return payload;
+  });
 
-  const { error: spotsErr } = await supabase
+  let { error: spotsErr } = await supabase
     .from('heritage_spots')
     .upsert(spotPayloads);
-
+  if (spotsErr && isMissingTranslationsColumn(spotsErr)) {
+    for (const payload of spotPayloads) { delete payload.translations_json; delete payload.address; }
+    ({ error: spotsErr } = await supabase
+      .from('heritage_spots')
+      .upsert(spotPayloads));
+  }
   if (spotsErr) {
     return { ok: false, error: spotsErr.message };
   }

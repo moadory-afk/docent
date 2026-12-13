@@ -52,6 +52,7 @@ import {
 import { getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { translate, useLanguage, type Language } from '@/i18n';
+import { localizeBundle, localizePoint } from '@/i18n/content';
 
 function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
   const sentences = text
@@ -958,7 +959,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       if (typeof heritage !== 'string') {
         setLastStampEvent({
           heritageId,
-          name: heritage.name,
+          name: localizePoint(heritage, languageRef.current).name,
           order: heritage.order,
           stampedAt,
           source,
@@ -1935,9 +1936,21 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     });
   }, [activeBundle, ensureCourseDetail, persisted.geminiApiKey, persona, userProfile, tr]);
 
+  // 화면 표시용 번들은 DB 번역(translations_json)을 현재 언어로 입혀 내보낸다.
+  // 내부 로직·저장은 한국어 원본(allCourses/activeBundle)을 그대로 써서
+  // 번역문이 원본을 덮어쓰지 않는다.
+  const localizedAllCourses = useMemo(
+    () => allCourses.map((bundle) => localizeBundle(bundle, language)),
+    [allCourses, language]
+  );
+  const localizedActiveBundle = useMemo(
+    () => localizeBundle(activeBundle, language),
+    [activeBundle, language]
+  );
+
   const value: DocentContextValue = {
-    allCourses,
-    activeBundle,
+    allCourses: localizedAllCourses,
+    activeBundle: localizedActiveBundle,
     selectCourse,
     ensureCourseDetail,
     addCustomCourse,
@@ -1954,9 +1967,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     moveToNextSimStop,
     currentCoords,
     distancesById,
-    nearestHeritage,
+    nearestHeritage: localizePoint(nearestHeritage, language),
     nearestDistance,
-    activeZoneHeritage,
+    activeZoneHeritage: activeZoneHeritage
+      ? localizePoint(activeZoneHeritage, language)
+      : null,
     persona,
     setPersona,
     speechRate: persisted.speechRate,

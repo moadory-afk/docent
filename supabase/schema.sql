@@ -60,9 +60,11 @@ create table if not exists public.courses (
   total_walk_minutes integer not null default 30,
   reference_book text not null default '',
   trailhead_name text not null default '',
+  address text not null default '',
   trailhead_lat double precision not null,
   trailhead_lng double precision not null,
   intro_json jsonb not null default '{}'::jsonb,
+  translations_json jsonb not null default '{}'::jsonb,
   is_published boolean not null default true,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
@@ -107,6 +109,7 @@ create table if not exists public.heritage_spots (
   course_id text not null references public.courses(id) on delete cascade,
   order_num integer not null,
   name text not null,
+  address text not null default '',
   hanja text not null default '',
   designation text not null default '',
   era text not null default '',
@@ -124,6 +127,7 @@ create table if not exists public.heritage_spots (
   checklist_json jsonb not null default '[]'::jsonb,
   faqs_json jsonb not null default '[]'::jsonb,
   audio_urls_json jsonb not null default '{}'::jsonb,
+  translations_json jsonb not null default '{}'::jsonb,
   next_id text,
   created_at timestamptz not null default now()
 );

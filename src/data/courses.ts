@@ -50,6 +50,7 @@ export function normalizeBundle(
     id: point?.id ?? fallbackId,
     order: point?.order ?? 0,
     name: point?.name ?? fallbackName,
+    address: point?.address ?? '',
     hanja: point?.hanja ?? '',
     designation: point?.designation ?? '',
     era: point?.era ?? '',
@@ -72,6 +73,7 @@ export function normalizeBundle(
     checklist: Array.isArray(point?.checklist) ? point.checklist : [],
     faqs: Array.isArray(point?.faqs) ? point.faqs : [],
     nextId: point?.nextId,
+    translations: point?.translations,
   });
   return {
     ...bundle,

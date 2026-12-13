@@ -1470,6 +1470,7 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     id: s.id,
     order: s.order_num,
     name: s.name,
+    address: s.address || '',
     hanja: s.hanja || '',
     designation: s.designation || '',
     era: s.era || '',
@@ -1488,6 +1489,7 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     dbAudioUrls: s.audio_urls_json || {},
     audioUrls: s.audio_urls_json || {},
     nextId: s.next_id ?? null,
+    translations: s.translations_json || undefined,
   }));
 
   const rawIntro = dbCourse.intro_json && typeof dbCourse.intro_json === 'object' ? dbCourse.intro_json : {};
@@ -1518,6 +1520,8 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
         longitude: Number(dbCourse.trailhead_lng) || DEFAULT_LNG,
       },
       routePoints,
+      translations: dbCourse.translations_json || undefined,
+      address: dbCourse.address || '',
     },
     intro: {
       ...(rawIntro || {}),
@@ -1573,7 +1577,7 @@ async function persistCourseBundleToDb(bundle) {
     routePoints,
   };
 
-  const { error: cErr } = await getSupabase().from('courses').upsert({
+  const coursePayload = {
     id: course.id,
     title: course.title,
     subtitle: course.subtitle || '',
@@ -1590,13 +1594,26 @@ async function persistCourseBundleToDb(bundle) {
     intro_json: introToSave,
     stamp_json: course.stamp || { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB', imageUrl: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL },
     is_published: true,
-  });
+  };
+  // 번역이 있을 때만 포함해 DB의 기존 번역을 덮지 않는다.
+  if (course.translations) coursePayload.translations_json = course.translations;
+  let { error: cErr } = await getSupabase().from('courses').upsert(coursePayload);
+  if (cErr && /translations_json/.test(cErr.message || '')) {
+    delete coursePayload.translations_json;
+    ({ error: cErr } = await getSupabase().from('courses').upsert(coursePayload));
+  }
   if (cErr) throw new Error(`courses 업서트 실패: ${cErr.message}`);
 
-  const { data: existingSpots, error: qErr } = await getSupabase()
+  let { data: existingSpots, error: qErr } = await getSupabase()
     .from('heritage_spots')
-    .select('id, scripts_json, walking_interlude_json, audio_urls_json')
+    .select('id, scripts_json, walking_interlude_json, audio_urls_json, translations_json')
     .eq('course_id', course.id);
+  if (qErr && /translations_json/.test(qErr.message || '')) {
+    ({ data: existingSpots, error: qErr } = await getSupabase()
+      .from('heritage_spots')
+      .select('id, scripts_json, walking_interlude_json, audio_urls_json')
+      .eq('course_id', course.id));
+  }
   if (qErr) throw new Error(`heritage_spots 조회 실패: ${qErr.message}`);
 
   const existingMap = new Map((existingSpots || []).map((r) => [r.id, r]));
@@ -1633,6 +1650,9 @@ async function persistCourseBundleToDb(bundle) {
       faqs_json: Array.isArray(s.faqs) ? s.faqs : [],
       audio_urls_json: prev?.audio_urls_json ?? s.audioUrls ?? {},
       next_id: s.nextId ?? null,
+      ...(s.translations || prev?.translations_json
+        ? { translations_json: s.translations || prev.translations_json }
+        : {}),
     };
   });
 
@@ -1644,11 +1664,208 @@ async function persistCourseBundleToDb(bundle) {
   }
 
   if (spotPayloads.length > 0) {
-    const { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
+    let { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
+    if (sErr && /translations_json/.test(sErr.message || '')) {
+      for (const payload of spotPayloads) delete payload.translations_json;
+      ({ error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads));
+    }
     if (sErr) throw new Error(`heritage_spots 업서트 실패: ${sErr.message}`);
   }
 
   return existingMap;
+}
+
+// 코스·스팟 표시 문구를 en/ja/zh/fr로 번역해 DB translations_json에 저장한다.
+// 해설 대본 본문은 음성 해설 원문이라 제외하고, 제목·요약 등 표시 문구만 옮긴다.
+const CONTENT_TRANSLATION_LANGS = [
+  { code: 'en', label: 'English' },
+  { code: 'ja', label: 'Japanese' },
+  { code: 'zh', label: 'Simplified Chinese' },
+  { code: 'fr', label: 'French' },
+];
+
+function spotTranslationSource(point) {
+  const scripts = point?.scripts || {};
+  return {
+    name: point?.name || '',
+    address: point?.address || '',
+    designation: point?.designation || '',
+    era: point?.era || '',
+    summary: point?.summary || '',
+    approachCue: point?.approachCue || '',
+    imageCaption: point?.imageCaption || '',
+    aliases: Array.isArray(point?.aliases) ? point.aliases : [],
+    checklist: (point?.checklist || []).map((item) => item?.text || ''),
+    faqs: (point?.faqs || []).map((faq) => ({
+      question: faq?.question || '',
+      answer: faq?.answer || '',
+    })),
+    scriptTitles: {
+      story: scripts.story?.title || '',
+      kids: scripts.kids?.title || '',
+      architecture: scripts.architecture?.title || '',
+      travelogue: scripts.travelogue?.title || '',
+    },
+    walkingTitle: point?.walkingInterlude?.title || '',
+  };
+}
+
+const SPOT_TRANSLATION_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    name: { type: 'STRING' },
+    address: { type: 'STRING' },
+    designation: { type: 'STRING' },
+    era: { type: 'STRING' },
+    summary: { type: 'STRING' },
+    approachCue: { type: 'STRING' },
+    imageCaption: { type: 'STRING' },
+    aliases: { type: 'ARRAY', items: { type: 'STRING' } },
+    checklist: { type: 'ARRAY', items: { type: 'STRING' } },
+    faqs: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } },
+        required: ['question', 'answer'],
+      },
+    },
+    scriptTitles: {
+      type: 'OBJECT',
+      properties: {
+        story: { type: 'STRING' },
+        kids: { type: 'STRING' },
+        architecture: { type: 'STRING' },
+        travelogue: { type: 'STRING' },
+      },
+    },
+    walkingTitle: { type: 'STRING' },
+  },
+};
+
+async function translateCourseBundleToDb(courseId) {
+  const bundles = await fetchAllCourseBundlesFromDb(courseId);
+  const bundle = bundles[0];
+  if (!bundle) throw new Error(`코스를 찾을 수 없습니다: ${courseId}`);
+  const { course, intro, stops = [] } = bundle;
+  const routePoints = normalizeRoutePoints(bundle.routePoints ?? course.routePoints ?? intro?.routePoints ?? []);
+
+  const source = {
+    course: {
+      title: course.title || '',
+      address: course.address || '',
+      subtitle: course.subtitle || '',
+      region: course.region || '',
+      regionCategory: course.regionCategory || '',
+      theme: course.theme || '',
+      difficulty: course.difficulty || '',
+      referenceBook: course.referenceBook || '',
+      trailheadName: course.trailheadName || '',
+      stampLabel: course.stamp?.label || '',
+    },
+    intro: spotTranslationSource(intro),
+    stops: stops.map((stop) => spotTranslationSource(stop)),
+    routePoints: routePoints.map((point) => ({
+      label: point.label || '',
+      note: point.note || '',
+    })),
+  };
+
+  const perLang = await Promise.all(
+    CONTENT_TRANSLATION_LANGS.map(async (lang) => {
+      const parsed = await callGeminiJson({
+        model: 'gemini-3.1-flash-lite',
+        temperature: 0.3,
+        timeoutMs: 50000,
+        systemInstruction: [
+          `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate every Korean string in the JSON into ${lang.label}.`,
+          'Keep the exact same JSON structure, keys, and array lengths. Empty strings stay empty.',
+          'Place names, heritage names, addresses, regions, trailhead names, route-point labels and approach cues: translate or romanize them in the established way for the target language so a foreign visitor can recognize the location; keep Korean administrative names recognizable (romanized) rather than inventing new names.',
+          'Respond with JSON only, matching the requested schema.',
+        ].join('\n'),
+        prompt: JSON.stringify(source),
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            course: {
+              type: 'OBJECT',
+              properties: {
+                title: { type: 'STRING' },
+                address: { type: 'STRING' },
+                subtitle: { type: 'STRING' },
+                region: { type: 'STRING' },
+                regionCategory: { type: 'STRING' },
+                theme: { type: 'STRING' },
+                difficulty: { type: 'STRING' },
+                referenceBook: { type: 'STRING' },
+                trailheadName: { type: 'STRING' },
+                stampLabel: { type: 'STRING' },
+              },
+            },
+            intro: SPOT_TRANSLATION_SCHEMA,
+            stops: { type: 'ARRAY', items: SPOT_TRANSLATION_SCHEMA },
+            routePoints: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: { label: { type: 'STRING' }, note: { type: 'STRING' } },
+              },
+            },
+          },
+          required: ['course', 'intro', 'stops', 'routePoints'],
+        },
+      });
+      return { code: lang.code, parsed };
+    })
+  );
+
+  const courseTranslations = {};
+  const introTranslations = {};
+  const stopTranslations = stops.map(() => ({}));
+  const routeTranslations = routePoints.map(() => ({}));
+  for (const { code, parsed } of perLang) {
+    courseTranslations[code] = parsed.course || {};
+    introTranslations[code] = parsed.intro || {};
+    stops.forEach((_, i) => {
+      stopTranslations[i][code] = parsed.stops?.[i] || {};
+    });
+    routePoints.forEach((_, i) => {
+      routeTranslations[i][code] = parsed.routePoints?.[i] || {};
+    });
+  }
+
+  const introToSave = {
+    ...(intro || {}),
+    translations: introTranslations,
+    routePoints: routePoints.map((point, i) => ({
+      ...point,
+      translations: routeTranslations[i],
+    })),
+  };
+  const { error: cErr } = await getSupabase()
+    .from('courses')
+    .update({ translations_json: courseTranslations, intro_json: introToSave })
+    .eq('id', course.id);
+  if (cErr) {
+    if (/translations_json/.test(cErr.message || '')) {
+      throw new Error('translations_json 컬럼이 없습니다. supabase/migrations/20261213_content_translations.sql을 Supabase SQL Editor에서 먼저 실행해 주세요.');
+    }
+    throw new Error(`코스 번역 저장 실패: ${cErr.message}`);
+  }
+  for (let i = 0; i < stops.length; i += 1) {
+    const { error: sErr } = await getSupabase()
+      .from('heritage_spots')
+      .update({ translations_json: stopTranslations[i] })
+      .eq('id', stops[i].id);
+    if (sErr) throw new Error(`스팟 번역 저장 실패(${stops[i].name || stops[i].id}): ${sErr.message}`);
+  }
+
+  return {
+    courseId: course.id,
+    title: course.title,
+    languages: CONTENT_TRANSLATION_LANGS.map((lang) => lang.code),
+    spotCount: stops.length,
+  };
 }
 
 async function deleteCourseFromDb(courseId) {
@@ -2336,6 +2553,7 @@ const HTML_UI = `<!doctype html>
           </select>
         </div>
         <button id="statusRefreshBtn" class="secondary" type="button">새로고침</button>
+        <button id="statusTranslateBtn" class="emerald" type="button">🌐 전 코스 번역 생성·DB 저장</button>
       </div>
       <div id="statusTableWrap" class="status-table-wrap">
         <div class="status-empty">코스를 불러오는 중...</div>
@@ -2803,6 +3021,7 @@ const statusNote = document.getElementById('statusNote');
 const statusSearchInput = document.getElementById('statusSearchInput');
 const statusFilterSelect = document.getElementById('statusFilterSelect');
 const statusRefreshBtn = document.getElementById('statusRefreshBtn');
+const statusTranslateBtn = document.getElementById('statusTranslateBtn');
 
 // 탭 1 DOM
 const conceptInput = document.getElementById('conceptInput');
@@ -4205,6 +4424,34 @@ if (statusRefreshBtn) {
       renderStatusDashboard();
     } finally {
       statusRefreshBtn.disabled = false;
+    }
+  });
+}
+if (statusTranslateBtn) {
+  statusTranslateBtn.addEventListener('click', async () => {
+    if (!coursesData.length) { alert('불러온 코스가 없습니다. 먼저 새로고침해 주세요.'); return; }
+    if (!confirm('전 코스(' + coursesData.length + '개)의 코스명·스팟명 등 표시 문구를 영어·일본어·중국어·프랑스어로 번역해 DB에 저장할까요? 코스당 1분 가까이 걸릴 수 있습니다.')) return;
+    statusTranslateBtn.disabled = true;
+    let done = 0;
+    const failures = [];
+    try {
+      for (const bundle of coursesData) {
+        const courseId = bundle.course?.id;
+        if (!courseId) continue;
+        if (statusNote) statusNote.textContent = '번역 생성 중 ' + (done + 1) + '/' + coursesData.length + ' · ' + (bundle.course.title || courseId);
+        try {
+          await postJson('api/courses/translate', { courseId });
+          done += 1;
+        } catch (e) {
+          failures.push((bundle.course.title || courseId) + ': ' + e.message);
+        }
+      }
+      await loadCourses(courseSelect.value);
+      renderStatusDashboard();
+      alert('번역 저장 완료 ' + done + '/' + coursesData.length + '개 코스' + (failures.length ? '\n실패:\n' + failures.join('\n') : ''));
+    } finally {
+      statusTranslateBtn.disabled = false;
+      updateStatusNote();
     }
   });
 }
@@ -6253,6 +6500,13 @@ export async function handleStudioRequest(req, res) {
       if (!courseId) return sendJson(res, 400, { error: '삭제할 courseId가 필요합니다.' });
       await deleteCourseFromDb(courseId);
       return sendJson(res, 200, { ok: true, deletedCourseId: courseId });
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/courses/translate') {
+      const { courseId } = await readJsonBody(req);
+      if (!courseId) return sendJson(res, 400, { error: '번역할 courseId가 필요합니다.' });
+      const result = await withTimeout(translateCourseBundleToDb(courseId), 58000, '코스 번역 생성');
+      return sendJson(res, 200, { ok: true, ...result });
     }
 
     if (req.method === 'POST' && urlPath === '/api/scenario/generate') {

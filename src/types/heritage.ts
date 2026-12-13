@@ -1,5 +1,39 @@
 export type DocentPersona = 'story' | 'kids' | 'architecture' | 'travelogue';
 
+/** DB에 저장되는 콘텐츠 번역 언어(한국어 원문 제외). UI 언어 코드와 동일하다. */
+export type ContentLanguage = 'en' | 'ja' | 'zh' | 'fr';
+
+export interface SpotTranslation {
+  name?: string;
+  address?: string;
+  designation?: string;
+  era?: string;
+  summary?: string;
+  approachCue?: string;
+  imageCaption?: string;
+  aliases?: string[];
+  checklist?: string[];
+  faqs?: { question: string; answer: string }[];
+  scriptTitles?: Partial<Record<DocentPersona, string>>;
+  walkingTitle?: string;
+}
+
+export interface CourseTranslation {
+  title?: string;
+  address?: string;
+  subtitle?: string;
+  region?: string;
+  regionCategory?: string;
+  theme?: string;
+  difficulty?: string;
+  referenceBook?: string;
+  trailheadName?: string;
+  stampLabel?: string;
+}
+
+export type SpotTranslations = Partial<Record<ContentLanguage, SpotTranslation>>;
+export type CourseTranslations = Partial<Record<ContentLanguage, CourseTranslation>>;
+
 export interface Coordinates {
   latitude: number;
   longitude: number;
@@ -36,6 +70,7 @@ export interface HeritageRoutePoint {
   id: string;
   label: string;
   note?: string;
+  translations?: Partial<Record<ContentLanguage, { label?: string; note?: string }>>;
   coords: Coordinates;
   insertAfterSpotOrder?: number | null;
 }
@@ -44,6 +79,7 @@ export interface HeritagePoint {
   id: string;
   order: number;
   name: string;
+  address?: string;
   hanja: string;
   designation: string;
   era: string;
@@ -61,6 +97,8 @@ export interface HeritagePoint {
   checklist: ChecklistItem[];
   faqs: FaqItem[];
   nextId?: string;
+  /** 언어별 표시 문구 번역(DB translations_json / intro_json.translations). */
+  translations?: SpotTranslations;
 }
 
 export type CourseRegionCategory =
@@ -97,9 +135,12 @@ export interface CourseInfo {
   totalWalkMinutes: number;
   referenceBook: string;
   trailheadName: string;
+  address?: string;
   trailheadCoords: Coordinates;
   isCustom?: boolean;
   stamp?: CourseStamp;
+  /** 언어별 표시 문구 번역(DB courses.translations_json). */
+  translations?: CourseTranslations;
 }
 
 export interface HeritageCourseBundle {
