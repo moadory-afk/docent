@@ -734,8 +734,11 @@ function LiveDocentScreenInner() {
                   <PhotoScrim height="36%" opacity={0.45} />
                   <View style={styles.pocketInfo}>
                     <Text style={styles.pocketSpotSub}>
-                      {formatDistance(getDistanceMeters(currentCoords, page.coords))} ·{' '}
-                      {t(getBearingDirection(currentCoords, page.coords))}
+                      {formatDistance(getDistanceMeters(currentCoords, page.coords))}
+                      {/* 가상 모드에서는 방위 표시를 숨긴다 */}
+                      {locationMode !== 'sim'
+                        ? ` · ${t(getBearingDirection(currentCoords, page.coords))}`
+                        : ''}
                       {pageStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
                     </Text>
                     <View style={styles.spotTitleRow}>
@@ -767,8 +770,11 @@ function LiveDocentScreenInner() {
         {mode === 'map' ? (
           <View style={styles.mapSpotCard}>
             <Text style={styles.mapSpotSub} numberOfLines={1}>
-              {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))} ·{' '}
-              {t(getBearingDirection(currentCoords, focusHeritage.coords))}
+              {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))}
+              {/* 가상 모드에서는 방위 표시를 숨긴다 */}
+              {locationMode !== 'sim'
+                ? ` · ${t(getBearingDirection(currentCoords, focusHeritage.coords))}`
+                : ''}
               {currentStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
             </Text>
             <View style={styles.spotTitleRow}>

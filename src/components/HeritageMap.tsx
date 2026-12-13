@@ -228,6 +228,9 @@ export function HeritageMap({
         }}
         showsUserLocation={showUserLocation && !isSimMode}
         showsMyLocationButton={false}
+        // 가상 모드에서는 방향 표시(나침반)와 지도 회전을 해제해 북쪽 고정
+        showsCompass={!isSimMode}
+        rotateEnabled={!isSimMode}
         onPanDrag={() => {
           setFollowUser(false);
           setCenterOverride(null);

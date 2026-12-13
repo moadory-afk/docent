@@ -470,8 +470,11 @@ export function HeritageMap({
   const wheelAccumRef = useRef({ delta: 0, lastAt: 0 });
 
   const normalizedMapHeading = ((smoothMapHeading % 360) + 360) % 360;
+  // 가상 모드에서는 실제 방위가 의미가 없어 방향 회전을 해제하고
+  // 북쪽 고정으로 보여준다. GPS로 돌아오면 기존 설정을 그대로 쓴다.
+  const effectiveRotateMap = rotateMap && !isSimMode;
   const isMapRotationActive =
-    rotateMap && normalizedMapHeading > 1 && normalizedMapHeading < 359;
+    effectiveRotateMap && normalizedMapHeading > 1 && normalizedMapHeading < 359;
 
   const suppressMapClickBriefly = () => {
     suppressMapClickUntilRef.current = Date.now() + 350;
@@ -506,7 +509,7 @@ export function HeritageMap({
     const ratio = toScale / fromScale;
     const contentMoveX = -(anchorX - centerX) * (ratio - 1);
     const contentMoveY = -(anchorY - centerY) * (ratio - 1);
-    const headingRad = ((rotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
+    const headingRad = ((effectiveRotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
     const cos = Math.cos(headingRad);
     const sin = Math.sin(headingRad);
     const totalScale = (isMapRotationActive ? 1.32 : 1) * toScale;
@@ -642,9 +645,10 @@ export function HeritageMap({
     ]);
   }, [items, courseMarkers]);
 
-  // Listen to device compass orientation on web so arrow rotates even when standing still
+  // Listen to device compass orientation on web so arrow rotates even when standing still.
+  // 가상 모드에서는 방향 표시를 쓰지 않으므로 나침반 수신도 끈다.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isSimMode) return;
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       const ev = event as DeviceOrientationEvent & {
@@ -673,7 +677,7 @@ export function HeritageMap({
       );
       window.removeEventListener('deviceorientation', handleOrientation);
     };
-  }, []);
+  }, [isSimMode]);
 
   useEffect(() => {
     onSelectRef.current = onSelectHeritage;
@@ -1314,7 +1318,7 @@ export function HeritageMap({
         midX - pinch.lastMidX - (midX - centerX) * (scaleRatio - 1);
       const contentMoveY =
         midY - pinch.lastMidY - (midY - centerY) * (scaleRatio - 1);
-      const headingRad = ((rotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
+      const headingRad = ((effectiveRotateMap ? smoothMapHeading : 0) * Math.PI) / 180;
       const cos = Math.cos(headingRad);
       const sin = Math.sin(headingRad);
       const totalScale = (isMapRotationActive ? 1.32 : 1) * previewScale;
@@ -1421,7 +1425,7 @@ export function HeritageMap({
     }
   };
 
-  const mapRotateDeg = rotateMap ? smoothMapHeading : 0;
+  const mapRotateDeg = effectiveRotateMap ? smoothMapHeading : 0;
 
   return (
     <View style={[styles.container, fullScreen && styles.containerFull]}>
@@ -1483,18 +1487,21 @@ export function HeritageMap({
         >
           <Ionicons name="remove" size={18} color={THEME.ink} />
         </Pressable>
-        <Pressable
-          onPress={() => setRotateMap((value) => !value)}
-          style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
-          hitSlop={8}
-          accessibilityLabel={t('지도 방향 회전')}
-        >
-          <Ionicons
-            name="compass-outline"
-            size={17}
-            color={rotateMap ? '#FFFFFF' : THEME.primary}
-          />
-        </Pressable>
+        {/* 가상 모드에서는 방향 회전 버튼을 숨긴다 */}
+        {!isSimMode ? (
+          <Pressable
+            onPress={() => setRotateMap((value) => !value)}
+            style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
+            hitSlop={8}
+            accessibilityLabel={t('지도 방향 회전')}
+          >
+            <Ionicons
+              name="compass-outline"
+              size={17}
+              color={rotateMap ? '#FFFFFF' : THEME.primary}
+            />
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={handleCenterOnUser}
           style={({ pressed }) => [
