@@ -557,7 +557,7 @@ async function validatePhotoCandidates(candidates) {
 async function fetchNaverImageCandidates(query, excludeSet) {
   if (!naverImageClientId || !naverImageClientSecret) return [];
 
-  const qs = `query=${encodeURIComponent(query)}&display=20&start=1&sort=sim&filter=large`;
+  const qs = `query=${encodeURIComponent(query)}&display=50&start=1&sort=sim&filter=large`;
   const endpoints = [
     {
       url: `https://naverapihub.apigw.ntruss.com/search/v1/image?${qs}&format=json`,
@@ -593,7 +593,7 @@ async function fetchNaverImageCandidates(query, excludeSet) {
         const lower = imageUrl.toLowerCase();
         const w = Number(item.sizewidth) || 0;
         const h = Number(item.sizeheight) || 0;
-        if (!imageUrl.startsWith('http') || excludeSet.has(imageUrl)) continue;
+        if (!imageUrl.startsWith('http') || excludeSet.has(imageUrl) || excludeSet.has(thumbnail)) continue;
         if (/\.(svg|gif|ico)(\?|$)/i.test(lower)) continue;
         if (/logo|icon|banner|button|badge|qr|map_icon|sprite|emoticon/.test(lower)) continue;
         if ((w > 0 && w < 320) || (h > 0 && h < 220)) continue;
@@ -621,7 +621,7 @@ async function fetchWikimediaFallbackCandidates(query, excludeSet) {
       generator: 'search',
       gsrsearch: query,
       gsrnamespace: '6',
-      gsrlimit: '20',
+      gsrlimit: '50',
       prop: 'imageinfo',
       iiprop: 'url|mime|size',
       iiurlwidth: '400',
@@ -679,13 +679,14 @@ async function fetchRealSpotPhotoCandidates({
   fallbackIndex = 0,
   refreshToken = '',
 }) {
-  const cacheKey = JSON.stringify({ query, name, region, era, summary, approachCue, refreshToken });
+  const cacheKey = JSON.stringify({ query, name, region, era, summary, approachCue });
   let baseCandidates = photoSearchCache.get(cacheKey);
+  const excludeSet = new Set(
+    (Array.isArray(excludeUrls) ? excludeUrls : [])
+      .map((u) => normalizePhotoUrl(u)).filter(Boolean)
+  );
 
   if (!Array.isArray(baseCandidates) || baseCandidates.length === 0) {
-    const excludeSet = new Set(
-      (Array.isArray(excludeUrls) ? excludeUrls : []).map((u) => String(u || '').trim()).filter(Boolean)
-    );
     const cleanName = String(name || '').trim();
     const cleanRegion = String(region || '').trim();
     const cleanQuery = String(query || '').trim();
@@ -706,19 +707,19 @@ async function fetchRealSpotPhotoCandidates({
         if (!item?.url || seenUrls.has(item.url)) continue;
         seenUrls.add(item.url);
         collected.push(item);
-        if (collected.length >= 18) return true;
+        if (collected.length >= 40) return true;
       }
       return false;
     };
 
     // 검색어를 하나씩 순차 조회하면 위키미디어 폴백만 최대 7회 x 수 초가 걸려
     // 전체 타임아웃(15초)을 넘겼다. 병렬로 조회하고 검색어 순서대로 병합한다.
-    const naverLists = await Promise.all(queries.map((q) => fetchNaverImageCandidates(q, excludeSet)));
+    const naverLists = await Promise.all(queries.map((q) => fetchNaverImageCandidates(q, new Set())));
     for (const list of naverLists) {
       if (pushUnique(list)) break;
     }
 
-    if (collected.length < 18) {
+    if (collected.length < 40) {
       const fallbackQueries = [
         ...queries,
         cleanName ? `${cleanName} Busan` : '',
@@ -727,7 +728,7 @@ async function fetchRealSpotPhotoCandidates({
         .map((q) => q.trim())
         .filter((q, idx, arr) => q && arr.indexOf(q) === idx);
       const wikiLists = await Promise.all(
-        fallbackQueries.map((q) => fetchWikimediaFallbackCandidates(q, excludeSet))
+        fallbackQueries.map((q) => fetchWikimediaFallbackCandidates(q, new Set()))
       );
       for (const list of wikiLists) {
         if (pushUnique(list)) break;
@@ -748,25 +749,24 @@ async function fetchRealSpotPhotoCandidates({
       })
       .sort((a, b) => b.score - a.score)
       .map(({ item }) => item);
-    // 깨진 후보를 걸러낸 뒤 상위 10장만 남긴다 (검증 실패분은 다음 순위로 채움).
-    // 10장이 채워지면 나머지 검증은 생략해 검색 지연을 줄인다.
-    const validated = [];
-    for (let i = 0; i < ranked.length && validated.length < 10; i += 8) {
-      validated.push(...await validatePhotoCandidates(ranked.slice(i, i + 8)));
-    }
-    baseCandidates = validated.slice(0, 10);
+    baseCandidates = ranked;
     if (baseCandidates.length > 0) photoSearchCache.set(cacheKey, baseCandidates);
   }
 
-  const excludeSet = new Set(
-    (Array.isArray(excludeUrls) ? excludeUrls : []).map((u) => String(u || '').trim()).filter(Boolean)
+  // 추가 검색에서는 이전에 보여준 이미지를 모두 제외하고, 남은 후보만 검증해 보여준다.
+  const unseen = baseCandidates.filter(
+    (c) => !excludeSet.has(normalizePhotoUrl(c.url)) && !excludeSet.has(normalizePhotoUrl(c.thumbUrl))
   );
-  const filtered = baseCandidates.filter((c) => !excludeSet.has(c.url));
-  const candidates = filtered.length > 0 ? filtered : baseCandidates;
+  const validated = [];
+  for (let i = 0; i < unseen.length && validated.length < 10; i += 8) {
+    validated.push(...await validatePhotoCandidates(unseen.slice(i, i + 8)));
+  }
+  const candidates = validated.slice(0, 10);
   const picked = candidates[fallbackIndex % candidates.length] || candidates[0];
   return {
     imageUrl: picked?.url || getDefaultSpotPhoto(fallbackIndex, name || query),
     candidates,
+    exhausted: candidates.length === 0,
     naverConfigured: Boolean(naverImageClientId && naverImageClientSecret),
     naverError: lastNaverImageError,
   };
@@ -1083,7 +1083,77 @@ async function synthesizeMp3({ text, voiceName, speakingRate = 1.0, pitch = 0.0 
   if (!response?.audioContent) {
     throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
   }
+  await recordTtsUsage(voiceName.trim(), text.trim().length);
   return Buffer.from(response.audioContent);
+}
+
+// TTS 월 무료 한도 사용량 추적. GCP가 실시간 사용량을 API로 주지 않아,
+// 스튜디오에서 합성한 글자 수를 모델 그룹별로 누적해 Supabase 스토리지에 보관한다.
+const TTS_QUOTA_GROUPS = [
+  { key: 'Standard·WaveNet', families: ['Standard', 'WaveNet'], quota: 4000000 },
+  { key: 'Neural2', families: ['Neural2'], quota: 1000000 },
+  { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000 },
+  { key: 'Studio', families: ['Studio'], quota: 1000000 },
+];
+const TTS_USAGE_PATH = 'studio/tts-usage.json';
+
+function ttsQuotaGroupOf(voiceName) {
+  const family = voiceFamilyOf(voiceName);
+  return TTS_QUOTA_GROUPS.find((g) => g.families.includes(family)) || TTS_QUOTA_GROUPS[1];
+}
+
+function currentUsageMonth() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit',
+  }).format(new Date());
+}
+
+async function readTtsUsage() {
+  try {
+    const { data, error } = await getSupabase().storage.from(STORAGE_BUCKET).download(TTS_USAGE_PATH);
+    if (error || !data) return { months: {} };
+    return JSON.parse(await data.text());
+  } catch {
+    return { months: {} };
+  }
+}
+
+async function recordTtsUsage(voiceName, chars) {
+  try {
+    const usage = await readTtsUsage();
+    const month = currentUsageMonth();
+    const group = ttsQuotaGroupOf(voiceName).key;
+    usage.months = usage.months || {};
+    usage.months[month] = usage.months[month] || {};
+    usage.months[month][group] = (usage.months[month][group] || 0) + chars;
+    await getSupabase().storage.from(STORAGE_BUCKET).upload(
+      TTS_USAGE_PATH,
+      Buffer.from(JSON.stringify(usage), 'utf8'),
+      { contentType: 'application/json', upsert: true }
+    );
+  } catch (err) {
+    console.warn('[TTS 사용량 기록 실패]', err?.message || err);
+  }
+}
+
+async function getTtsUsageSummary() {
+  const usage = await readTtsUsage();
+  const month = currentUsageMonth();
+  const monthUsage = usage.months?.[month] || {};
+  return {
+    month,
+    groups: TTS_QUOTA_GROUPS.map((g) => {
+      const used = monthUsage[g.key] || 0;
+      return {
+        key: g.key,
+        families: g.families,
+        usedChars: used,
+        quotaChars: g.quota,
+        percent: Math.min(100, Math.round((used / g.quota) * 1000) / 10),
+      };
+    }),
+    note: '스튜디오에서 합성한 글자 수 기준 누적입니다. GCP 콘솔 실제 청구 사용량과 다를 수 있습니다.',
+  };
 }
 
 // 7. Supabase 코스 조회·저장·삭제 공통 함수
@@ -1919,8 +1989,7 @@ const HTML_UI = `<!doctype html>
             <div>
               <label for="voiceModelFilter">보이스 모델 구분</label>
               <select id="voiceModelFilter">
-                <option value="all" selected>전체 모델</option>
-                <option value="Neural2">Neural2 (고품질 신경망)</option>
+                <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
                 <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
                 <option value="WaveNet">WaveNet (자연형)</option>
                 <option value="Standard">Standard (기본형)</option>
@@ -2003,6 +2072,8 @@ const HTML_UI = `<!doctype html>
         <button id="selectAllBtn" class="secondary" type="button">전체 선택/해제</button>
         <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 보이스 동기화</button>
         <button id="uploadBtn" type="button">선택 항목 TTS 생성 및 Supabase 업로드</button>
+        <button id="batchUploadBtn" class="emerald" type="button">⚡ TTS 일괄 생성 (전 페르소나·전 지점)</button>
+        <span id="ttsUsageBadge" class="badge">한도 사용율 확인 중...</span>
       </div>
     </div>
 
@@ -3775,8 +3846,15 @@ createSearchCoverBtn.addEventListener('click', async () => {
       name: createState.title,
       region: createState.region,
       summary: createState.subtitle,
+      excludeUrls: createState.shownCoverUrls || [],
     });
     createState.coverCandidates = found.candidates || [];
+    createState.shownCoverUrls = [...new Set([
+      ...(createState.shownCoverUrls || []),
+      ...createState.coverCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
+    ])];
+    createSearchCoverBtn.textContent = '🌐 추가 검색 (새 사진만)';
+    if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
     if (!createState.coverImageUrl || createState.coverImageUrl === DEFAULT_COURSE_COVER) {
       createState.coverImageUrl = found.imageUrl;
       createCoverImageInput.value = found.imageUrl;
@@ -4102,10 +4180,15 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         era: sp.era || '',
         summary: sp.summary || '',
         approachCue: sp.approachCue || '',
-        excludeUrls: (sp.photoCandidates || []).map((candidate) => candidate.url).filter(Boolean),
-        refreshToken: displayMode === 'manage' ? String(searchAttempt) : '',
+        excludeUrls: sp.shownPhotoUrls || [],
       });
       sp.photoCandidates = found.candidates || [];
+      sp.shownPhotoUrls = [...new Set([
+        ...(sp.shownPhotoUrls || []),
+        ...sp.photoCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
+      ])];
+      searchBtn.textContent = '🌐 추가 검색 (새 사진만)';
+      if (found.exhausted) appendLog('[썸네일 검색] 더 이상 새로운 후보 사진이 없습니다.');
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
       renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found);
       appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
@@ -4343,8 +4426,15 @@ editSearchCoverBtn.addEventListener('click', async () => {
       name: titleVal,
       region: regionVal,
       summary: editCourseSubtitleInput.value.trim(),
+      excludeUrls: editingBundle.course.shownCoverUrls || [],
     });
     editingBundle.course.coverCandidates = found.candidates || [];
+    editingBundle.course.shownCoverUrls = [...new Set([
+      ...(editingBundle.course.shownCoverUrls || []),
+      ...editingBundle.course.coverCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
+    ])];
+    editSearchCoverBtn.textContent = '🌐 추가 검색 (새 사진만)';
+    if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
     renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editCourseCoverInput.value.trim(), (url) => {
       editingBundle.course.coverImageUrl = url;
       editCourseCoverInput.value = url;
@@ -4522,8 +4612,13 @@ function renderVoiceDetail() {
   traitLine.textContent = v.trait + ' — ' + v.detail;
   voiceDetailBox.appendChild(traitLine);
   const dl = document.createElement('dl');
+  const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
   const rows = [
     ['추천 용도', v.recommended],
+    ['현재 한도 사용율', usageGroup
+      ? usageGroup.usedChars.toLocaleString() + '자 / ' + usageGroup.quotaChars.toLocaleString()
+        + '자 (' + usageGroup.percent + '%, ' + window.__ttsUsage.month + ' 스튜디오 누적)'
+      : '확인 중...'],
     ['무료 한도', v.freeQuota],
     ['유료 단가', v.paidRate],
     ['조절', v.controls],
@@ -4548,13 +4643,12 @@ function populateVoiceSelect(preferredName, forcePreferred) {
       && voiceGenderFilter.value !== preferredVoice.gender) {
     voiceGenderFilter.value = 'all';
   }
-  if (forcePreferred && preferredVoice && voiceModelFilter
-      && voiceModelFilter.value !== 'all'
-      && voiceModelFilter.value !== preferredVoice.family) {
-    voiceModelFilter.value = 'all';
+  if (forcePreferred && preferredVoice && voiceModelFilter) {
+    // 보이스 목록에는 선택한 구분 모델만 표시한다.
+    voiceModelFilter.value = preferredVoice.family;
   }
   const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
-  const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'all';
+  const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
   const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', '기타'];
   const billingLabel = billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)';
   voiceSelect.innerHTML = '';
@@ -4562,7 +4656,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   for (const gender of ['여성', '남성', '성별 정보 없음']) {
     if (genderFilter !== 'all' && genderFilter !== gender) continue;
     for (const family of familyOrder) {
-      if (modelFilter !== 'all' && modelFilter !== family) continue;
+      if (modelFilter !== family) continue;
       const list = allVoices
         .filter((v) => v.gender === gender && v.family === family)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -5006,6 +5100,60 @@ document.getElementById('selectAllBtn').addEventListener('click', () => {
   boxes.forEach((b) => (b.checked = !allChecked));
 });
 
+const PERSONA_DEFAULT_VOICES = {
+  story: 'ko-KR-Neural2-B',
+  kids: 'ko-KR-Neural2-A',
+  architecture: 'ko-KR-Neural2-C',
+  travelogue: 'ko-KR-Neural2-C',
+};
+
+async function generateTtsForPersona(persona, voiceName, pointIds) {
+  const data = await postJson('api/generate', {
+    courseId: activeCourseBundle.course.id,
+    persona,
+    voiceName,
+    speakingRate: rateInput.value,
+    overwrite: overwriteCheck.checked,
+    pointIds,
+  });
+  (data.logs || []).forEach(appendLog);
+  return data;
+}
+
+document.getElementById('batchUploadBtn').addEventListener('click', async () => {
+  if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
+  const batchBtn = document.getElementById('batchUploadBtn');
+  const pointIds = [activeCourseBundle.intro.id, ...activeCourseBundle.stops.map((sp) => sp.id)];
+  if (scenarioDirty) {
+    appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
+    await saveScenariosToDb();
+  }
+  batchBtn.disabled = true;
+  uploadBtn.disabled = true;
+  logEl.textContent = 'TTS 일괄 생성을 시작합니다...';
+  try {
+    // 선택한 모델 구분 안에서 페르소나 기본 보이스를 쓰고, 없으면 현재 선택 보이스를 쓴다.
+    const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
+    for (const persona of ALL_PERSONAS) {
+      const defaultVoice = PERSONA_DEFAULT_VOICES[persona];
+      const voiceName = allVoices.some((v) => v.name === defaultVoice && v.family === modelFilter)
+        ? defaultVoice
+        : voiceSelect.value;
+      appendLog('[TTS 일괄 생성] ' + (PERSONA_LABELS[persona] || persona)
+        + ' 인트로·해설·이동 멘트 (' + voiceName + ')');
+      await generateTtsForPersona(persona, voiceName, pointIds);
+    }
+    appendLog('[TTS 일괄 생성 완료] 전 페르소나·전 지점 생성이 끝났습니다.');
+    await loadCourses(activeCourseBundle.course.id);
+  } catch (e) {
+    appendLog('! TTS 일괄 생성 실패: ' + e.message);
+  } finally {
+    batchBtn.disabled = false;
+    uploadBtn.disabled = false;
+    refreshTtsUsage();
+  }
+});
+
 uploadBtn.addEventListener('click', async () => {
   if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
   const voiceName = voiceSelect.value;
@@ -5035,8 +5183,28 @@ uploadBtn.addEventListener('click', async () => {
     appendLog('! 업로드 실패: ' + e.message);
   } finally {
     uploadBtn.disabled = false;
+    refreshTtsUsage();
   }
 });
+
+async function refreshTtsUsage() {
+  try {
+    const res = await fetch('api/tts-usage');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '사용량 조회 실패');
+    window.__ttsUsage = data;
+    const badge = document.getElementById('ttsUsageBadge');
+    if (badge) {
+      badge.textContent = '한도 사용율 ' + data.month + ' · '
+        + data.groups.map((g) => g.key + ' ' + g.percent + '%').join(' · ');
+      badge.title = data.note || '';
+    }
+    renderVoiceDetail();
+  } catch (e) {
+    const badge = document.getElementById('ttsUsageBadge');
+    if (badge) badge.textContent = '한도 사용율 확인 실패';
+  }
+}
 
 async function loadInitialVoices() {
   try {
@@ -5096,6 +5264,7 @@ applyCreateStateToInputs();
 logEl.textContent = '화면 스크립트 연결됨. 데이터 불러오는 중...';
 loadInitialVoices();
 loadCourses();
+refreshTtsUsage();
 `;
 
 // 10. HTTP 서버 라우팅 (로컬 직접 실행 + Vercel 서버 함수 공용 핸들러)
@@ -5190,6 +5359,10 @@ export async function handleStudioRequest(req, res) {
         map.set(v.name, describeVoice(v.name, v.ssmlGender));
       }
       return sendJson(res, 200, { voices: [...map.values()] });
+    }
+
+    if (req.method === 'GET' && urlPath === '/api/tts-usage') {
+      return sendJson(res, 200, await getTtsUsageSummary());
     }
 
     if (req.method === 'GET' && urlPath === '/api/courses') {
