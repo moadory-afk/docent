@@ -53,8 +53,9 @@ const supabaseUrl = (env.EXPO_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || '').tri
 const secretKey = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const geminiApiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.EXPO_PUBLIC_GEMINI_API_KEY || '').trim();
 const naverMapClientId = (env.EXPO_PUBLIC_NAVER_MAP_CLIENT_ID || '').trim();
-const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || '').trim();
-const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || '').trim();
+const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || env.NAVER_CLIENT_ID || env.NAVER_SEARCH_CLIENT_ID || '').trim();
+const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || env.NAVER_CLIENT_SECRET || env.NAVER_SEARCH_CLIENT_SECRET || '').trim();
+let lastNaverImageError = '';
 const studioPassword = (env.STUDIO_PASSWORD || '').trim();
 const googleCredentialsJson = (env.GOOGLE_CREDENTIALS_JSON || '').trim();
 
@@ -521,7 +522,7 @@ async function fetchNaverImageCandidates(query, excludeSet) {
   for (const ep of endpoints) {
     try {
       const res = await fetchWithTimeout(ep.url, { headers: ep.headers }, 4000);
-      if (!res.ok) continue;
+      if (!res.ok) { lastNaverImageError = 'HTTP ' + res.status; continue; }
       const data = await res.json();
       const items = Array.isArray(data.items) ? data.items : [];
       const results = [];
@@ -545,8 +546,9 @@ async function fetchNaverImageCandidates(query, excludeSet) {
           source: 'Naver',
         });
       }
-      if (results.length > 0) return results;
-    } catch {
+      if (results.length > 0) { lastNaverImageError = ''; return results; }
+      lastNaverImageError = '검색 결과 없음';
+    } catch (err) { lastNaverImageError = err?.name === 'AbortError' ? '응답 시간 초과' : String(err?.message || err);
       // 다음 엔드포인트 시도
     }
   }
@@ -700,11 +702,13 @@ async function fetchRealSpotPhotoCandidates({
   return {
     imageUrl: picked?.url || getDefaultSpotPhoto(fallbackIndex, name || query),
     candidates,
+    naverConfigured: Boolean(naverImageClientId && naverImageClientSecret),
+    naverError: lastNaverImageError,
   };
 }
 
 // 5. Gemini 호출 공통 헬퍼
-async function callGeminiJson({ model, systemInstruction, prompt, responseSchema, temperature = 0.7, timeoutMs = 40000 }) {
+async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSchema, temperature = 0.7, timeoutMs = 40000 }) {
   if (!geminiApiKey) {
     throw new Error('.env.local에 GEMINI_API_KEY가 설정되어 있지 않습니다.');
   }
@@ -724,8 +728,11 @@ async function callGeminiJson({ model, systemInstruction, prompt, responseSchema
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature,
-            maxOutputTokens: 4096,
+            // gemini-3.6-flash는 기본 사고 수준(medium)+낮은 temperature에서
+            // 사고 토큰이 출력 한도를 소진하거나 반복에 빠져 빈 응답이 잦다.
+            temperature: chosenModel === 'gemini-3.6-flash' ? 1 : temperature,
+            maxOutputTokens: 8192,
+            thinkingConfig: { thinkingLevel: 'low' },
             responseMimeType: 'application/json',
             responseSchema,
           },
@@ -745,15 +752,32 @@ async function callGeminiJson({ model, systemInstruction, prompt, responseSchema
     throw new Error(`Gemini API 오류 (${chosenModel}): ${data?.error?.message || `HTTP ${res.status}`}`);
   }
 
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const rawText = (data?.candidates?.[0]?.content?.parts || [])
+    .filter((part) => !part.thought)
+    .map((part) => part.text || '')
+    .join('');
   if (!rawText) {
-    throw new Error('Gemini 응답에서 데이터를 받지 못했습니다.');
+    const finish = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || '';
+    throw new Error('Gemini 응답에서 데이터를 받지 못했습니다.' + (finish ? ' (' + finish + ')' : ''));
   }
 
   try {
     return JSON.parse(rawText);
   } catch {
     return JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+  }
+}
+
+async function callGeminiJson(args) {
+  try {
+    return await callGeminiJsonOnce(args);
+  } catch (err) {
+    // 선택 모델(특히 3.6)이 시간 초과·빈 응답·쿼터로 실패하면 lite로 한 번 재시도
+    if (args.model && args.model !== 'gemini-3.5-flash-lite' && !/GEMINI_API_KEY/.test(String(err?.message || ''))) {
+      console.warn('[Gemini] ' + args.model + ' 실패, gemini-3.5-flash-lite로 재시도:', err?.message);
+      return callGeminiJsonOnce({ ...args, model: 'gemini-3.5-flash-lite' });
+    }
+    throw err;
   }
 }
 
@@ -1480,8 +1504,10 @@ const HTML_UI = `<!doctype html>
     .wizard-progress { flex:1; max-width:180px; height:7px; border-radius:999px; background:#e2e8f0; overflow:hidden; }
     .wizard-progress span { display:block; height:100%; width:20%; border-radius:999px; background:#10b981; transition:width .2s ease; }
     .wizard-steps { display:flex; gap:6px; overflow-x:auto; padding-bottom:12px; margin-bottom:14px; border-bottom:1px solid #e2e8f0; }
-    .wizard-label { flex:1; min-width:78px; text-align:center; padding:7px 5px; border-radius:8px; background:#f1f5f9; color:#64748b; font-size:0.72rem; font-weight:700; }
+    .wizard-label { flex:1; cursor:pointer; border:0; font-family:inherit; min-width:78px; text-align:center; padding:7px 5px; border-radius:8px; background:#f1f5f9; color:#64748b; font-size:0.72rem; font-weight:700; }
     .wizard-label.active { background:#dcfce7; color:#166534; }
+    .wizard-label:hover { background:#e2e8f0; }
+    .wizard-label.active:hover { background:#bbf7d0; }
     .wizard-step { animation: wizardFade .18s ease-out; }
     .wizard-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; }
     .wizard-nav button { min-width:120px; }
@@ -1522,11 +1548,11 @@ const HTML_UI = `<!doctype html>
         <div class="wizard-progress"><span id="createWizardProgress"></span></div>
       </div>
       <div class="wizard-steps">
-        <span data-wizard-label="1" class="wizard-label active">1 기획</span>
-        <span data-wizard-label="2" class="wizard-label">2 기본정보</span>
-        <span data-wizard-label="3" class="wizard-label">3 지도·경로</span>
-        <span data-wizard-label="4" class="wizard-label">4 스팟</span>
-        <span data-wizard-label="5" class="wizard-label">5 검토·저장</span>
+        <button type="button" data-wizard-label="1" class="wizard-label active" title="클릭해 이 단계로 이동">1 기획</button>
+        <button type="button" data-wizard-label="2" class="wizard-label" title="클릭해 이 단계로 이동">2 기본정보</button>
+        <button type="button" data-wizard-label="3" class="wizard-label" title="클릭해 이 단계로 이동">3 지도·경로</button>
+        <button type="button" data-wizard-label="4" class="wizard-label" title="클릭해 이 단계로 이동">4 스팟</button>
+        <button type="button" data-wizard-label="5" class="wizard-label" title="클릭해 이 단계로 이동">5 검토·저장</button>
       </div>
       <div class="wizard-step" data-create-step="1">
       <div class="concept-box">
@@ -2284,6 +2310,9 @@ function setCreateWizardStep(step) {
   createWizardNextBtn.textContent = createWizardStep === 5 ? '완료' : '다음 단계 →';
   if (createWizardStep === 3) refreshCreateMap(false, true);
 }
+document.querySelectorAll('[data-wizard-label]').forEach((el) => {
+  el.addEventListener('click', () => setCreateWizardStep(Number(el.dataset.wizardLabel)));
+});
 createWizardPrevBtn.addEventListener('click', () => setCreateWizardStep(createWizardStep - 1));
 createWizardNextBtn.addEventListener('click', () => {
   if (createWizardStep < 5) setCreateWizardStep(createWizardStep + 1);
@@ -2959,7 +2988,7 @@ function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeC
   });
 }
 
-function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl) {
+function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta) {
   if (!Array.isArray(candidates) || candidates.length === 0) {
     containerEl.classList.add('hidden');
     containerEl.innerHTML = '';
@@ -2971,7 +3000,10 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
   const head = document.createElement('div');
   head.className = 'photo-picker-header';
   const titleEl = document.createElement('span');
-  titleEl.textContent = '검색된 사진 ' + candidates.length + '장 중 선택하세요:';
+  const naverCount = candidates.filter((c) => c.source === 'Naver').length;
+  titleEl.textContent = '검색된 사진 ' + candidates.length + '장 (네이버 ' + naverCount + '장) 중 선택하세요:'
+    + (meta && !meta.naverConfigured ? ' — 네이버 이미지 키(NAVER_IMAGE_CLIENT_ID/SECRET) 미설정이라 Wikimedia로 검색했습니다.' : '')
+    + (meta && meta.naverConfigured && naverCount === 0 && meta.naverError ? ' — 네이버 검색 실패(' + meta.naverError + ')로 Wikimedia 결과를 표시합니다.' : '');
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'secondary';
@@ -3003,7 +3035,7 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
     card.append(img, cap);
     card.addEventListener('click', () => {
       onSelectUrl(cand.url);
-      renderCandidatePicker(containerEl, candidates, cand.url, onSelectUrl);
+      renderCandidatePicker(containerEl, candidates, cand.url, onSelectUrl, meta);
     });
     grid.appendChild(card);
   });
@@ -3646,7 +3678,7 @@ createSearchCoverBtn.addEventListener('click', async () => {
       createState.coverImageUrl = url;
       createCoverImageInput.value = url;
       updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
-    });
+    }, found);
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
@@ -3967,7 +3999,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       });
       sp.photoCandidates = found.candidates || [];
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
-      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
+      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found);
       appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
     } catch (err) {
       appendLog('! 스팟 사진 조회 오류: ' + err.message);
@@ -4208,7 +4240,7 @@ editSearchCoverBtn.addEventListener('click', async () => {
     renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editCourseCoverInput.value.trim(), (url) => {
       editingBundle.course.coverImageUrl = url;
       editCourseCoverInput.value = url;
-    });
+    }, found);
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
