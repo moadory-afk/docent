@@ -94,51 +94,167 @@ function getTtsClient() {
 }
 
 // 2. 보이스 및 모델 상수
-const GROUP_FREE_4M = '무료 · 월 400만자 (Standard / WaveNet)';
-const GROUP_FREE_1M_NEURAL2 = '무료 · 월 100만자 (Neural2)';
-const GROUP_FREE_1M_CHIRP3 = '무료 · 월 100만자 (Chirp 3: HD)';
+// 한국어(ko-KR) 보이스는 모두 월 무료 한도가 있고, 한도를 넘긴 분량부터
+// 패밀리별 유료 단가가 적용된다. 화면에서는 무료(한도 내)/유료(한도 초과 단가)를
+// 먼저 나누고, 그 안에서 여성/남성으로 구분해 보여준다.
+const VOICE_FAMILY_INFO = {
+  Standard: {
+    quality: '기본형',
+    freeQuota: '월 400만자 무료 (Standard·WaveNet 합산)',
+    paidRate: '한도 초과 시 $4 / 100만자',
+    trait: '또렷하지만 기계적인 기본 음성',
+    detail: '발음은 분명하지만 억양이 단조로워 긴 해설에서는 합성음이 티가 납니다.',
+    recommended: '대량 생성·테스트·짧은 안내',
+    controls: '속도·피치·SSML 조절 가능',
+  },
+  WaveNet: {
+    quality: '자연형',
+    freeQuota: '월 400만자 무료 (Standard·WaveNet 합산)',
+    paidRate: '한도 초과 시 $4 / 100만자',
+    trait: 'Standard보다 자연스러운 억양과 리듬',
+    detail: '같은 무료 한도·단가에서 Standard보다 사람다운 억양이라 가성비가 좋습니다.',
+    recommended: '무료 한도를 넉넉히 쓰는 해설',
+    controls: '속도·피치·SSML 조절 가능',
+  },
+  Neural2: {
+    quality: '고품질 신경망',
+    freeQuota: '월 100만자 무료',
+    paidRate: '한도 초과 시 $16 / 100만자',
+    trait: '안정적인 발음과 호흡의 고품질 음성',
+    detail: '긴 문장에서도 호흡과 억양이 안정적이라 도슨트 해설 기본값으로 쓰기 좋습니다.',
+    recommended: '도슨트 기본 해설',
+    controls: '속도·피치·SSML 조절 가능',
+  },
+  'Chirp 3: HD': {
+    quality: '최신 생성형 HD',
+    freeQuota: '월 100만자 무료',
+    paidRate: '한도 초과 시 $30 / 100만자',
+    trait: '가장 자연스럽고 감정 표현이 풍부한 음성',
+    detail: '화자마다 개성이 뚜렷해 이야기 톤을 살리기 좋지만, 속도·피치 조절은 제한적입니다.',
+    recommended: '감정·현장감을 살리는 이야기 해설',
+    controls: '속도·피치 조절 제한적',
+  },
+  Studio: {
+    quality: '프리미엄 내레이션',
+    freeQuota: '월 100만자 무료',
+    paidRate: '한도 초과 시 $160 / 100만자',
+    trait: '장문 내레이션용 프리미엄 음성',
+    detail: '긴 낭독에 맞춘 고가 음성입니다.',
+    recommended: '장문 내레이션',
+    controls: '속도·피치·SSML 조절 가능',
+  },
+};
 
-const FREE_4M_VOICES = [
-  'ko-KR-Standard-A', 'ko-KR-Standard-B', 'ko-KR-Standard-C', 'ko-KR-Standard-D',
-  'ko-KR-Wavenet-A', 'ko-KR-Wavenet-B', 'ko-KR-Wavenet-C', 'ko-KR-Wavenet-D',
-].map((name) => ({
-  name,
-  label: `${name} (${name.includes('Standard') ? 'Standard' : 'WaveNet'} · 월 400만자 무료)`,
-  group: GROUP_FREE_4M,
-}));
+// Chirp 3: HD 화자별 성별·특성 (Google 공식 보이스 설명 기준)
+const CHIRP3_VOICE_INFO = {
+  Achernar: ['여성', '부드러운'],
+  Achird: ['남성', '친근한'],
+  Algenib: ['남성', '허스키하고 거친'],
+  Algieba: ['남성', '매끄러운'],
+  Alnilam: ['남성', '단호한'],
+  Aoede: ['여성', '가볍고 산뜻한'],
+  Autonoe: ['여성', '밝은'],
+  Callirrhoe: ['여성', '편안한'],
+  Charon: ['남성', '차분한 안내형'],
+  Despina: ['여성', '매끄러운'],
+  Enceladus: ['남성', '숨결이 느껴지는'],
+  Erinome: ['여성', '맑고 또렷한'],
+  Fenrir: ['남성', '활기차고 들뜬'],
+  Gacrux: ['여성', '성숙한'],
+  Iapetus: ['남성', '맑고 또렷한'],
+  Kore: ['여성', '단호한'],
+  Laomedeia: ['여성', '경쾌한'],
+  Leda: ['여성', '젊고 생기 있는'],
+  Orus: ['남성', '단호한'],
+  Puck: ['남성', '경쾌한'],
+  Pulcherrima: ['여성', '선명하고 적극적인'],
+  Rasalgethi: ['남성', '차분한 안내형'],
+  Sadachbia: ['남성', '생동감 있는'],
+  Sadaltager: ['남성', '지적이고 박식한'],
+  Schedar: ['남성', '고르고 안정적인'],
+  Sulafat: ['여성', '따뜻한'],
+  Umbriel: ['남성', '편안한'],
+  Vindemiatrix: ['여성', '온화하고 부드러운'],
+  Zephyr: ['여성', '밝은'],
+  Zubenelgenubi: ['남성', '캐주얼한'],
+};
 
-const FREE_1M_NEURAL2_VOICES = ['ko-KR-Neural2-A', 'ko-KR-Neural2-B', 'ko-KR-Neural2-C'].map((name) => ({
-  name,
-  label: `${name} (Neural2 · 월 100만자 무료)`,
-  group: GROUP_FREE_1M_NEURAL2,
-}));
+// 이 앱에서 페르소나 기본값으로 쓰는 보이스 표시
+const VOICE_PERSONA_DEFAULTS = {
+  'ko-KR-Neural2-A': 'KIDS 기본값',
+  'ko-KR-Neural2-B': '이야기 기본값',
+  'ko-KR-Neural2-C': '심층·답사기 기본값',
+};
 
-const CHIRP3_SPEAKERS = [
-  'Achernar', 'Achird', 'Algenib', 'Algieba', 'Alnilam', 'Aoede', 'Autonoe',
-  'Callirrhoe', 'Charon', 'Despina', 'Enceladus', 'Erinome', 'Fenrir', 'Gacrux',
-  'Iapetus', 'Kore', 'Laomedeia', 'Leda', 'Orus', 'Puck', 'Pulcherrima',
-  'Rasalgethi', 'Sadachbia', 'Sadaltager', 'Schedar', 'Sulafat', 'Umbriel',
-  'Vindemiatrix', 'Zephyr', 'Zubenelgenubi',
-];
-
-const FREE_1M_CHIRP3_VOICES = CHIRP3_SPEAKERS.map((화자) => ({
-  name: `ko-KR-Chirp3-HD-${화자}`,
-  label: `ko-KR-Chirp3-HD-${화자} (Chirp 3: HD · 월 100만자 무료)`,
-  group: GROUP_FREE_1M_CHIRP3,
-}));
-
-function classifyFreeVoiceGroup(voiceName) {
-  if (voiceName.startsWith('ko-KR-Standard-') || voiceName.startsWith('ko-KR-Wavenet-')) return GROUP_FREE_4M;
-  if (voiceName.startsWith('ko-KR-Neural2-')) return GROUP_FREE_1M_NEURAL2;
-  if (voiceName.startsWith('ko-KR-Chirp3-HD-')) return GROUP_FREE_1M_CHIRP3;
-  return null;
+function voiceFamilyOf(voiceName) {
+  if (voiceName.includes('-Chirp3-HD-')) return 'Chirp 3: HD';
+  if (voiceName.includes('-Neural2-')) return 'Neural2';
+  if (voiceName.includes('-Wavenet-')) return 'WaveNet';
+  if (voiceName.includes('-Standard-')) return 'Standard';
+  if (voiceName.includes('-Studio-')) return 'Studio';
+  return '기타';
 }
 
-const PRESET_VOICES = [
-  ...FREE_4M_VOICES,
-  ...FREE_1M_NEURAL2_VOICES,
-  ...FREE_1M_CHIRP3_VOICES,
+function legacyVoiceGender(voiceName) {
+  // Standard/WaveNet: A·B 여성, C·D 남성 / Neural2: A·B 여성, C 남성
+  const suffix = voiceName.split('-').pop();
+  if (suffix === 'A' || suffix === 'B') return '여성';
+  if (suffix === 'C' || suffix === 'D') return '남성';
+  return '성별 정보 없음';
+}
+
+function describeVoice(voiceName, ssmlGender) {
+  const family = voiceFamilyOf(voiceName);
+  const info = VOICE_FAMILY_INFO[family] || {
+    quality: family,
+    freeQuota: '무료 한도 확인 필요',
+    paidRate: '유료 단가 확인 필요',
+    trait: '특성 정보 없음',
+    detail: '동기화된 보이스입니다. 미리듣기로 확인해 주세요.',
+    recommended: '미리듣기 후 선택',
+    controls: '조절 지원 여부 확인 필요',
+  };
+  let gender = '성별 정보 없음';
+  let trait = info.trait;
+  if (family === 'Chirp 3: HD') {
+    const speaker = voiceName.split('-Chirp3-HD-')[1] || '';
+    const chirpInfo = CHIRP3_VOICE_INFO[speaker];
+    if (chirpInfo) {
+      gender = chirpInfo[0];
+      trait = chirpInfo[1] + ' 음성';
+    }
+  } else {
+    gender = legacyVoiceGender(voiceName);
+  }
+  if (ssmlGender === 'FEMALE') gender = '여성';
+  if (ssmlGender === 'MALE') gender = '남성';
+  const personaDefault = VOICE_PERSONA_DEFAULTS[voiceName] || '';
+  return {
+    name: voiceName,
+    shortName: voiceName.replace(/^ko-KR-/, ''),
+    family,
+    gender,
+    trait,
+    detail: info.detail,
+    recommended: info.recommended,
+    quality: info.quality,
+    freeQuota: info.freeQuota,
+    paidRate: info.paidRate,
+    controls: info.controls,
+    personaDefault,
+    label: voiceName + ' (' + gender + ' · ' + trait + ')',
+    group: '무료 · ' + gender,
+  };
+}
+
+const PRESET_VOICE_NAMES = [
+  'ko-KR-Standard-A', 'ko-KR-Standard-B', 'ko-KR-Standard-C', 'ko-KR-Standard-D',
+  'ko-KR-Wavenet-A', 'ko-KR-Wavenet-B', 'ko-KR-Wavenet-C', 'ko-KR-Wavenet-D',
+  'ko-KR-Neural2-A', 'ko-KR-Neural2-B', 'ko-KR-Neural2-C',
+  ...Object.keys(CHIRP3_VOICE_INFO).map((speaker) => 'ko-KR-Chirp3-HD-' + speaker),
 ];
+
+const PRESET_VOICES = PRESET_VOICE_NAMES.map((name) => describeVoice(name));
 
 const FREE_GEMINI_MODELS = new Set([
   'gemini-3.1-flash-lite',
@@ -1221,6 +1337,56 @@ const HTML_UI = `<!doctype html>
     textarea { resize: vertical; line-height: 1.5; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
+    .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .voice-filter-row label { margin-bottom: 3px; font-size: 0.74rem; color: #64748b; }
+    .voice-note { margin-top: 6px; font-size: 0.74rem; line-height: 1.45; color: #64748b; }
+    .voice-detail {
+      margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid #dbeafe; background: #f8fbff; font-size: 0.82rem; line-height: 1.55; color: #334155;
+    }
+    .voice-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .voice-detail-head strong { color: #0f172a; font-size: 0.9rem; }
+    .voice-chip {
+      font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: #e0f2fe; color: #075985;
+    }
+    .voice-chip.paid { background: #fef3c7; color: #92400e; }
+    .voice-chip.gender { background: #ede9fe; color: #5b21b6; }
+    .voice-detail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; }
+    .voice-detail dt { font-weight: 700; color: #64748b; white-space: nowrap; }
+    .voice-detail dd { margin: 0; }
+    .status-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .status-card { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 12px; padding: 12px 14px; }
+    .status-card .num { font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1.15; }
+    .status-card .cap { font-size: 0.78rem; font-weight: 700; color: #64748b; margin-top: 2px; }
+    .status-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+    .status-controls .grow { flex: 1; min-width: 200px; }
+    .status-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; }
+    table.status-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: 0.86rem; }
+    table.status-table th, table.status-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
+    table.status-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
+    tr.status-course-row { cursor: pointer; }
+    tr.status-course-row:hover { background: #f8fbff; }
+    tr.status-spot-row { cursor: pointer; }
+    tr.status-spot-row:hover { background: #fffbeb; }
+    tr.status-spot-row.selected { background: #fef3c7; }
+    .status-course-title { font-weight: 800; color: #0f172a; }
+    .status-sub { font-size: 0.74rem; color: #64748b; margin-top: 1px; }
+    .st-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+    .st-badge { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #64748b; white-space: nowrap; }
+    .st-badge.done { background: #dcfce7; color: #166534; }
+    .st-badge.miss { background: #fee2e2; color: #991b1b; }
+    .st-progress { width: 110px; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .st-progress span { display: block; height: 100%; background: #059669; border-radius: 999px; }
+    .st-progress.low span { background: #d97706; }
+    .status-detail-row td { background: #fcfcfd; padding: 12px; }
+    table.status-spot-table { min-width: 760px; }
+    .status-detail-panel { margin-top: 14px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 12px; padding: 14px; }
+    .status-detail-panel h3 { margin: 0 0 4px; font-size: 1.02rem; color: #0f172a; }
+    .status-persona-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
+    .status-persona-card { border: 1px solid #e2e8f0; background: #ffffff; border-radius: 10px; padding: 10px 12px; font-size: 0.82rem; line-height: 1.5; }
+    .status-persona-card .excerpt { color: #475569; margin-top: 5px; word-break: keep-all; }
+    .status-empty { padding: 22px; text-align: center; color: #64748b; font-size: 0.9rem; }
     .toolbar {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
       margin-top: 14px; padding-top: 12px; border-top: 1px solid #f1f5f9;
@@ -1292,6 +1458,7 @@ const HTML_UI = `<!doctype html>
   <div class="tabs">
     <button id="tabCreateBtn" class="tab-btn active" type="button">코스 만들기</button>
     <button id="tabManageBtn" class="tab-btn" type="button">코스 관리</button>
+    <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
     <button id="tabTtsBtn" class="tab-btn" type="button">해설·TTS</button>
   </div>
 
@@ -1566,6 +1733,37 @@ const HTML_UI = `<!doctype html>
     </div>
   </div>
 
+  <!-- 탭: 코스 현황판 -->
+  <div id="courseStatusView" class="hidden">
+    <div class="card">
+      <div class="section-head-row" style="margin-top:0;">
+        <span class="section-title" style="margin-bottom:0;">코스 현황판</span>
+        <span id="statusNote" class="meta">DB 저장 기준</span>
+      </div>
+      <div id="statusSummary" class="status-summary"></div>
+      <div class="status-controls">
+        <div class="grow">
+          <label for="statusSearchInput">검색 (코스·지역·테마·스팟)</label>
+          <input id="statusSearchInput" type="text" placeholder="예: 부산, 사찰, 스팟 이름" />
+        </div>
+        <div>
+          <label for="statusFilterSelect">상태</label>
+          <select id="statusFilterSelect">
+            <option value="all" selected>전체</option>
+            <option value="incomplete">미완성만</option>
+            <option value="complete">완성만</option>
+          </select>
+        </div>
+        <button id="statusRefreshBtn" class="secondary" type="button">새로고침</button>
+      </div>
+      <div id="statusTableWrap" class="status-table-wrap">
+        <div class="status-empty">코스를 불러오는 중...</div>
+      </div>
+      <div id="statusDetail"></div>
+      <div class="voice-note">코스 행을 누르면 스팟별 현황이 펼쳐지고, 스팟 행을 누르면 페르소나별 시나리오·TTS 세부 항목이 아래에 표시돼요. 시나리오는 본문이 있는 경우, TTS는 음성 파일이 업로드된 경우 완료로 셉니다.</div>
+    </div>
+  </div>
+
   <!-- 탭 3: 시나리오 설정/수정/일괄생성/DB저장 + TTS 설정 및 생성 -->
   <div id="ttsStudioView" class="hidden">
     <div class="card">
@@ -1585,11 +1783,30 @@ const HTML_UI = `<!doctype html>
           </select>
         </div>
         <div>
-          <label for="voiceSelect">무료 한도 한국어 보이스</label>
+          <label for="voiceSelect">한국어 보이스 (무료/유료 · 남녀)</label>
+          <div class="voice-filter-row">
+            <div>
+              <label for="voiceBillingFilter">요금 구분</label>
+              <select id="voiceBillingFilter">
+                <option value="free" selected>무료 · 월 무료 한도 내</option>
+                <option value="paid">유료 · 한도 초과 단가</option>
+              </select>
+            </div>
+            <div>
+              <label for="voiceGenderFilter">성별 구분</label>
+              <select id="voiceGenderFilter">
+                <option value="all" selected>여성 + 남성</option>
+                <option value="여성">여성만</option>
+                <option value="남성">남성만</option>
+              </select>
+            </div>
+          </div>
           <div class="voice-row">
             <select id="voiceSelect"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
             <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
           </div>
+          <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
+          <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
         </div>
         <div>
           <label for="rateInput">말하기 속도 (0.7 ~ 1.3)</label>
@@ -1637,7 +1854,7 @@ const HTML_UI = `<!doctype html>
         <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
         <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
         <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
-        <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 무료 보이스 동기화</button>
+        <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 보이스 동기화</button>
       </div>
 
       <div class="toolbar">
@@ -1670,6 +1887,7 @@ const HTML_UI = `<!doctype html>
       var tabs = [
         ['tabCreateBtn', 'courseCreateView'],
         ['tabManageBtn', 'courseManageView'],
+        ['tabStatusBtn', 'courseStatusView'],
         ['tabTtsBtn', 'ttsStudioView'],
       ];
       tabs.forEach(function (pair) {
@@ -1702,6 +1920,8 @@ let coursesData = [];
 let activeCourseBundle = null;
 let editingBundle = null;
 let scenarioDirty = false;
+let expandedStatusCourses = new Set();
+let selectedStatusPoint = null;
 
 let createClickAddMode = false;
 let manageClickAddMode = false;
@@ -1949,10 +2169,19 @@ let createState = createFreshCreateState();
 const logEl = document.getElementById('log');
 const tabCreateBtn = document.getElementById('tabCreateBtn');
 const tabManageBtn = document.getElementById('tabManageBtn');
+const tabStatusBtn = document.getElementById('tabStatusBtn');
 const tabTtsBtn = document.getElementById('tabTtsBtn');
 const courseCreateView = document.getElementById('courseCreateView');
 const courseManageView = document.getElementById('courseManageView');
+const courseStatusView = document.getElementById('courseStatusView');
 const ttsStudioView = document.getElementById('ttsStudioView');
+const statusSummary = document.getElementById('statusSummary');
+const statusTableWrap = document.getElementById('statusTableWrap');
+const statusDetail = document.getElementById('statusDetail');
+const statusNote = document.getElementById('statusNote');
+const statusSearchInput = document.getElementById('statusSearchInput');
+const statusFilterSelect = document.getElementById('statusFilterSelect');
+const statusRefreshBtn = document.getElementById('statusRefreshBtn');
 
 // 탭 1 DOM
 const conceptInput = document.getElementById('conceptInput');
@@ -2047,6 +2276,9 @@ const manageSpotsList = document.getElementById('manageSpotsList');
 const courseSelect = document.getElementById('courseSelect');
 const personaSelect = document.getElementById('personaSelect');
 const voiceSelect = document.getElementById('voiceSelect');
+const voiceBillingFilter = document.getElementById('voiceBillingFilter');
+const voiceGenderFilter = document.getElementById('voiceGenderFilter');
+const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
 const rateInput = document.getElementById('rateInput');
@@ -2736,9 +2968,11 @@ async function uploadImageFileToServer(file, folderPrefix) {
 function switchMainTab(tab, preferredCourseId = '') {
   tabCreateBtn.classList.toggle('active', tab === 'create');
   tabManageBtn.classList.toggle('active', tab === 'manage');
+  tabStatusBtn.classList.toggle('active', tab === 'status');
   tabTtsBtn.classList.toggle('active', tab === 'tts');
   courseCreateView.classList.toggle('hidden', tab !== 'create');
   courseManageView.classList.toggle('hidden', tab !== 'manage');
+  courseStatusView.classList.toggle('hidden', tab !== 'status');
   ttsStudioView.classList.toggle('hidden', tab !== 'tts');
 
   const targetId = preferredCourseId || activeCourseBundle?.course?.id || editingBundle?.course?.id || courseSelect.value || '';
@@ -2748,6 +2982,9 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (tab === 'manage') {
     populateManageSelect(targetId);
     refreshManageMap(false, true);
+  }
+  if (tab === 'status') {
+    renderStatusDashboard();
   }
   if (tab === 'tts' && targetId && coursesData.some((b) => b.course.id === targetId)) {
     if (courseSelect.value !== targetId) {
@@ -2761,7 +2998,419 @@ function switchMainTab(tab, preferredCourseId = '') {
 
 tabCreateBtn.addEventListener('click', () => switchMainTab('create'));
 tabManageBtn.addEventListener('click', () => switchMainTab('manage'));
+tabStatusBtn.addEventListener('click', () => switchMainTab('status'));
 tabTtsBtn.addEventListener('click', () => switchMainTab('tts'));
+
+// ================= 탭: 코스 현황판 =================
+const STATUS_PERSONAS = [
+  { key: 'story', label: '이야기' },
+  { key: 'kids', label: 'KIDS' },
+  { key: 'architecture', label: '심층' },
+  { key: 'travelogue', label: '답사기' },
+];
+
+function stEl(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function stBadge(text, state) {
+  return stEl('span', 'st-badge' + (state ? ' ' + state : ''), text);
+}
+
+function stPct(done, total) {
+  if (!total) return 100;
+  return Math.round((done / total) * 100);
+}
+
+function stProgress(done, total) {
+  const wrap = stEl('div', 'st-progress' + (stPct(done, total) < 50 ? ' low' : ''));
+  const bar = stEl('span');
+  bar.style.width = stPct(done, total) + '%';
+  wrap.appendChild(bar);
+  return wrap;
+}
+
+function computePointStatus(point, isIntro, idx) {
+  const scripts = point.scripts || {};
+  const audio = point.dbAudioUrls || point.audioUrls || {};
+  const personas = STATUS_PERSONAS.map((persona) => {
+    const sc = scripts[persona.key] || {};
+    const body = String(sc.body || '').trim();
+    return {
+      key: persona.key,
+      label: persona.label,
+      title: String(sc.title || '').trim(),
+      body,
+      chars: body.length,
+      scriptDone: body.length > 0,
+      audioUrl: audio[persona.key] || '',
+      audioDone: Boolean(audio[persona.key]),
+    };
+  });
+  const walk = !isIntro && point.walkingInterlude ? point.walkingInterlude : null;
+  const walkText = walk ? (String(walk.title || '') + ' ' + String(walk.body || '')).trim() : '';
+  const imageUrl = point.imageUrl || '';
+  const lat = Number(point.coords?.latitude);
+  const lng = Number(point.coords?.longitude);
+  return {
+    point,
+    isIntro,
+    idx,
+    id: point.id,
+    name: point.name || point.id || '(이름 없음)',
+    personas,
+    scriptDoneCount: personas.filter((x) => x.scriptDone).length,
+    audioDoneCount: personas.filter((x) => x.audioDone).length,
+    walkNeeded: walkText.length > 0,
+    walkTitle: walk ? String(walk.title || '').trim() : '',
+    walkBody: walk ? String(walk.body || '').trim() : '',
+    walkAudioUrl: audio.walk || '',
+    walkAudioDone: Boolean(audio.walk),
+    hasPhoto: Boolean(imageUrl) && !imageUrl.startsWith('data:image/svg'),
+    hasCoords: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0,
+    coordsLabel: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0
+      ? lat.toFixed(5) + ', ' + lng.toFixed(5) : '',
+  };
+}
+
+function computeCourseStatus(bundle) {
+  const points = [
+    computePointStatus(bundle.intro || {}, true, -1),
+    ...(bundle.stops || []).map((sp, i) => computePointStatus(sp, false, i)),
+  ];
+  const personaTotal = points.length * STATUS_PERSONAS.length;
+  const scriptDone = points.reduce((sum, x) => sum + x.scriptDoneCount, 0);
+  const walkNeeded = points.filter((x) => x.walkNeeded).length;
+  const walkDone = points.filter((x) => x.walkNeeded && x.walkAudioDone).length;
+  const audioDone = points.reduce((sum, x) => sum + x.audioDoneCount, 0) + walkDone;
+  const audioTotal = personaTotal + walkNeeded;
+  const byPersona = STATUS_PERSONAS.map((persona) => ({
+    key: persona.key,
+    label: persona.label,
+    scriptDone: points.filter((x) => x.personas.find((y) => y.key === persona.key)?.scriptDone).length,
+    audioDone: points.filter((x) => x.personas.find((y) => y.key === persona.key)?.audioDone).length,
+    total: points.length,
+  }));
+  return {
+    bundle,
+    course: bundle.course || {},
+    points,
+    spotCount: (bundle.stops || []).length,
+    scriptDone,
+    scriptTotal: personaTotal,
+    audioDone,
+    audioTotal,
+    walkNeeded,
+    walkDone,
+    byPersona,
+    complete: scriptDone === personaTotal && audioDone === audioTotal,
+    overallPct: stPct(scriptDone + audioDone, personaTotal + audioTotal),
+  };
+}
+
+function renderStatusSummary(statuses) {
+  statusSummary.innerHTML = '';
+  const totals = statuses.reduce((acc, x) => ({
+    spots: acc.spots + x.spotCount,
+    scriptDone: acc.scriptDone + x.scriptDone,
+    scriptTotal: acc.scriptTotal + x.scriptTotal,
+    audioDone: acc.audioDone + x.audioDone,
+    audioTotal: acc.audioTotal + x.audioTotal,
+    complete: acc.complete + (x.complete ? 1 : 0),
+  }), { spots: 0, scriptDone: 0, scriptTotal: 0, audioDone: 0, audioTotal: 0, complete: 0 });
+  const missing = (totals.scriptTotal - totals.scriptDone) + (totals.audioTotal - totals.audioDone);
+  const cards = [
+    [statuses.length + '개', '전체 코스 (완성 ' + totals.complete + '개)'],
+    [totals.spots + '개', '전체 스팟 (인트로 제외)'],
+    [stPct(totals.scriptDone, totals.scriptTotal) + '%', '시나리오 ' + totals.scriptDone + ' / ' + totals.scriptTotal],
+    [stPct(totals.audioDone, totals.audioTotal) + '%', 'TTS 음성 ' + totals.audioDone + ' / ' + totals.audioTotal],
+    [missing + '건', '남은 작업 (시나리오+TTS)'],
+  ];
+  for (const [num, cap] of cards) {
+    const card = stEl('div', 'status-card');
+    card.appendChild(stEl('div', 'num', num));
+    card.appendChild(stEl('div', 'cap', cap));
+    statusSummary.appendChild(card);
+  }
+  if (statusNote) {
+    statusNote.textContent = scenarioDirty
+      ? 'DB 저장 기준 · 저장 안 된 시나리오 수정은 반영되지 않아요'
+      : 'DB 저장 기준 · 코스 행을 누르면 스팟별 현황';
+  }
+}
+
+function personaBadges(status, kind) {
+  const wrap = stEl('div', 'st-badges');
+  for (const persona of status.byPersona) {
+    const done = kind === 'script' ? persona.scriptDone : persona.audioDone;
+    const state = done === persona.total ? 'done' : (done === 0 ? 'miss' : '');
+    wrap.appendChild(stBadge(persona.label + ' ' + done + '/' + persona.total, state));
+  }
+  if (kind === 'audio' && status.walkNeeded) {
+    wrap.appendChild(stBadge(
+      '이동 ' + status.walkDone + '/' + status.walkNeeded,
+      status.walkDone === status.walkNeeded ? 'done' : 'miss'
+    ));
+  }
+  return wrap;
+}
+
+function pointPersonaBadges(pointStatus, kind) {
+  const wrap = stEl('div', 'st-badges');
+  for (const persona of pointStatus.personas) {
+    if (kind === 'script') {
+      wrap.appendChild(stBadge(
+        persona.label + (persona.scriptDone ? ' ✓ ' + persona.chars + '자' : ' —'),
+        persona.scriptDone ? 'done' : 'miss'
+      ));
+    } else {
+      wrap.appendChild(stBadge(
+        persona.label + (persona.audioDone ? ' ✓' : ' —'),
+        persona.audioDone ? 'done' : 'miss'
+      ));
+    }
+  }
+  if (kind === 'audio' && pointStatus.walkNeeded) {
+    wrap.appendChild(stBadge('이동' + (pointStatus.walkAudioDone ? ' ✓' : ' —'),
+      pointStatus.walkAudioDone ? 'done' : 'miss'));
+  }
+  return wrap;
+}
+
+function renderStatusSpotTable(status) {
+  const wrap = stEl('div', 'status-table-wrap');
+  const table = stEl('table', 'status-table status-spot-table');
+  const thead = stEl('thead');
+  const headRow = stEl('tr');
+  for (const label of ['구분', '스팟', '사진·좌표', '시나리오 (페르소나별)', 'TTS (페르소나별)']) {
+    headRow.appendChild(stEl('th', '', label));
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = stEl('tbody');
+  for (const pointStatus of status.points) {
+    const row = stEl('tr', 'status-spot-row'
+      + (selectedStatusPoint
+        && selectedStatusPoint.courseId === status.course.id
+        && selectedStatusPoint.pointId === pointStatus.id ? ' selected' : ''));
+    row.appendChild(stEl('td', '', pointStatus.isIntro ? '인트로' : String(pointStatus.idx + 1)));
+    const nameCell = stEl('td');
+    nameCell.appendChild(stEl('div', 'status-course-title', pointStatus.name));
+    if (pointStatus.walkNeeded) {
+      nameCell.appendChild(stEl('div', 'status-sub',
+        '이동 멘트 있음' + (pointStatus.walkAudioDone ? ' · 음성 완료' : ' · 음성 없음')));
+    }
+    row.appendChild(nameCell);
+    const metaCell = stEl('td');
+    const metaBadges = stEl('div', 'st-badges');
+    metaBadges.appendChild(stBadge(pointStatus.hasPhoto ? '사진 ✓' : '사진 —',
+      pointStatus.hasPhoto ? 'done' : 'miss'));
+    metaBadges.appendChild(stBadge(pointStatus.hasCoords ? '좌표 ✓' : '좌표 —',
+      pointStatus.hasCoords ? 'done' : 'miss'));
+    metaCell.appendChild(metaBadges);
+    if (pointStatus.coordsLabel) metaCell.appendChild(stEl('div', 'status-sub', pointStatus.coordsLabel));
+    row.appendChild(metaCell);
+    const scriptCell = stEl('td');
+    scriptCell.appendChild(pointPersonaBadges(pointStatus, 'script'));
+    row.appendChild(scriptCell);
+    const audioCell = stEl('td');
+    audioCell.appendChild(pointPersonaBadges(pointStatus, 'audio'));
+    row.appendChild(audioCell);
+    row.addEventListener('click', () => {
+      selectedStatusPoint = { courseId: status.course.id, pointId: pointStatus.id };
+      renderStatusDashboard();
+      statusDetail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    tbody.appendChild(row);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderStatusDetail(statuses) {
+  statusDetail.innerHTML = '';
+  if (!selectedStatusPoint) return;
+  const status = statuses.find((x) => x.course.id === selectedStatusPoint.courseId);
+  const pointStatus = status?.points.find((x) => x.id === selectedStatusPoint.pointId);
+  if (!status || !pointStatus) return;
+  const panel = stEl('div', 'status-detail-panel');
+  panel.appendChild(stEl('h3', '', (pointStatus.isIntro ? '인트로 · ' : (pointStatus.idx + 1) + '번 스팟 · ') + pointStatus.name));
+  panel.appendChild(stEl('div', 'status-sub',
+    (status.course.title || status.course.id) + ' · 사진 ' + (pointStatus.hasPhoto ? '있음' : '없음')
+    + ' · 좌표 ' + (pointStatus.coordsLabel || '없음')));
+  const grid = stEl('div', 'status-persona-grid');
+  for (const persona of pointStatus.personas) {
+    const card = stEl('div', 'status-persona-card');
+    const head = stEl('div', 'st-badges');
+    head.appendChild(stBadge(persona.label, ''));
+    head.appendChild(stBadge(persona.scriptDone ? '시나리오 ✓ ' + persona.chars + '자' : '시나리오 없음',
+      persona.scriptDone ? 'done' : 'miss'));
+    head.appendChild(stBadge(persona.audioDone ? 'TTS ✓' : 'TTS 없음',
+      persona.audioDone ? 'done' : 'miss'));
+    card.appendChild(head);
+    if (persona.title) card.appendChild(stEl('div', '', persona.title));
+    card.appendChild(stEl('div', 'excerpt',
+      persona.scriptDone
+        ? (persona.body.length > 220 ? persona.body.slice(0, 220) + '…' : persona.body)
+        : '아직 시나리오가 없습니다.'));
+    if (persona.audioDone) {
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = persona.audioUrl;
+      card.appendChild(audio);
+    }
+    const openBtn = stEl('button', 'secondary', '해설·TTS에서 열기');
+    openBtn.type = 'button';
+    openBtn.style.marginTop = '8px';
+    openBtn.addEventListener('click', () => {
+      switchMainTab('tts', status.course.id);
+      personaSelect.value = persona.key;
+      personaSelect.dispatchEvent(new Event('change'));
+    });
+    card.appendChild(openBtn);
+    grid.appendChild(card);
+  }
+  if (pointStatus.walkNeeded) {
+    const card = stEl('div', 'status-persona-card');
+    const head = stEl('div', 'st-badges');
+    head.appendChild(stBadge('이동 멘트', ''));
+    head.appendChild(stBadge(pointStatus.walkAudioDone ? 'TTS ✓' : 'TTS 없음',
+      pointStatus.walkAudioDone ? 'done' : 'miss'));
+    card.appendChild(head);
+    if (pointStatus.walkTitle) card.appendChild(stEl('div', '', pointStatus.walkTitle));
+    card.appendChild(stEl('div', 'excerpt', pointStatus.walkBody || '이동 멘트 본문이 없습니다.'));
+    if (pointStatus.walkAudioDone) {
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = pointStatus.walkAudioUrl;
+      card.appendChild(audio);
+    }
+    grid.appendChild(card);
+  }
+  panel.appendChild(grid);
+  const toolbar = stEl('div', 'toolbar');
+  const manageBtn = stEl('button', 'secondary', '코스 관리에서 열기');
+  manageBtn.type = 'button';
+  manageBtn.addEventListener('click', () => switchMainTab('manage', status.course.id));
+  toolbar.appendChild(manageBtn);
+  const closeBtn = stEl('button', 'secondary', '세부 항목 닫기');
+  closeBtn.type = 'button';
+  closeBtn.addEventListener('click', () => {
+    selectedStatusPoint = null;
+    renderStatusDashboard();
+  });
+  toolbar.appendChild(closeBtn);
+  panel.appendChild(toolbar);
+  statusDetail.appendChild(panel);
+}
+
+function renderStatusDashboard() {
+  if (!statusTableWrap) return;
+  const statuses = (coursesData || []).map(computeCourseStatus);
+  renderStatusSummary(statuses);
+  const query = (statusSearchInput?.value || '').trim().toLowerCase();
+  const filter = statusFilterSelect?.value || 'all';
+  const visible = statuses.filter((status) => {
+    if (filter === 'complete' && !status.complete) return false;
+    if (filter === 'incomplete' && status.complete) return false;
+    if (!query) return true;
+    const haystack = [
+      status.course.title, status.course.id, status.course.region,
+      status.course.theme, status.course.subtitle,
+      ...status.points.map((x) => x.name),
+    ].join(' ').toLowerCase();
+    return haystack.includes(query);
+  });
+  statusTableWrap.innerHTML = '';
+  if (!statuses.length) {
+    statusTableWrap.appendChild(stEl('div', 'status-empty',
+      '표시할 코스가 없습니다. 코스 로딩이 끝났는지 확인하거나 새로고침해 주세요.'));
+    renderStatusDetail(statuses);
+    return;
+  }
+  if (!visible.length) {
+    statusTableWrap.appendChild(stEl('div', 'status-empty', '검색·필터 조건에 맞는 코스가 없습니다.'));
+    renderStatusDetail(statuses);
+    return;
+  }
+  const table = stEl('table', 'status-table');
+  const thead = stEl('thead');
+  const headRow = stEl('tr');
+  for (const label of ['코스', '스팟', '시나리오 현황', 'TTS 생성 현황', '전체 완성률', '상태']) {
+    headRow.appendChild(stEl('th', '', label));
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = stEl('tbody');
+  for (const status of visible) {
+    const expanded = expandedStatusCourses.has(status.course.id);
+    const row = stEl('tr', 'status-course-row');
+    const courseCell = stEl('td');
+    courseCell.appendChild(stEl('div', 'status-course-title',
+      (expanded ? '▾ ' : '▸ ') + (status.course.title || status.course.id)));
+    courseCell.appendChild(stEl('div', 'status-sub',
+      [status.course.region, status.course.theme, status.course.id].filter(Boolean).join(' · ')));
+    row.appendChild(courseCell);
+    const spotCell = stEl('td');
+    spotCell.appendChild(stEl('div', '', status.spotCount + '개'));
+    spotCell.appendChild(stEl('div', 'status-sub', '+인트로'));
+    row.appendChild(spotCell);
+    const scriptCell = stEl('td');
+    scriptCell.appendChild(personaBadges(status, 'script'));
+    scriptCell.appendChild(stEl('div', 'status-sub',
+      status.scriptDone + ' / ' + status.scriptTotal + ' (' + stPct(status.scriptDone, status.scriptTotal) + '%)'));
+    row.appendChild(scriptCell);
+    const audioCell = stEl('td');
+    audioCell.appendChild(personaBadges(status, 'audio'));
+    audioCell.appendChild(stEl('div', 'status-sub',
+      status.audioDone + ' / ' + status.audioTotal + ' (' + stPct(status.audioDone, status.audioTotal) + '%)'));
+    row.appendChild(audioCell);
+    const pctCell = stEl('td');
+    pctCell.appendChild(stProgress(status.scriptDone + status.audioDone, status.scriptTotal + status.audioTotal));
+    pctCell.appendChild(stEl('div', 'status-sub', status.overallPct + '%'));
+    row.appendChild(pctCell);
+    const stateCell = stEl('td');
+    stateCell.appendChild(stBadge(status.complete ? '완성' : '미완성', status.complete ? 'done' : 'miss'));
+    row.appendChild(stateCell);
+    row.addEventListener('click', () => {
+      if (expandedStatusCourses.has(status.course.id)) expandedStatusCourses.delete(status.course.id);
+      else expandedStatusCourses.add(status.course.id);
+      renderStatusDashboard();
+    });
+    tbody.appendChild(row);
+    if (expanded) {
+      const detailRow = stEl('tr', 'status-detail-row');
+      const detailCell = stEl('td');
+      detailCell.colSpan = 6;
+      detailCell.appendChild(renderStatusSpotTable(status));
+      detailRow.appendChild(detailCell);
+      tbody.appendChild(detailRow);
+    }
+  }
+  table.appendChild(tbody);
+  statusTableWrap.appendChild(table);
+  renderStatusDetail(statuses);
+}
+
+if (statusSearchInput) statusSearchInput.addEventListener('input', renderStatusDashboard);
+if (statusFilterSelect) statusFilterSelect.addEventListener('change', renderStatusDashboard);
+if (statusRefreshBtn) {
+  statusRefreshBtn.addEventListener('click', async () => {
+    statusRefreshBtn.disabled = true;
+    try {
+      await loadCourses(courseSelect.value);
+      renderStatusDashboard();
+    } finally {
+      statusRefreshBtn.disabled = false;
+    }
+  });
+}
 
 // ================= 탭 1: 코스 생성 =================
 function refreshCreateMap(fitTrigger = false, rebuildRouteList = true) {
@@ -3629,25 +4278,91 @@ function selectActiveCourseForTts(courseId) {
   renderTtsAndScenarios();
 }
 
-function populateVoiceSelect(preferredName) {
-  const groupOrder = [
-    '무료 · 월 400만자 (Standard / WaveNet)',
-    '무료 · 월 100만자 (Neural2)',
-    '무료 · 월 100만자 (Chirp 3: HD)',
-  ];
-  const groups = new Map(groupOrder.map((g) => [g, []]));
-  for (const v of allVoices) {
-    if (v.group && groups.has(v.group)) groups.get(v.group).push(v);
+function voiceOptionLabel(v, billing) {
+  const pricePart = billing === 'paid' ? v.paidRate : v.freeQuota;
+  const personaPart = v.personaDefault ? ' · ' + v.personaDefault : '';
+  return v.shortName + ' · ' + v.gender + ' · ' + v.trait + personaPart
+    + ' (' + v.family + ' · ' + pricePart + ')';
+}
+
+function renderVoiceDetail() {
+  if (!voiceDetailBox) return;
+  const v = allVoices.find((item) => item.name === voiceSelect.value);
+  if (!v) {
+    voiceDetailBox.textContent = '선택된 보이스가 없습니다.';
+    return;
   }
+  const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
+  voiceDetailBox.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'voice-detail-head';
+  const title = document.createElement('strong');
+  title.textContent = v.name;
+  head.appendChild(title);
+  const chips = [
+    [billing === 'paid' ? '유료 · 한도 초과' : '무료 · 한도 내', billing === 'paid' ? 'voice-chip paid' : 'voice-chip'],
+    [v.gender, 'voice-chip gender'],
+    [v.family + ' · ' + v.quality, 'voice-chip'],
+  ];
+  if (v.personaDefault) chips.push([v.personaDefault, 'voice-chip']);
+  for (const [text, cls] of chips) {
+    const chip = document.createElement('span');
+    chip.className = cls;
+    chip.textContent = text;
+    head.appendChild(chip);
+  }
+  voiceDetailBox.appendChild(head);
+  const traitLine = document.createElement('div');
+  traitLine.textContent = v.trait + ' — ' + v.detail;
+  voiceDetailBox.appendChild(traitLine);
+  const dl = document.createElement('dl');
+  const rows = [
+    ['추천 용도', v.recommended],
+    ['무료 한도', v.freeQuota],
+    ['유료 단가', v.paidRate],
+    ['조절', v.controls],
+  ];
+  for (const [term, desc] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = term;
+    const dd = document.createElement('dd');
+    dd.textContent = desc;
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+  voiceDetailBox.appendChild(dl);
+}
+
+function populateVoiceSelect(preferredName, forcePreferred) {
+  const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
+  // 페르소나 기본값처럼 특정 보이스를 지정했는데 성별 필터에 걸리면 필터를 풀어준다.
+  const preferredVoice = allVoices.find((v) => v.name === preferredName);
+  if (forcePreferred && preferredVoice && voiceGenderFilter
+      && voiceGenderFilter.value !== 'all'
+      && voiceGenderFilter.value !== preferredVoice.gender) {
+    voiceGenderFilter.value = 'all';
+  }
+  const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
+  const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', '기타'];
+  const billingLabel = billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)';
   voiceSelect.innerHTML = '';
-  for (const [groupName, list] of groups.entries()) {
+  for (const gender of ['여성', '남성', '성별 정보 없음']) {
+    if (genderFilter !== 'all' && genderFilter !== gender) continue;
+    const list = allVoices
+      .filter((v) => v.gender === gender)
+      .sort((a, b) => {
+        const fa = familyOrder.indexOf(a.family);
+        const fb = familyOrder.indexOf(b.family);
+        if (fa !== fb) return fa - fb;
+        return a.name.localeCompare(b.name);
+      });
     if (!list.length) continue;
     const optgroup = document.createElement('optgroup');
-    optgroup.label = groupName;
+    optgroup.label = billingLabel + ' · ' + gender + ' (' + list.length + '개)';
     for (const item of list) {
       const opt = document.createElement('option');
       opt.value = item.name;
-      opt.textContent = item.label;
+      opt.textContent = voiceOptionLabel(item, billing);
       optgroup.appendChild(opt);
     }
     voiceSelect.appendChild(optgroup);
@@ -3656,25 +4371,34 @@ function populateVoiceSelect(preferredName) {
   voiceSelect.value = [...voiceSelect.options].some((o) => o.value === target)
     ? target
     : (voiceSelect.options[0]?.value || '');
+  renderVoiceDetail();
 }
+
+if (voiceBillingFilter) {
+  voiceBillingFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
+}
+if (voiceGenderFilter) {
+  voiceGenderFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
+}
+voiceSelect.addEventListener('change', renderVoiceDetail);
 
 personaSelect.addEventListener('change', () => {
   const p = personaSelect.value;
   if (p === 'architecture' || p === 'travelogue') {
-    populateVoiceSelect('ko-KR-Neural2-C');
+    populateVoiceSelect('ko-KR-Neural2-C', true);
     rateInput.value = '1.0';
   } else if (p === 'kids') {
-    populateVoiceSelect('ko-KR-Neural2-A');
+    populateVoiceSelect('ko-KR-Neural2-A', true);
     rateInput.value = '0.95';
   } else {
-    populateVoiceSelect('ko-KR-Neural2-B');
+    populateVoiceSelect('ko-KR-Neural2-B', true);
     rateInput.value = '1.0';
   }
   renderTtsAndScenarios();
 });
 
 document.getElementById('fetchVoicesBtn').addEventListener('click', async () => {
-  appendLog('[보이스 동기화] Google Cloud ko-KR 무료 보이스 조회 중...');
+  appendLog('[보이스 동기화] Google Cloud ko-KR 보이스 조회 중...');
   try {
     const res = await fetch('api/voices?live=1');
     const data = await res.json();
@@ -4074,6 +4798,7 @@ async function loadCourses(keepId) {
       activeCourseBundle = null;
       spotsContainer.innerHTML = '<div class="error-box">표시할 코스가 없습니다. [1. 코스 생성] 탭에서 코스를 만들어 저장해 보세요.</div>';
       populateManageSelect('');
+      renderStatusDashboard();
       return;
     }
 
@@ -4089,6 +4814,7 @@ async function loadCourses(keepId) {
     if (!courseManageView.classList.contains('hidden')) {
       populateManageSelect(targetId);
     }
+    renderStatusDashboard();
     appendLog('[코스 로드 완료] 총 ' + coursesData.length + '개 코스');
   } catch (e) {
     const msg = e.name === 'AbortError' ? '서버 응답 시간 초과 (12초)' : e.message;
@@ -4194,10 +4920,8 @@ export async function handleStudioRequest(req, res) {
       const map = new Map(PRESET_VOICES.map((v) => [v.name, v]));
       for (const v of listResp.voices || []) {
         if (!v.name?.startsWith('ko-KR-')) continue;
-        const grp = classifyFreeVoiceGroup(v.name);
-        if (grp && !map.has(v.name)) {
-          map.set(v.name, { group: grp, name: v.name, label: `${v.name} (${v.ssmlGender || 'UNKNOWN'})` });
-        }
+        // 실제 성별(ssmlGender)을 우선해 무료/유료·남녀·특성 메타데이터를 붙인다.
+        map.set(v.name, describeVoice(v.name, v.ssmlGender));
       }
       return sendJson(res, 200, { voices: [...map.values()] });
     }
