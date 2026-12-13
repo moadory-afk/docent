@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Image, Platform } from 'react-native';
+import { Image, Platform, Vibration } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Location from 'expo-location';
@@ -76,6 +76,15 @@ function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
 
 export type LocationMode = 'sim' | 'gps';
 export type GpsStatus = 'idle' | 'requesting' | 'active' | 'denied' | 'error';
+
+/** 방금 찍힌 스탬프. 투어 플레이 상단 알림 배너가 이 값을 보고 뜬다. */
+export interface StampEvent {
+  heritageId: string;
+  name: string;
+  order: number;
+  stampedAt: string;
+  source: 'gps' | 'manual';
+}
 
 const STORAGE_KEY = 'docent_app_state_v1';
 const REMOTE_COURSES_CACHE_KEY = 'docent_remote_courses_v1';
@@ -150,7 +159,9 @@ interface DocentContextValue {
   setGeminiApiKey: (key: string) => void;
 
   stamps: Record<string, string>;
-  claimStamp: (heritageId: string) => void;
+  claimStamp: (heritage: HeritagePoint | string, source?: 'gps' | 'manual') => boolean;
+  lastStampEvent: StampEvent | null;
+  clearLastStampEvent: () => void;
   checkedItems: Record<string, boolean>;
   toggleChecklistItem: (heritageId: string, itemId: string) => void;
   notes: Record<string, string>;
@@ -372,6 +383,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
   const [narrationSource, setNarrationSource] = useState<'ai' | 'device' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [lastStampEvent, setLastStampEvent] = useState<StampEvent | null>(null);
   const [cacheVersion, setCacheVersion] = useState(0);
   const [audioDownload, setAudioDownload] = useState<{
     downloading: boolean;
@@ -923,23 +935,100 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [userProfile]
   );
 
+  const clearLastStampEvent = useCallback(() => {
+    setLastStampEvent(null);
+  }, []);
+
   const claimStamp = useCallback(
-    (heritageId: string) => {
-      setPersisted((prev) => {
-        if (prev.stamps[heritageId]) return prev;
-        const nextStamps = {
-          ...prev.stamps,
-          [heritageId]: new Date().toISOString(),
-        };
-        syncHeritageJournal(heritageId, nextStamps, prev.notes, prev.checkedItems);
-        return {
-          ...prev,
-          stamps: nextStamps,
-        };
-      });
+    (heritage: HeritagePoint | string, source: 'gps' | 'manual' = 'manual') => {
+      const heritageId = typeof heritage === 'string' ? heritage : heritage.id;
+      if (persisted.stamps[heritageId]) return false;
+      const stampedAt = new Date().toISOString();
+      const nextStamps = { ...persisted.stamps, [heritageId]: stampedAt };
+      setPersisted((prev) =>
+        prev.stamps[heritageId] ? prev : { ...prev, stamps: nextStamps }
+      );
+      syncHeritageJournal(
+        heritageId,
+        nextStamps,
+        persisted.notes,
+        persisted.checkedItems
+      );
+      if (typeof heritage !== 'string') {
+        setLastStampEvent({
+          heritageId,
+          name: heritage.name,
+          order: heritage.order,
+          stampedAt,
+          source,
+        });
+      }
+      // 주머니 속 폰에서도 알아차리도록 짧게 진동한다(지원 기기만).
+      try {
+        if (Platform.OS === 'web') {
+          const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+          nav?.vibrate?.([60, 40, 60]);
+        } else {
+          Vibration.vibrate([0, 60, 40, 60]);
+        }
+      } catch {
+        // 진동 미지원 기기는 배너 표시만으로 충분하다.
+      }
+      return true;
     },
-    [syncHeritageJournal]
+    [persisted.stamps, persisted.notes, persisted.checkedItems, syncHeritageJournal]
   );
+
+  // 스탬프 알림 배너는 잠시만 띄운다.
+  useEffect(() => {
+    if (!lastStampEvent) return;
+    const timer = setTimeout(() => {
+      setLastStampEvent((prev) =>
+        prev?.stampedAt === lastStampEvent.stampedAt ? null : prev
+      );
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [lastStampEvent]);
+
+  // GPS 자동 스탬프: 실제 GPS 좌표가 스팟 인정 반경(기본 40m) 안에 들어오면
+  // 찍는다. 가상 모드 좌표와 GPS 미수신 시의 가상 폴백 좌표로는 찍히지 않는다.
+  // 대상은 현재 코스와 저장한(예정·완료) 코스의 스팟으로 한정한다.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (locationMode !== 'gps' || gpsStatus !== 'active' || !gpsCoords) return;
+    const seen = new Set<string>();
+    const candidates: { stop: HeritagePoint; distance: number }[] = [];
+    for (const bundle of allCourses) {
+      const isActive = bundle.course.id === activeBundle.course.id;
+      const isSaved =
+        persisted.coursePlans[bundle.course.id] === 'planned' ||
+        persisted.coursePlans[bundle.course.id] === 'completed';
+      if (!isActive && !isSaved) continue;
+      for (const stop of bundle.stops) {
+        if (seen.has(stop.id) || persisted.stamps[stop.id]) continue;
+        seen.add(stop.id);
+        const distance = getDistanceMeters(gpsCoords, stop.coords);
+        if (distance <= stop.triggerRadiusMeters) {
+          candidates.push({ stop, distance });
+        }
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    const target = candidates[0]?.stop;
+    // GPS라는 외부 시스템의 변화를 스탬프 상태에 동기화하는 효과다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (target) claimStamp(target, 'gps');
+  }, [
+    hydrated,
+    locationMode,
+    gpsStatus,
+    gpsCoords,
+    allCourses,
+    activeBundle.course.id,
+    persisted.coursePlans,
+    persisted.stamps,
+    claimStamp,
+  ]);
 
   const toggleChecklistItem = useCallback(
     (heritageId: string, itemId: string) => {
@@ -1878,6 +1967,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setGeminiApiKey,
     stamps: persisted.stamps,
     claimStamp,
+    lastStampEvent,
+    clearLastStampEvent,
     checkedItems: persisted.checkedItems,
     toggleChecklistItem,
     notes: persisted.notes,

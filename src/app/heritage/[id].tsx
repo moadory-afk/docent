@@ -20,7 +20,7 @@ import { useDocent } from '@/context/DocentContext';
 import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript, getPersonaWalk } from '@/data/courses';
 import { askHeritageDocent } from '@/services/geminiDocent';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
-import { formatDistance } from '@/utils/geo';
+import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 
 const SPEECH_RATES = [0.85, 1.0, 1.15, 1.3];
@@ -66,6 +66,9 @@ function HeritageDetailContent({
     persona,
     speechRate,
     setSpeechRate,
+    locationMode,
+    gpsStatus,
+    currentCoords,
     distancesById,
     stamps,
     claimStamp,
@@ -102,6 +105,25 @@ function HeritageDetailContent({
 
   const dist = distancesById[heritage.id];
   const isStamped = Boolean(stamps[heritage.id]);
+  // 스탬프는 실제 GPS가 인정 반경 안에 있을 때만 찍힌다.
+  // 가상 모드나 멀리서는 버튼을 잠그고 이유를 보여준다.
+  const gpsDistance =
+    locationMode === 'gps' && gpsStatus === 'active'
+      ? getDistanceMeters(currentCoords, heritage.coords)
+      : undefined;
+  const canClaimStamp =
+    !isStamped &&
+    gpsDistance !== undefined &&
+    gpsDistance <= heritage.triggerRadiusMeters;
+  const stampButtonLabel = isStamped
+    ? t('현장 답사 스탬프 획득 완료')
+    : canClaimStamp
+      ? t('이 장소 답사 스탬프 찍기')
+      : locationMode === 'sim'
+        ? t('가상 모드에서는 스탬프를 찍을 수 없어요')
+        : gpsStatus !== 'active'
+          ? t('GPS 위치를 확인하면 스탬프를 찍을 수 있어요')
+          : t('가까이 가면 스탬프가 자동으로 찍혀요');
   const script = getPersonaScript(heritage, persona);
   const nextItem = heritage.nextId
     ? findHeritageInBundle(bundle, heritage.nextId)
@@ -197,20 +219,26 @@ function HeritageDetailContent({
 
           {!isIntroSpot ? (
             <Pressable
-              onPress={() => claimStamp(heritage.id)}
+              onPress={() => claimStamp(heritage, 'manual')}
+              disabled={!canClaimStamp}
               accessibilityRole="button"
-              accessibilityLabel={
-                isStamped ? t('현장 답사 스탬프 획득 완료') : t('이 장소 답사 스탬프 찍기')
-              }
-              accessibilityState={{ selected: isStamped }}
+              accessibilityLabel={stampButtonLabel}
+              accessibilityState={{ selected: isStamped, disabled: !canClaimStamp }}
               style={({ pressed }) => [
                 styles.stampWideBtn,
                 isStamped && styles.stampWideBtnDone,
+                !canClaimStamp && !isStamped && styles.stampWideBtnDisabled,
                 pressed && styles.pressed,
               ]}
             >
               <Ionicons
-                name={isStamped ? 'checkmark-circle' : 'ribbon-outline'}
+                name={
+                  isStamped
+                    ? 'checkmark-circle'
+                    : canClaimStamp
+                      ? 'ribbon-outline'
+                      : 'lock-closed-outline'
+                }
                 size={18}
                 color={THEME.onPrimary}
               />
@@ -220,7 +248,7 @@ function HeritageDetailContent({
                   isStamped && styles.stampWideTextDone,
                 ]}
               >
-                {isStamped ? t('현장 답사 스탬프 획득 완료') : t('이 장소 답사 스탬프 찍기')}
+                {stampButtonLabel}
               </Text>
             </Pressable>
           ) : null}
@@ -517,6 +545,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
   },
+  stampWideBtnDisabled: { opacity: 0.55 },
   stampWideText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,

@@ -39,6 +39,24 @@ const dict: TranslationDict = {
     zh: '盖下此地探访印章',
     fr: 'Tamponner ma visite de ce lieu',
   },
+  '가상 모드에서는 스탬프를 찍을 수 없어요': {
+    en: 'Stamps cannot be collected in virtual mode',
+    ja: 'バーチャルモードではスタンプを獲得できません',
+    zh: '虚拟模式下无法获得印章',
+    fr: 'Les tampons ne peuvent pas être obtenus en mode virtuel',
+  },
+  'GPS 위치를 확인하면 스탬프를 찍을 수 있어요': {
+    en: 'Stamps unlock once your GPS position is confirmed',
+    ja: 'GPS位置が確認できるとスタンプを獲得できます',
+    zh: '确认GPS位置后即可获得印章',
+    fr: 'Les tampons se débloquent une fois votre position GPS confirmée',
+  },
+  '가까이 가면 스탬프가 자동으로 찍혀요': {
+    en: 'Get closer and the stamp is collected automatically',
+    ja: '近づくとスタンプが自動で獲得できます',
+    zh: '靠近后印章会自动获得',
+    fr: "Approchez-vous et le tampon s'obtient automatiquement",
+  },
   '도슨트 해설': {
     en: 'Docent commentary',
     ja: 'ガイド解説',
