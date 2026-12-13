@@ -968,6 +968,95 @@ async function fetchRealSpotPhotoCandidates({
 }
 
 // 5. Gemini 호출 공통 헬퍼
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
+// 무료 티어 분당 한도(15회)에 걸리지 않도록, 지정한 호출은 시작 간격을 띄운다.
+// 번역처럼 호출이 몰리는 경로에서 paceMs를 넘긴다.
+let geminiPaceChain = Promise.resolve();
+let lastGeminiCallStartedAt = 0;
+function paceGeminiCall(minIntervalMs) {
+  if (!minIntervalMs) return Promise.resolve();
+  const run = geminiPaceChain.then(async () => {
+    const wait = lastGeminiCallStartedAt + minIntervalMs - Date.now();
+    if (wait > 0) await sleepMs(wait);
+    lastGeminiCallStartedAt = Date.now();
+  });
+  geminiPaceChain = run.catch(() => {});
+  return run;
+}
+
+function parseGeminiRetryAfterMs(res, data, message) {
+  const header = res?.headers?.get?.('retry-after');
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.round(seconds * 1000);
+    const at = Date.parse(header);
+    if (Number.isFinite(at)) return Math.max(0, at - Date.now());
+  }
+  const details = data?.error?.details;
+  if (Array.isArray(details)) {
+    for (const detail of details) {
+      const delay = detail?.retryDelay;
+      const match = typeof delay === 'string' && delay.match(/^([\d.]+)s$/);
+      if (match) return Math.round(Number(match[1]) * 1000);
+    }
+  }
+  const match = String(message || '').match(/retry in ([\d.]+)s/i);
+  if (match) return Math.round(Number(match[1]) * 1000);
+  return null;
+}
+
+// 출력 한도 등으로 중간에 잘린 JSON을 최대한 복구한다.
+// 열린 문자열·괄호를 닫고, 마지막 불완전한 이스케이프/쉼표를 정리한다.
+function repairTruncatedJson(text) {
+  let repaired = String(text || '').trim();
+  const firstBrace = repaired.indexOf('{');
+  const firstBracket = repaired.indexOf('[');
+  const start = [firstBrace, firstBracket].filter((i) => i >= 0).sort((a, b) => a - b)[0];
+  if (start > 0) repaired = repaired.slice(start);
+  const stack = [];
+  let inString = false;
+  let escaped = false;
+  for (const ch of repaired) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') stack.push(ch);
+    else if (ch === '}' || ch === ']') stack.pop();
+  }
+  if (escaped) repaired = repaired.slice(0, -1);
+  if (inString) repaired += '"';
+  repaired = repaired.replace(/,\s*$/, '');
+  // 값이 오지 않은 채 잘린 "key": 형태는 버린다.
+  repaired = repaired.replace(/,?\s*"(?:[^"\\]|\\.)*"\s*:\s*$/, '');
+  repaired = repaired.replace(/,\s*$/, '');
+  while (stack.length) {
+    repaired += stack.pop() === '{' ? '}' : ']';
+  }
+  return repaired.replace(/,\s*([}\]])/g, '$1');
+}
+
+function parseGeminiJsonText(rawText) {
+  const cleaned = String(rawText || '').replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (firstErr) {
+    try {
+      return JSON.parse(repairTruncatedJson(cleaned));
+    } catch {
+      const err = new Error(`Gemini JSON 파싱 실패: ${firstErr.message}`);
+      err.code = 'GEMINI_JSON_PARSE';
+      throw err;
+    }
+  }
+}
+
 async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSchema, temperature = 0.7, timeoutMs = 40000 }) {
   if (!geminiApiKey) {
     throw new Error('.env.local에 GEMINI_API_KEY가 설정되어 있지 않습니다.');
@@ -1009,7 +1098,11 @@ async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSc
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(`Gemini API 오류 (${chosenModel}): ${data?.error?.message || `HTTP ${res.status}`}`);
+    const apiMessage = data?.error?.message || `HTTP ${res.status}`;
+    const err = new Error(`Gemini API 오류 (${chosenModel}): ${apiMessage}`);
+    err.status = res.status;
+    err.retryAfterMs = parseGeminiRetryAfterMs(res, data, apiMessage);
+    throw err;
   }
 
   const rawText = (data?.candidates?.[0]?.content?.parts || [])
@@ -1021,24 +1114,41 @@ async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSc
     throw new Error('Gemini 응답에서 데이터를 받지 못했습니다.' + (finish ? ' (' + finish + ')' : ''));
   }
 
-  try {
-    return JSON.parse(rawText);
-  } catch {
-    return JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
-  }
+  return parseGeminiJsonText(rawText);
 }
 
 async function callGeminiJson(args) {
-  try {
-    return await callGeminiJsonOnce(args);
-  } catch (err) {
-    // 선택 모델(특히 3.6)이 시간 초과·빈 응답·쿼터로 실패하면 lite로 한 번 재시도
-    if (args.model && args.model !== 'gemini-3.5-flash-lite' && !/GEMINI_API_KEY/.test(String(err?.message || ''))) {
-      console.warn('[Gemini] ' + args.model + ' 실패, gemini-3.5-flash-lite로 재시도:', err?.message);
-      return callGeminiJsonOnce({ ...args, model: 'gemini-3.5-flash-lite' });
+  // 429/한도·일시 과부하·JSON 잘림은 retry-after만큼 기다렸다 최대 3회 재시도한다.
+  // 첫 실패에서는 기존처럼 다른 lite 모델로 바꿔 한도를 피한다.
+  let model = args.model;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= 3; attempt += 1) {
+    try {
+      await paceGeminiCall(args.paceMs);
+      return await callGeminiJsonOnce({ ...args, model });
+    } catch (err) {
+      lastErr = err;
+      const message = String(err?.message || '');
+      if (/GEMINI_API_KEY/.test(message) || attempt >= 3) throw err;
+      const retryable = err?.status === 429 || err?.status === 503
+        || err?.code === 'GEMINI_JSON_PARSE'
+        || /quota|rate limit|high demand|RESOURCE_EXHAUSTED|Unterminated string|시간 초과|데이터를 받지 못했습니다/i.test(message);
+      if (!retryable && !(model && model !== 'gemini-3.5-flash-lite')) throw err;
+      if (model && model !== 'gemini-3.5-flash-lite') {
+        console.warn('[Gemini] ' + model + ' 실패, gemini-3.5-flash-lite로 재시도:', message);
+        model = 'gemini-3.5-flash-lite';
+        continue;
+      }
+      if (!retryable) throw err;
+      const backoffMs = err?.code === 'GEMINI_JSON_PARSE'
+        ? 1000
+        : ([5000, 15000, 30000][attempt] || 30000);
+      const waitMs = Math.min(err?.retryAfterMs ?? backoffMs, 65000);
+      console.warn(`[Gemini] 재시도 ${attempt + 1}/3, ${Math.round(waitMs / 1000)}초 대기:`, message);
+      await sleepMs(waitMs);
     }
-    throw err;
   }
+  throw lastErr;
 }
 
 async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite', concept, spotCount = 4 }) {
@@ -1944,11 +2054,15 @@ const SPOT_TRANSLATION_SCHEMA = {
 };
 
 async function translateCourseBundleToDb(courseId, langCodes = null) {
-  // 언어를 지정하면 그 언어만 번역하고, 지정하지 않으면 전 언어를 번역한다.
+  // DB에 이미 저장된 한국어 코스 정보를 읽어서 번역한다.
+  // SQL로 직접 넣은 코스도 이 경로로 번역할 수 있다.
+  // 언어를 지정하면 그 언어만, 지정하지 않으면 영·일·중·프 전 언어를 번역한다.
   const targetLangs = Array.isArray(langCodes) && langCodes.length
     ? CONTENT_TRANSLATION_LANGS.filter((lang) => langCodes.includes(lang.code))
     : CONTENT_TRANSLATION_LANGS;
-  if (!targetLangs.length) return { courseId, languages: [], spotCount: 0 };
+  if (!targetLangs.length) {
+    return { courseId, languages: [], savedLanguages: [], failedLanguages: [], spotCount: 0 };
+  }
   const bundles = await fetchAllCourseBundlesFromDb(courseId);
   const bundle = bundles[0];
   if (!bundle) throw new Error(`코스를 찾을 수 없습니다: ${courseId}`);
@@ -1973,12 +2087,95 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
     })),
   };
 
-  const perLang = await Promise.all(
-    targetLangs.map(async (lang) => {
+  // 지정하지 않은 언어와 실패한 언어의 기존 번역은 그대로 보존한다.
+  const courseTranslations = { ...(course.translations || {}) };
+  const introTranslations = { ...(intro?.translations || {}) };
+  const stopTranslations = stops.map((stop) => ({ ...(stop.translations || {}) }));
+  const routeTranslations = routePoints.map((point) => ({ ...(point.translations || {}) }));
+
+  // 해설·이동 본문 원문 (인트로 + 스팟 순서 유지)
+  const bodyPoints = [intro, ...stops];
+  const bodySources = bodyPoints.map((point) => {
+    const scripts = point?.scripts || {};
+    const walk = point?.walkingInterlude || {};
+    return {
+      scriptBodies: {
+        story: scripts.story?.body || '',
+        kids: scripts.kids?.body || '',
+        architecture: scripts.architecture?.body || '',
+        travelogue: scripts.travelogue?.body || '',
+      },
+      walkingBodies: {
+        story: walk.personas?.story?.body || walk.body || '',
+        kids: walk.personas?.kids?.body || '',
+        architecture: walk.personas?.architecture?.body || '',
+        travelogue: walk.personas?.travelogue?.body || '',
+      },
+    };
+  });
+  const hasBody = bodySources.map((bodies) => /[\u3131-\uD79D]/.test(JSON.stringify(bodies)));
+  const bodySchema = {
+    type: 'OBJECT',
+    properties: {
+      scriptBodies: {
+        type: 'OBJECT',
+        properties: {
+          story: { type: 'STRING' }, kids: { type: 'STRING' },
+          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
+        },
+      },
+      walkingBodies: {
+        type: 'OBJECT',
+        properties: {
+          story: { type: 'STRING' }, kids: { type: 'STRING' },
+          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
+        },
+      },
+    },
+    required: ['scriptBodies', 'walkingBodies'],
+  };
+
+  // 언어 하나가 끝날 때마다 DB에 저장한다. 뒤 언어가 실패·시간 초과해도
+  // 이미 저장된 언어는 남는다.
+  async function persistTranslations() {
+    const introToSave = {
+      ...(intro || {}),
+      translations: introTranslations,
+      routePoints: routePoints.map((point, i) => ({
+        ...point,
+        translations: routeTranslations[i],
+      })),
+    };
+    const { error: cErr } = await getSupabase()
+      .from('courses')
+      .update({ translations_json: courseTranslations, intro_json: introToSave })
+      .eq('id', course.id);
+    if (cErr) {
+      if (/translations_json/.test(cErr.message || '')) {
+        throw new Error('translations_json 컬럼이 없습니다. supabase/migrations/20261213_content_translations.sql을 Supabase SQL Editor에서 먼저 실행해 주세요.');
+      }
+      throw new Error(`코스 번역 저장 실패: ${cErr.message}`);
+    }
+    for (let i = 0; i < stops.length; i += 1) {
+      const { error: sErr } = await getSupabase()
+        .from('heritage_spots')
+        .update({ translations_json: stopTranslations[i] })
+        .eq('id', stops[i].id);
+      if (sErr) throw new Error(`스팟 번역 저장 실패(${stops[i].name || stops[i].id}): ${sErr.message}`);
+    }
+  }
+
+  const savedLanguages = [];
+  const failedLanguages = [];
+
+  // 언어별 순차 처리: 동시 호출로 무료 한도(분당 15회)를 넘기지 않는다.
+  for (const lang of targetLangs) {
+    try {
       const parsed = await callGeminiJson({
         model: 'gemini-3.1-flash-lite',
         temperature: 0.3,
         timeoutMs: 50000,
+        paceMs: 4100,
         systemInstruction: [
           `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate every Korean string in the JSON into ${lang.label}.`,
           'Keep the exact same JSON structure, keys, and array lengths. Empty strings stay empty.',
@@ -2014,134 +2211,111 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
           required: ['course', 'intro', 'stops', 'routePoints'],
         },
       });
-      return { code: lang.code, parsed };
-    })
-  );
 
-  // 지정하지 않은 언어의 기존 번역은 그대로 보존한다.
-  const courseTranslations = { ...(course.translations || {}) };
-  const introTranslations = { ...(intro?.translations || {}) };
-  const stopTranslations = stops.map((stop) => ({ ...(stop.translations || {}) }));
-  const routeTranslations = routePoints.map((point) => ({ ...(point.translations || {}) }));
-  for (const { code, parsed } of perLang) {
-    courseTranslations[code] = parsed.course || {};
-    introTranslations[code] = parsed.intro || {};
-    stops.forEach((_, i) => {
-      stopTranslations[i][code] = parsed.stops?.[i] || {};
-    });
-    routePoints.forEach((_, i) => {
-      routeTranslations[i][code] = parsed.routePoints?.[i] || {};
-    });
-  }
-
-  // 해설·이동 본문 번역: 스팟·언어별 분리 호출(출력 한도·시간 초과 방지), 동시 6개.
-  const bodyPoints = [intro, ...stops];
-  const bodyJobs = [];
-  bodyPoints.forEach((point, pointIdx) => {
-    const scripts = point?.scripts || {};
-    const walk = point?.walkingInterlude || {};
-    const sourceBodies = {
-      scriptBodies: {
-        story: scripts.story?.body || '',
-        kids: scripts.kids?.body || '',
-        architecture: scripts.architecture?.body || '',
-        travelogue: scripts.travelogue?.body || '',
-      },
-      walkingBodies: {
-        story: walk.personas?.story?.body || walk.body || '',
-        kids: walk.personas?.kids?.body || '',
-        architecture: walk.personas?.architecture?.body || '',
-        travelogue: walk.personas?.travelogue?.body || '',
-      },
-    };
-    if (!JSON.stringify(sourceBodies).replace(/[^\u3131-\uD79D]/g, '')) return;
-    for (const lang of targetLangs) {
-      bodyJobs.push({ pointIdx, lang, sourceBodies });
-    }
-  });
-  const bodySchema = {
-    type: 'OBJECT',
-    properties: {
-      scriptBodies: {
-        type: 'OBJECT',
-        properties: {
-          story: { type: 'STRING' }, kids: { type: 'STRING' },
-          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
-        },
-      },
-      walkingBodies: {
-        type: 'OBJECT',
-        properties: {
-          story: { type: 'STRING' }, kids: { type: 'STRING' },
-          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
-        },
-      },
-    },
-    required: ['scriptBodies', 'walkingBodies'],
-  };
-  let bodyCursor = 0;
-  async function bodyWorker() {
-    while (bodyCursor < bodyJobs.length) {
-      const job = bodyJobs[bodyCursor];
-      bodyCursor += 1;
-      const parsed = await callGeminiJson({
-        model: 'gemini-3.1-flash-lite',
-        temperature: 0.3,
-        timeoutMs: 50000,
-        systemInstruction: [
-          `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate the Korean narration scripts in the JSON into ${job.lang.label}.`,
-          'Keep the exact same JSON structure and keys. Empty strings stay empty. Translate every non-empty script in full, preserving paragraph breaks, tone, and persona character (story/kids/architecture/travelogue).',
-          'Place names: use the established translation or romanization for the target language so a foreign visitor can recognize the location.',
-          'Respond with JSON only, matching the requested schema.',
-        ].join('\n'),
-        prompt: JSON.stringify(job.sourceBodies),
-        responseSchema: bodySchema,
+      courseTranslations[lang.code] = parsed.course || {};
+      introTranslations[lang.code] = {
+        ...(parsed.intro || {}),
+        ...(intro?.translations?.[lang.code]?.scriptGeneration
+          ? { scriptGeneration: intro.translations[lang.code].scriptGeneration }
+          : {}),
+      };
+      stops.forEach((_, i) => {
+        stopTranslations[i][lang.code] = {
+          ...(parsed.stops?.[i] || {}),
+          ...(stops[i]?.translations?.[lang.code]?.scriptGeneration
+            ? { scriptGeneration: stops[i].translations[lang.code].scriptGeneration }
+            : {}),
+        };
       });
-      const target = job.pointIdx === 0
-        ? introTranslations[job.lang.code]
-        : stopTranslations[job.pointIdx - 1][job.lang.code];
-      target.scriptBodies = parsed.scriptBodies || {};
-      target.walkingBodies = parsed.walkingBodies || {};
-      const existingGeneration = job.pointIdx === 0
-        ? intro?.translations?.[job.lang.code]?.scriptGeneration
-        : stops[job.pointIdx - 1]?.translations?.[job.lang.code]?.scriptGeneration;
-      if (existingGeneration) target.scriptGeneration = existingGeneration;
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(6, bodyJobs.length) }, () => bodyWorker())
-  );
+      routePoints.forEach((_, i) => {
+        routeTranslations[i][lang.code] = parsed.routePoints?.[i] || {};
+      });
 
-  const introToSave = {
-    ...(intro || {}),
-    translations: introTranslations,
-    routePoints: routePoints.map((point, i) => ({
-      ...point,
-      translations: routeTranslations[i],
-    })),
-  };
-  const { error: cErr } = await getSupabase()
-    .from('courses')
-    .update({ translations_json: courseTranslations, intro_json: introToSave })
-    .eq('id', course.id);
-  if (cErr) {
-    if (/translations_json/.test(cErr.message || '')) {
-      throw new Error('translations_json 컬럼이 없습니다. supabase/migrations/20261213_content_translations.sql을 Supabase SQL Editor에서 먼저 실행해 주세요.');
+      // 본문은 지점들을 묶어 호출 수를 줄인다(원문 크기 기준 청크).
+      // 청크가 실패해도 성공한 청크와 표시 문구는 저장하고, 실패만 기록한다.
+      const chunks = [];
+      let chunk = [];
+      let chunkChars = 0;
+      bodySources.forEach((bodies, pointIdx) => {
+        if (!hasBody[pointIdx]) return;
+        const chars = JSON.stringify(bodies).length;
+        if (chunk.length && chunkChars + chars > 9000) {
+          chunks.push(chunk);
+          chunk = [];
+          chunkChars = 0;
+        }
+        chunk.push({ pointIdx, bodies });
+        chunkChars += chars;
+      });
+      if (chunk.length) chunks.push(chunk);
+
+      const bodyErrors = [];
+      for (const items of chunks) {
+        try {
+          const bodyParsed = await callGeminiJson({
+            model: 'gemini-3.1-flash-lite',
+            temperature: 0.3,
+            timeoutMs: 50000,
+            paceMs: 4100,
+            systemInstruction: [
+              `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate the Korean narration scripts in the JSON into ${lang.label}.`,
+              'Keep the exact same JSON structure, keys, and array length and order. Empty strings stay empty. Translate every non-empty script in full, preserving paragraph breaks, tone, and persona character (story/kids/architecture/travelogue).',
+              'Place names: use the established translation or romanization for the target language so a foreign visitor can recognize the location.',
+              'Respond with JSON only, matching the requested schema.',
+            ].join('\n'),
+            prompt: JSON.stringify({ points: items.map((item) => item.bodies) }),
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                points: { type: 'ARRAY', items: bodySchema },
+              },
+              required: ['points'],
+            },
+          });
+          const points = Array.isArray(bodyParsed.points) ? bodyParsed.points : [];
+          items.forEach((item, i) => {
+            const translated = points[i];
+            if (!translated) {
+              bodyErrors.push(`지점 ${item.pointIdx} 본문 누락`);
+              return;
+            }
+            const target = item.pointIdx === 0
+              ? introTranslations[lang.code]
+              : stopTranslations[item.pointIdx - 1][lang.code];
+            target.scriptBodies = translated.scriptBodies || {};
+            target.walkingBodies = translated.walkingBodies || {};
+          });
+          if (points.length < items.length) {
+            bodyErrors.push(`본문 ${items.length - points.length}개 지점 누락`);
+          }
+        } catch (err) {
+          bodyErrors.push(err.message || String(err));
+        }
+      }
+
+      await persistTranslations();
+      savedLanguages.push(lang.code);
+      if (bodyErrors.length) {
+        failedLanguages.push({
+          code: lang.code,
+          partial: true,
+          error: `표시 문구는 저장됐으나 본문 일부 실패: ${bodyErrors.join(' / ')}`,
+        });
+      }
+    } catch (err) {
+      // 이 언어만 실패로 기록하고 다음 언어를 계속한다.
+      console.warn(`[번역] ${lang.code} 실패:`, err?.message || err);
+      failedLanguages.push({ code: lang.code, error: err.message || String(err) });
+      if (/translations_json 컬럼이 없습니다/.test(String(err?.message || ''))) break;
     }
-    throw new Error(`코스 번역 저장 실패: ${cErr.message}`);
-  }
-  for (let i = 0; i < stops.length; i += 1) {
-    const { error: sErr } = await getSupabase()
-      .from('heritage_spots')
-      .update({ translations_json: stopTranslations[i] })
-      .eq('id', stops[i].id);
-    if (sErr) throw new Error(`스팟 번역 저장 실패(${stops[i].name || stops[i].id}): ${sErr.message}`);
   }
 
   return {
     courseId: course.id,
     title: course.title,
-    languages: targetLangs.map((lang) => lang.code),
+    languages: savedLanguages,
+    savedLanguages,
+    failedLanguages,
     spotCount: stops.length,
   };
 }
@@ -3018,7 +3192,7 @@ const HTML_UI = `<!doctype html>
           <select id="manageCourseSelect"><option value="">코스를 불러오는 중...</option></select>
         </div>
         <div class="translate-lang-row">
-          <span class="setting-label">저장 시 번역 언어</span>
+          <span class="setting-label">번역 언어</span>
           <div class="translate-lang-checks" data-translate-langs="manage" role="group" aria-label="번역 언어 선택">
             <label><input type="checkbox" value="en" checked /> 영어</label>
             <label><input type="checkbox" value="ja" checked /> 일본어</label>
@@ -3028,6 +3202,7 @@ const HTML_UI = `<!doctype html>
         </div>
         <div class="manage-course-picker-actions">
           <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
+          <button id="translateCourseBtn" class="secondary" type="button" title="DB에 저장된 한국어 코스명·주소·스팟명·소개·해설을 선택한 언어로 번역해 DB에 저장합니다">번역생성</button>
           <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오 생성으로 →</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
@@ -3728,6 +3903,22 @@ function selectedTranslateLanguages(scope) {
 }
 function translateLanguagesLabel(langs) {
   return langs.map((code) => TRANSLATE_LANG_LABELS[code] || code).join('·');
+}
+// 번역 결과 로그: 저장된 언어와 실패한 언어를 나눠 표시한다.
+function appendTranslationResultLog(result, requestedLangs, retryHint) {
+  const saved = result?.savedLanguages || result?.languages || [];
+  const failed = result?.failedLanguages || [];
+  if (saved.length) {
+    appendLog('[' + translateLanguagesLabel(saved) + ' 번역 완료] 지정한 언어 번역이 DB에 저장됐습니다.');
+  }
+  failed.forEach((item) => {
+    appendLog('! ' + translateLanguagesLabel([item.code]) + ' 번역 '
+      + (item.partial ? '일부 실패' : '생성 실패') + ': ' + item.error + ' — ' + retryHint);
+  });
+  if (!saved.length && !failed.length) {
+    appendLog('! ' + translateLanguagesLabel(requestedLangs) + ' 번역 생성 실패: '
+      + (result?.translationError || '알 수 없는 오류') + ' — ' + retryHint);
+  }
 }
 // 코스관리에서는 이미 번역된 언어를 기본 선택으로 보여준다(없으면 전 언어).
 function syncManageTranslateLanguages(bundle) {
@@ -5707,9 +5898,9 @@ async function saveNewCourse(goNextTab = '') {
     const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
     if (translateLanguages.length) {
-      appendLog(saved.translationError
-        ? '! ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 실패: ' + saved.translationError + ' — 코스관리에서 번역 언어를 지정해 다시 저장해 주세요.'
-        : '[' + translateLanguagesLabel(translateLanguages) + ' 번역 완료] 지정한 언어 번역이 DB에 저장됐습니다.');
+      appendTranslationResultLog(
+        saved.translation || saved, translateLanguages,
+        '코스관리에서 번역 언어를 지정해 [번역생성]을 눌러 주세요.');
     }
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
@@ -6438,9 +6629,9 @@ async function handleSaveEditedCourse() {
     const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
     if (translateLanguages.length) {
-      appendLog(saved.translationError
-        ? '! ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 실패: ' + saved.translationError + ' — 번역 언어를 지정해 다시 저장해 주세요.'
-        : '[' + translateLanguagesLabel(translateLanguages) + ' 번역 완료] 지정한 언어 번역이 DB에 저장됐습니다.');
+      appendTranslationResultLog(
+        saved.translation || saved, translateLanguages,
+        '번역 언어를 지정해 [번역생성]을 다시 눌러 주세요.');
     }
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
@@ -6450,6 +6641,30 @@ async function handleSaveEditedCourse() {
 }
 
 document.getElementById('saveEditedCourseBtn').addEventListener('click', handleSaveEditedCourse);
+
+// DB에 저장된 한국어 코스 정보를 읽어 선택한 언어로 번역해 DB에 저장한다.
+// SQL로 직접 넣은 코스도 여기서 바로 번역할 수 있다.
+async function handleTranslateCourseFromDb() {
+  const courseId = manageCourseSelect.value;
+  if (!courseId) return appendLog('! 번역할 코스를 선택해 주세요.');
+  const langs = selectedTranslateLanguages('manage');
+  if (!langs.length) return appendLog('! 번역 언어를 선택해 주세요.');
+  const btn = document.getElementById('translateCourseBtn');
+  btn.disabled = true;
+  appendLog('[코스 번역생성] DB 한국어 코스 정보를 ' + translateLanguagesLabel(langs)
+    + '로 번역 중... (언어별 순차 처리라 1분 가까이 걸릴 수 있어요)');
+  try {
+    const result = await postJson('api/courses/translate', { courseId, languages: langs });
+    appendTranslationResultLog(result, langs, '번역 언어를 지정해 [번역생성]을 다시 눌러 주세요.');
+    await loadCourses(courseId);
+    populateManageSelect(courseId);
+  } catch (e) {
+    appendLog('! 코스 번역생성 오류: ' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+document.getElementById('translateCourseBtn').addEventListener('click', handleTranslateCourseFromDb);
 
 document.getElementById('deleteCourseDbBtn').addEventListener('click', async () => {
   if (!editingBundle?.course?.id) return;
@@ -9281,7 +9496,11 @@ export async function handleStudioRequest(req, res) {
       if (autoTranslate && (!translateLanguages || translateLanguages.length)) {
         try {
           translation = await withTimeout(
-            translateCourseBundleToDb(bundle.course.id, translateLanguages), 52000, '지정 언어 번역 생성');
+            translateCourseBundleToDb(bundle.course.id, translateLanguages), 58000, '지정 언어 번역 생성');
+          if (translation?.failedLanguages?.length) {
+            translationError = translation.failedLanguages
+              .map((item) => item.code + ': ' + item.error).join(' / ');
+          }
         } catch (err) {
           translationError = err.message || String(err);
         }
