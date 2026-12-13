@@ -3305,6 +3305,11 @@ const HTML_UI = `<!doctype html>
       </div>
       <div class="status-controls">
         <button id="statusRefreshBtn" class="emerald" type="button">조회</button>
+        <button id="statusTranslateAllBtn" class="secondary" type="button" title="모든 코스의 DB 한국어 코스명·주소·스팟명·소개·해설을 영·일·중·프로 번역해 DB에 저장합니다">전 코스 번역생성</button>
+        <label class="meta" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="statusTranslateSkipExisting" type="checkbox" checked style="width:16px;height:16px;margin:0;cursor:pointer;">
+          이미 번역된 언어 건너뛰기
+        </label>
       </div>
       <div id="statusTableWrap" class="status-table-wrap">
         <div class="status-empty">코스를 불러오는 중...</div>
@@ -5521,6 +5526,98 @@ if (statusRefreshBtn) {
       renderStatusDashboard();
     } finally {
       statusRefreshBtn.disabled = false;
+    }
+  });
+}
+
+// 전 코스 일괄 번역: 코스·언어별로 기존 번역생성 API를 순차 호출한다.
+// 한 번의 요청이 시간 제한에 걸려도 완료된 코스·언어는 이미 DB에 저장돼 있고,
+// [이미 번역된 언어 건너뛰기]를 켠 채 다시 누르면 남은 것만 이어서 번역한다.
+function courseLanguageTranslated(bundle, code) {
+  const courseEntry = bundle?.course?.translations?.[code] || {};
+  if (!String(courseEntry.title || '').trim()) return false;
+  const points = [bundle.intro, ...(bundle.stops || [])].filter(Boolean);
+  return points.every((point) => {
+    const entry = point.translations?.[code] || {};
+    if (!String(entry.name || '').trim()) return false;
+    const hasKoreanBody = Object.values(point.scripts || {})
+      .some((script) => String(script?.body || '').trim());
+    return !hasKoreanBody || hasTranslatedText(entry.scriptBodies);
+  });
+}
+const statusTranslateAllBtn = document.getElementById('statusTranslateAllBtn');
+if (statusTranslateAllBtn) {
+  statusTranslateAllBtn.addEventListener('click', async () => {
+    const skipExisting = document.getElementById('statusTranslateSkipExisting')?.checked !== false;
+    statusTranslateAllBtn.disabled = true;
+    if (statusRefreshBtn) statusRefreshBtn.disabled = true;
+    try {
+      if (!coursesData.length) await loadCourses(courseSelect.value);
+      const langCodes = Object.keys(TRANSLATE_LANG_LABELS);
+      const jobs = [];
+      let skipped = 0;
+      for (const bundle of coursesData) {
+        for (const code of langCodes) {
+          if (skipExisting && courseLanguageTranslated(bundle, code)) {
+            skipped += 1;
+          } else {
+            jobs.push({ bundle, code });
+          }
+        }
+      }
+      if (!jobs.length) {
+        appendLog('[전 코스 번역생성] 번역할 항목이 없습니다. 전 코스 '
+          + coursesData.length + '개 · 영·일·중·프 번역이 이미 DB에 저장돼 있습니다.');
+        return;
+      }
+      const overwriteNote = skipExisting
+        ? '이미 번역된 언어 ' + skipped + '개는 건너뜁니다.'
+        : '이미 번역된 언어도 다시 번역해 덮어씁니다.';
+      if (!window.confirm('전 코스 ' + coursesData.length + '개의 코스 정보를 영·일·중·프로 번역해 DB에 저장할까요?\\n'
+        + '대상 ' + jobs.length + '개(코스×언어) · ' + overwriteNote + '\\n'
+        + '언어별 순차 처리라 오래 걸릴 수 있고, 중간에 멈춰도 완료분은 저장되며 다시 누르면 이어서 진행됩니다.')) {
+        appendLog('[전 코스 번역생성] 취소했습니다.');
+        return;
+      }
+      appendLog('[전 코스 번역생성] 시작 · 전 코스 ' + coursesData.length + '개, 대상 '
+        + jobs.length + '개(코스×언어)' + (skipped ? ', 건너뜀 ' + skipped + '개' : ''));
+      let done = 0;
+      let failed = 0;
+      for (const [index, job] of jobs.entries()) {
+        const title = job.bundle.course.title || job.bundle.course.id;
+        appendLog('[전 코스 번역생성 ' + (index + 1) + '/' + jobs.length + '] "'
+          + title + '" ' + TRANSLATE_LANG_LABELS[job.code] + ' 번역 중...');
+        try {
+          const result = await postJson('api/courses/translate', {
+            courseId: job.bundle.course.id,
+            languages: [job.code],
+          });
+          const saved = result?.savedLanguages || result?.languages || [];
+          const failures = result?.failedLanguages || [];
+          if (saved.includes(job.code) && !failures.length) {
+            done += 1;
+            appendLog('[전 코스 번역생성] "' + title + '" '
+              + TRANSLATE_LANG_LABELS[job.code] + ' 완료 · DB 저장됨');
+          } else {
+            failed += 1;
+            appendTranslationResultLog(result, [job.code],
+              '완료분은 저장됐으니 [전 코스 번역생성]을 다시 눌러 이어서 진행해 주세요.');
+          }
+        } catch (e) {
+          failed += 1;
+          appendLog('! [전 코스 번역생성] "' + title + '" '
+            + TRANSLATE_LANG_LABELS[job.code] + ' 실패: ' + e.message
+            + ' — 완료분은 저장됐으니 다시 눌러 이어서 진행해 주세요.');
+        }
+      }
+      appendLog('[전 코스 번역생성] 종료 · 완료 ' + done + '개'
+        + (skipped ? ', 건너뜀 ' + skipped + '개' : '')
+        + (failed ? ', 실패 ' + failed + '개(다시 누르면 이어서 진행)' : ''));
+      await loadCourses(courseSelect.value);
+      renderStatusDashboard();
+    } finally {
+      statusTranslateAllBtn.disabled = false;
+      if (statusRefreshBtn) statusRefreshBtn.disabled = false;
     }
   });
 }
