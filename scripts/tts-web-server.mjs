@@ -57,7 +57,72 @@ const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || env.NAVER_CLIENT_ID || 
 const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || env.NAVER_CLIENT_SECRET || env.NAVER_SEARCH_CLIENT_SECRET || '').trim();
 let lastNaverImageError = '';
 const studioPassword = (env.STUDIO_PASSWORD || '').trim();
-const googleCredentialsJson = (env.GOOGLE_CREDENTIALS_JSON || '').trim();
+
+// GOOGLE_CREDENTIALS_JSON 값 형식 변형을 폭넓게 허용한다.
+// 흔한 붙여넣기 변형: 앞뒤 따옴표, JSON 문자열로 한 번 더 감싼 형태,
+// 이스케이프된 JSON, base64 인코딩, 앞뒤 설명 문구가 섞인 경우.
+function parseGoogleCredentials(rawInput) {
+  let raw = String(rawInput || '').replace(/^﻿/, '').trim();
+  if (!raw) return null;
+  const attempts = [];
+  const tryParse = (text) => {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') return parsed;
+      if (typeof parsed === 'string') attempts.push(parsed.trim());
+    } catch { /* 다음 변형 시도 */ }
+    return null;
+  };
+  attempts.push(raw);
+  // 앞뒤 따옴표 제거 (여러 겹 가능)
+  let unquoted = raw;
+  while (
+    unquoted.length >= 2 &&
+    ((unquoted.startsWith('"') && unquoted.endsWith('"')) ||
+      (unquoted.startsWith("'") && unquoted.endsWith("'")))
+  ) {
+    unquoted = unquoted.slice(1, -1).trim();
+    attempts.push(unquoted);
+  }
+  // 이스케이프 풀기: \"type\": \"service_account\" 형태
+  if (unquoted.includes('\\"')) attempts.push(unquoted.replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+  // 중괄호 구간만 추출 (설명 문구가 섞인 경우)
+  const braceStart = unquoted.indexOf('{');
+  const braceEnd = unquoted.lastIndexOf('}');
+  if (braceStart > 0 && braceEnd > braceStart) attempts.push(unquoted.slice(braceStart, braceEnd + 1));
+  // base64 인코딩된 JSON
+  if (/^[A-Za-z0-9+/=\s]+$/.test(unquoted) && unquoted.length > 100) {
+    try { attempts.push(Buffer.from(unquoted, 'base64').toString('utf8').trim()); } catch { /* 무시 */ }
+  }
+  for (const attempt of attempts) {
+    const parsed = tryParse(attempt);
+    if (parsed) {
+      // private_key의 \n이 실제 줄바꿈으로 풀리지 않은 경우 복원
+      if (typeof parsed.private_key === 'string' && parsed.private_key.includes('\\n')) {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+      }
+      return parsed;
+    }
+    // JSON 문자열로 감싼 경우 안쪽을 다시 시도
+    const inner = attempts[attempts.length - 1];
+    if (inner && inner !== attempt) {
+      const reparsed = tryParse(inner);
+      if (reparsed) return reparsed;
+    }
+  }
+  return undefined; // 값은 있으나 해석 불가
+}
+
+function googleCredentialsRaw() {
+  // 모듈 로드 시점 값이 아니라 호출 시점 환경변수를 읽는다.
+  return (
+    process.env.GOOGLE_CREDENTIALS_JSON ||
+    process.env.GOOGLE_CREDENTIALS ||
+    process.env.GCP_SERVICE_ACCOUNT_KEY ||
+    env.GOOGLE_CREDENTIALS_JSON ||
+    ''
+  );
+}
 
 let supabaseClient = null;
 function getSupabase() {
@@ -75,12 +140,24 @@ function getSupabase() {
 let ttsClient = null;
 function getTtsClient() {
   if (!ttsClient) {
-    if (googleCredentialsJson) {
-      let credentials;
-      try {
-        credentials = JSON.parse(googleCredentialsJson);
-      } catch {
-        const err = new Error('GOOGLE_CREDENTIALS_JSON 환경변수가 올바른 JSON이 아닙니다. 서비스 계정 키 파일 내용 전체를 다시 넣어 주세요.');
+    const rawCredentials = googleCredentialsRaw();
+    const credentials = parseGoogleCredentials(rawCredentials);
+    if (credentials === undefined) {
+      const err = new Error(
+        `GOOGLE_CREDENTIALS_JSON 값은 들어왔지만(${String(rawCredentials).trim().length}자) JSON으로 해석하지 못했습니다. ` +
+        '서비스 계정 키 파일(.json) 내용 전체를 그대로 다시 넣어 주세요.',
+      );
+      err.code = 'GOOGLE_TTS_CREDENTIALS_INVALID';
+      err.statusCode = 503;
+      throw err;
+    }
+    if (credentials) {
+      const missing = ['client_email', 'private_key'].filter((field) => !credentials[field]);
+      if (missing.length) {
+        const err = new Error(
+          `GOOGLE_CREDENTIALS_JSON에 ${missing.join(', ')} 항목이 없습니다. ` +
+          '키 ID나 이메일만 넣지 말고 서비스 계정 키 파일 내용 전체를 넣어 주세요.',
+        );
         err.code = 'GOOGLE_TTS_CREDENTIALS_INVALID';
         err.statusCode = 503;
         throw err;
@@ -1093,7 +1170,10 @@ async function synthesizeMp3({ text, voiceName, speakingRate = 1.0, pitch = 0.0 
       },
     });
   } catch (err) {
-    if (/Could not load the default credentials|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CREDENTIALS_JSON/i.test(String(err?.message || err))) {
+    if (err?.code === 'GOOGLE_TTS_CREDENTIALS_INVALID' || err?.code === 'GOOGLE_TTS_CREDENTIALS_MISSING') {
+      throw err; // 구체적인 원인을 "인증키 없음"으로 뭉개지 않는다
+    }
+    if (/Could not load the default credentials|GOOGLE_APPLICATION_CREDENTIALS/i.test(String(err?.message || err))) {
       const wrapped = new Error('Google TTS 인증키가 없습니다. Vercel 환경변수 GOOGLE_CREDENTIALS_JSON에 서비스 계정 키 파일 내용 전체를 넣어 주세요.');
       wrapped.code = 'GOOGLE_TTS_CREDENTIALS_MISSING';
       wrapped.statusCode = 503;
