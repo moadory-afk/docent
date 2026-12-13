@@ -1183,6 +1183,14 @@ const LENGTH_GUIDES = {
   },
 };
 
+const SCENARIO_LANGUAGE_GUIDES = {
+  ko: { label: '한국어', output: '순수 구어체 한국어' },
+  en: { label: 'English', output: 'natural spoken English' },
+  ja: { label: 'Japanese', output: 'natural spoken Japanese' },
+  zh: { label: 'Simplified Chinese', output: 'natural spoken Simplified Chinese' },
+  fr: { label: 'French', output: 'natural spoken French' },
+};
+
 const TONE_GUIDES = {
   calm: '차분하고 신뢰감 있으며 깊이 있는 전문 도슨트 말투 (~합니다 / ~입니다 체)',
   warm: '따뜻하고 감성적이며 이야기를 들려주듯 부드러운 말투',
@@ -1210,14 +1218,25 @@ async function generateScenarioWithGemini({
   toneMode = 'calm',
   includeWalk = true,
   extraInstruction = '',
+  language = 'ko',
 }) {
-  const lengthSpec = LENGTH_GUIDES[lengthMode] || LENGTH_GUIDES.medium;
+  const langGuide = SCENARIO_LANGUAGE_GUIDES[language] || SCENARIO_LANGUAGE_GUIDES.ko;
+  const baseLengthSpec = LENGTH_GUIDES[lengthMode] || LENGTH_GUIDES.medium;
+  // 영어·프랑스어는 글자 수가 아니라 단어 수 기준으로 같은 낭독 길이를 맞춘다.
+  const lengthSpec = (language === 'en' || language === 'fr')
+    ? {
+        short: { bodyRule: 'about 70-100 words (3-4 concise sentences)', walkRule: 'about 25-40 words (1-2 sentences)' },
+        medium: { bodyRule: 'about 130-180 words (a standard stop narration)', walkRule: 'about 40-60 words (2-3 sentences)' },
+        long: { bodyRule: 'about 220-300 words (rich historical context and detail)', walkRule: 'about 60-90 words (3-4 sentences)' },
+      }[lengthMode] || { bodyRule: 'about 130-180 words', walkRule: 'about 40-60 words' }
+    : baseLengthSpec;
   const parsed = await callGeminiJson({
     model,
     temperature: 0.7,
     systemInstruction: [
       '당신은 국내외 문화유산 및 현장 도보 코스 오디오 도슨트 시나리오 작가입니다.',
-      'TTS로 자연스럽게 읽히도록 구두점과 호흡을 살려 순수 구어체 한국어로 작성하세요.',
+      `TTS로 자연스럽게 읽히도록 구두점과 호흡을 살려 ${langGuide.output}로 작성하세요. 출력 본문은 반드시 ${langGuide.label}로만 쓰세요.`, 
+      '한국 지명·문화유산명은 대상 언어에서 통용되는 번역·로마자 표기로 써서 외국인 방문객이 장소를 알아볼 수 있게 하세요.',
       '마크다운 기호(*, #, **, -)나 이모지, 괄호 주석은 쓰지 마세요.',
       '반드시 요청한 JSON 스키마로만 응답하세요.',
     ].join('\n'),
@@ -1782,7 +1801,12 @@ const SPOT_TRANSLATION_SCHEMA = {
   },
 };
 
-async function translateCourseBundleToDb(courseId) {
+async function translateCourseBundleToDb(courseId, langCodes = null) {
+  // 언어를 지정하면 그 언어만 번역하고, 지정하지 않으면 전 언어를 번역한다.
+  const targetLangs = Array.isArray(langCodes) && langCodes.length
+    ? CONTENT_TRANSLATION_LANGS.filter((lang) => langCodes.includes(lang.code))
+    : CONTENT_TRANSLATION_LANGS;
+  if (!targetLangs.length) return { courseId, languages: [], spotCount: 0 };
   const bundles = await fetchAllCourseBundlesFromDb(courseId);
   const bundle = bundles[0];
   if (!bundle) throw new Error(`코스를 찾을 수 없습니다: ${courseId}`);
@@ -1808,7 +1832,7 @@ async function translateCourseBundleToDb(courseId) {
   };
 
   const perLang = await Promise.all(
-    CONTENT_TRANSLATION_LANGS.map(async (lang) => {
+    targetLangs.map(async (lang) => {
       const parsed = await callGeminiJson({
         model: 'gemini-3.1-flash-lite',
         temperature: 0.3,
@@ -1852,10 +1876,11 @@ async function translateCourseBundleToDb(courseId) {
     })
   );
 
-  const courseTranslations = {};
-  const introTranslations = {};
-  const stopTranslations = stops.map(() => ({}));
-  const routeTranslations = routePoints.map(() => ({}));
+  // 지정하지 않은 언어의 기존 번역은 그대로 보존한다.
+  const courseTranslations = { ...(course.translations || {}) };
+  const introTranslations = { ...(intro?.translations || {}) };
+  const stopTranslations = stops.map((stop) => ({ ...(stop.translations || {}) }));
+  const routeTranslations = routePoints.map((point) => ({ ...(point.translations || {}) }));
   for (const { code, parsed } of perLang) {
     courseTranslations[code] = parsed.course || {};
     introTranslations[code] = parsed.intro || {};
@@ -1888,7 +1913,7 @@ async function translateCourseBundleToDb(courseId) {
       },
     };
     if (!JSON.stringify(sourceBodies).replace(/[^\u3131-\uD79D]/g, '')) return;
-    for (const lang of CONTENT_TRANSLATION_LANGS) {
+    for (const lang of targetLangs) {
       bodyJobs.push({ pointIdx, lang, sourceBodies });
     }
   });
@@ -1935,6 +1960,10 @@ async function translateCourseBundleToDb(courseId) {
         : stopTranslations[job.pointIdx - 1][job.lang.code];
       target.scriptBodies = parsed.scriptBodies || {};
       target.walkingBodies = parsed.walkingBodies || {};
+      const existingGeneration = job.pointIdx === 0
+        ? intro?.translations?.[job.lang.code]?.scriptGeneration
+        : stops[job.pointIdx - 1]?.translations?.[job.lang.code]?.scriptGeneration;
+      if (existingGeneration) target.scriptGeneration = existingGeneration;
     }
   }
   await Promise.all(
@@ -1970,7 +1999,7 @@ async function translateCourseBundleToDb(courseId) {
   return {
     courseId: course.id,
     title: course.title,
-    languages: CONTENT_TRANSLATION_LANGS.map((lang) => lang.code),
+    languages: targetLangs.map((lang) => lang.code),
     spotCount: stops.length,
   };
 }
@@ -2053,11 +2082,17 @@ const HTML_UI = `<!doctype html>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
       width: min(1680px, calc(100vw - 32px));
-      margin: 24px auto;
+      margin: 0 auto;
       padding: 0 0 56px;
       color: #0f172a;
       background: #f8fafc;
     }
+    /* 모든 화면: 메인 메뉴(제목·탭)는 위에 고정하고, 아래 내용만 스크롤한다 */
+    .studio-header {
+      position: sticky; top: 0; z-index: 100;
+      background: #f8fafc; padding: 16px 0 12px;
+    }
+    .studio-header .tabs { margin-bottom: 0; }
     h1 { font-size: 1.45rem; margin: 0 0 14px; }
     .tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 16px; }
     .tab-btn {
@@ -2245,7 +2280,21 @@ const HTML_UI = `<!doctype html>
       height: calc(100dvh - 150px + 277px); min-height: 917px;
     }
     body:has(#courseManageView:not(.hidden) #manageEditorFields:not(.hidden)) #logCard { display: none; }
-    #courseManageView > .card > .grid-2 { flex: 0 0 auto; }
+    /* 코스 선택 부분: 라벨을 옆으로 붙인 한 줄로 높이를 기존(약 58px)의 2/3인 38px로 축소 */
+    #courseManageView > .card > .manage-course-picker { flex: 0 0 auto; }
+    .manage-course-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .manage-course-picker-field {
+      flex: 1 1 360px; min-width: 240px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .manage-course-picker-field label { margin: 0; white-space: nowrap; }
+    .manage-course-picker-field select {
+      flex: 1; min-width: 0; width: auto; height: 38px; padding: 6px 10px;
+    }
+    .manage-course-picker-actions {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;
+    }
+    .manage-course-picker-actions button { height: 38px; padding: 6px 12px; }
     #manageEditorFields:not(.hidden) {
       display: flex; flex-direction: column; flex: 1; min-height: 0;
     }
@@ -2360,22 +2409,31 @@ const HTML_UI = `<!doctype html>
     .toggle-group button + button { border-left: 1px solid #e2e8f0; }
     .toggle-group button.active { background: #2e4739; color: #ffffff; }
     .toggle-group button:hover:not(.active) { background: #e2e8f0; }
+    /* 저장 시 번역 언어 지정 (코스만들기·코스관리) */
+    .translate-lang-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+    .translate-lang-checks { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+    .translate-lang-checks label {
+      display: inline-flex; align-items: center; gap: 5px; margin: 0;
+      font-size: 0.84rem; font-weight: 700; color: #334155; cursor: pointer; white-space: nowrap;
+    }
+    .translate-lang-checks input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
     .player-inline { flex: 1 1 240px; min-width: 180px; }
     .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
     .voice-select-wrap { margin-top: 8px; }
+    /* 모델 공통 정보(모델명·추천용도·특성·한도소진율·유료단가)는 두 줄로 정리한다 */
     .voice-model-summary {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; font-size: 0.84rem;
+      border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;
+      padding: 8px 12px; font-size: 0.84rem; color: #0f172a;
     }
-    .voice-model-summary .summary-cell { padding: 8px 10px; background: #f8fafc; }
-    .voice-model-summary .summary-cell + .summary-cell { border-left: 1px solid #eef2f7; }
-    .voice-model-summary .summary-label { font-size: 0.72rem; font-weight: 700; color: #64748b; margin-bottom: 2px; }
-    .voice-model-summary .summary-value { color: #0f172a; line-height: 1.45; overflow-wrap: anywhere; }
+    .voice-model-summary .summary-line { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: center; line-height: 1.5; }
+    .voice-model-summary .summary-line + .summary-line { margin-top: 2px; }
+    .voice-model-summary .summary-item { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+    .voice-model-summary .summary-label { font-size: 0.72rem; font-weight: 700; color: #64748b; white-space: nowrap; }
+    .voice-model-summary .summary-value { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; overflow-wrap: anywhere; }
     .voice-model-summary .summary-value strong { font-size: 0.92rem; }
-    .voice-model-summary .summary-sub { display: block; font-size: 0.74rem; color: #64748b; margin-top: 1px; }
-    .voice-model-summary .summary-cell.quota-warning { background: #fef2f2; }
-    .voice-model-summary .summary-cell.quota-warning .summary-value { color: #991b1b; font-weight: 700; }
-    .voice-model-summary .summary-quota-bar { min-width: 0; margin: 2px 0; }
+    .voice-model-summary .summary-sub { font-size: 0.74rem; color: #64748b; }
+    .voice-model-summary .summary-item.quota-warning .summary-value { color: #991b1b; font-weight: 700; }
+    .voice-model-summary .summary-quota-bar { min-width: 220px; }
     .voice-card-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
       gap: 8px; margin-top: 8px;
@@ -2398,6 +2456,13 @@ const HTML_UI = `<!doctype html>
     table.scenario-query-table td.query-check, table.scenario-query-table th.query-check { width: 44px; text-align: center; }
     table.scenario-query-table td.query-num, table.scenario-query-table th.query-num { width: 76px; text-align: center; font-weight: 800; color: #334155; white-space: nowrap; }
     table.scenario-query-table td.query-action { width: 132px; white-space: nowrap; }
+    table.scenario-query-table.mode-scenario { min-width: 920px; }
+    table.scenario-query-table td.query-setting { white-space: nowrap; color: #334155; }
+    .scenario-popup-panel { width: min(720px, 100%); }
+    .scenario-popup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .scenario-popup-form .full { grid-column: 1 / -1; }
+    .scenario-popup-form label { margin-bottom: 5px; }
+    @media (max-width: 640px) { .scenario-popup-form { grid-template-columns: 1fr; } }
     table.scenario-query-table .query-name { font-weight: 700; color: #0f172a; }
     table.scenario-query-table .query-sub { display: block; margin-top: 2px; font-size: 0.74rem; color: #64748b; }
     table.scenario-query-table tr.query-editor-row > td { background: #fbfaf7; }
@@ -2534,6 +2599,15 @@ const HTML_UI = `<!doctype html>
       background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 16px;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
     }
+    /* 보이스 모델설정 창은 넉넉한 가로·세로 고정 크기 (보이스 수·언어·모델이 바뀌어도 크기 유지) */
+    .voice-popup-panel.voice-model-panel {
+      width: min(1280px, 100%); height: min(880px, calc(100dvh - 36px));
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .voice-model-panel .voice-popup-head, .voice-model-panel .voice-popup-foot { flex: none; }
+    .voice-model-panel .compact-settings { flex: 1; min-height: 0; }
+    .voice-model-panel .setting-line { flex: none; }
+    .voice-model-panel .voice-select-wrap { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
     .voice-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .voice-popup-head .section-title { margin-bottom: 0; }
     button.voice-popup-close { background: none; color: #64748b; padding: 2px 6px; font-size: 1.05rem; line-height: 1; }
@@ -2606,15 +2680,17 @@ const HTML_UI = `<!doctype html>
   </script>
 </head>
 <body>
-  <h1>🎙️ 도슨트 코스 빌더 & TTS 스튜디오</h1>
+  <header class="studio-header">
+    <h1>🎙️ 도슨트 코스 빌더 & TTS 스튜디오</h1>
 
-  <div class="tabs">
-    <button id="tabCreateBtn" class="tab-btn active" type="button">코스 만들기</button>
-    <button id="tabManageBtn" class="tab-btn" type="button">코스 관리</button>
-    <button id="tabScenarioBtn" class="tab-btn" type="button">시나리오 생성</button>
-    <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
-    <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
-  </div>
+    <div class="tabs">
+      <button id="tabCreateBtn" class="tab-btn active" type="button">코스 만들기</button>
+      <button id="tabManageBtn" class="tab-btn" type="button">코스 관리</button>
+      <button id="tabScenarioBtn" class="tab-btn" type="button">시나리오 생성</button>
+      <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
+      <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
+    </div>
+  </header>
 
   <!-- 탭 1: 코스 생성 -->
   <div id="courseCreateView">
@@ -2704,6 +2780,15 @@ const HTML_UI = `<!doctype html>
           <div class="manage-log-title">실행 로그</div>
           <div id="createLogView" class="manage-log-view log-mirror">초기화 중...</div>
         </div>
+        <div class="translate-lang-row">
+          <span class="setting-label">저장 시 번역 언어</span>
+          <div class="translate-lang-checks" data-translate-langs="create" role="group" aria-label="번역 언어 선택">
+            <label><input type="checkbox" value="en" checked /> 영어</label>
+            <label><input type="checkbox" value="ja" checked /> 일본어</label>
+            <label><input type="checkbox" value="zh" checked /> 중국어</label>
+            <label><input type="checkbox" value="fr" checked /> 프랑스어</label>
+          </div>
+        </div>
         <div class="toolbar">
           <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
           <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
@@ -2764,20 +2849,28 @@ const HTML_UI = `<!doctype html>
   <!-- 탭 2: 코스 수정/삭제 -->
   <div id="courseManageView" class="hidden">
     <div class="card">
-      <div class="grid-2">
-        <div>
+      <div class="manage-course-picker">
+        <div class="manage-course-picker-field">
           <label for="manageCourseSelect">코스 선택</label>
           <select id="manageCourseSelect"><option value="">코스를 불러오는 중...</option></select>
         </div>
-        <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">
-          <button id="reloadManageBtn" class="secondary" type="button">목록 새로고침</button>
+        <div class="translate-lang-row">
+          <span class="setting-label">저장 시 번역 언어</span>
+          <div class="translate-lang-checks" data-translate-langs="manage" role="group" aria-label="번역 언어 선택">
+            <label><input type="checkbox" value="en" checked /> 영어</label>
+            <label><input type="checkbox" value="ja" checked /> 일본어</label>
+            <label><input type="checkbox" value="zh" checked /> 중국어</label>
+            <label><input type="checkbox" value="fr" checked /> 프랑스어</label>
+          </div>
+        </div>
+        <div class="manage-course-picker-actions">
           <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
           <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오 생성으로 →</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
       </div>
 
-      <div id="manageEditorFields" class="hidden" style="margin-top:16px;">
+      <div id="manageEditorFields" class="hidden" style="margin-top:10px;">
         <div class="manage-course-summary">
           <div class="manage-course-visuals">
             <div class="photo-overlay-wrap manage-cover-photo">
@@ -2878,32 +2971,13 @@ const HTML_UI = `<!doctype html>
         <span id="statusNote" class="meta">DB 저장 기준</span>
       </div>
       <div class="status-controls">
-        <div>
-          <label for="statusLangSelect">언어</label>
-          <select id="statusLangSelect">
-            <option value="ko" selected>한국어</option>
-            <option value="en">영어</option>
-            <option value="ja">일본어</option>
-            <option value="zh">중국어</option>
-            <option value="fr">프랑스어</option>
-          </select>
-        </div>
-        <div>
-          <label for="statusFilterSelect">상태</label>
-          <select id="statusFilterSelect">
-            <option value="all" selected>전체</option>
-            <option value="incomplete">미완성만</option>
-            <option value="complete">완성만</option>
-          </select>
-        </div>
-        <button id="statusRefreshBtn" class="secondary" type="button">새로고침</button>
-        <button id="statusTranslateBtn" class="emerald" type="button">🌐 전 코스 번역 생성·DB 저장</button>
+        <button id="statusRefreshBtn" class="emerald" type="button">조회</button>
       </div>
       <div id="statusTableWrap" class="status-table-wrap">
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">언어·상태로 조회해요. 페르소나별 숫자는 시나리오 수/TTS 수이며 인트로가 포함돼요(예: 스팟 10개 코스에서 11/11). 완성 상태는 선택한 언어에서 네 페르소나 모두 시나리오·TTS가 전부 채워진 코스예요. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
+      <div class="voice-note">언어별 숫자는 시나리오 수/TTS 수예요(네 페르소나 합계, 인트로 포함). 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
@@ -2957,39 +3031,13 @@ const HTML_UI = `<!doctype html>
             <option value="architecture">architecture (건축/해설)</option>
             <option value="travelogue">travelogue (기행문)</option>
           </select>
-          <button id="bulkGenerateOpenBtn" class="emerald" type="button" title="보이스 모델을 설정하고 선택 항목을 일괄 생성합니다">⚡ 일괄생성</button>
+          <button id="scenarioQueryBtn" class="secondary scenario-only" type="button">조회</button>
+          <button id="scenarioBulkGenerateOpenBtn" class="emerald scenario-only" type="button" title="스팟을 선택한 뒤 생성 모델·길이·톤·추가 지시사항을 입력해 일괄 생성합니다">⚡ 일괄생성</button>
+          <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
+          <button id="saveScenarioDbTopBtn" class="emerald scenario-only" type="button">💾 저장</button>
+          <button id="bulkGenerateOpenBtn" class="emerald tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">보이스 설정</button>
+          <button id="ttsBulkGenerateBtn" class="emerald tts-only hidden" type="button" title="선택한 스팟을 설정된 보이스로 생성해 DB에 저장합니다 (기존 음성은 덮어씁니다)">⚡ 일괄생성</button>
         </div>
-      </div>
-
-      <div id="scenarioSection">
-      <div class="setting-line" style="margin-top:14px;">
-        <span class="setting-label">시나리오</span>
-        <select id="scenarioModelSelect" class="model-select" aria-label="Gemini 모델">
-          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (무료 · 고쿼터)</option>
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (무료)</option>
-          <option value="gemini-3.6-flash">gemini-3.6-flash (무료 · 고품질)</option>
-        </select>
-        <select id="scenarioLengthSelect" class="model-select" aria-label="해설 길이">
-          <option value="short">짧게 (200~300자)</option>
-          <option value="medium" selected>보통 (400~600자)</option>
-          <option value="long">길게 (700~1,000자)</option>
-        </select>
-        <select id="scenarioToneSelect" class="model-select" aria-label="말투 / 톤">
-          <option value="calm" selected>차분한 도슨트 톤</option>
-          <option value="warm">따뜻한 이야기꾼 톤</option>
-          <option value="friendly">친근한 대화 톤</option>
-          <option value="documentary">담백한 다큐 톤</option>
-          <option value="poetic">서정적 톤</option>
-        </select>
-        <input id="scenarioExtraPromptInput" class="grow" style="flex:1 1 220px;width:auto;" type="text" placeholder="추가 지시사항 (선택)" aria-label="추가 지시사항" />
-      </div>
-      <div class="toolbar">
-        <span id="scenarioDirtyBadge" class="badge">DB 동기화됨</span>
-        <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
-        <button id="batchGenerateAllPersonasBtn" class="emerald" type="button">⚡ 전 페르소나 일괄생성</button>
-        <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
-        <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
-      </div>
       </div>
 
       <div class="section-head-row" style="margin-top:14px;">
@@ -2998,7 +3046,7 @@ const HTML_UI = `<!doctype html>
       </div>
       <div id="spotsContainer">코스를 불러오는 중...</div>
 
-      <div class="toolbar" id="ttsToolbar">
+      <div class="toolbar hidden" id="ttsToolbar">
         <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
           <input type="checkbox" id="overwriteCheck" /> 기존 업로드 음성 덮어쓰기
         </label>
@@ -3010,9 +3058,69 @@ const HTML_UI = `<!doctype html>
       </div>
     </div>
 
-    <!-- 보이스 모델설정은 인라인 카드 없이 팝업으로만 연다 (일괄생성 버튼) -->
+    <!-- 시나리오 생성 설정은 스팟 선택 후 팝업으로만 입력한다 (일괄생성 버튼) -->
+    <div id="scenarioGeneratePopup" class="voice-popup-overlay hidden">
+     <div class="voice-popup-panel scenario-popup-panel" role="dialog" aria-modal="true" aria-label="시나리오 생성 설정">
+      <div class="voice-popup-head">
+        <span class="section-title">시나리오 생성</span>
+        <button id="scenarioPopupCloseBtn" class="voice-popup-close" type="button" title="닫기" aria-label="시나리오 생성 팝업 닫기">✕</button>
+      </div>
+      <div id="scenarioPopupSummary" class="badge" style="margin-top:10px;">선택 항목 없음</div>
+      <div class="scenario-popup-form">
+        <div class="full">
+          <label>생성 언어</label>
+          <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="시나리오 생성 언어">
+            <button type="button" data-value="ko" class="active">한국어</button>
+            <button type="button" data-value="en">영어</button>
+            <button type="button" data-value="ja">일본어</button>
+            <button type="button" data-value="zh">중국어</button>
+            <button type="button" data-value="fr">프랑스어</button>
+          </div>
+        </div>
+        <div class="full">
+          <label for="scenarioModelSelect">시나리오 생성 모델</label>
+          <select id="scenarioModelSelect" aria-label="시나리오 생성 모델">
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (무료 · 고쿼터)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (무료)</option>
+            <option value="gemini-3.6-flash">gemini-3.6-flash (무료 · 고품질)</option>
+          </select>
+        </div>
+        <div>
+          <label for="scenarioLengthSelect">길이</label>
+          <select id="scenarioLengthSelect" aria-label="해설 길이">
+            <option value="short">짧게 (200~300자)</option>
+            <option value="medium" selected>보통 (400~600자)</option>
+            <option value="long">길게 (700~1,000자)</option>
+          </select>
+        </div>
+        <div>
+          <label for="scenarioToneSelect">톤 · 분위기</label>
+          <select id="scenarioToneSelect" aria-label="말투 / 톤">
+            <option value="calm" selected>차분한 도슨트 톤</option>
+            <option value="warm">따뜻한 이야기꾼 톤</option>
+            <option value="friendly">친근한 대화 톤</option>
+            <option value="documentary">담백한 다큐 톤</option>
+            <option value="poetic">서정적 톤</option>
+          </select>
+        </div>
+        <div class="full">
+          <label for="scenarioExtraPromptInput">추가 지시사항</label>
+          <textarea id="scenarioExtraPromptInput" rows="3" placeholder="추가 지시사항 (선택) — 예: 아이 눈높이 비유를 넣고, 마지막은 다음 장소로 자연스럽게 이어 주세요" aria-label="추가 지시사항"></textarea>
+        </div>
+      </div>
+      <div class="voice-note">지정한 언어로 번역문을 생성합니다(한국어는 원문). 생성 후 조회 결과와 수정 내용을 확인하고 상단 [저장]을 눌러야 DB에 반영됩니다.</div>
+      <div class="voice-popup-foot">
+        <span class="spacer"></span>
+        <button id="scenarioPopupCancelBtn" class="secondary" type="button">닫기</button>
+        <button id="batchGenerateAllPersonasBtn" class="emerald" type="button">⚡ 전 페르소나 일괄생성</button>
+        <button id="scenarioPopupGenerateBtn" class="emerald" type="button">⚡ 선택 항목 일괄생성 시작</button>
+      </div>
+     </div>
+    </div>
+
+    <!-- 보이스 모델설정은 인라인 카드 없이 팝업으로만 연다 (보이스 설정 버튼) -->
     <div id="voiceField" class="voice-popup-overlay hidden">
-     <div class="voice-popup-panel" role="dialog" aria-modal="true" aria-label="보이스 모델설정">
+     <div class="voice-popup-panel voice-model-panel" role="dialog" aria-modal="true" aria-label="보이스 모델설정">
       <div class="voice-popup-head">
         <span class="section-title">보이스 모델설정</span>
         <button id="voicePopupCloseBtn" class="voice-popup-close" type="button" title="닫기" aria-label="보이스 모델설정 팝업 닫기">✕</button>
@@ -3051,15 +3159,6 @@ const HTML_UI = `<!doctype html>
             <option value="여성">여성만</option>
             <option value="남성">남성만</option>
           </select>
-          <span class="setting-label">요금</span>
-          <div class="toggle-group" data-toggle-for="voiceBillingFilter" role="group" aria-label="요금 구분">
-            <button type="button" data-value="free" class="active">무료</button>
-            <button type="button" data-value="paid">유료</button>
-          </div>
-          <select id="voiceBillingFilter" class="hidden" aria-hidden="true" tabindex="-1">
-            <option value="free" selected>무료 · 월 무료 한도 내</option>
-            <option value="paid">유료 · 한도 초과 단가</option>
-          </select>
           <span class="setting-label">속도</span>
           <input id="rateInput" class="rate-input" type="number" step="0.05" min="0.7" max="1.3" value="1.0" aria-label="말하기 속도" />
         </div>
@@ -3067,7 +3166,6 @@ const HTML_UI = `<!doctype html>
           <span class="setting-label">보이스</span>
           <select id="voiceSelect" class="hidden" aria-hidden="true" tabindex="-1"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
           <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
-          <button id="fetchVoicesBtn" class="secondary" type="button">GCP 보이스 동기화</button>
           <div id="voicePlayerBox" class="player-inline"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div>
         </div>
         <div id="voiceDetailBox" class="voice-select-wrap">보이스를 불러오는 중...</div>
@@ -3077,7 +3175,7 @@ const HTML_UI = `<!doctype html>
         <span id="voicePopupSummary" class="badge">선택 항목 없음</span>
         <span class="spacer"></span>
         <button id="voicePopupCancelBtn" class="secondary" type="button">닫기</button>
-        <button id="voicePopupGenerateBtn" class="emerald" type="button">⚡ 선택 항목 일괄생성 시작</button>
+        <button id="voicePopupDoneBtn" class="emerald" type="button">설정완료</button>
       </div>
      </div>
     </div>
@@ -3130,6 +3228,9 @@ let loadCoursesSeq = 0;
 let activeCourseBundle = null;
 let editingBundle = null;
 let scenarioDirty = false;
+let studioMode = 'scenario';
+let scenarioGenerating = false;
+let scenarioPopupTargetIds = null;
 let expandedStatusCourses = new Set();
 let selectedStatusPoint = null;
 
@@ -3393,10 +3494,7 @@ const ttsStudioView = document.getElementById('ttsStudioView');
 const statusTableWrap = document.getElementById('statusTableWrap');
 const statusDetail = document.getElementById('statusDetail');
 const statusNote = document.getElementById('statusNote');
-const statusFilterSelect = document.getElementById('statusFilterSelect');
-const statusLangSelect = document.getElementById('statusLangSelect');
 const statusRefreshBtn = document.getElementById('statusRefreshBtn');
-const statusTranslateBtn = document.getElementById('statusTranslateBtn');
 
 // 탭 1 DOM
 const conceptInput = document.getElementById('conceptInput');
@@ -3461,17 +3559,35 @@ const manageSpotsList = document.getElementById('manageSpotsList');
 const courseSelect = document.getElementById('courseSelect');
 const personaSelect = document.getElementById('personaSelect');
 const voiceSelect = document.getElementById('voiceSelect');
-const voiceBillingFilter = document.getElementById('voiceBillingFilter');
 const voiceGenderFilter = document.getElementById('voiceGenderFilter');
 const voiceModelFilter = document.getElementById('voiceModelFilter');
 const ttsLangSelect = document.getElementById('ttsLangSelect');
 function currentTtsLanguage() { return ttsLangSelect ? ttsLangSelect.value : 'ko'; }
+
+// 코스만들기·코스관리 저장 시 지정한 번역 언어 (체크한 언어만 번역해 DB 저장)
+const TRANSLATE_LANG_LABELS = { en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' };
+function selectedTranslateLanguages(scope) {
+  return [...document.querySelectorAll('[data-translate-langs="' + scope + '"] input[type="checkbox"]:checked')]
+    .map((input) => input.value)
+    .filter((code) => TRANSLATE_LANG_LABELS[code]);
+}
+function translateLanguagesLabel(langs) {
+  return langs.map((code) => TRANSLATE_LANG_LABELS[code] || code).join('·');
+}
+// 코스관리에서는 이미 번역된 언어를 기본 선택으로 보여준다(없으면 전 언어).
+function syncManageTranslateLanguages(bundle) {
+  const existing = Object.keys(bundle?.course?.translations || {})
+    .filter((code) => TRANSLATE_LANG_LABELS[code]);
+  const langs = existing.length ? existing : Object.keys(TRANSLATE_LANG_LABELS);
+  document.querySelectorAll('[data-translate-langs="manage"] input[type="checkbox"]')
+    .forEach((input) => { input.checked = langs.includes(input.value); });
+}
 const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
 const rateInput = document.getElementById('rateInput');
 
-// 토글 그룹(페르소나·요금·성별) ↔ 숨은 select 동기화
+// 토글 그룹(페르소나·언어·성별) ↔ 숨은 select 동기화
 function syncToggleGroups() {
   document.querySelectorAll('[data-toggle-for]').forEach((group) => {
     const target = document.getElementById(group.getAttribute('data-toggle-for'));
@@ -3503,7 +3619,6 @@ const scenarioToneSelect = document.getElementById('scenarioToneSelect');
 const scenarioExtraPromptInput = document.getElementById('scenarioExtraPromptInput');
 const scenarioDirtyBadge = document.getElementById('scenarioDirtyBadge');
 const saveScenarioDbTopBtn = document.getElementById('saveScenarioDbTopBtn');
-const batchGenerateTopBtn = document.getElementById('batchGenerateTopBtn');
 const overwriteCheck = document.getElementById('overwriteCheck');
 const spotsContainer = document.getElementById('spotsContainer');
 const charSummary = document.getElementById('charSummary');
@@ -4395,13 +4510,17 @@ function switchMainTab(tab, preferredCourseId = '') {
   courseStatusView.classList.toggle('hidden', tab !== 'status');
   ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
   if (isScenario || isTts) {
-    // 시나리오 조회(코스·언어·페르소나 → 조회 결과 표)는 두 탭 공통으로 보여주고,
-    // 보이스 모델설정(언어·모델명·성별 → 보이스 버튼)은 일괄생성 버튼 팝업으로만 연다.
-    document.getElementById('scenarioSection').classList.toggle('hidden', !isScenario);
+    // 조회 구분(코스·언어·페르소나)은 공통이지만, 조회 결과 열과 일괄생성 팝업은
+    // 시나리오 탭(생성 모델·길이·분위기)과 TTS 탭(보이스 모델·TTS 생성)이 다르다.
+    studioMode = isScenario ? 'scenario' : 'tts';
+    document.querySelectorAll('.scenario-only').forEach((el) => el.classList.toggle('hidden', !isScenario));
+    document.querySelectorAll('.tts-only').forEach((el) => el.classList.toggle('hidden', !isTts));
+    document.getElementById('ttsToolbar').classList.toggle('hidden', !isTts);
     document.getElementById('ttsUsageCard').classList.toggle('hidden', !isTts);
     if (isTts) refreshTtsUsage();
-    document.getElementById('commonSectionTitle').textContent = '1) 시나리오 조회';
+    document.getElementById('commonSectionTitle').textContent = isScenario ? '시나리오 조회' : '1) 시나리오 조회';
     document.getElementById('spotsSectionTitle').textContent = '조회 결과';
+    if (activeCourseBundle) renderTtsAndScenarios();
   }
 
   const targetId = preferredCourseId || activeCourseBundle?.course?.id || editingBundle?.course?.id || courseSelect.value || '';
@@ -4411,6 +4530,14 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (tab === 'manage') {
     populateManageSelect(targetId);
     refreshManageMap(false, true);
+    // 코스관리 목록 새로고침은 수동 버튼 없이 탭에 들어올 때마다 자동으로 한다.
+    // 캐시로 먼저 보여주고 DB를 다시 불러와 선택 코스를 유지한 채 목록·편집 화면을 갱신한다.
+    // 시나리오 수정 중인 내용이 있으면 loadCourses가 그 내용을 덮으므로 건너뛴다.
+    if (!scenarioDirty) {
+      loadCourses(targetId, { background: true });
+    } else {
+      appendLog('[코스관리 자동 새로고침] 시나리오 수정 중인 내용이 있어 DB 재조회를 건너뜁니다. 저장 후 다시 들어오면 자동으로 새로고침됩니다.');
+    }
   }
   if (tab === 'status') {
     renderStatusDashboard();
@@ -4447,19 +4574,6 @@ const STATUS_LANGS = [
   { key: 'zh', label: '중국어' },
   { key: 'fr', label: '프랑스어' },
 ];
-
-// 현황판 조회 언어: ko=한국어 원문, 그 외=해당 언어 번역 본문·음성 기준.
-function statusSelectedLang() {
-  const selected = statusLangSelect?.value || 'ko';
-  return STATUS_LANGS.some((lang) => lang.key === selected) ? selected : 'ko';
-}
-
-function statusVisibleLangs() {
-  const selected = statusSelectedLang();
-  if (selected === 'ko') return [];
-  const idx = STATUS_LANGS.findIndex((lang) => lang.key === selected);
-  return idx >= 0 ? [{ ...STATUS_LANGS[idx], idx }] : [];
-}
 
 function hasTranslatedText(value) {
   if (typeof value === 'string') return value.trim().length > 0;
@@ -4533,6 +4647,16 @@ function ttsModelLabel(voiceName, audioUrl) {
   // 스튜디오 Gemini 생성분은 파일명 접두사로 모델만 알 수 있다.
   if (String(audioUrl || '').includes('gemini_tts_v1_')) return 'Gemini TTS';
   return '';
+}
+
+// 보이스 설정에서 고른 모델명·보이스명 (조회 결과 보이스 모델명 열에 반영한다)
+function configuredVoiceModelLabel() {
+  const voiceName = voiceSelect ? voiceSelect.value : '';
+  const model = voiceModelFilter ? voiceModelFilter.value : '';
+  if (!voiceName) return model;
+  const voice = allVoices.find((v) => v.name === voiceName);
+  if (voice) return (model || voice.family) + ' · ' + voiceDisplayName(voice);
+  return ttsModelLabel(voiceName, '') || ((model ? model + ' · ' : '') + voiceName);
 }
 
 function computePointStatus(point, isIntro, idx) {
@@ -4681,14 +4805,38 @@ function computeCourseStatus(bundle) {
   };
 }
 
-// 선택 언어 기준 페르소나별 시나리오/TTS 수.
-function statusPersonaCounts(status, lang) {
-  return lang === 'ko' ? status.byPersona : (status.byLangPersona[lang] || status.byPersona);
+// 언어별 시나리오/TTS 수 (네 페르소나 합계, 인트로 포함).
+function statusLanguageCounts(status) {
+  const sum = (rows) => ({
+    scriptDone: rows.reduce((acc, x) => acc + x.scriptDone, 0),
+    audioDone: rows.reduce((acc, x) => acc + x.audioDone, 0),
+    total: rows.reduce((acc, x) => acc + x.total, 0),
+  });
+  return [
+    { key: 'ko', label: '한국어', ...sum(status.byPersona) },
+    ...STATUS_LANGS.map((lang) => ({
+      key: lang.key,
+      label: lang.label,
+      ...sum(status.byLangPersona[lang.key] || []),
+    })),
+  ];
 }
 
-function statusIsComplete(status, lang) {
-  return statusPersonaCounts(status, lang)
-    .every((x) => x.total > 0 && x.scriptDone === x.total && x.audioDone === x.total);
+// 스팟 한 곳의 언어별 시나리오/TTS 수 (페르소나 합계).
+function statusPointLanguageCounts(pointStatus) {
+  const pair = (rows) => ({
+    scriptDone: rows.filter((x) => x.scriptDone).length,
+    audioDone: rows.filter((x) => x.audioDone).length,
+    total: rows.length,
+  });
+  return [
+    { key: 'ko', label: '한국어', ...pair(pointStatus.personas) },
+    ...STATUS_LANGS.map((lang) => ({
+      key: lang.key,
+      label: lang.label,
+      ...pair(pointStatus.langPersonas[lang.key] || []),
+    })),
+  ];
 }
 
 function updateStatusNote() {
@@ -4701,55 +4849,23 @@ function updateStatusNote() {
 
 function renderStatusSpotTable(status) {
   const wrap = stEl('div', 'status-table-wrap');
-  const langToolbar = stEl('div', 'status-lang-toolbar');
-  const translateBtn = stEl('button', 'emerald', '🌐 이 코스 번역 생성·DB 저장');
-  translateBtn.type = 'button';
-  translateBtn.addEventListener('click', async (event) => {
-    event.stopPropagation();
-    if (!confirm('이 코스(' + (status.course.title || status.course.id) + ')의 코스명·스팟명 등 표시 문구를 영어·일본어·중국어·프랑스어로 번역해 DB에 저장할까요? 1분 가까이 걸릴 수 있습니다.')) return;
-    translateBtn.disabled = true;
-    const originalLabel = translateBtn.textContent;
-    translateBtn.textContent = '번역 생성 중...';
-    try {
-      await postJson('api/courses/translate', { courseId: status.course.id });
-      await loadCourses(courseSelect.value);
-      renderStatusDashboard();
-      alert('번역 저장 완료 · ' + (status.course.title || status.course.id));
-    } catch (e) {
-      alert('번역 실패: ' + e.message);
-      translateBtn.disabled = false;
-      translateBtn.textContent = originalLabel;
-    }
-  });
-  langToolbar.appendChild(translateBtn);
-  wrap.appendChild(langToolbar);
   const table = stEl('table', 'status-table status-spot-table');
   const thead = stEl('thead');
   const groupRow = stEl('tr');
-  const visibleLangs = statusVisibleLangs();
   for (const [label, span] of [
     ['구분', 1], ['스팟', 1], ['사진', 1], ['좌표', 1],
-    ['시나리오', STATUS_PERSONAS.length + 1],
-    ['TTS', STATUS_PERSONAS.length + 1],
-    ...(visibleLangs.length ? [['번역', visibleLangs.length]] : []),
+    ['시나리오/TTS 수', STATUS_LANGS.length + 1],
   ]) {
-    const th = stEl('th', (span > 1 ? 'status-group' : 'status-number-head') + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
+    const th = stEl('th', span > 1 ? 'status-group status-divider' : 'status-number-head', label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
   }
   thead.appendChild(groupRow);
   const headRow = stEl('tr');
-  [
-    ...STATUS_PERSONAS.map((x) => x.label),
-    '이동',
-    ...STATUS_PERSONAS.map((x) => x.label),
-    '이동',
-    ...visibleLangs.map((x) => x.label),
-  ].forEach((label, labelIdx) => {
+  ['한국어', ...STATUS_LANGS.map((x) => x.label)].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
-      'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
-        || labelIdx === (STATUS_PERSONAS.length + 1) * 2) ? ' status-divider' : ''), label));
+      'status-number-head' + (labelIdx === 0 ? ' status-divider' : ''), label));
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
@@ -4776,31 +4892,10 @@ function renderStatusSpotTable(status) {
     row.appendChild(nameCell);
     row.appendChild(statusBinaryCell(pointStatus.hasPhoto));
     row.appendChild(statusBinaryCell(pointStatus.hasCoords));
-    const selectedLang = statusSelectedLang();
-    const langRows = selectedLang === 'ko'
-      ? pointStatus.personas.map((persona, personaIdx) => ({
-        scriptDone: persona.scriptDone,
-        audioDone: persona.audioDone,
-        walkScriptDone: pointStatus.walkPersonas[personaIdx]?.scriptDone,
-        walkAudioDone: pointStatus.walkPersonas[personaIdx]?.audioDone,
-      }))
-      : (pointStatus.langPersonas[selectedLang] || []);
-    for (const persona of langRows) {
-      row.appendChild(statusBinaryCell(persona.scriptDone));
-    }
-    row.appendChild(pointStatus.walkNeeded
-      ? statusNumberCell(langRows.filter((x) => x.walkScriptDone).length, STATUS_PERSONAS.length)
-      : stEl('td', 'status-number', '0'));
-    langRows.forEach((persona, personaIdx) => {
-      row.appendChild(statusBinaryCell(persona.audioDone, personaIdx === 0 ? 'status-divider' : ''));
-    });
-    row.appendChild(pointStatus.walkNeeded
-      ? statusNumberCell(langRows.filter((x) => x.walkAudioDone).length, STATUS_PERSONAS.length)
-      : stEl('td', 'status-number', '0'));
-    visibleLangs.forEach((lang, langIdx) => {
-      row.appendChild(statusBinaryCell(
-        pointStatus.translations[lang.idx]?.done,
-        langIdx === 0 ? 'status-divider' : ''));
+    statusPointLanguageCounts(pointStatus).forEach((lang, langIdx) => {
+      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
+      if (langIdx === 0) cell.className += ' status-divider';
+      row.appendChild(cell);
     });
     tbody.appendChild(row);
   }
@@ -4911,8 +5006,8 @@ function renderStatusDetail(statuses) {
   }
   panel.appendChild(grid);
   const langGrid = stEl('div', 'status-persona-grid');
-  for (const visibleLang of statusVisibleLangs()) {
-    const lang = pointStatus.translations[visibleLang.idx];
+  for (let langIdx = 0; langIdx < STATUS_LANGS.length; langIdx += 1) {
+    const lang = pointStatus.translations[langIdx];
     const card = stEl('div', 'status-persona-card');
     const head = stEl('div', 'st-badges');
     head.appendChild(stBadge(lang.label + ' 번역', ''));
@@ -4926,7 +5021,7 @@ function renderStatusDetail(statuses) {
           ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
           : '표시 문구 번역이 DB에 저장돼 있어요.'));
     } else {
-      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 현황판의 번역 생성 버튼으로 만들 수 있어요.'));
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 코스만들기·코스관리 저장 시 번역 언어를 지정하거나, 시나리오 생성에서 해당 언어로 만들 수 있어요.'));
     }
     langGrid.appendChild(card);
   }
@@ -4955,22 +5050,10 @@ function renderStatusDashboard() {
   if (!statusTableWrap) return;
   const statuses = (coursesData || []).map(computeCourseStatus);
   updateStatusNote();
-  const filter = statusFilterSelect?.value || 'all';
-  const selectedLang = statusSelectedLang();
-  const visible = statuses.filter((status) => {
-    if (filter === 'complete') return statusIsComplete(status, selectedLang);
-    if (filter === 'incomplete') return !statusIsComplete(status, selectedLang);
-    return true;
-  });
   statusTableWrap.innerHTML = '';
   if (!statuses.length) {
     statusTableWrap.appendChild(stEl('div', 'status-empty',
-      '표시할 코스가 없습니다. 코스 로딩이 끝났는지 확인하거나 새로고침해 주세요.'));
-    renderStatusDetail(statuses);
-    return;
-  }
-  if (!visible.length) {
-    statusTableWrap.appendChild(stEl('div', 'status-empty', '조회 조건에 맞는 코스가 없습니다.'));
+      '표시할 코스가 없습니다. 코스 로딩이 끝났는지 확인하거나 조회해 주세요.'));
     renderStatusDetail(statuses);
     return;
   }
@@ -4979,7 +5062,7 @@ function renderStatusDashboard() {
   const groupRow = stEl('tr');
   for (const [label, span] of [
     ['코스번호', 1], ['코스명', 1], ['스팟수', 1],
-    ['시나리오/TTS 수', STATUS_PERSONAS.length],
+    ['시나리오/TTS 수', STATUS_LANGS.length + 1],
   ]) {
     const th = stEl('th',
       span > 1 ? 'status-group status-divider' : (label === '코스명' ? '' : 'status-number-head'),
@@ -4990,28 +5073,25 @@ function renderStatusDashboard() {
   }
   thead.appendChild(groupRow);
   const headRow = stEl('tr');
-  STATUS_PERSONAS.forEach((persona, personaIdx) => {
+  ['한국어', ...STATUS_LANGS.map((lang) => lang.label)].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
-      'status-number-head' + (personaIdx === 0 ? ' status-divider' : ''), persona.label));
+      'status-number-head' + (labelIdx === 0 ? ' status-divider' : ''), label));
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = stEl('tbody');
-  visible.forEach((status, visibleIdx) => {
+  statuses.forEach((status, statusIdx) => {
     const expanded = expandedStatusCourses.has(status.course.id);
     const row = stEl('tr', 'status-course-row');
-    row.appendChild(stEl('td', 'status-number', String(visibleIdx + 1)));
-    const translatedName = selectedLang === 'ko'
-      ? ''
-      : (status.courseTranslations.find((x) => x.key === selectedLang)?.name || '');
+    row.appendChild(stEl('td', 'status-number', String(statusIdx + 1)));
     const courseCell = stEl('td');
     courseCell.appendChild(stEl('div', 'status-course-title',
-      (expanded ? '▾ ' : '▸ ') + (translatedName || status.course.title || status.course.id)));
+      (expanded ? '▾ ' : '▸ ') + (status.course.title || status.course.id)));
     row.appendChild(courseCell);
     row.appendChild(stEl('td', 'status-number', String(status.spotCount)));
-    statusPersonaCounts(status, selectedLang).forEach((persona, personaIdx) => {
-      const cell = statusPairCell(persona.scriptDone, persona.audioDone, persona.total);
-      if (personaIdx === 0) cell.className += ' status-divider';
+    statusLanguageCounts(status).forEach((lang, langIdx) => {
+      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
+      if (langIdx === 0) cell.className += ' status-divider';
       row.appendChild(cell);
     });
     row.addEventListener('click', () => {
@@ -5029,7 +5109,7 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 3 + STATUS_PERSONAS.length;
+      detailCell.colSpan = 3 + STATUS_LANGS.length + 1;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
@@ -5046,8 +5126,6 @@ document.addEventListener('keydown', (event) => {
     renderStatusDashboard();
   }
 });
-if (statusFilterSelect) statusFilterSelect.addEventListener('change', renderStatusDashboard);
-if (statusLangSelect) statusLangSelect.addEventListener('change', renderStatusDashboard);
 if (statusRefreshBtn) {
   statusRefreshBtn.addEventListener('click', async () => {
     statusRefreshBtn.disabled = true;
@@ -5059,35 +5137,6 @@ if (statusRefreshBtn) {
     }
   });
 }
-if (statusTranslateBtn) {
-  statusTranslateBtn.addEventListener('click', async () => {
-    if (!coursesData.length) { alert('불러온 코스가 없습니다. 먼저 새로고침해 주세요.'); return; }
-    if (!confirm('전 코스(' + coursesData.length + '개)의 코스명·스팟명 등 표시 문구를 영어·일본어·중국어·프랑스어로 번역해 DB에 저장할까요? 코스당 1분 가까이 걸릴 수 있습니다.')) return;
-    statusTranslateBtn.disabled = true;
-    let done = 0;
-    const failures = [];
-    try {
-      for (const bundle of coursesData) {
-        const courseId = bundle.course?.id;
-        if (!courseId) continue;
-        if (statusNote) statusNote.textContent = '번역 생성 중 ' + (done + 1) + '/' + coursesData.length + ' · ' + (bundle.course.title || courseId);
-        try {
-          await postJson('api/courses/translate', { courseId });
-          done += 1;
-        } catch (e) {
-          failures.push((bundle.course.title || courseId) + ': ' + e.message);
-        }
-      }
-      await loadCourses(courseSelect.value);
-      renderStatusDashboard();
-      alert('번역 저장 완료 ' + done + '/' + coursesData.length + '개 코스' + (failures.length ? '\\n실패:\\n' + failures.join('\\n') : ''));
-    } finally {
-      statusTranslateBtn.disabled = false;
-      updateStatusNote();
-    }
-  });
-}
-
 // ================= 탭 1: 코스 생성 =================
 function refreshCreateMap(fitTrigger = false, rebuildRouteList = true) {
   if (!Array.isArray(createState.routePoints)) createState.routePoints = [];
@@ -5378,7 +5427,7 @@ document.getElementById('resetCreateBtn').addEventListener('click', () => {
   applyCreateStateToInputs();
 });
 
-function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, stamp, spots, routePoints, intro }) {
+function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, stamp, spots, routePoints, intro, translations }) {
   ensureDistinctSpotCoords(spots, 35.2112, 129.0834);
   const maxSpotOrder = spots.length;
   const cleanRoutePoints = (Array.isArray(routePoints) ? routePoints : []).map((rp, idx) => ({
@@ -5391,6 +5440,7 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       0,
       Math.min(maxSpotOrder, Math.floor(Number(rp.insertAfterSpotOrder ?? maxSpotOrder)))
     ),
+    ...(rp.translations ? { translations: rp.translations } : {}),
   }));
 
   const normalizedStops = spots.map((s, i) => {
@@ -5431,6 +5481,7 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       trailheadName: normalizedStops[0]?.name || title,
       trailheadCoords: { latitude: firstLat, longitude: firstLng },
       routePoints: cleanRoutePoints,
+      ...(translations ? { translations } : {}),
     },
     routePoints: cleanRoutePoints,
     intro: {
@@ -5449,14 +5500,21 @@ async function saveNewCourse(goNextTab = '') {
   syncCreateFromInputs();
   if (!createState.title) return appendLog('! 코스명을 입력해 주세요.');
   const payload = buildCourseSavePayload(createState);
-  payload.autoTranslate = true;
-  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 + 전 언어 번역 생성 중... (1분 가까이 걸릴 수 있어요)');
+  const translateLanguages = selectedTranslateLanguages('create');
+  payload.autoTranslate = translateLanguages.length > 0;
+  payload.translateLanguages = translateLanguages;
+  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장'
+    + (translateLanguages.length
+      ? ' + ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 중... (1분 가까이 걸릴 수 있어요)'
+      : ' (번역 언어 미지정)'));
   try {
     const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
-    appendLog(saved.translationError
-      ? '! 전 언어 번역 생성 실패: ' + saved.translationError + ' — 코스 현황판에서 번역 생성을 다시 눌러 주세요.'
-      : '[전 언어 번역 완료] 영어·일본어·중국어·프랑스어 번역이 DB에 저장됐습니다.');
+    if (translateLanguages.length) {
+      appendLog(saved.translationError
+        ? '! ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 실패: ' + saved.translationError + ' — 코스관리에서 번역 언어를 지정해 다시 저장해 주세요.'
+        : '[' + translateLanguagesLabel(translateLanguages) + ' 번역 완료] 지정한 언어 번역이 DB에 저장됐습니다.');
+    }
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
   } catch (e) {
@@ -6001,6 +6059,7 @@ function loadCourseIntoManageEditor(courseId) {
   };
 
   manageEditorFields.classList.remove('hidden');
+  syncManageTranslateLanguages(editingBundle);
   editCourseTitleInput.value = editingBundle.course.title || '';
   editCourseSubtitleInput.value = editingBundle.course.subtitle || '';
   editCourseRegionInput.value = editingBundle.course.region || '';
@@ -6091,10 +6150,6 @@ editCoverFileInput.addEventListener('change', async (e) => {
 });
 
 manageCourseSelect.addEventListener('change', () => loadCourseIntoManageEditor(manageCourseSelect.value));
-document.getElementById('reloadManageBtn').addEventListener('click', async () => {
-  await loadCourses(manageCourseSelect.value);
-  populateManageSelect(manageCourseSelect.value);
-});
 document.getElementById('goTtsFromManageBtn').addEventListener('click', () => {
   switchMainTab('scenario', manageCourseSelect.value);
 });
@@ -6186,14 +6241,21 @@ async function handleSaveEditedCourse() {
     intro: editingBundle.intro,
   });
 
-  payload.autoTranslate = true;
-  appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영 + 전 언어 번역 재생성 중... (1분 가까이 걸릴 수 있어요)');
+  const translateLanguages = selectedTranslateLanguages('manage');
+  payload.autoTranslate = translateLanguages.length > 0;
+  payload.translateLanguages = translateLanguages;
+  appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영'
+    + (translateLanguages.length
+      ? ' + ' + translateLanguagesLabel(translateLanguages) + ' 번역 재생성 중... (1분 가까이 걸릴 수 있어요)'
+      : ' (번역 언어 미지정)'));
   try {
     const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
-    appendLog(saved.translationError
-      ? '! 전 언어 번역 생성 실패: ' + saved.translationError + ' — 코스 현황판에서 번역 생성을 다시 눌러 주세요.'
-      : '[전 언어 번역 완료] 영어·일본어·중국어·프랑스어 번역이 DB에 저장됐습니다.');
+    if (translateLanguages.length) {
+      appendLog(saved.translationError
+        ? '! ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 실패: ' + saved.translationError + ' — 번역 언어를 지정해 다시 저장해 주세요.'
+        : '[' + translateLanguagesLabel(translateLanguages) + ' 번역 완료] 지정한 언어 번역이 DB에 저장됐습니다.');
+    }
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
   } catch (e) {
@@ -6245,11 +6307,10 @@ function selectActiveCourseForTts(courseId) {
   renderTtsAndScenarios();
 }
 
-function voiceOptionLabel(v, billing) {
-  const pricePart = billing === 'paid' ? v.paidRate : v.freeQuota;
+function voiceOptionLabel(v) {
   const personaPart = v.personaDefault ? ' · ' + v.personaDefault : '';
   return v.shortName + ' · ' + v.gender + ' · ' + v.trait + personaPart
-    + ' (' + v.family + ' · ' + pricePart + ')';
+    + ' (' + v.family + ')';
 }
 
 function voiceDisplayName(v) {
@@ -6295,36 +6356,54 @@ function renderVoiceDetail() {
       : usageGroup
         ? usageGroup.usedChars.toLocaleString() + '자 누적 · 일일 한도'
         : '확인 중...';
-    // 모델명·추천 용도·특성·한도 소진율·유료 단가는 모델 공통이라 한 번만 표시한다.
+    // 모델명·추천 용도·특성·한도 소진율·유료 단가는 모델 공통이라 한 번만, 두 줄로 표시한다.
+    // 1줄: 모델명 · 추천 용도 · 특성 / 2줄: 한도 소진율(막대) · 유료 단가
     const summary = document.createElement('div');
     summary.className = 'voice-model-summary';
     summary.setAttribute('aria-label', '선택한 모델 정보');
-    const cells = [
-      ['모델명', summaryVoice.family, summaryVoice.quality, false],
-      ['추천 용도', summaryVoice.recommended, '', false],
-      ['특성', summaryVoice.familyTrait || summaryVoice.trait, summaryVoice.detail, false],
-      ['한도 소진율', usageText, summaryVoice.freeQuota, quotaWarning],
-      ['유료 단가', summaryVoice.paidRate, '', false],
-    ];
-    for (const [labelText, valueText, subText, warning] of cells) {
-      const cell = document.createElement('div');
-      cell.className = 'summary-cell' + (warning ? ' quota-warning' : '');
-      const label = document.createElement('div');
+    const makeItem = (labelText, buildValue, warning) => {
+      const item = document.createElement('span');
+      item.className = 'summary-item' + (warning ? ' quota-warning' : '');
+      const label = document.createElement('span');
       label.className = 'summary-label';
       label.textContent = labelText;
-      cell.appendChild(label);
-      const value = document.createElement('div');
+      item.appendChild(label);
+      const value = document.createElement('span');
       value.className = 'summary-value';
-      if (labelText === '모델명') {
-        const strong = document.createElement('strong');
-        strong.textContent = valueText;
-        value.appendChild(strong);
-      } else if (labelText === '한도 소진율' && usageGroup && usageGroup.quotaChars > 0) {
+      buildValue(value);
+      item.appendChild(value);
+      return item;
+    };
+    const textItem = (labelText, valueText, subText, strong) => makeItem(labelText, (value) => {
+      if (strong) {
+        const el = document.createElement('strong');
+        el.textContent = valueText;
+        value.appendChild(el);
+      } else {
+        value.appendChild(document.createTextNode(valueText));
+      }
+      if (subText) {
+        const sub = document.createElement('span');
+        sub.className = 'summary-sub';
+        sub.textContent = ' (' + subText + ')';
+        value.appendChild(sub);
+      }
+    }, false);
+    const line1 = document.createElement('div');
+    line1.className = 'summary-line';
+    line1.appendChild(textItem('모델명', summaryVoice.family, summaryVoice.quality, true));
+    line1.appendChild(textItem('추천 용도', summaryVoice.recommended, '', false));
+    line1.appendChild(textItem('특성', summaryVoice.familyTrait || summaryVoice.trait, summaryVoice.detail, false));
+    summary.appendChild(line1);
+    const line2 = document.createElement('div');
+    line2.className = 'summary-line';
+    line2.appendChild(makeItem('한도 소진율', (value) => {
+      if (usageGroup && usageGroup.quotaChars > 0) {
         // 모델별 한도 소진율은 가로 막대그래프 + %로 표시한다.
         const percent = Number(usageGroup.percent) || 0;
-        const barWrap = document.createElement('div');
+        const barWrap = document.createElement('span');
         barWrap.className = 'tts-usage-bar-wrap summary-quota-bar';
-        const bar = document.createElement('div');
+        const bar = document.createElement('span');
         bar.className = 'tts-usage-bar';
         bar.setAttribute('role', 'progressbar');
         bar.setAttribute('aria-label', summaryVoice.family + ' 한도 소진율');
@@ -6343,21 +6422,21 @@ function renderVoiceDetail() {
         value.appendChild(barWrap);
         const counts = document.createElement('span');
         counts.className = 'summary-sub';
-        counts.textContent = usageGroup.usedChars.toLocaleString()
+        counts.textContent = ' ' + usageGroup.usedChars.toLocaleString()
           + ' / ' + usageGroup.quotaChars.toLocaleString() + '자';
         value.appendChild(counts);
       } else {
-        value.appendChild(document.createTextNode(valueText));
+        value.appendChild(document.createTextNode(usageText));
       }
-      if (subText) {
+      if (summaryVoice.freeQuota) {
         const sub = document.createElement('span');
         sub.className = 'summary-sub';
-        sub.textContent = subText;
+        sub.textContent = ' (' + summaryVoice.freeQuota + ')';
         value.appendChild(sub);
       }
-      cell.appendChild(value);
-      summary.appendChild(cell);
-    }
+    }, quotaWarning));
+    line2.appendChild(textItem('유료 단가', summaryVoice.paidRate, '', false));
+    summary.appendChild(line2);
     voiceDetailBox.appendChild(summary);
   }
   if (!list.length) {
@@ -6413,7 +6492,6 @@ function renderVoiceDetail() {
 }
 
 function populateVoiceSelect(preferredName, forcePreferred) {
-  const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
   // 페르소나 기본값처럼 특정 보이스를 지정했는데 성별 필터에 걸리면 필터를 풀어준다.
   const preferredVoice = allVoices.find((v) => v.name === preferredName);
   if (forcePreferred && preferredVoice && voiceGenderFilter
@@ -6429,12 +6507,9 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
   // 모델 순서는 고품질부터 (모델 선택 팝업 순서와 동일)
   const familyOrder = ['Studio', 'Premier', 'Chirp 3: HD', 'Gemini TTS', 'Neural2', 'Polyglot', 'WaveNet', 'Standard', '기타'];
-  const billingLabel = modelFilter === 'Gemini TTS'
-    ? (billing === 'paid' ? '유료 티어 (토큰 과금)' : '무료 티어 (일일 한도 내)')
-    : (billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)');
   voiceSelect.innerHTML = '';
   const filteredVoices = [];
-  // 구분자: 요금(무료/유료) · 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별
+  // 구분자: 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별 (유료/무료 구분 없음)
   for (const gender of ['여성', '남성', '성별 정보 없음']) {
     if (genderFilter !== 'all' && genderFilter !== gender) continue;
     for (const family of familyOrder) {
@@ -6444,11 +6519,11 @@ function populateVoiceSelect(preferredName, forcePreferred) {
         .sort((a, b) => a.name.localeCompare(b.name));
       if (!list.length) continue;
       const optgroup = document.createElement('optgroup');
-      optgroup.label = billingLabel + ' · ' + family + ' · ' + gender + ' (' + list.length + '개)';
+      optgroup.label = family + ' · ' + gender + ' (' + list.length + '개)';
       for (const item of list) {
         const opt = document.createElement('option');
         opt.value = item.name;
-        opt.textContent = voiceOptionLabel(item, billing);
+        opt.textContent = voiceOptionLabel(item);
         optgroup.appendChild(opt);
         filteredVoices.push(item);
       }
@@ -6464,9 +6539,6 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   if (activeCourseBundle) renderTtsAndScenarios();
 }
 
-if (voiceBillingFilter) {
-  voiceBillingFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
-}
 if (voiceGenderFilter) {
   voiceGenderFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
 }
@@ -6476,6 +6548,7 @@ if (voiceModelFilter) {
 // 언어별 보이스 목록을 불러온다. 예전에는 ko-KR 목록만 받아와서
 // 영어를 골라도 영어 모델(Studio·Premier·Polyglot 등) 보이스가 안 보였다.
 const voicesByLanguage = {};
+const voiceSyncedLanguages = new Set();
 let voiceLoadToken = 0;
 async function loadVoicesForLanguage(language, preferredName, forceLive) {
   const lang = language || currentTtsLanguage();
@@ -6506,13 +6579,14 @@ async function loadVoicesForLanguage(language, preferredName, forceLive) {
     const liveRes = await fetch('api/voices?live=1&language=' + encodeURIComponent(lang));
     const liveData = await liveRes.json();
     if (!liveRes.ok) throw new Error(liveData.error || '보이스 조회 실패');
+    voiceSyncedLanguages.add(lang);
     if (applyVoices(liveData)) {
-      appendLog('[보이스 동기화 완료] ' + langLabel + ' 총 ' + allVoices.length + '개');
+      appendLog('[보이스 자동 동기화 완료] ' + langLabel + ' 총 ' + allVoices.length + '개');
     }
     return true;
   } catch (e) {
     // 인증키가 없으면 프리셋(Gemini 등)으로 계속 사용하되, 모델 요약은 그대로 보인다.
-    if (forceLive) appendLog('! 보이스 동기화 오류: ' + e.message);
+    if (forceLive) appendLog('! 보이스 자동 동기화 오류: ' + e.message + ' (프리셋 보이스로 계속 사용합니다)');
     return false;
   }
 }
@@ -6522,6 +6596,8 @@ if (ttsLangSelect) {
     // 선택한 언어의 모델·보이스 목록으로 갈아끼운다 (Gemini로 강제 전환하지 않음).
     loadVoicesForLanguage(currentTtsLanguage());
     renderTtsAndScenarios();
+    // 시나리오 생성 팝업에서 언어를 바꿔도 선택 요약이 따라간다.
+    if (typeof refreshScenarioPopupSummary === 'function') refreshScenarioPopupSummary();
   });
 }
 voiceSelect.addEventListener('change', () => {
@@ -6553,13 +6629,6 @@ personaSelect.addEventListener('change', () => {
   renderTtsAndScenarios();
 });
 
-document.getElementById('fetchVoicesBtn').addEventListener('click', async () => {
-  const langLabel = { ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' }[currentTtsLanguage()] || '';
-  appendLog('[보이스 동기화] Google Cloud ' + langLabel + ' 보이스 조회 중...');
-  await loadVoicesForLanguage(currentTtsLanguage(), voiceSelect.value, true);
-});
-
-document.getElementById('reloadCoursesBtn').addEventListener('click', () => loadCourses(courseSelect.value));
 courseSelect.addEventListener('change', () => selectActiveCourseForTts(courseSelect.value));
 
 const PERSONA_LABELS = { story: '이야기', kids: 'KIDS', architecture: '심층', travelogue: '답사기' };
@@ -6602,6 +6671,93 @@ function syncWalkMirror(pointObj) {
   }
 }
 
+
+function scenarioLanguageLabel(lang) {
+  return { ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' }[lang] || '한국어';
+}
+
+function ensureScenarioTranslation(pointObj, lang) {
+  if (!pointObj.translations || typeof pointObj.translations !== 'object') pointObj.translations = {};
+  if (!pointObj.translations[lang] || typeof pointObj.translations[lang] !== 'object') pointObj.translations[lang] = {};
+  const tr = pointObj.translations[lang];
+  if (!tr.scriptBodies || typeof tr.scriptBodies !== 'object') tr.scriptBodies = {};
+  if (!tr.walkingBodies || typeof tr.walkingBodies !== 'object') tr.walkingBodies = {};
+  if (!tr.scriptGeneration || typeof tr.scriptGeneration !== 'object') tr.scriptGeneration = {};
+  return tr;
+}
+
+// 조회 언어·페르소나의 본문만 정확히 읽는다. 외국어에서 이야기 본문으로
+// 폴백한 TTS용 텍스트와 달리, 시나리오 수정·생성은 선택 페르소나 칸만 다룬다.
+function getScenarioExactBodies(pointObj, persona, isIntro, lang) {
+  if (lang === 'ko') {
+    return {
+      body: ensurePointPersonaScript(pointObj, persona).body || '',
+      walkBody: isIntro ? '' : (getWalkPersona(pointObj, persona)?.body || ''),
+    };
+  }
+  const tr = pointObj.translations?.[lang] || {};
+  return {
+    body: String(tr.scriptBodies?.[persona] || ''),
+    walkBody: isIntro ? '' : String(tr.walkingBodies?.[persona] || ''),
+  };
+}
+
+function setScenarioExactBodies(pointObj, persona, isIntro, lang, body, walkBody) {
+  if (lang === 'ko') {
+    const sc = ensurePointPersonaScript(pointObj, persona);
+    sc.title = '';
+    sc.body = body || '';
+    if (!isIntro) {
+      const walkPersona = ensureWalkPersona(pointObj, persona);
+      walkPersona.title = '';
+      walkPersona.body = walkBody || '';
+      syncWalkMirror(pointObj);
+    }
+    return;
+  }
+  const tr = ensureScenarioTranslation(pointObj, lang);
+  tr.scriptBodies[persona] = body || '';
+  if (!isIntro) tr.walkingBodies[persona] = walkBody || '';
+}
+
+function currentScenarioGenerationSettings() {
+  return {
+    model: scenarioModelSelect ? scenarioModelSelect.value : '',
+    lengthMode: scenarioLengthSelect ? scenarioLengthSelect.value : 'medium',
+    toneMode: scenarioToneSelect ? scenarioToneSelect.value : 'calm',
+  };
+}
+
+function scenarioOptionLabel(selectEl, value) {
+  if (!selectEl) return value || '';
+  const option = [...selectEl.options].find((opt) => opt.value === value);
+  return option ? option.textContent.trim() : (value || '');
+}
+
+// 조회 결과의 모델·길이·분위기는 마지막 생성 설정을 보여주고,
+// 아직 생성한 적 없는 항목은 팝업에서 고른 현재 설정을 보여준다.
+function scenarioGenerationLabels(pointObj, persona, lang) {
+  const meta = lang === 'ko'
+    ? ensurePointPersonaScript(pointObj, persona).generation
+    : pointObj.translations?.[lang]?.scriptGeneration?.[persona];
+  const settings = meta && meta.model ? meta : currentScenarioGenerationSettings();
+  return {
+    modelLabel: settings.model || '',
+    lengthLabel: scenarioOptionLabel(scenarioLengthSelect, settings.lengthMode),
+    toneLabel: scenarioOptionLabel(scenarioToneSelect, settings.toneMode),
+    generated: Boolean(meta && meta.model),
+  };
+}
+
+function recordScenarioGeneration(pointObj, persona, lang, settings) {
+  const meta = { ...settings, language: lang, generatedAt: new Date().toISOString() };
+  if (lang === 'ko') {
+    ensurePointPersonaScript(pointObj, persona).generation = meta;
+  } else {
+    ensureScenarioTranslation(pointObj, lang).scriptGeneration[persona] = meta;
+  }
+}
+
 function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const sc = ensurePointPersonaScript(pointObj, persona);
   const lang = currentTtsLanguage();
@@ -6629,20 +6785,38 @@ function getTtsPointSummary(pointObj, persona, isIntro, idx) {
       ? '해설 업로드됨 · 이동 미생성'
       : (walkAudioDone ? '해설 미생성 · 이동 업로드됨' : 'TTS 미생성'));
   const chars = mainText.length + walkText.length;
+  const exactBodies = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+  const scenarioChars = exactBodies.body.trim().length + exactBodies.walkBody.trim().length;
+  const scenarioStatusLabel = (exactBodies.body.trim() ? '시나리오 있음' : '시나리오 없음')
+    + (isIntro ? '' : (exactBodies.walkBody.trim() ? ' · 이동 있음' : ' · 이동 없음'));
+  const generationLabels = scenarioGenerationLabels(pointObj, persona, lang);
 
   const generatedVoice = audioMap ? (audioMap[persona + suffix + '_voice'] || '') : '';
   const generatedModel = ttsModelLabel(generatedVoice, audioUrl);
-  const selectedModel = voiceModelFilter ? voiceModelFilter.value : '';
+  const configuredLabel = configuredVoiceModelLabel();
+  const configuredVoiceName = voiceSelect ? voiceSelect.value : '';
+  // 설정된 보이스 모델명을 조회 결과에 반영한다. DB 음성이 다른 보이스로
+  // 생성돼 있으면 설정값과 DB 값을 함께 보여줘 일괄생성 대상임을 알 수 있게 한다.
+  const voiceModelLabel = !audioDone
+    ? (configuredLabel ? '미생성 · 설정 ' + configuredLabel : '미생성')
+    : (generatedVoice && generatedVoice === configuredVoiceName
+      ? (generatedModel || configuredLabel)
+      : (configuredLabel
+        ? '설정 ' + configuredLabel + ' (DB ' + (generatedModel || '모델 정보 없음') + ')'
+        : (generatedModel || '생성됨 · 모델 정보 없음')));
   return {
     id: pointObj.id,
     isIntro,
     idx,
     name: pointObj.name || pointObj.id,
     displayName: String(tr?.name || tr?.title || '').trim() || pointObj.name || pointObj.id,
-    // DB 음성이 있는데 보이스 메타데이터가 없는 기존 생성분도 미생성으로 표시하지 않는다.
-    voiceModelLabel: generatedModel
-      || (audioDone ? '생성됨 · 모델 정보 없음' : (selectedModel ? '미생성 · ' + selectedModel : '미생성')),
+    voiceModelLabel,
     statusLabel,
+    scenarioStatusLabel,
+    scenarioChars,
+    exactBody: exactBodies.body,
+    exactWalkBody: exactBodies.walkBody,
+    generationLabels,
     audioDone,
     walkAudioDone,
     coordsLabel: lat !== '' && lng !== '' ? (' · 좌표 ' + lat + ', ' + lng) : '',
@@ -6668,77 +6842,115 @@ function updateTotalCharsBadge() {
   const persona = personaSelect.value;
   const introSum = getTtsPointSummary(activeCourseBundle.intro, persona, true, -1);
   const stopSums = activeCourseBundle.stops.map((sp, i) => getTtsPointSummary(sp, persona, false, i));
-  const total = introSum.chars + stopSums.reduce((acc, s) => acc + s.chars, 0);
+  const total = studioMode === 'scenario'
+    ? introSum.scenarioChars + stopSums.reduce((acc, s) => acc + s.scenarioChars, 0)
+    : introSum.chars + stopSums.reduce((acc, s) => acc + s.chars, 0);
   charSummary.textContent = '선택 코스 총 ' + total.toLocaleString() + '자';
 }
 
 async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, shouldRender = true) {
-  if (!activeCourseBundle) return;
+  if (!activeCourseBundle) return false;
   if (btnEl) btnEl.disabled = true;
-  const label = isIntro ? '인트로' : (pointObj.name || ('스팟 ' + (idx + 1)));
-  appendLog('[시나리오 생성] ' + label + ' (' + (PERSONA_LABELS[persona] || persona) + (isIntro ? ' 인트로' : ' 해설+이동 멘트') + ')');
+  const lang = currentTtsLanguage();
+  const tr = lang === 'ko' ? null : (pointObj.translations?.[lang] || {});
+  const courseTr = lang === 'ko' ? null : (activeCourseBundle.course.translations?.[lang] || {});
+  const displayName = String(tr?.name || '').trim() || pointObj.name || ('스팟 ' + (idx + 1));
+  const label = isIntro ? '인트로' : displayName;
+  const settings = currentScenarioGenerationSettings();
+  appendLog('[시나리오 생성] ' + label + ' (' + scenarioLanguageLabel(lang) + ' · '
+    + (PERSONA_LABELS[persona] || persona) + (isIntro ? ' 인트로' : ' 해설+이동 멘트')
+    + ' · ' + settings.model + ')');
   try {
-    const sc = ensurePointPersonaScript(pointObj, persona);
+    const exactBodies = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+    const koreanBodies = lang === 'ko' ? exactBodies : getScenarioExactBodies(pointObj, persona, isIntro, 'ko');
     const data = await postJson('api/scenario/generate', {
-      courseTitle: activeCourseBundle.course.title || '',
-      region: activeCourseBundle.course.region || '',
-      theme: activeCourseBundle.course.theme || '',
-      pointName: pointObj.name || label,
-      era: pointObj.era || '',
-      designation: pointObj.designation || '',
-      summary: pointObj.summary || (isIntro ? activeCourseBundle.course.subtitle || '' : ''),
-      approachCue: pointObj.approachCue || '',
+      courseTitle: courseTr?.title || activeCourseBundle.course.title || '',
+      region: courseTr?.region || activeCourseBundle.course.region || '',
+      theme: courseTr?.theme || activeCourseBundle.course.theme || '',
+      pointName: displayName,
+      era: tr?.era || pointObj.era || '',
+      designation: tr?.designation || pointObj.designation || '',
+      summary: tr?.summary || pointObj.summary || (isIntro ? (courseTr?.subtitle || activeCourseBundle.course.subtitle || '') : ''),
+      approachCue: tr?.approachCue || pointObj.approachCue || '',
       persona,
-      model: scenarioModelSelect.value,
-      lengthMode: scenarioLengthSelect.value,
-      toneMode: scenarioToneSelect.value,
+      language: lang,
+      model: settings.model,
+      lengthMode: settings.lengthMode,
+      toneMode: settings.toneMode,
       includeWalk: !isIntro,
       extraInstruction: scenarioExtraPromptInput.value.trim(),
       currentDraft: {
-        title: sc.title || '',
-        body: sc.body || '',
-        walkTitle: getWalkPersona(pointObj, persona)?.title || '',
-        walkBody: getWalkPersona(pointObj, persona)?.body || '',
+        title: '',
+        body: exactBodies.body || koreanBodies.body || '',
+        walkTitle: '',
+        walkBody: exactBodies.walkBody || koreanBodies.walkBody || '',
       },
     });
 
-    sc.title = data.scenario.title || '';
-    sc.body = data.scenario.body || '';
-    if (!isIntro) {
-      const walkPersona = ensureWalkPersona(pointObj, persona);
-      walkPersona.title = data.scenario.walkTitle || '';
-      walkPersona.body = data.scenario.walkBody || '';
-      syncWalkMirror(pointObj);
-    }
+    setScenarioExactBodies(
+      pointObj, persona, isIntro, lang,
+      data.scenario.body || '', data.scenario.walkBody || ''
+    );
+    recordScenarioGeneration(pointObj, persona, lang, settings);
     setScenarioDirty(true);
     if (shouldRender) renderTtsAndScenarios();
     appendLog('[시나리오 생성 완료] ' + label);
+    return true;
   } catch (e) {
     appendLog('! 시나리오 생성 오류: ' + e.message);
+    return false;
   } finally {
     if (btnEl) btnEl.disabled = false;
   }
 }
 
-async function batchGenerateAllScenarios() {
-  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
-  const persona = personaSelect.value;
-  const targets = [
+function scenarioTargetsByIds(ids) {
+  if (!activeCourseBundle) return [];
+  const wanted = new Set(ids || []);
+  return [
     { obj: activeCourseBundle.intro, isIntro: true, idx: -1 },
     ...activeCourseBundle.stops.map((sp, idx) => ({ obj: sp, isIntro: false, idx })),
-  ];
-
-  appendLog('[시나리오 일괄생성] ' + (PERSONA_LABELS[persona] || persona) + ' 인트로·해설·이동 멘트 총 ' + targets.length + '개 항목 생성 시작...');
-  try {
-    for (const item of targets) {
-      await generateSingleScenario(item.obj, item.isIntro, item.idx, persona, null, false);
-    }
-    renderTtsAndScenarios();
-    appendLog('[시나리오 일괄생성 완료] 수정 내용을 확인한 뒤 [시나리오 DB 저장]을 눌러 반영하세요.');
-  } finally {
-  }
+  ].filter((item) => wanted.has(item.obj.id));
 }
 
+function setScenarioGeneratingUi() {
+  ['scenarioQueryBtn', 'scenarioBulkGenerateOpenBtn', 'saveScenarioDbTopBtn',
+    'scenarioPopupGenerateBtn', 'batchGenerateAllPersonasBtn'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = scenarioGenerating;
+  });
+}
+
+async function generateSelectedScenarios(ids, personas) {
+  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+  if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
+  const targets = scenarioTargetsByIds(ids);
+  if (!targets.length) return appendLog('! 생성할 스팟을 하나 이상 선택하세요.');
+  const personaList = (personas && personas.length ? personas : [personaSelect.value]);
+  const settings = currentScenarioGenerationSettings();
+  scenarioGenerating = true;
+  setScenarioGeneratingUi();
+  appendLog('[시나리오 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage()) + ' · '
+    + personaList.map((persona) => PERSONA_LABELS[persona] || persona).join('·')
+    + ' · 선택 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...');
+  let success = 0;
+  let failed = 0;
+  try {
+    for (const persona of personaList) {
+      for (const item of targets) {
+        const ok = await generateSingleScenario(item.obj, item.isIntro, item.idx, persona, null, false);
+        if (ok) success += 1; else failed += 1;
+      }
+    }
+    renderTtsAndScenarios();
+    appendLog('[시나리오 일괄생성 완료] 성공 ' + success + '개'
+      + (failed ? ' · 실패 ' + failed + '개' : '')
+      + ' — 수정 내용을 확인한 뒤 상단 [저장]을 눌러 DB에 반영하세요.');
+  } finally {
+    scenarioGenerating = false;
+    setScenarioGeneratingUi();
+  }
+}
 
 async function saveScenariosToDb() {
   if (!activeCourseBundle) {
@@ -6769,28 +6981,8 @@ async function saveScenariosToDb() {
   }
 }
 
-async function batchGenerateAllPersonas() {
-  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
-  const originalPersona = personaSelect.value;
-  appendLog('[전 페르소나 일괄생성] 이야기·KIDS·심층·답사기 인트로·해설·이동 멘트를 차례로 생성합니다...');
-  try {
-    for (const persona of ALL_PERSONAS) {
-      personaSelect.value = persona;
-      await batchGenerateAllScenarios();
-    }
-    appendLog('[전 페르소나 일괄생성 완료] 페르소나를 바꿔가며 확인한 뒤 [시나리오 DB 저장]을 눌러 반영하세요.');
-  } finally {
-    personaSelect.value = originalPersona;
-    renderTtsAndScenarios();
-  }
-}
-
-batchGenerateTopBtn.addEventListener('click', batchGenerateAllScenarios);
-document.getElementById('batchGenerateAllPersonasBtn').addEventListener('click', batchGenerateAllPersonas);
-saveScenarioDbTopBtn.addEventListener('click', saveScenariosToDb);
-
-
 function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
+  const isScenarioMode = studioMode === 'scenario';
   const sum = getTtsPointSummary(pointObj, persona, isIntro, idx);
   const tr = document.createElement('tr');
 
@@ -6815,17 +7007,26 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   nameSpan.textContent = sum.displayName;
   const subSpan = document.createElement('span');
   subSpan.className = 'query-sub';
-  subSpan.textContent = sum.chars.toLocaleString() + '자 · ' + sum.statusLabel + sum.coordsLabel;
-  nameTd.append(nameSpan, subSpan);
+  subSpan.textContent = sum.scenarioChars.toLocaleString() + '자 · ' + sum.scenarioStatusLabel + sum.coordsLabel;
+  // TTS 조회 결과에서는 스팟명 아래 글자 수·상태·좌표 줄을 표시하지 않는다.
+  if (isScenarioMode) nameTd.append(nameSpan, subSpan);
+  else nameTd.append(nameSpan);
 
   const modelTd = document.createElement('td');
-  modelTd.textContent = sum.voiceModelLabel;
+  modelTd.className = isScenarioMode ? 'query-setting' : '';
+  modelTd.textContent = isScenarioMode ? sum.generationLabels.modelLabel : sum.voiceModelLabel;
+  const lengthTd = document.createElement('td');
+  lengthTd.className = 'query-setting';
+  lengthTd.textContent = sum.generationLabels.lengthLabel;
+  const toneTd = document.createElement('td');
+  toneTd.className = 'query-setting';
+  toneTd.textContent = sum.generationLabels.toneLabel;
 
   // 시나리오 수정: 누르면 아래에 편집 행이 펼쳐진다.
   const editorTr = document.createElement('tr');
   editorTr.className = 'query-editor-row';
   const editorTd = document.createElement('td');
-  editorTd.colSpan = 6;
+  editorTd.colSpan = isScenarioMode ? 7 : 6;
   editorTr.appendChild(editorTd);
   const expanded = window.__expandedPointId === sum.id;
   editorTr.classList.toggle('hidden', !expanded);
@@ -6876,7 +7077,12 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   });
   ttsTd.appendChild(ttsOneBtn);
 
-  tr.append(checkTd, numTd, nameTd, modelTd, editTd, ttsTd);
+  if (isScenarioMode) {
+    // 시나리오 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 생성 모델 · 길이 · 분위기 · 시나리오 수정
+    tr.append(checkTd, numTd, nameTd, modelTd, lengthTd, toneTd, editTd);
+  } else {
+    tr.append(checkTd, numTd, nameTd, modelTd, editTd, ttsTd);
+  }
 
   if (expanded) {
     const thumb = document.createElement('img');
@@ -6886,19 +7092,21 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
 
     const bodyArea = document.createElement('textarea');
     bodyArea.rows = 5;
-    bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 시나리오 · ' + (PERSONA_LABELS[persona] || persona)
+    bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 시나리오 · '
+      + scenarioLanguageLabel(currentTtsLanguage()) + ' · ' + (PERSONA_LABELS[persona] || persona)
       + ' (스팟명은 부제로 따로 쓰지 말고 본문 흐름에 자연스럽게 녹여 주세요)';
-    bodyArea.value = sum.sc.body || '';
+    bodyArea.value = sum.exactBody || '';
     bodyArea.style.marginTop = '10px';
 
     const refreshCharMeta = () => {
       const updated = getTtsPointSummary(pointObj, persona, isIntro, idx);
-      subSpan.textContent = updated.chars.toLocaleString() + '자 · '
-        + updated.statusLabel + updated.coordsLabel;
+      subSpan.textContent = updated.scenarioChars.toLocaleString() + '자 · ' + updated.scenarioStatusLabel + updated.coordsLabel;
       updateTotalCharsBadge();
     };
     bodyArea.addEventListener('input', (e) => {
-      sum.sc.body = e.target.value;
+      const lang = currentTtsLanguage();
+      const exact = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+      setScenarioExactBodies(pointObj, persona, isIntro, lang, e.target.value, exact.walkBody);
       setScenarioDirty(true);
       refreshCharMeta();
     });
@@ -6906,19 +7114,21 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
     editorTd.append(thumb, bodyArea);
 
     if (!isIntro) {
-      const walkPersona = ensureWalkPersona(pointObj, persona);
       const walkBox = document.createElement('div');
       walkBox.className = 'walk-box';
       const walkLbl = document.createElement('label');
-      walkLbl.textContent = '이동 멘트 · ' + (PERSONA_LABELS[persona] || persona);
+      walkLbl.textContent = '이동 멘트 · ' + scenarioLanguageLabel(currentTtsLanguage())
+        + ' · ' + (PERSONA_LABELS[persona] || persona);
       const walkBodyArea = document.createElement('textarea');
       walkBodyArea.rows = 3;
-      walkBodyArea.placeholder = '이동 멘트 시나리오 · ' + (PERSONA_LABELS[persona] || persona)
+      walkBodyArea.placeholder = '이동 멘트 시나리오 · ' + scenarioLanguageLabel(currentTtsLanguage())
+        + ' · ' + (PERSONA_LABELS[persona] || persona)
         + ' (제목 없이 다음 장소와 이동 흐름을 문장에 녹여 주세요)';
-      walkBodyArea.value = walkPersona.body || '';
+      walkBodyArea.value = sum.exactWalkBody || '';
       walkBodyArea.addEventListener('input', (e) => {
-        walkPersona.body = e.target.value;
-        syncWalkMirror(pointObj);
+        const lang = currentTtsLanguage();
+        const exact = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+        setScenarioExactBodies(pointObj, persona, isIntro, lang, exact.body, e.target.value);
         setScenarioDirty(true);
         refreshCharMeta();
       });
@@ -6932,11 +7142,11 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
     genBtn.type = 'button';
     genBtn.className = 'emerald';
     genBtn.textContent = '시나리오 생성';
-    genBtn.addEventListener('click', () => generateSingleScenario(pointObj, isIntro, idx, persona, genBtn));
+    genBtn.addEventListener('click', () => openScenarioGeneratePopup([sum.id]));
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'secondary';
-    saveBtn.textContent = '시나리오 DB 저장';
+    saveBtn.textContent = '저장';
     saveBtn.addEventListener('click', async () => {
       saveBtn.disabled = true;
       saveBtn.textContent = '저장 중...';
@@ -6944,7 +7154,7 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
         await saveScenariosToDb();
       } finally {
         saveBtn.disabled = false;
-        saveBtn.textContent = '시나리오 DB 저장';
+        saveBtn.textContent = '저장';
       }
     });
     editorToolbar.append(genBtn, saveBtn);
@@ -6975,11 +7185,13 @@ function renderTtsAndScenarios() {
   const persona = personaSelect.value;
   spotsContainer.innerHTML = '';
 
-  // 조회 결과: 체크박스(일괄선택) · 스팟번호 · 스팟명 · 보이스 모델명 · 시나리오 수정 · TTS 생성
+  // 시나리오 탭 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 생성 모델 · 길이 · 분위기 · 시나리오 수정
+  // TTS 탭 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 보이스 모델명 · 시나리오 수정 · TTS 생성
+  const isScenarioMode = studioMode === 'scenario';
   const wrap = document.createElement('div');
   wrap.className = 'scenario-query-wrap';
   const table = document.createElement('table');
-  table.className = 'scenario-query-table';
+  table.className = 'scenario-query-table' + (isScenarioMode ? ' mode-scenario' : '');
   const thead = document.createElement('thead');
   const headTr = document.createElement('tr');
   const checkTh = document.createElement('th');
@@ -6995,7 +7207,10 @@ function renderTtsAndScenarios() {
   });
   checkTh.appendChild(selectAllCheck);
   headTr.appendChild(checkTh);
-  for (const [label, cls] of [['스팟번호', 'query-num'], ['스팟명', ''], ['보이스 모델명', ''], ['시나리오 수정', ''], ['TTS 생성', '']]) {
+  const headColumns = isScenarioMode
+    ? [['스팟번호', 'query-num'], ['스팟명', ''], ['시나리오 생성 모델', ''], ['길이', ''], ['분위기', ''], ['시나리오 수정', '']]
+    : [['스팟번호', 'query-num'], ['스팟명', ''], ['보이스 모델명', ''], ['시나리오 수정', ''], ['TTS 생성', '']];
+  for (const [label, cls] of headColumns) {
     const th = document.createElement('th');
     if (cls) th.className = cls;
     th.textContent = label;
@@ -7164,8 +7379,134 @@ previewVoiceBtn.addEventListener('click', async () => {
   }
 });
 
+// 시나리오 생성 설정은 인라인 없이 팝업으로만 입력한다.
+// 조회에서 스팟을 선택한 뒤 일괄생성 → 모델·길이·톤·추가 지시사항 입력 → 생성.
+const scenarioPopupOverlay = document.getElementById('scenarioGeneratePopup');
+const scenarioBulkGenerateOpenBtn = document.getElementById('scenarioBulkGenerateOpenBtn');
+
+function scenarioPopupSelectedIds() {
+  if (scenarioPopupTargetIds) return [...scenarioPopupTargetIds];
+  return [...document.querySelectorAll('.point-check:checked')].map((b) => b.dataset.id);
+}
+
+function refreshScenarioPopupSummary() {
+  const ids = scenarioPopupSelectedIds();
+  const summary = document.getElementById('scenarioPopupSummary');
+  if (summary) {
+    summary.textContent = ids.length > 0
+      ? '선택 ' + ids.length + '개 · ' + scenarioLanguageLabel(currentTtsLanguage())
+        + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value)
+        + (activeCourseBundle ? ' · ' + (activeCourseBundle.course.title || '') : '')
+      : '선택 항목 없음 · 조회 결과에서 스팟을 선택하세요';
+  }
+  const generateBtn = document.getElementById('scenarioPopupGenerateBtn');
+  if (generateBtn) {
+    generateBtn.disabled = scenarioGenerating || ids.length === 0;
+    generateBtn.textContent = ids.length === 1 ? '⚡ 생성 시작' : '⚡ 선택 항목 일괄생성 시작';
+  }
+  const allPersonasBtn = document.getElementById('batchGenerateAllPersonasBtn');
+  if (allPersonasBtn) allPersonasBtn.disabled = scenarioGenerating || ids.length === 0;
+  return ids;
+}
+
+function closeScenarioGeneratePopup() {
+  if (!scenarioPopupOverlay) return;
+  scenarioPopupOverlay.classList.add('hidden');
+  scenarioPopupTargetIds = null;
+  if (scenarioBulkGenerateOpenBtn && studioMode === 'scenario') scenarioBulkGenerateOpenBtn.focus();
+}
+
+function openScenarioGeneratePopup(targetIds) {
+  if (!scenarioPopupOverlay) return;
+  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+  // 편집 행의 [시나리오 생성]은 그 스팟 하나를, 상단 [일괄생성]은 체크한 스팟들을 대상으로 한다.
+  scenarioPopupTargetIds = Array.isArray(targetIds) ? [...targetIds] : null;
+  refreshScenarioPopupSummary();
+  scenarioPopupOverlay.classList.remove('hidden');
+  const closeBtn = document.getElementById('scenarioPopupCloseBtn');
+  if (closeBtn) closeBtn.focus();
+}
+
+if (scenarioBulkGenerateOpenBtn) {
+  scenarioBulkGenerateOpenBtn.addEventListener('click', () => openScenarioGeneratePopup());
+}
+if (scenarioPopupOverlay) {
+  scenarioPopupOverlay.addEventListener('click', (event) => {
+    if (event.target === scenarioPopupOverlay) closeScenarioGeneratePopup();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !scenarioPopupOverlay.classList.contains('hidden')) {
+      closeScenarioGeneratePopup();
+    }
+  });
+}
+const scenarioPopupCloseBtn = document.getElementById('scenarioPopupCloseBtn');
+if (scenarioPopupCloseBtn) scenarioPopupCloseBtn.addEventListener('click', closeScenarioGeneratePopup);
+const scenarioPopupCancelBtn = document.getElementById('scenarioPopupCancelBtn');
+if (scenarioPopupCancelBtn) scenarioPopupCancelBtn.addEventListener('click', closeScenarioGeneratePopup);
+const scenarioPopupGenerateBtn = document.getElementById('scenarioPopupGenerateBtn');
+if (scenarioPopupGenerateBtn) {
+  scenarioPopupGenerateBtn.addEventListener('click', async () => {
+    const ids = scenarioPopupSelectedIds();
+    closeScenarioGeneratePopup();
+    await generateSelectedScenarios(ids, [personaSelect.value]);
+  });
+}
+const batchGenerateAllPersonasBtn = document.getElementById('batchGenerateAllPersonasBtn');
+if (batchGenerateAllPersonasBtn) {
+  batchGenerateAllPersonasBtn.addEventListener('click', async () => {
+    const ids = scenarioPopupSelectedIds();
+    closeScenarioGeneratePopup();
+    await generateSelectedScenarios(ids, ALL_PERSONAS);
+  });
+}
+// 팝업에서 고른 모델·길이·분위기는 조회 결과 열에도 바로 반영된다.
+[scenarioModelSelect, scenarioLengthSelect, scenarioToneSelect].forEach((selectEl) => {
+  if (!selectEl) return;
+  selectEl.addEventListener('change', () => {
+    if (activeCourseBundle) renderTtsAndScenarios();
+    refreshScenarioPopupSummary();
+  });
+});
+
+// 시나리오 조회: 코스·언어·페르소나 구분으로 DB를 다시 조회한다.
+// 수정 중인 내용이 있으면 덮지 않고 현재 화면을 그대로 보여준다.
+const scenarioQueryBtn = document.getElementById('scenarioQueryBtn');
+if (scenarioQueryBtn) {
+  scenarioQueryBtn.addEventListener('click', async () => {
+    if (scenarioGenerating) return appendLog('! 시나리오 생성이 진행 중입니다.');
+    if (scenarioDirty) {
+      renderTtsAndScenarios();
+      return appendLog('[시나리오 조회] 수정 중인 내용이 있어 DB 재조회 대신 현재 조회 결과를 표시합니다. 저장한 뒤 조회하면 DB 내용이 반영됩니다.');
+    }
+    scenarioQueryBtn.disabled = true;
+    try {
+      await loadCourses(courseSelect.value);
+      appendLog('[시나리오 조회 완료] ' + (activeCourseBundle?.course?.title || '')
+        + ' · ' + scenarioLanguageLabel(currentTtsLanguage())
+        + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value));
+    } finally {
+      scenarioQueryBtn.disabled = false;
+    }
+  });
+}
+if (saveScenarioDbTopBtn) {
+  saveScenarioDbTopBtn.addEventListener('click', async () => {
+    if (scenarioGenerating) return appendLog('! 시나리오 생성이 진행 중입니다.');
+    saveScenarioDbTopBtn.disabled = true;
+    saveScenarioDbTopBtn.textContent = '저장 중...';
+    try {
+      await saveScenariosToDb();
+    } finally {
+      saveScenarioDbTopBtn.disabled = false;
+      saveScenarioDbTopBtn.textContent = '💾 저장';
+    }
+  });
+}
+
 // 보이스 모델설정은 아래 인라인 카드 없이 팝업으로만 연다.
-// 시나리오 조회의 일괄생성 버튼 → 팝업에서 언어·모델명·성별·보이스 설정 → 선택 항목 일괄생성.
+// TTS 조회의 보이스 설정 버튼 → 팝업에서 언어·모델명·성별·보이스·속도 설정 → 설정완료로 닫기.
+// (설정값은 전역 select에 그대로 남아 이후 TTS 생성에 쓰인다. 설정완료가 생성을 시작하지는 않는다.)
 const voicePopupOverlay = document.getElementById('voiceField');
 const bulkGenerateOpenBtn = document.getElementById('bulkGenerateOpenBtn');
 
@@ -7182,13 +7523,14 @@ function openVoiceModelPopup() {
   const personaLabel = PERSONA_LABELS[personaSelect.value] || personaSelect.value;
   const summary = document.getElementById('voicePopupSummary');
   if (summary) {
-    summary.textContent = selectedCount > 0
-      ? '선택 ' + selectedCount + '개 · ' + langLabel + ' · ' + personaLabel
-      : '선택 항목 없음 · 조회 결과에서 항목을 선택하세요';
+    summary.textContent = langLabel + ' · ' + personaLabel
+      + (selectedCount > 0 ? ' · 선택 ' + selectedCount + '개' : '');
   }
-  const generateBtn = document.getElementById('voicePopupGenerateBtn');
-  if (generateBtn) generateBtn.disabled = selectedCount === 0;
   voicePopupOverlay.classList.remove('hidden');
+  // 실행 시 자동 동기화가 실패했으면 팝업을 열 때 자동으로 다시 시도한다 (수동 버튼 없음).
+  if (!voiceSyncedLanguages.has(currentTtsLanguage())) {
+    loadVoicesForLanguage(currentTtsLanguage(), voiceSelect.value, true);
+  }
   const closeBtn = document.getElementById('voicePopupCloseBtn');
   if (closeBtn) closeBtn.focus();
 }
@@ -7206,11 +7548,14 @@ const voicePopupCloseBtn = document.getElementById('voicePopupCloseBtn');
 if (voicePopupCloseBtn) voicePopupCloseBtn.addEventListener('click', closeVoiceModelPopup);
 const voicePopupCancelBtn = document.getElementById('voicePopupCancelBtn');
 if (voicePopupCancelBtn) voicePopupCancelBtn.addEventListener('click', closeVoiceModelPopup);
-const voicePopupGenerateBtn = document.getElementById('voicePopupGenerateBtn');
-if (voicePopupGenerateBtn) {
-  voicePopupGenerateBtn.addEventListener('click', () => {
+const voicePopupDoneBtn = document.getElementById('voicePopupDoneBtn');
+if (voicePopupDoneBtn) {
+  voicePopupDoneBtn.addEventListener('click', () => {
     closeVoiceModelPopup();
-    uploadBtn.click();
+    // 설정된 보이스 모델명을 조회 결과 보이스 모델명 열에 바로 반영한다.
+    if (activeCourseBundle) renderTtsAndScenarios();
+    appendLog('[보이스 설정] 완료 · ' + (configuredVoiceModelLabel() || '보이스 미선택')
+      + ' (' + (voiceSelect.value || '') + ') · 속도 ' + rateInput.value);
   });
 }
 
@@ -7260,6 +7605,7 @@ document.getElementById('personaBatchUploadBtn').addEventListener('click', async
   personaBtn.disabled = true;
   batchBtn.disabled = true;
   uploadBtn.disabled = true;
+  if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = true;
   logEl.textContent = '현재 페르소나 전 스팟 TTS 일괄 생성을 시작합니다...';
   try {
     if (scenarioDirty) {
@@ -7278,6 +7624,7 @@ document.getElementById('personaBatchUploadBtn').addEventListener('click', async
     personaBtn.disabled = false;
     batchBtn.disabled = false;
     uploadBtn.disabled = false;
+    if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = false;
     refreshTtsUsage();
   }
 });
@@ -7290,6 +7637,7 @@ document.getElementById('batchUploadBtn').addEventListener('click', async () => 
   batchBtn.disabled = true;
   personaBtn.disabled = true;
   uploadBtn.disabled = true;
+  if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = true;
   logEl.textContent = '전 페르소나 각각 전 스팟 TTS 일괄 생성을 시작합니다...';
   try {
     if (scenarioDirty) {
@@ -7318,44 +7666,60 @@ document.getElementById('batchUploadBtn').addEventListener('click', async () => 
     batchBtn.disabled = false;
     personaBtn.disabled = false;
     uploadBtn.disabled = false;
+    if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = false;
     refreshTtsUsage();
   }
 });
 
-uploadBtn.addEventListener('click', async () => {
+// 선택 항목을 설정된 보이스로 생성해 DB에 저장한다.
+// 상단 [일괄생성]은 설정 보이스로 다시 만들 수 있게 기존 음성을 덮어쓰고,
+// 아래 [선택 항목 TTS 생성 및 Supabase 업로드]는 덮어쓰기 체크를 따른다.
+// 생성·업로드·DB 반영은 서버 /api/generate가 한 번에 처리한다.
+async function generateSelectedTtsBulk(triggerBtn, overwrite) {
   if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
   const voiceName = voiceSelect.value;
-  if (!voiceName) return appendLog('! 보이스를 선택하세요.');
+  if (!voiceName) return appendLog('! 보이스 설정에서 보이스를 선택하세요.');
   const selectedIds = [...document.querySelectorAll('.point-check:checked')].map((b) => b.dataset.id);
-  if (!selectedIds.length) return appendLog('! 생성할 지점을 하나 이상 선택하세요.');
+  if (!selectedIds.length) return appendLog('! 생성할 스팟을 하나 이상 선택하세요.');
 
-  if (scenarioDirty) {
-    appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-    const saved = await saveScenariosToDb();
-    if (!saved) throw new Error('시나리오 저장에 실패해 TTS 생성을 중단했습니다.');
-  }
-
-  uploadBtn.disabled = true;
-  logEl.textContent = 'TTS 작업을 시작합니다...';
+  const bulkBtn = document.getElementById('ttsBulkGenerateBtn');
+  const personaBtn = document.getElementById('personaBatchUploadBtn');
+  const batchBtn = document.getElementById('batchUploadBtn');
+  const buttons = [triggerBtn, bulkBtn, uploadBtn, personaBtn, batchBtn, bulkGenerateOpenBtn]
+    .filter((btn, idx, arr) => btn && arr.indexOf(btn) === idx);
+  const triggerText = triggerBtn ? triggerBtn.textContent : '';
+  buttons.forEach((btn) => { btn.disabled = true; });
+  if (triggerBtn) triggerBtn.textContent = '생성 중...';
   try {
-    const data = await postJson('api/generate', {
-      courseId: activeCourseBundle.course.id,
-      persona: personaSelect.value,
-      voiceName,
-      speakingRate: rateInput.value,
-      overwrite: overwriteCheck.checked,
-      pointIds: selectedIds,
-      language: currentTtsLanguage(),
-    });
-    (data.logs || []).forEach(appendLog);
+    if (scenarioDirty) {
+      appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
+      const saved = await saveScenariosToDb();
+      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄생성을 중단했습니다.');
+    }
+    appendLog('[TTS 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage())
+      + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value)
+      + ' · 설정 ' + (configuredVoiceModelLabel() || voiceName)
+      + ' · 선택 ' + selectedIds.length + '개 · 생성 후 DB 저장'
+      + (overwrite ? ' (기존 음성 덮어쓰기)' : ''));
+    const data = await generateTtsForPersona(personaSelect.value, voiceName, selectedIds, overwrite);
+    appendLog('[TTS 일괄생성 완료] 새로 생성·DB 저장된 음성 '
+      + (data && data.uploadedCount !== undefined ? data.uploadedCount : '?') + '개');
     await loadCourses(activeCourseBundle.course.id);
   } catch (e) {
-    appendLog('! 업로드 실패: ' + e.message);
+    appendLog('! TTS 일괄생성 실패: ' + e.message);
   } finally {
-    uploadBtn.disabled = false;
+    buttons.forEach((btn) => { btn.disabled = false; });
+    if (triggerBtn) triggerBtn.textContent = triggerText;
     refreshTtsUsage();
   }
-});
+}
+
+const ttsBulkGenerateBtn = document.getElementById('ttsBulkGenerateBtn');
+if (ttsBulkGenerateBtn) {
+  ttsBulkGenerateBtn.addEventListener('click', () => generateSelectedTtsBulk(ttsBulkGenerateBtn, true));
+}
+
+uploadBtn.addEventListener('click', () => generateSelectedTtsBulk(uploadBtn, overwriteCheck.checked));
 
 
 function renderTtsUsageCard(data) {
@@ -7465,9 +7829,12 @@ async function refreshTtsUsage() {
 }
 
 async function loadInitialVoices() {
-  // 현재 언어(기본 한국어) 보이스를 프리셋 → 실제 계정 목록 순으로 불러온다.
+  // GCP 보이스 동기화는 수동 버튼 없이 프로그램 실행(스튜디오 열기) 때마다 자동으로 한다.
+  // 현재 언어(기본 한국어) 보이스를 프리셋 → 실제 계정 목록 순으로 불러오며,
   // Studio·Premier·Polyglot처럼 프리셋에 없는 모델도 계정에 있으면 바로 보인다.
-  await loadVoicesForLanguage(currentTtsLanguage(), 'ko-KR-Neural2-B');
+  // 다른 언어는 그 언어를 처음 고를 때 자동으로 동기화된다.
+  appendLog('[보이스 자동 동기화] Google Cloud 보이스 조회 중...');
+  await loadVoicesForLanguage(currentTtsLanguage(), 'ko-KR-Neural2-B', true);
 }
 
 async function loadCourses(keepId, options) {
@@ -7698,17 +8065,21 @@ export async function handleStudioRequest(req, res) {
       }
       bundle.course.id = toSafeStorageSegment(bundle.course.id, 'course');
       const autoTranslate = Boolean(bundle.autoTranslate);
+      // 코스만들기·코스관리에서 지정한 번역 언어만 생성한다. 미지정이면 전 언어.
+      const translateLanguages = Array.isArray(bundle.translateLanguages)
+        ? bundle.translateLanguages.filter((code) => ['en', 'ja', 'zh', 'fr'].includes(code))
+        : null;
       delete bundle.autoTranslate;
+      delete bundle.translateLanguages;
       await persistCourseBundleToDb(bundle);
-      // 코스 만들기·코스 관리 저장 시 전 언어(영어·일본어·중국어·프랑스어)
-      // 표시 문구와 해설 본문을 번역해 DB에 함께 저장한다.
-      // 번역이 실패해도 코스 저장은 유지하고 현황판에서 재생성할 수 있게 알린다.
+      // 코스 만들기·코스 관리 저장 시 지정한 언어의 표시 문구와 해설 본문을
+      // 번역해 DB에 함께 저장한다. 번역이 실패해도 코스 저장은 유지한다.
       let translation = null;
       let translationError = null;
-      if (autoTranslate) {
+      if (autoTranslate && (!translateLanguages || translateLanguages.length)) {
         try {
           translation = await withTimeout(
-            translateCourseBundleToDb(bundle.course.id), 52000, '전 언어 번역 생성');
+            translateCourseBundleToDb(bundle.course.id, translateLanguages), 52000, '지정 언어 번역 생성');
         } catch (err) {
           translationError = err.message || String(err);
         }
@@ -7726,9 +8097,12 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'POST' && urlPath === '/api/courses/translate') {
-      const { courseId } = await readJsonBody(req);
+      const { courseId, languages } = await readJsonBody(req);
       if (!courseId) return sendJson(res, 400, { error: '번역할 courseId가 필요합니다.' });
-      const result = await withTimeout(translateCourseBundleToDb(courseId), 58000, '코스 번역 생성');
+      const langCodes = Array.isArray(languages)
+        ? languages.filter((code) => ['en', 'ja', 'zh', 'fr'].includes(code))
+        : null;
+      const result = await withTimeout(translateCourseBundleToDb(courseId, langCodes), 58000, '코스 번역 생성');
       return sendJson(res, 200, { ok: true, ...result });
     }
 
@@ -7822,7 +8196,7 @@ export async function handleStudioRequest(req, res) {
 
       await runWithConcurrency(jobs, 3, async (job) => {
         if (!job.text) {
-          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '현황판에서 번역 생성'}해 주세요`);
+          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '시나리오 생성에서 해당 언어로 생성'}해 주세요`);
           return;
         }
         if (job.currentAudio[job.kind] && !overwrite) {
