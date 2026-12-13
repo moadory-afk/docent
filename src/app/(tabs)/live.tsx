@@ -1348,11 +1348,11 @@ function LiveDocentScreenInner() {
         </Pressable>
       ) : null}
 
-      {/* 저장한 코스 선택: 좌측 상단 코스명을 누르면 열린다 */}
+      {/* 저장한 코스 선택 팝업: 좌측 상단 코스명을 누르면 화면 중앙에 열린다 */}
       <Modal
         visible={showCoursePicker}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setShowCoursePicker(false)}
       >
         <View style={styles.coursePickerWrap}>
@@ -1363,7 +1363,6 @@ function LiveDocentScreenInner() {
             accessibilityLabel={t('메뉴 닫기')}
           />
           <View style={styles.coursePickerSheet}>
-            <View style={styles.coursePickerHandle} />
             <View style={styles.coursePickerHeader}>
               <Text style={styles.coursePickerTitle}>{t('저장한 코스')}</Text>
               <Pressable
@@ -1583,7 +1582,13 @@ const styles = StyleSheet.create({
   headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
   headerCourseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   headerCourseTitleText: { flexShrink: 1, minWidth: 0 },
-  coursePickerWrap: { flex: 1, justifyContent: 'flex-end' },
+  coursePickerWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.xl,
+  },
   coursePickerBackdrop: {
     position: 'absolute',
     top: 0,
@@ -1593,23 +1598,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(31, 36, 33, 0.45)',
   },
   coursePickerSheet: {
-    maxHeight: '72%',
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '78%',
     backgroundColor: THEME.card,
-    borderTopLeftRadius: RADIUS.lg,
-    borderTopRightRadius: RADIUS.lg,
-    borderTopWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
     borderColor: THEME.border,
     paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.sm,
-    paddingBottom: SPACE.xl,
-  },
-  coursePickerHandle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: RADIUS.pill,
-    backgroundColor: THEME.border,
-    marginBottom: SPACE.md,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.md,
   },
   coursePickerHeader: {
     flexDirection: 'row',

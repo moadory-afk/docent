@@ -217,11 +217,11 @@ export function CourseModePanel({
 
               <Text style={styles.stopSummary}>{item.summary}</Text>
 
-              <View style={styles.stopFooter}>
-                <View />
+              {locationMode === 'sim' && stopIdx >= 0 && (
+                <View style={styles.stopFooter}>
+                  <View />
 
-                <View style={styles.footerActions}>
-                  {locationMode === 'sim' && stopIdx >= 0 && (
+                  <View style={styles.footerActions}>
                     <Chip
                       label={t('여기 위치로 이동')}
                       icon="navigate-outline"
@@ -234,17 +234,9 @@ export function CourseModePanel({
                         }
                       }}
                     />
-                  )}
-                  <View style={styles.openLinkRow}>
-                    <Text style={styles.openLink}>{t('해설 보기')}</Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={15}
-                      color={THEME.primary}
-                    />
                   </View>
                 </View>
-              </View>
+              )}
             </Card>
           );
         })}
@@ -463,16 +455,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.md,
-  },
-  openLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    minHeight: 44,
-  },
-  openLink: {
-    ...TYPE.bodyStrong,
-    fontFamily: FONT.sans,
-    color: THEME.primary,
   },
 });
