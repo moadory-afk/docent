@@ -2199,7 +2199,6 @@ const HTML_UI = `<!doctype html>
                 <div class="voice-row">
                   <select id="voiceSelect"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
                   <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
-                  <button id="demoPreviewBtn" class="emerald" type="button">▶ 30초 데모</button>
                 </div>
                 <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
                 <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
@@ -2209,7 +2208,7 @@ const HTML_UI = `<!doctype html>
               <th scope="row"><label for="rateInput">말하기 속도</label><div class="meta">0.7 ~ 1.3</div></th>
               <td><input id="rateInput" type="number" step="0.05" min="0.7" max="1.3" value="1.0" /></td>
               <th scope="row">미리듣기 재생</th>
-              <td colspan="3"><div id="voicePlayerBox"><div class="voice-player-status">미리듣기 또는 30초 데모를 누르면 이곳에서 재생됩니다.</div></div></td>
+              <td colspan="3"><div id="voicePlayerBox"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div></td>
             </tr>
           </tbody>
         </table>
@@ -5451,31 +5450,6 @@ previewVoiceBtn.addEventListener('click', async () => {
     await requestVoicePreview(sampleText, voiceName, '미리듣기');
   } finally {
     previewVoiceBtn.disabled = false;
-  }
-});
-
-// 모델 비교용 30초 데모 시나리오. 같은 문장을 읽어 모델·보이스 차이를 비교한다.
-const TTS_DEMO_SCENARIO = '안녕하세요, 오늘의 답사를 시작합니다. '
-  + '눈앞에 보이는 성곽길은 수백 년 전 이 도시를 지키던 사람들이 오가던 길입니다. '
-  + '돌 하나하나에 새겨진 세월의 흔적을 따라 천천히 걸어 보세요. '
-  + '바람에 흔들리는 소나무와 멀리서 들려오는 종소리가 어우러져, 마치 시간 여행을 떠나는 듯한 기분이 듭니다. '
-  + '잠시 멈춰 서서 옛사람들이 바라보던 풍경을 그대로 느껴 보시기 바랍니다. '
-  + '이제 다음 장소로 이동하며, 그곳에 얽힌 또 다른 이야기를 들려드리겠습니다.';
-
-document.getElementById('demoPreviewBtn').addEventListener('click', async () => {
-  const voiceName = voiceSelect.value;
-  if (!voiceName) return appendLog('! 보이스를 선택하세요.');
-  const demoBtn = document.getElementById('demoPreviewBtn');
-  const model = voiceModelFilter ? voiceModelFilter.value : '';
-  demoBtn.disabled = true;
-  demoBtn.textContent = '30초 데모 생성 중...';
-  appendLog('[30초 데모 미리듣기] ' + model + ' · ' + voiceName + ' (속도: ' + rateInput.value + ')');
-  try {
-    await requestVoicePreview(TTS_DEMO_SCENARIO, voiceName, '30초 데모 · ' + model);
-  } finally {
-    demoBtn.disabled = false;
-    demoBtn.textContent = '▶ 30초 데모';
-    refreshTtsUsage();
   }
 });
 
