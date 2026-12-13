@@ -143,7 +143,7 @@ export function PlayButton({
     <Pressable
       onPress={onPress}
       // 작게 표시해도 터치 영역은 hitSlop으로 확보한다
-      hitSlop={Math.max(0, Math.round((44 - size) / 2))}
+      hitSlop={Math.max(10, Math.round((52 - size) / 2))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ busy: !!loading, selected: !!playing }}
@@ -224,7 +224,7 @@ export function Chip({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      hitSlop={4}
+      hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityLabel={disabled && disabledReason ? `${label}, ${disabledReason}` : label}
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
@@ -446,6 +446,7 @@ export function BottomTabBar({
           <Pressable
             key={item.key}
             onPress={() => onPress(item.key)}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
             accessibilityRole="tab"
             accessibilityLabel={t(item.label)}
             accessibilityState={{ selected: focused }}
@@ -670,7 +671,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.onAccent,
   },
   chip: {
-    minHeight: 36,
+    minHeight: 42,
     borderRadius: RADIUS.pill,
     paddingHorizontal: SPACE.md,
     flexDirection: 'row',
@@ -749,7 +750,7 @@ const styles = StyleSheet.create({
   },
   bottomTabItem: {
     flex: 1,
-    minHeight: 50,
+    minHeight: 54,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,

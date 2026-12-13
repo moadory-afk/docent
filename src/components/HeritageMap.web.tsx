@@ -1467,6 +1467,7 @@ export function HeritageMap({
             mapRef.current?.zoomIn();
           }}
           style={styles.zoomBtn}
+          hitSlop={8}
           accessibilityLabel={t('지도 확대')}
         >
           <Ionicons name="add" size={18} color={THEME.ink} />
@@ -1477,6 +1478,7 @@ export function HeritageMap({
             mapRef.current?.zoomOut();
           }}
           style={styles.zoomBtn}
+          hitSlop={8}
           accessibilityLabel={t('지도 축소')}
         >
           <Ionicons name="remove" size={18} color={THEME.ink} />
@@ -1484,6 +1486,7 @@ export function HeritageMap({
         <Pressable
           onPress={() => setRotateMap((value) => !value)}
           style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
+          hitSlop={8}
           accessibilityLabel={t('지도 방향 회전')}
         >
           <Ionicons
@@ -1500,6 +1503,7 @@ export function HeritageMap({
             pressed && styles.zoomBtnPressed,
           ]}
           accessibilityRole="button"
+          hitSlop={10}
           accessibilityLabel={t('내 위치로 이동하고 따라가기')}
           accessibilityState={{ selected: followUser }}
         >
@@ -1538,8 +1542,8 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   zoomBtn: {
-    width: 44,
-    height: 44,
+    width: 50,
+    height: 50,
     borderRadius: RADIUS.md,
     backgroundColor: THEME.card,
     borderWidth: 1,

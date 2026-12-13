@@ -443,6 +443,7 @@ export function HeritageMap({
             pressed && styles.locateBtnPressed,
           ]}
           accessibilityRole="button"
+          hitSlop={10}
           accessibilityLabel={t('내 위치로 이동하고 따라가기')}
           accessibilityState={{ selected: followUser }}
         >
@@ -627,8 +628,8 @@ const styles = StyleSheet.create({
   locateBtn: {
     position: 'absolute',
     right: 12,
-    width: 44,
-    height: 44,
+    width: 50,
+    height: 50,
     borderRadius: RADIUS.md,
     backgroundColor: THEME.card,
     borderWidth: 1,

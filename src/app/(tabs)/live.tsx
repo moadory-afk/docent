@@ -41,7 +41,7 @@ import { useT } from '@/i18n';
 const HEADER_HEIGHT = 61;
 
 // 통합 바 접힌 높이: 손잡이(10) + 이전/제목/다음 행(48) + 상하 여백(10)
-const COLLAPSED_HEIGHT = 68;
+const COLLAPSED_HEIGHT = 72;
 const EXPANDED_HEIGHT = Math.min(
   480,
   Math.round(Dimensions.get('window').height * 0.58)
@@ -559,6 +559,8 @@ function LiveDocentScreenInner() {
         {hasCourse ? (
           <Pressable
             onPress={() => setShowCoursePicker(true)}
+            hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+            pressRetentionOffset={{ top: 20, bottom: 20, left: 20, right: 20 }}
             style={({ pressed }) => [styles.headerCourse, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={t('{title}, 스탬프 {stamped}/{total}, 눌러서 저장한 코스 선택', {
@@ -597,6 +599,8 @@ function LiveDocentScreenInner() {
         ) : (
           <Pressable
             onPress={() => setShowCoursePicker(true)}
+            hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+            pressRetentionOffset={{ top: 20, bottom: 20, left: 20, right: 20 }}
             style={({ pressed }) => [styles.headerCourse, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={t('투어 플레이, 눌러서 저장한 코스 선택')}
@@ -610,6 +614,7 @@ function LiveDocentScreenInner() {
           onPress={() =>
             setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
           }
+          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
           style={({ pressed }) => [
             styles.gpsChip,
             locationMode === 'gps' ? styles.gpsChipGps : styles.gpsChipSim,
@@ -796,6 +801,7 @@ function LiveDocentScreenInner() {
           <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
               onPress={() => setMode('map')}
+              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
               style={({ pressed }) => [
                 styles.topSwitchBtn,
                 mode === 'map' && styles.topSwitchBtnActive,
@@ -821,6 +827,7 @@ function LiveDocentScreenInner() {
             </Pressable>
             <Pressable
               onPress={() => setMode('pocket')}
+              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
               style={({ pressed }) => [
                 styles.topSwitchBtn,
                 pocketMode && styles.topSwitchBtnActive,
@@ -846,6 +853,7 @@ function LiveDocentScreenInner() {
             </Pressable>
 <Pressable
               onPress={() => setMode('course')}
+              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
               style={({ pressed }) => [
                 styles.topSwitchBtn,
                 courseMode && styles.topSwitchBtnActive,
@@ -884,6 +892,7 @@ function LiveDocentScreenInner() {
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                 accessibilityLabel={t('해설 스타일 {label}, 눌러서 변경', {
                   label: t(PERSONA_META[persona].label),
                 })}
@@ -916,6 +925,7 @@ function LiveDocentScreenInner() {
                     <Pressable
                       key={p}
                       disabled={disabled}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       onPress={() => {
                         setPersona(p);
                         setShowPersonaMenu(false);
@@ -980,6 +990,7 @@ function LiveDocentScreenInner() {
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                 accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', {
                   rate: speechRate.toFixed(1),
                 })}
@@ -1011,6 +1022,7 @@ function LiveDocentScreenInner() {
                     return (
                       <Pressable
                         key={spd}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         onPress={() => {
                           setSpeechRate(spd);
                           setShowSpeedMenu(false);
@@ -1052,6 +1064,7 @@ function LiveDocentScreenInner() {
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
               accessibilityState={{ selected: showLyrics }}
             >
@@ -1112,6 +1125,7 @@ function LiveDocentScreenInner() {
           <Pressable
             {...panResponder.panHandlers}
             onPress={() => animateSheet(!expanded)}
+            hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
             style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={expanded ? t('현장 정보 접기') : t('현장 정보 펼치기')}
@@ -1124,6 +1138,7 @@ function LiveDocentScreenInner() {
             <Pressable
               disabled={!prevStop}
               onPress={() => goToStop(currentStopIdx - 1)}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
                 !prevStop && styles.sheetNavBtnDim,
@@ -1150,6 +1165,7 @@ function LiveDocentScreenInner() {
             <Pressable
               {...panResponder.panHandlers}
               onPress={() => animateSheet(!expanded)}
+            hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
               style={({ pressed }) => [styles.sheetTitleWrap, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={expanded ? t('현장 정보 접기') : t('현장 정보 펼치기')}
@@ -1176,6 +1192,7 @@ function LiveDocentScreenInner() {
             <Pressable
               disabled={!nextStop}
               onPress={() => goToStop(currentStopIdx + 1)}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
                 styles.sheetNavBtnNext,
@@ -1462,6 +1479,9 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
     marginRight: SPACE.sm,
     minWidth: 0,
+    minHeight: 54,
+    paddingVertical: SPACE.xs,
+    paddingRight: SPACE.xs,
   },
   headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
   headerCourseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
@@ -1523,8 +1543,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.md,
-    paddingVertical: SPACE.sm,
+    paddingVertical: SPACE.md,
     paddingHorizontal: SPACE.sm,
+    minHeight: 68,
     borderRadius: RADIUS.md,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
@@ -1584,8 +1605,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACE.xs,
-    height: 44,
-    minWidth: 84,
+    height: 48,
+    minWidth: 92,
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
@@ -1772,7 +1793,7 @@ const styles = StyleSheet.create({
   },
   topSwitchBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     borderRadius: RADIUS.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1802,8 +1823,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.xs,
-    minHeight: 44,
-    paddingHorizontal: SPACE.md,
+    minHeight: 48,
+    paddingHorizontal: SPACE.lg,
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.card,
     borderWidth: 1,
@@ -1836,7 +1857,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
-    minHeight: 44,
+    minHeight: 50,
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.sm,
   },
@@ -1887,8 +1908,8 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   lyricsCloseBtn: {
-    width: 44,
-    height: 44,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1915,7 +1936,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   handleTouch: {
-    minHeight: 10,
+    minHeight: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1938,8 +1959,8 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 1,
     maxWidth: 112,
-    minWidth: 64,
-    minHeight: 44,
+    minWidth: 68,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
@@ -1974,7 +1995,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 52,
+    paddingHorizontal: SPACE.md,
   },
   sheetCourseTitle: {
     ...TYPE.title,
