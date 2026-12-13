@@ -2456,8 +2456,42 @@ const HTML_UI = `<!doctype html>
     table.scenario-query-table td.query-check, table.scenario-query-table th.query-check { width: 44px; text-align: center; }
     table.scenario-query-table td.query-num, table.scenario-query-table th.query-num { width: 76px; text-align: center; font-weight: 800; color: #334155; white-space: nowrap; }
     table.scenario-query-table td.query-action { width: 132px; white-space: nowrap; }
-    table.scenario-query-table.mode-scenario { min-width: 920px; }
+    table.scenario-query-table.mode-matrix { min-width: 1640px; }
     table.scenario-query-table td.query-setting { white-space: nowrap; color: #334155; }
+    table.scenario-query-table th.query-group { text-align: center; color: #334155; }
+    table.scenario-query-table th.query-ox, table.scenario-query-table td.query-ox { width: 42px; padding-left: 4px; padding-right: 4px; text-align: center; white-space: nowrap; }
+    table.scenario-query-table td.query-ox { font-weight: 800; padding: 0; }
+    table.scenario-query-table td.query-ox.ox-done { color: #2e4739; }
+    table.scenario-query-table td.query-ox.ox-miss { color: #c4b8a8; }
+    table.scenario-query-table th.query-ox-current, table.scenario-query-table td.query-ox-current { background: #eef4f0; color: #2e4739; }
+    table.scenario-query-table th.query-group-start, table.scenario-query-table td.query-group-start { border-left: 1px solid #e2e8f0; }
+    /* O/- 항목은 클릭해 생성 대상으로 선정한다. 선정된 칸은 테라코타로 채운다. */
+    table.scenario-query-table td.query-ox:hover { box-shadow: inset 0 0 0 2px #2e4739; }
+    table.scenario-query-table td.query-ox.ox-selected { background: #9e472a; color: #ffffff; box-shadow: inset 0 0 0 2px #7c351e; }
+    button.query-ox-btn {
+      display: block; width: 100%; padding: 9px 4px; border: 0; background: transparent;
+      font: inherit; font-weight: 800; color: inherit; cursor: pointer;
+    }
+    button.query-ox-btn:focus-visible { outline: 2px solid #2e4739; outline-offset: -2px; }
+    /* 페르소나·언어 제목을 클릭하면 해당 범위가 일괄 선택/해제된다. */
+    button.query-ox-head-btn {
+      display: block; width: 100%; padding: 0; border: 0; background: transparent;
+      font: inherit; font-weight: 800; color: inherit; cursor: pointer; white-space: nowrap;
+    }
+    button.query-ox-head-btn:hover { text-decoration: underline; }
+    button.query-ox-head-btn:focus-visible { outline: 2px solid #2e4739; outline-offset: 2px; }
+    table.scenario-query-table th.ox-head-partial { background: #f3e2d8; color: #9e472a; }
+    table.scenario-query-table th.ox-head-selected { background: #9e472a; color: #ffffff; }
+    .scenario-ox-selection-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-top: 10px; font-size: 0.82rem; color: #475569;
+    }
+    .scenario-ox-selection-bar .ox-selection-count { font-weight: 800; color: #9e472a; }
+    .scenario-ox-selection-bar .ox-selection-warning { font-weight: 700; color: #991b1b; }
+    .scenario-popup-warning {
+      margin-top: 10px; padding: 9px 12px; border: 1px solid #f0c9a8; border-radius: 10px;
+      background: #fdf3e7; color: #8a4b12; font-size: 0.84rem; font-weight: 700; line-height: 1.5;
+    }
     .scenario-popup-panel { width: min(720px, 100%); }
     .scenario-popup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
     .scenario-popup-form .full { grid-column: 1 / -1; }
@@ -2519,7 +2553,7 @@ const HTML_UI = `<!doctype html>
     .status-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
     .status-controls .grow { flex: 1; min-width: 200px; }
     .status-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; }
-    table.status-table { width: 100%; min-width: 1240px; border-collapse: collapse; font-size: 0.86rem; }
+    table.status-table { width: 100%; min-width: 1640px; border-collapse: collapse; font-size: 0.86rem; }
     table.status-table th, table.status-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
     table.status-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
     tr.status-course-row { cursor: pointer; }
@@ -2977,7 +3011,7 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">언어별 숫자는 시나리오 수/TTS 수예요(네 페르소나 합계, 인트로 포함). 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
+      <div class="voice-note">페르소나·언어별 숫자는 시나리오 수/TTS 수예요(인트로 포함). 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
@@ -3003,14 +3037,7 @@ const HTML_UI = `<!doctype html>
         <div class="setting-line">
           <span class="setting-label">코스</span>
           <select id="courseSelect" class="grow"><option value="">코스를 불러오는 중...</option></select>
-          <span class="setting-label">언어</span>
-          <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="언어 구분">
-              <button type="button" data-value="ko" class="active">한국어</button>
-              <button type="button" data-value="en">영어</button>
-              <button type="button" data-value="ja">일본어</button>
-              <button type="button" data-value="zh">중국어</button>
-              <button type="button" data-value="fr">프랑스어</button>
-            </div>
+          <!-- 언어·페르소나 구분은 조회 결과 O/- 항목 선정이 대신한다. -->
           <select id="ttsLangSelect" class="hidden" aria-hidden="true" tabindex="-1">
             <option value="ko" selected>한국어</option>
             <option value="en">영어</option>
@@ -3018,13 +3045,6 @@ const HTML_UI = `<!doctype html>
             <option value="zh">중국어</option>
             <option value="fr">프랑스어</option>
           </select>
-          <span class="setting-label">페르소나</span>
-          <div class="toggle-group" data-toggle-for="personaSelect" role="group" aria-label="페르소나">
-            <button type="button" data-value="story" class="active">이야기</button>
-            <button type="button" data-value="kids">KIDS</button>
-            <button type="button" data-value="architecture">심층</button>
-            <button type="button" data-value="travelogue">답사기</button>
-          </div>
           <select id="personaSelect" class="hidden" aria-hidden="true" tabindex="-1">
             <option value="story">story (스토리텔링)</option>
             <option value="kids">kids (KIDS)</option>
@@ -3032,11 +3052,12 @@ const HTML_UI = `<!doctype html>
             <option value="travelogue">travelogue (기행문)</option>
           </select>
           <button id="scenarioQueryBtn" class="secondary scenario-only" type="button">조회</button>
-          <button id="scenarioBulkGenerateOpenBtn" class="emerald scenario-only" type="button" title="스팟을 선택한 뒤 생성 모델·길이·톤·추가 지시사항을 입력해 일괄 생성합니다">⚡ 일괄생성</button>
+          <button id="scenarioSettingsOpenBtn" class="secondary scenario-only" type="button" title="생성 모델·길이·톤·추가 지시사항을 설정합니다">설정</button>
+          <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="O/- 항목으로 선정한 대상을 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
           <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
-          <button id="saveScenarioDbTopBtn" class="emerald scenario-only" type="button">💾 저장</button>
-          <button id="bulkGenerateOpenBtn" class="emerald tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">보이스 설정</button>
-          <button id="ttsBulkGenerateBtn" class="emerald tts-only hidden" type="button" title="선택한 스팟을 설정된 보이스로 생성해 DB에 저장합니다 (기존 음성은 덮어씁니다)">⚡ 일괄생성</button>
+          <button id="ttsQueryBtn" class="secondary tts-only hidden" type="button">조회</button>
+          <button id="ttsSettingsOpenBtn" class="secondary tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">설정</button>
+          <button id="ttsBulkGenerateBtn" class="emerald tts-only hidden" type="button" title="O/- 항목으로 선정한 대상을 설정 보이스로 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
         </div>
       </div>
 
@@ -3046,37 +3067,18 @@ const HTML_UI = `<!doctype html>
       </div>
       <div id="spotsContainer">코스를 불러오는 중...</div>
 
-      <div class="toolbar hidden" id="ttsToolbar">
-        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
-          <input type="checkbox" id="overwriteCheck" /> 기존 업로드 음성 덮어쓰기
-        </label>
-        <button id="selectAllBtn" class="secondary" type="button">전체 선택/해제</button>
-        <button id="uploadBtn" type="button">선택 항목 TTS 생성 및 Supabase 업로드</button>
-        <button id="personaBatchUploadBtn" class="emerald" type="button">⚡ 현재 페르소나 전 스팟 일괄 생성</button>
-        <button id="batchUploadBtn" class="emerald" type="button">⚡ 전 페르소나 각각 전 스팟 일괄 생성</button>
-        <span id="ttsUsageBadge" class="badge">한도 사용율 확인 중...</span>
-      </div>
     </div>
 
-    <!-- 시나리오 생성 설정은 스팟 선택 후 팝업으로만 입력한다 (일괄생성 버튼) -->
+    <!-- 시나리오 생성 설정은 [설정] 팝업으로만 입력한다. 생성은 [일괄생성] 버튼이 맡는다. -->
     <div id="scenarioGeneratePopup" class="voice-popup-overlay hidden">
      <div class="voice-popup-panel scenario-popup-panel" role="dialog" aria-modal="true" aria-label="시나리오 생성 설정">
       <div class="voice-popup-head">
-        <span class="section-title">시나리오 생성</span>
-        <button id="scenarioPopupCloseBtn" class="voice-popup-close" type="button" title="닫기" aria-label="시나리오 생성 팝업 닫기">✕</button>
+        <span class="section-title">시나리오 생성 설정</span>
+        <button id="scenarioPopupCloseBtn" class="voice-popup-close" type="button" title="닫기" aria-label="시나리오 생성 설정 팝업 닫기">✕</button>
       </div>
-      <div id="scenarioPopupSummary" class="badge" style="margin-top:10px;">선택 항목 없음</div>
+      <div id="scenarioPopupSummary" class="badge" style="margin-top:10px;">OX 선정 없음</div>
+      <div id="scenarioPopupWarning" class="scenario-popup-warning hidden"></div>
       <div class="scenario-popup-form">
-        <div class="full">
-          <label>생성 언어</label>
-          <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="시나리오 생성 언어">
-            <button type="button" data-value="ko" class="active">한국어</button>
-            <button type="button" data-value="en">영어</button>
-            <button type="button" data-value="ja">일본어</button>
-            <button type="button" data-value="zh">중국어</button>
-            <button type="button" data-value="fr">프랑스어</button>
-          </div>
-        </div>
         <div class="full">
           <label for="scenarioModelSelect">시나리오 생성 모델</label>
           <select id="scenarioModelSelect" aria-label="시나리오 생성 모델">
@@ -3108,12 +3110,11 @@ const HTML_UI = `<!doctype html>
           <textarea id="scenarioExtraPromptInput" rows="3" placeholder="추가 지시사항 (선택) — 예: 아이 눈높이 비유를 넣고, 마지막은 다음 장소로 자연스럽게 이어 주세요" aria-label="추가 지시사항"></textarea>
         </div>
       </div>
-      <div class="voice-note">지정한 언어로 번역문을 생성합니다(한국어는 원문). 생성 후 조회 결과와 수정 내용을 확인하고 상단 [저장]을 눌러야 DB에 반영됩니다.</div>
+      <div class="voice-note">O/- 항목으로 선정한 대상은 각 칸의 페르소나·언어로 생성됩니다. [일괄생성]을 누르면 생성 후 DB에 자동 저장됩니다.</div>
       <div class="voice-popup-foot">
         <span class="spacer"></span>
         <button id="scenarioPopupCancelBtn" class="secondary" type="button">닫기</button>
-        <button id="batchGenerateAllPersonasBtn" class="emerald" type="button">⚡ 전 페르소나 일괄생성</button>
-        <button id="scenarioPopupGenerateBtn" class="emerald" type="button">⚡ 선택 항목 일괄생성 시작</button>
+        <button id="scenarioSettingsDoneBtn" class="emerald" type="button">설정완료</button>
       </div>
      </div>
     </div>
@@ -3171,8 +3172,10 @@ const HTML_UI = `<!doctype html>
         <div id="voiceDetailBox" class="voice-select-wrap">보이스를 불러오는 중...</div>
       </div>
       <div id="rateField" class="hidden"></div>
+      <div id="voicePopupWarning" class="scenario-popup-warning hidden"></div>
+      <div class="voice-note">언어별로 보이스를 설정해 두면 [일괄생성] 때 선정한 항목의 언어·페르소나에 맞춰 생성하고 DB에 자동 저장합니다. 설정하지 않은 언어는 페르소나 기본 보이스(한국어 Neural2, 외국어 Gemini TTS)를 씁니다.</div>
       <div class="voice-popup-foot">
-        <span id="voicePopupSummary" class="badge">선택 항목 없음</span>
+        <span id="voicePopupSummary" class="badge">OX 선정 없음</span>
         <span class="spacer"></span>
         <button id="voicePopupCancelBtn" class="secondary" type="button">닫기</button>
         <button id="voicePopupDoneBtn" class="emerald" type="button">설정완료</button>
@@ -3230,7 +3233,9 @@ let editingBundle = null;
 let scenarioDirty = false;
 let studioMode = 'scenario';
 let scenarioGenerating = false;
-let scenarioPopupTargetIds = null;
+// 조회 결과 O/- 매트릭스에서 클릭해 선정한 생성 대상 (스팟·페르소나·언어 조합).
+const oxSelections = { scenario: new Set(), tts: new Set() };
+const oxSelectionCourseIds = { scenario: '', tts: '' };
 let expandedStatusCourses = new Set();
 let selectedStatusPoint = null;
 
@@ -3618,11 +3623,8 @@ const scenarioLengthSelect = document.getElementById('scenarioLengthSelect');
 const scenarioToneSelect = document.getElementById('scenarioToneSelect');
 const scenarioExtraPromptInput = document.getElementById('scenarioExtraPromptInput');
 const scenarioDirtyBadge = document.getElementById('scenarioDirtyBadge');
-const saveScenarioDbTopBtn = document.getElementById('saveScenarioDbTopBtn');
-const overwriteCheck = document.getElementById('overwriteCheck');
 const spotsContainer = document.getElementById('spotsContainer');
 const charSummary = document.getElementById('charSummary');
-const uploadBtn = document.getElementById('uploadBtn');
 
 function appendLog(msg) {
   logEl.textContent += '\\n' + msg;
@@ -4510,15 +4512,14 @@ function switchMainTab(tab, preferredCourseId = '') {
   courseStatusView.classList.toggle('hidden', tab !== 'status');
   ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
   if (isScenario || isTts) {
-    // 조회 구분(코스·언어·페르소나)은 공통이지만, 조회 결과 열과 일괄생성 팝업은
-    // 시나리오 탭(생성 모델·길이·분위기)과 TTS 탭(보이스 모델·TTS 생성)이 다르다.
+    // 시나리오·TTS 모두 조회·설정·일괄생성 버튼과 O/- 매트릭스 조회 결과로 구성하고,
+    // 앞 열(생성모델·길이·분위기 | 보이스 모델명)과 설정 팝업만 다르다.
     studioMode = isScenario ? 'scenario' : 'tts';
     document.querySelectorAll('.scenario-only').forEach((el) => el.classList.toggle('hidden', !isScenario));
     document.querySelectorAll('.tts-only').forEach((el) => el.classList.toggle('hidden', !isTts));
-    document.getElementById('ttsToolbar').classList.toggle('hidden', !isTts);
     document.getElementById('ttsUsageCard').classList.toggle('hidden', !isTts);
     if (isTts) refreshTtsUsage();
-    document.getElementById('commonSectionTitle').textContent = isScenario ? '시나리오 조회' : '1) 시나리오 조회';
+    document.getElementById('commonSectionTitle').textContent = isScenario ? '시나리오 조회' : 'TTS 조회';
     document.getElementById('spotsSectionTitle').textContent = '조회 결과';
     if (activeCourseBundle) renderTtsAndScenarios();
   }
@@ -4805,38 +4806,97 @@ function computeCourseStatus(bundle) {
   };
 }
 
-// 언어별 시나리오/TTS 수 (네 페르소나 합계, 인트로 포함).
-function statusLanguageCounts(status) {
-  const sum = (rows) => ({
-    scriptDone: rows.reduce((acc, x) => acc + x.scriptDone, 0),
-    audioDone: rows.reduce((acc, x) => acc + x.audioDone, 0),
-    total: rows.reduce((acc, x) => acc + x.total, 0),
-  });
-  return [
-    { key: 'ko', label: '한국어', ...sum(status.byPersona) },
-    ...STATUS_LANGS.map((lang) => ({
-      key: lang.key,
-      label: lang.label,
-      ...sum(status.byLangPersona[lang.key] || []),
-    })),
-  ];
+// 코스현황 매트릭스: 페르소나(이야기/KIDS/심층/답사기) 아래 한·영·일·중·프,
+// 칸마다 시나리오 수/TTS 수 (인트로 포함).
+const STATUS_ALL_LANGS = [
+  { key: 'ko', label: '한국어', shortLabel: '한' },
+  { key: 'en', label: '영어', shortLabel: '영' },
+  { key: 'ja', label: '일본어', shortLabel: '일' },
+  { key: 'zh', label: '중국어', shortLabel: '중' },
+  { key: 'fr', label: '프랑스어', shortLabel: '프' },
+];
+
+function statusPersonaLangCounts(status) {
+  return STATUS_PERSONAS.map((persona) => ({
+    key: persona.key,
+    label: persona.label,
+    langs: STATUS_ALL_LANGS.map((lang) => {
+      const row = lang.key === 'ko'
+        ? status.byPersona.find((x) => x.key === persona.key)
+        : (status.byLangPersona[lang.key] || []).find((x) => x.key === persona.key);
+      return {
+        key: lang.key,
+        label: lang.label,
+        scriptDone: row ? row.scriptDone : 0,
+        audioDone: row ? row.audioDone : 0,
+        total: row ? row.total : status.points.length,
+      };
+    }),
+  }));
 }
 
-// 스팟 한 곳의 언어별 시나리오/TTS 수 (페르소나 합계).
-function statusPointLanguageCounts(pointStatus) {
-  const pair = (rows) => ({
-    scriptDone: rows.filter((x) => x.scriptDone).length,
-    audioDone: rows.filter((x) => x.audioDone).length,
-    total: rows.length,
+// 스팟 한 곳의 페르소나·언어별 시나리오/TTS 여부 (각 0/1).
+function statusPointPersonaLangCounts(pointStatus) {
+  return STATUS_PERSONAS.map((persona) => ({
+    key: persona.key,
+    label: persona.label,
+    langs: STATUS_ALL_LANGS.map((lang) => {
+      const row = lang.key === 'ko'
+        ? pointStatus.personas.find((x) => x.key === persona.key)
+        : (pointStatus.langPersonas[lang.key] || []).find((x) => x.key === persona.key);
+      return {
+        key: lang.key,
+        label: lang.label,
+        scriptDone: row && row.scriptDone ? 1 : 0,
+        audioDone: row && row.audioDone ? 1 : 0,
+        total: 1,
+      };
+    }),
+  }));
+}
+
+// 매트릭스 헤더: 앞 열(세로 병합) + 시나리오/TTS 수 그룹 + 페르소나 그룹 + 언어 열.
+function buildStatusMatrixHead(frontCols) {
+  const thead = stEl('thead');
+  const groupRow = stEl('tr');
+  frontCols.forEach(([label, cls]) => {
+    const th = stEl('th', cls, label);
+    th.rowSpan = 3;
+    groupRow.appendChild(th);
   });
-  return [
-    { key: 'ko', label: '한국어', ...pair(pointStatus.personas) },
-    ...STATUS_LANGS.map((lang) => ({
-      key: lang.key,
-      label: lang.label,
-      ...pair(pointStatus.langPersonas[lang.key] || []),
-    })),
-  ];
+  const countTh = stEl('th', 'status-group status-divider', '시나리오/TTS 수');
+  countTh.colSpan = STATUS_PERSONAS.length * STATUS_ALL_LANGS.length;
+  groupRow.appendChild(countTh);
+  thead.appendChild(groupRow);
+  const personaRow = stEl('tr');
+  STATUS_PERSONAS.forEach((persona) => {
+    const th = stEl('th', 'status-group status-divider', persona.label);
+    th.colSpan = STATUS_ALL_LANGS.length;
+    personaRow.appendChild(th);
+  });
+  thead.appendChild(personaRow);
+  const langRow = stEl('tr');
+  STATUS_PERSONAS.forEach((persona) => {
+    STATUS_ALL_LANGS.forEach((lang, langIdx) => {
+      const th = stEl('th',
+        'status-number-head' + (langIdx === 0 ? ' status-divider' : ''), lang.shortLabel);
+      th.title = persona.label + ' · ' + lang.label;
+      langRow.appendChild(th);
+    });
+  });
+  thead.appendChild(langRow);
+  return thead;
+}
+
+function appendStatusMatrixCells(row, personaLangs) {
+  personaLangs.forEach((persona) => {
+    persona.langs.forEach((lang, langIdx) => {
+      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
+      if (langIdx === 0) cell.className += ' status-divider';
+      cell.title = persona.label + ' · ' + lang.label + ' · ' + cell.title;
+      row.appendChild(cell);
+    });
+  });
 }
 
 function updateStatusNote() {
@@ -4850,25 +4910,10 @@ function updateStatusNote() {
 function renderStatusSpotTable(status) {
   const wrap = stEl('div', 'status-table-wrap');
   const table = stEl('table', 'status-table status-spot-table');
-  const thead = stEl('thead');
-  const groupRow = stEl('tr');
-  for (const [label, span] of [
-    ['구분', 1], ['스팟', 1], ['사진', 1], ['좌표', 1],
-    ['시나리오/TTS 수', STATUS_LANGS.length + 1],
-  ]) {
-    const th = stEl('th', span > 1 ? 'status-group status-divider' : 'status-number-head', label);
-    th.colSpan = span;
-    th.rowSpan = span > 1 ? 1 : 2;
-    groupRow.appendChild(th);
-  }
-  thead.appendChild(groupRow);
-  const headRow = stEl('tr');
-  ['한국어', ...STATUS_LANGS.map((x) => x.label)].forEach((label, labelIdx) => {
-    headRow.appendChild(stEl('th',
-      'status-number-head' + (labelIdx === 0 ? ' status-divider' : ''), label));
-  });
-  thead.appendChild(headRow);
-  table.appendChild(thead);
+  table.appendChild(buildStatusMatrixHead([
+    ['구분', 'status-number-head'], ['스팟', ''], ['사진', 'status-number-head'],
+    ['좌표', 'status-number-head'],
+  ]));
   const tbody = stEl('tbody');
   for (const pointStatus of status.points) {
     const row = stEl('tr', 'status-spot-row'
@@ -4892,11 +4937,7 @@ function renderStatusSpotTable(status) {
     row.appendChild(nameCell);
     row.appendChild(statusBinaryCell(pointStatus.hasPhoto));
     row.appendChild(statusBinaryCell(pointStatus.hasCoords));
-    statusPointLanguageCounts(pointStatus).forEach((lang, langIdx) => {
-      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
-      if (langIdx === 0) cell.className += ' status-divider';
-      row.appendChild(cell);
-    });
+    appendStatusMatrixCells(row, statusPointPersonaLangCounts(pointStatus));
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
@@ -5058,27 +5099,9 @@ function renderStatusDashboard() {
     return;
   }
   const table = stEl('table', 'status-table status-main-table');
-  const thead = stEl('thead');
-  const groupRow = stEl('tr');
-  for (const [label, span] of [
-    ['코스번호', 1], ['코스명', 1], ['스팟수', 1],
-    ['시나리오/TTS 수', STATUS_LANGS.length + 1],
-  ]) {
-    const th = stEl('th',
-      span > 1 ? 'status-group status-divider' : (label === '코스명' ? '' : 'status-number-head'),
-      label);
-    th.colSpan = span;
-    th.rowSpan = span > 1 ? 1 : 2;
-    groupRow.appendChild(th);
-  }
-  thead.appendChild(groupRow);
-  const headRow = stEl('tr');
-  ['한국어', ...STATUS_LANGS.map((lang) => lang.label)].forEach((label, labelIdx) => {
-    headRow.appendChild(stEl('th',
-      'status-number-head' + (labelIdx === 0 ? ' status-divider' : ''), label));
-  });
-  thead.appendChild(headRow);
-  table.appendChild(thead);
+  table.appendChild(buildStatusMatrixHead([
+    ['코스번호', 'status-number-head'], ['코스명', ''], ['스팟수', 'status-number-head'],
+  ]));
   const tbody = stEl('tbody');
   statuses.forEach((status, statusIdx) => {
     const expanded = expandedStatusCourses.has(status.course.id);
@@ -5089,11 +5112,7 @@ function renderStatusDashboard() {
       (expanded ? '▾ ' : '▸ ') + (status.course.title || status.course.id)));
     row.appendChild(courseCell);
     row.appendChild(stEl('td', 'status-number', String(status.spotCount)));
-    statusLanguageCounts(status).forEach((lang, langIdx) => {
-      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
-      if (langIdx === 0) cell.className += ' status-divider';
-      row.appendChild(cell);
-    });
+    appendStatusMatrixCells(row, statusPersonaLangCounts(status));
     row.addEventListener('click', () => {
       if (expandedStatusCourses.has(status.course.id)) {
         expandedStatusCourses.delete(status.course.id);
@@ -5109,7 +5128,7 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 3 + STATUS_LANGS.length + 1;
+      detailCell.colSpan = 3 + STATUS_PERSONAS.length * STATUS_ALL_LANGS.length;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
@@ -6598,6 +6617,7 @@ if (ttsLangSelect) {
     renderTtsAndScenarios();
     // 시나리오 생성 팝업에서 언어를 바꿔도 선택 요약이 따라간다.
     if (typeof refreshScenarioPopupSummary === 'function') refreshScenarioPopupSummary();
+    if (typeof refreshVoicePopupSummary === 'function') refreshVoicePopupSummary();
   });
 }
 voiceSelect.addEventListener('change', () => {
@@ -6734,19 +6754,247 @@ function scenarioOptionLabel(selectEl, value) {
   return option ? option.textContent.trim() : (value || '');
 }
 
-// 조회 결과의 모델·길이·분위기는 마지막 생성 설정을 보여주고,
-// 아직 생성한 적 없는 항목은 팝업에서 고른 현재 설정을 보여준다.
+// 조회 결과의 모델·길이·분위기는 DB에 저장된 마지막 생성 설정만 보여준다.
+// 저장된 생성 정보가 없는 부분은 현재 팝업 설정으로 채우지 않고 '-'로 표시한다.
 function scenarioGenerationLabels(pointObj, persona, lang) {
   const meta = lang === 'ko'
     ? ensurePointPersonaScript(pointObj, persona).generation
     : pointObj.translations?.[lang]?.scriptGeneration?.[persona];
-  const settings = meta && meta.model ? meta : currentScenarioGenerationSettings();
+  if (!meta || !meta.model) {
+    return { modelLabel: '-', lengthLabel: '-', toneLabel: '-', generated: false };
+  }
   return {
-    modelLabel: settings.model || '',
-    lengthLabel: scenarioOptionLabel(scenarioLengthSelect, settings.lengthMode),
-    toneLabel: scenarioOptionLabel(scenarioToneSelect, settings.toneMode),
-    generated: Boolean(meta && meta.model),
+    modelLabel: meta.model || '-',
+    lengthLabel: meta.lengthMode ? scenarioOptionLabel(scenarioLengthSelect, meta.lengthMode) : '-',
+    toneLabel: meta.toneMode ? scenarioOptionLabel(scenarioToneSelect, meta.toneMode) : '-',
+    generated: true,
   };
+}
+
+// 조회 결과 O/- 현황 (시나리오·TTS 공통 구성):
+// 해당 페르소나·언어의 시나리오 본문/해설 음성이 있으면 O, 없으면 -.
+// 각 항목을 클릭하면 그 스팟·페르소나·언어 조합이 생성 대상으로 선정되고,
+// 페르소나·언어 제목을 클릭하면 해당 범위가 일괄 선택/해제된다.
+const OX_LANGS = [
+  { key: 'ko', label: '한국어', shortLabel: '한' },
+  { key: 'en', label: '영어', shortLabel: '영' },
+  { key: 'ja', label: '일본어', shortLabel: '일' },
+  { key: 'zh', label: '중국어', shortLabel: '중' },
+  { key: 'fr', label: '프랑스어', shortLabel: '프' },
+];
+
+function scenarioBodyExists(pointObj, persona, isIntro, lang) {
+  return Boolean(getScenarioExactBodies(pointObj, persona, isIntro, lang).body.trim());
+}
+
+function ttsAudioExists(pointObj, persona, lang) {
+  const audioMap = pointObj.dbAudioUrls || pointObj.audioUrls || {};
+  const suffix = lang === 'ko' ? '' : '_' + lang;
+  return Boolean(audioMap[persona + suffix]);
+}
+
+function currentOxMode() {
+  return studioMode === 'tts' ? 'tts' : 'scenario';
+}
+
+function oxSelectionSet(mode) {
+  return oxSelections[mode || currentOxMode()];
+}
+
+function oxExists(mode, pointObj, persona, isIntro, lang) {
+  return mode === 'tts'
+    ? ttsAudioExists(pointObj, persona, lang)
+    : scenarioBodyExists(pointObj, persona, isIntro, lang);
+}
+
+function oxKey(pointId, persona, lang) {
+  return [pointId, persona, lang].map((part) => encodeURIComponent(String(part))).join('|');
+}
+
+function oxPoints() {
+  if (!activeCourseBundle) return [];
+  return [
+    { obj: activeCourseBundle.intro, isIntro: true, idx: -1 },
+    ...activeCourseBundle.stops.map((sp, idx) => ({ obj: sp, isIntro: false, idx })),
+  ];
+}
+
+function oxAllKeys(pointId) {
+  return ALL_PERSONAS.flatMap((persona) => OX_LANGS.map((lang) => oxKey(pointId, persona, lang.key)));
+}
+
+// 코스가 바뀌면 이전 코스의 선정은 버리고, 사라진 스팟의 선정도 정리한다.
+function pruneOxSelection(mode) {
+  const targetMode = mode || currentOxMode();
+  const courseId = activeCourseBundle?.course?.id || '';
+  if (oxSelectionCourseIds[targetMode] !== courseId) {
+    oxSelections[targetMode] = new Set();
+    oxSelectionCourseIds[targetMode] = courseId;
+    return;
+  }
+  const selection = oxSelections[targetMode];
+  if (!selection.size) return;
+  const pointIds = new Set(oxPoints().map((item) => String(item.obj.id)));
+  [...selection].forEach((key) => {
+    const pointId = decodeURIComponent(key.split('|')[0] || '');
+    if (!pointIds.has(pointId)) selection.delete(key);
+  });
+}
+
+// 선정된 O/- 항목을 스팟·페르소나·언어 순서로 돌려준다.
+function oxSelectedTargets(mode) {
+  const targetMode = mode || currentOxMode();
+  pruneOxSelection(targetMode);
+  const selection = oxSelections[targetMode];
+  const targets = [];
+  oxPoints().forEach((item) => {
+    ALL_PERSONAS.forEach((persona) => {
+      OX_LANGS.forEach((lang) => {
+        const key = oxKey(item.obj.id, persona, lang.key);
+        if (!selection.has(key)) return;
+        targets.push({
+          ...item,
+          persona,
+          lang: lang.key,
+          key,
+          exists: oxExists(targetMode, item.obj, persona, item.isIntro, lang.key),
+        });
+      });
+    });
+  });
+  return targets;
+}
+
+function updateOxSelectionSummary() {
+  const summary = document.getElementById('oxSelectionSummary');
+  const clearBtn = document.getElementById('oxSelectionClearBtn');
+  const mode = currentOxMode();
+  const targets = oxSelectedTargets(mode);
+  const existingCount = targets.filter((target) => target.exists).length;
+  const existingLabel = mode === 'tts' ? '기존 음성' : '기존 시나리오';
+  if (summary) {
+    summary.innerHTML = targets.length
+      ? '<span class="ox-selection-count">OX 선정 ' + targets.length + '개</span>'
+        + (existingCount
+          ? ' · <span class="ox-selection-warning">' + existingLabel + ' ' + existingCount
+            + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
+          : '')
+        + ' · [일괄생성]을 누르면 선정한 페르소나·언어로 생성 후 DB에 자동 저장합니다.'
+      : 'O/- 항목을 클릭해 생성 대상을 선정하세요. 페르소나·언어 제목을 클릭하면 일괄 선택됩니다.';
+  }
+  if (clearBtn) clearBtn.disabled = targets.length === 0;
+  return targets;
+}
+
+// 행 체크박스(그 스팟 전체 조합)와 머리 체크박스(전체 조합)를 선정 상태에 맞춘다.
+function syncOxCheckboxes() {
+  const selection = oxSelectionSet();
+  document.querySelectorAll('.point-check').forEach((cb) => {
+    const keys = oxAllKeys(cb.dataset.id);
+    const selectedCount = keys.filter((key) => selection.has(key)).length;
+    cb.checked = keys.length > 0 && selectedCount === keys.length;
+    cb.indeterminate = selectedCount > 0 && selectedCount < keys.length;
+  });
+  const header = document.getElementById('selectAllCheck');
+  if (header) {
+    const total = oxPoints().length * ALL_PERSONAS.length * OX_LANGS.length;
+    header.checked = total > 0 && selection.size >= total;
+    header.indeterminate = selection.size > 0 && selection.size < total;
+  }
+}
+
+// 선정 상태가 바뀌면 표를 다시 그리지 않고 칸·제목·체크박스 표시만 맞춘다(가로 스크롤 유지).
+function syncOxSelectionUi() {
+  const selection = oxSelectionSet();
+  const kindLabel = currentOxMode() === 'tts' ? 'TTS 음성' : '시나리오';
+  document.querySelectorAll('td.query-ox[data-ox-key]').forEach((td) => {
+    const selected = selection.has(td.dataset.oxKey);
+    td.classList.toggle('ox-selected', selected);
+    const btn = td.querySelector('button.query-ox-btn');
+    if (btn) {
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      btn.title = td.dataset.oxLabel + ' ' + kindLabel + ' ' + td.dataset.oxState
+        + (selected ? ' · 생성 대상으로 선정됨 (다시 클릭하면 해제)' : ' · 클릭해 생성 대상으로 선정');
+    }
+  });
+  const points = oxPoints();
+  document.querySelectorAll('th[data-ox-scope]').forEach((th) => {
+    const persona = th.dataset.oxPersona;
+    const langs = th.dataset.oxScope === 'persona'
+      ? OX_LANGS.map((lang) => lang.key)
+      : [th.dataset.oxLang];
+    const keys = points.flatMap((item) => langs.map((lang) => oxKey(item.obj.id, persona, lang)));
+    const selectedCount = keys.filter((key) => selection.has(key)).length;
+    th.classList.toggle('ox-head-selected', keys.length > 0 && selectedCount === keys.length);
+    th.classList.toggle('ox-head-partial', selectedCount > 0 && selectedCount < keys.length);
+  });
+  syncOxCheckboxes();
+  updateOxSelectionSummary();
+}
+
+// 클릭한 조합을 현재 페르소나·언어로도 맞춰 시나리오 수정 편집이 그 칸을 다루게 한다.
+// (상단 언어·페르소나 구분이 없어 O/- 클릭이 그 역할을 대신한다.)
+function setCurrentPersonaLang(persona, lang) {
+  let changed = false;
+  if (persona && personaSelect.value !== persona) { personaSelect.value = persona; changed = true; }
+  if (lang && ttsLangSelect && ttsLangSelect.value !== lang) { ttsLangSelect.value = lang; changed = true; }
+  if (changed) {
+    syncToggleGroups();
+    renderTtsAndScenarios();
+  } else {
+    syncOxSelectionUi();
+  }
+}
+
+// 제목(페르소나 전체 또는 페르소나·언어) 범위를 일괄 선택/해제한다.
+function toggleOxBulk(persona, lang) {
+  pruneOxSelection();
+  const selection = oxSelectionSet();
+  const langs = lang ? [lang] : OX_LANGS.map((item) => item.key);
+  const keys = oxPoints()
+    .flatMap((item) => langs.map((langKey) => oxKey(item.obj.id, persona, langKey)));
+  const allSelected = keys.length > 0 && keys.every((key) => selection.has(key));
+  keys.forEach((key) => {
+    if (allSelected) selection.delete(key);
+    else selection.add(key);
+  });
+  setCurrentPersonaLang(persona, lang || '');
+}
+
+function oxCell(pointObj, isIntro, persona, lang, isCurrent, isGroupStart) {
+  const mode = currentOxMode();
+  const done = oxExists(mode, pointObj, persona, isIntro, lang.key);
+  const kindLabel = mode === 'tts' ? 'TTS 음성' : '시나리오';
+  const label = (PERSONA_LABELS[persona] || persona) + ' · ' + lang.label;
+  const key = oxKey(pointObj.id, persona, lang.key);
+  const selected = oxSelectionSet(mode).has(key);
+  const td = document.createElement('td');
+  td.className = 'query-ox ' + (done ? 'ox-done' : 'ox-miss')
+    + (isCurrent ? ' query-ox-current' : '')
+    + (isGroupStart ? ' query-group-start' : '')
+    + (selected ? ' ox-selected' : '');
+  td.dataset.oxKey = key;
+  td.dataset.oxLabel = label;
+  td.dataset.oxState = done ? '있음' : '없음';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'query-ox-btn';
+  btn.textContent = done ? 'O' : '-';
+  btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  btn.setAttribute('aria-label', label + ' ' + kindLabel + ' ' + (done ? '있음' : '없음') + ' · 생성 대상 선정');
+  btn.title = label + ' ' + kindLabel + ' ' + (done ? '있음' : '없음')
+    + (selected
+      ? ' · 생성 대상으로 선정됨 (다시 클릭하면 해제)'
+      : ' · 클릭해 생성 대상으로 선정');
+  btn.addEventListener('click', () => {
+    pruneOxSelection();
+    const selection = oxSelectionSet();
+    if (selection.has(key)) selection.delete(key);
+    else selection.add(key);
+    setCurrentPersonaLang(persona, lang.key);
+  });
+  td.appendChild(btn);
+  return td;
 }
 
 function recordScenarioGeneration(pointObj, persona, lang, settings) {
@@ -6848,10 +7096,11 @@ function updateTotalCharsBadge() {
   charSummary.textContent = '선택 코스 총 ' + total.toLocaleString() + '자';
 }
 
-async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, shouldRender = true) {
+async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, shouldRender = true, langOverride = '') {
   if (!activeCourseBundle) return false;
   if (btnEl) btnEl.disabled = true;
-  const lang = currentTtsLanguage();
+  // O/- 항목으로 선정한 대상은 칸의 언어로, 그 외에는 조회 언어로 생성한다.
+  const lang = langOverride || currentTtsLanguage();
   const tr = lang === 'ko' ? null : (pointObj.translations?.[lang] || {});
   const courseTr = lang === 'ko' ? null : (activeCourseBundle.course.translations?.[lang] || {});
   const displayName = String(tr?.name || '').trim() || pointObj.name || ('스팟 ' + (idx + 1));
@@ -6914,38 +7163,77 @@ function scenarioTargetsByIds(ids) {
 }
 
 function setScenarioGeneratingUi() {
-  ['scenarioQueryBtn', 'scenarioBulkGenerateOpenBtn', 'saveScenarioDbTopBtn',
-    'scenarioPopupGenerateBtn', 'batchGenerateAllPersonasBtn'].forEach((id) => {
+  ['scenarioQueryBtn', 'scenarioSettingsOpenBtn', 'scenarioBulkGenerateBtn',
+    'scenarioSettingsDoneBtn'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.disabled = scenarioGenerating;
   });
 }
 
-async function generateSelectedScenarios(ids, personas) {
+// 이미 있는 항목(O)을 골라 생성하면 기존 내용이 새 내용으로 업데이트된다는 주의경고.
+// 사용자가 취소하면 생성을 시작하지 않는다.
+function confirmOxOverwrite(targets, kindLabel) {
+  const existing = (targets || []).filter((target) => target.exists);
+  if (!existing.length) return true;
+  appendLog('[주의] 이미 생성된 ' + kindLabel + ' ' + existing.length
+    + '개가 포함되어 있습니다. 생성하면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.');
+  return window.confirm(
+    '이미 생성된 ' + kindLabel + ' ' + existing.length + '개가 포함되어 있습니다.\\n'
+    + '생성하면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.\\n계속할까요?'
+  );
+}
+
+async function generateSelectedScenarios(ids, personas, oxTargets) {
   if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
   if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
-  const targets = scenarioTargetsByIds(ids);
+  // O/- 항목으로 선정한 대상이 있으면 그 스팟·페르소나·언어 조합 그대로 생성한다.
+  const useOxTargets = Array.isArray(oxTargets) && oxTargets.length > 0;
+  const targets = useOxTargets ? oxTargets : scenarioTargetsByIds(ids);
   if (!targets.length) return appendLog('! 생성할 스팟을 하나 이상 선택하세요.');
   const personaList = (personas && personas.length ? personas : [personaSelect.value]);
   const settings = currentScenarioGenerationSettings();
   scenarioGenerating = true;
   setScenarioGeneratingUi();
-  appendLog('[시나리오 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage()) + ' · '
-    + personaList.map((persona) => PERSONA_LABELS[persona] || persona).join('·')
-    + ' · 선택 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...');
+  appendLog(useOxTargets
+    ? '[시나리오 일괄생성] OX 선정 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...'
+    : '[시나리오 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage()) + ' · '
+      + personaList.map((persona) => PERSONA_LABELS[persona] || persona).join('·')
+      + ' · 선택 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...');
   let success = 0;
   let failed = 0;
   try {
-    for (const persona of personaList) {
+    if (useOxTargets) {
       for (const item of targets) {
-        const ok = await generateSingleScenario(item.obj, item.isIntro, item.idx, persona, null, false);
-        if (ok) success += 1; else failed += 1;
+        const ok = await generateSingleScenario(
+          item.obj, item.isIntro, item.idx, item.persona, null, false, item.lang
+        );
+        if (ok) {
+          success += 1;
+          // 생성에 성공한 항목은 선정에서 빼서 실수로 다시 덮어쓰지 않게 한다.
+          oxSelections.scenario.delete(item.key);
+        } else {
+          failed += 1;
+        }
+      }
+    } else {
+      for (const persona of personaList) {
+        for (const item of targets) {
+          const ok = await generateSingleScenario(item.obj, item.isIntro, item.idx, persona, null, false);
+          if (ok) success += 1; else failed += 1;
+        }
       }
     }
     renderTtsAndScenarios();
     appendLog('[시나리오 일괄생성 완료] 성공 ' + success + '개'
-      + (failed ? ' · 실패 ' + failed + '개' : '')
-      + ' — 수정 내용을 확인한 뒤 상단 [저장]을 눌러 DB에 반영하세요.');
+      + (failed ? ' · 실패 ' + failed + '개' : ''));
+    // 일괄생성이 끝나면 따로 저장 버튼을 누르지 않아도 DB에 자동 저장한다.
+    if (success > 0) {
+      appendLog('[자동 저장] 생성된 시나리오를 DB에 저장합니다...');
+      const saved = await saveScenariosToDb();
+      if (!saved) {
+        appendLog('! 자동 저장에 실패했습니다. 수정 내용이 화면에 남아 있으니 다시 시도해 주세요.');
+      }
+    }
   } finally {
     scenarioGenerating = false;
     setScenarioGeneratingUi();
@@ -6981,7 +7269,7 @@ async function saveScenariosToDb() {
   }
 }
 
-function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
+function buildPointTableRows(pointObj, isIntro, idx, persona) {
   const isScenarioMode = studioMode === 'scenario';
   const sum = getTtsPointSummary(pointObj, persona, isIntro, idx);
   const tr = document.createElement('tr');
@@ -6992,9 +7280,22 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   cb.type = 'checkbox';
   cb.className = 'point-check';
   cb.dataset.id = sum.id;
-  cb.checked = checkedMap.has(sum.id) ? checkedMap.get(sum.id) : true;
-  cb.setAttribute('aria-label', sum.displayName + ' 일괄선택');
-  cb.addEventListener('change', syncSelectAllCheck);
+  // 행 체크박스는 그 스팟의 전 페르소나·전 언어 조합을 일괄 선정/해제한다.
+  const rowKeys = oxAllKeys(sum.id);
+  const rowSelectedCount = rowKeys.filter((key) => oxSelectionSet().has(key)).length;
+  cb.checked = rowSelectedCount === rowKeys.length;
+  cb.indeterminate = rowSelectedCount > 0 && rowSelectedCount < rowKeys.length;
+  cb.setAttribute('aria-label', sum.displayName + ' 전체 조합 일괄선택');
+  cb.title = sum.displayName + ' 전 페르소나·전 언어 일괄 선택/해제';
+  cb.addEventListener('change', () => {
+    pruneOxSelection();
+    const selection = oxSelectionSet();
+    rowKeys.forEach((key) => {
+      if (cb.checked) selection.add(key);
+      else selection.delete(key);
+    });
+    syncOxSelectionUi();
+  });
   checkTd.appendChild(cb);
 
   const numTd = document.createElement('td');
@@ -7005,12 +7306,8 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   const nameSpan = document.createElement('span');
   nameSpan.className = 'query-name';
   nameSpan.textContent = sum.displayName;
-  const subSpan = document.createElement('span');
-  subSpan.className = 'query-sub';
-  subSpan.textContent = sum.scenarioChars.toLocaleString() + '자 · ' + sum.scenarioStatusLabel + sum.coordsLabel;
-  // TTS 조회 결과에서는 스팟명 아래 글자 수·상태·좌표 줄을 표시하지 않는다.
-  if (isScenarioMode) nameTd.append(nameSpan, subSpan);
-  else nameTd.append(nameSpan);
+  // 조회 결과에서는 스팟명 아래 글자 수·시나리오 상태·좌표 줄을 표시하지 않는다.
+  nameTd.append(nameSpan);
 
   const modelTd = document.createElement('td');
   modelTd.className = isScenarioMode ? 'query-setting' : '';
@@ -7026,7 +7323,7 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   const editorTr = document.createElement('tr');
   editorTr.className = 'query-editor-row';
   const editorTd = document.createElement('td');
-  editorTd.colSpan = isScenarioMode ? 7 : 6;
+  editorTd.colSpan = isScenarioMode ? 27 : 26;
   editorTr.appendChild(editorTd);
   const expanded = window.__expandedPointId === sum.id;
   editorTr.classList.toggle('hidden', !expanded);
@@ -7050,24 +7347,20 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   ttsOneBtn.className = 'emerald';
   ttsOneBtn.textContent = 'TTS 생성';
   ttsOneBtn.addEventListener('click', async () => {
-    const voiceName = voiceSelect.value;
-    if (!voiceName) return appendLog('! 보이스를 선택하세요.');
+    const lang = currentTtsLanguage();
+    const target = {
+      obj: pointObj, isIntro, idx, persona, lang,
+      key: oxKey(sum.id, persona, lang),
+      exists: ttsAudioExists(pointObj, persona, lang),
+    };
+    if (!confirmOxOverwrite([target], '음성')) {
+      return appendLog('[안내] 기존 음성 업데이트를 취소했습니다.');
+    }
     editBtn.disabled = true;
     ttsOneBtn.disabled = true;
     ttsOneBtn.textContent = 'TTS 생성 중...';
     try {
-      if (scenarioDirty) {
-        appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-        const saved = await saveScenariosToDb();
-        if (!saved) throw new Error('시나리오 저장에 실패해 TTS 생성을 중단했습니다.');
-      }
-      appendLog('[TTS 생성] ' + sum.name + ' · ' + (PERSONA_LABELS[persona] || persona)
-        + (isIntro ? ' 인트로' : ' 해설·이동 멘트') + ' (' + voiceName + ')');
-      await generateTtsForPersona(persona, voiceName, [sum.id], true);
-      appendLog('[TTS 생성 완료] ' + sum.name);
-      await loadCourses(activeCourseBundle.course.id);
-    } catch (e) {
-      appendLog('! TTS 생성 실패: ' + e.message);
+      await generateTtsOxTargets([target], ttsOneBtn);
     } finally {
       editBtn.disabled = false;
       ttsOneBtn.disabled = false;
@@ -7077,11 +7370,24 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   });
   ttsTd.appendChild(ttsOneBtn);
 
+  // 조회 결과는 시나리오·TTS 모두 같은 구성이다:
+  // 체크박스 · 스팟번호 · 스팟명 · (생성모델·길이·분위기 | 보이스 모델명)
+  // · 페르소나(이야기/KIDS/심층/답사기) 아래 각각 한·영·일·중·프 O/- 매트릭스 · 시나리오 수정
+  // O/- 항목을 클릭하면 그 조합이 생성 대상으로 선정된다.
+  const queryLang = currentTtsLanguage();
+  const matrixOxCells = ALL_PERSONAS.flatMap((p) => OX_LANGS.map((lang, i) => oxCell(
+    pointObj,
+    isIntro,
+    p,
+    lang,
+    p === persona && lang.key === queryLang,
+    i === 0
+  )));
   if (isScenarioMode) {
-    // 시나리오 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 생성 모델 · 길이 · 분위기 · 시나리오 수정
-    tr.append(checkTd, numTd, nameTd, modelTd, lengthTd, toneTd, editTd);
+    tr.append(checkTd, numTd, nameTd, modelTd, lengthTd, toneTd,
+      ...matrixOxCells, editTd);
   } else {
-    tr.append(checkTd, numTd, nameTd, modelTd, editTd, ttsTd);
+    tr.append(checkTd, numTd, nameTd, modelTd, ...matrixOxCells, editTd, ttsTd);
   }
 
   if (expanded) {
@@ -7099,8 +7405,6 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
     bodyArea.style.marginTop = '10px';
 
     const refreshCharMeta = () => {
-      const updated = getTtsPointSummary(pointObj, persona, isIntro, idx);
-      subSpan.textContent = updated.scenarioChars.toLocaleString() + '자 · ' + updated.scenarioStatusLabel + updated.coordsLabel;
       updateTotalCharsBadge();
     };
     bodyArea.addEventListener('input', (e) => {
@@ -7142,7 +7446,24 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
     genBtn.type = 'button';
     genBtn.className = 'emerald';
     genBtn.textContent = '시나리오 생성';
-    genBtn.addEventListener('click', () => openScenarioGeneratePopup([sum.id]));
+    genBtn.title = '현재 페르소나·언어로 생성하고 DB에 자동 저장합니다';
+    genBtn.addEventListener('click', async () => {
+      const lang = currentTtsLanguage();
+      const target = {
+        obj: pointObj, isIntro, idx, persona, lang,
+        key: oxKey(sum.id, persona, lang),
+        exists: scenarioBodyExists(pointObj, persona, isIntro, lang),
+      };
+      if (!confirmOxOverwrite([target], '시나리오')) {
+        return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
+      }
+      genBtn.disabled = true;
+      try {
+        await generateSelectedScenarios([], [persona], [target]);
+      } finally {
+        genBtn.disabled = false;
+      }
+    });
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'secondary';
@@ -7165,11 +7486,7 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
 }
 
 function syncSelectAllCheck() {
-  const header = document.getElementById('selectAllCheck');
-  if (!header) return;
-  const boxes = [...document.querySelectorAll('.point-check')];
-  header.checked = boxes.length > 0 && boxes.every((b) => b.checked);
-  header.indeterminate = boxes.some((b) => b.checked) && !header.checked;
+  syncOxCheckboxes();
 }
 
 function renderTtsAndScenarios() {
@@ -7179,55 +7496,140 @@ function renderTtsAndScenarios() {
     return;
   }
 
-  const prevChecks = new Map(
-    [...document.querySelectorAll('.point-check')].map((cb) => [cb.dataset.id, cb.checked])
-  );
   const persona = personaSelect.value;
+  pruneOxSelection();
+  // O/- 클릭으로 다시 그릴 때 표 가로 스크롤 위치를 유지한다.
+  const prevWrap = spotsContainer.querySelector('.scenario-query-wrap');
+  const prevScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
   spotsContainer.innerHTML = '';
 
-  // 시나리오 탭 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 생성 모델 · 길이 · 분위기 · 시나리오 수정
-  // TTS 탭 조회 결과: 체크박스 · 스팟번호 · 스팟명 · 보이스 모델명 · 시나리오 수정 · TTS 생성
+  // 조회 결과는 시나리오·TTS 모두 같은 구성이다:
+  // 체크박스 · 스팟번호 · 스팟명 · (생성모델·길이·분위기 | 보이스 모델명)
+  // · 페르소나 아래 한·영·일·중·프 생성현황 O/- 매트릭스 · 시나리오 수정 (+ TTS 생성)
   const isScenarioMode = studioMode === 'scenario';
   const wrap = document.createElement('div');
   wrap.className = 'scenario-query-wrap';
   const table = document.createElement('table');
-  table.className = 'scenario-query-table' + (isScenarioMode ? ' mode-scenario' : '');
+  table.className = 'scenario-query-table mode-matrix';
   const thead = document.createElement('thead');
   const headTr = document.createElement('tr');
   const checkTh = document.createElement('th');
   checkTh.className = 'query-check';
+  checkTh.rowSpan = 2;
   const selectAllCheck = document.createElement('input');
   selectAllCheck.type = 'checkbox';
   selectAllCheck.id = 'selectAllCheck';
-  selectAllCheck.setAttribute('aria-label', '일괄선택');
-  selectAllCheck.title = '일괄선택';
+  selectAllCheck.setAttribute('aria-label', '전체 조합 일괄선택');
+  selectAllCheck.title = '전 스팟 · 전 페르소나 · 전 언어 일괄 선택/해제';
   selectAllCheck.addEventListener('change', () => {
-    document.querySelectorAll('.point-check').forEach((b) => (b.checked = selectAllCheck.checked));
-    syncSelectAllCheck();
+    pruneOxSelection();
+    const selection = oxSelectionSet();
+    oxPoints().forEach((item) => {
+      oxAllKeys(item.obj.id).forEach((key) => {
+        if (selectAllCheck.checked) selection.add(key);
+        else selection.delete(key);
+      });
+    });
+    syncOxSelectionUi();
   });
   checkTh.appendChild(selectAllCheck);
   headTr.appendChild(checkTh);
-  const headColumns = isScenarioMode
-    ? [['스팟번호', 'query-num'], ['스팟명', ''], ['시나리오 생성 모델', ''], ['길이', ''], ['분위기', ''], ['시나리오 수정', '']]
-    : [['스팟번호', 'query-num'], ['스팟명', ''], ['보이스 모델명', ''], ['시나리오 수정', ''], ['TTS 생성', '']];
-  for (const [label, cls] of headColumns) {
+  const makeTh = (label, cls) => {
     const th = document.createElement('th');
     if (cls) th.className = cls;
     th.textContent = label;
+    return th;
+  };
+  // 두 줄 헤더: 앞 열은 세로 병합하고, 페르소나 그룹 아래에
+  // 한·영·일·중·프 언어 열을 각각 둬 전체 조합을 한눈에 본다.
+  const queryLang = currentTtsLanguage();
+  const frontCols = isScenarioMode
+    ? [['스팟번호', 'query-num'], ['스팟명', ''], ['생성모델', ''], ['길이', ''], ['분위기', '']]
+    : [['스팟번호', 'query-num'], ['스팟명', ''], ['보이스 모델명', '']];
+  frontCols.forEach(([label, cls]) => {
+    const th = makeTh(label, cls);
+    th.rowSpan = 2;
     headTr.appendChild(th);
+  });
+  // 페르소나 제목을 클릭하면 그 페르소나의 전 스팟·전 언어가 일괄 선택/해제된다.
+  ALL_PERSONAS.forEach((p) => {
+    const personaGroupTh = makeTh(
+      '',
+      'query-group query-group-start' + (p === persona ? ' query-ox-current' : '')
+    );
+    personaGroupTh.colSpan = OX_LANGS.length;
+    personaGroupTh.dataset.oxScope = 'persona';
+    personaGroupTh.dataset.oxPersona = p;
+    const personaHeadBtn = document.createElement('button');
+    personaHeadBtn.type = 'button';
+    personaHeadBtn.className = 'query-ox-head-btn';
+    personaHeadBtn.textContent = PERSONA_LABELS[p] || p;
+    personaHeadBtn.title = (PERSONA_LABELS[p] || p)
+      + ' 전체 일괄 선택/해제 (전 스팟 · 전 언어)';
+    personaHeadBtn.setAttribute('aria-label', personaHeadBtn.title);
+    personaHeadBtn.addEventListener('click', () => toggleOxBulk(p, ''));
+    personaGroupTh.appendChild(personaHeadBtn);
+    headTr.appendChild(personaGroupTh);
+  });
+  const editTh = makeTh('시나리오 수정', '');
+  editTh.rowSpan = 2;
+  headTr.appendChild(editTh);
+  if (!isScenarioMode) {
+    const ttsTh = makeTh('TTS 생성', '');
+    ttsTh.rowSpan = 2;
+    headTr.appendChild(ttsTh);
   }
-  thead.appendChild(headTr);
+
+  const subHeadTr = document.createElement('tr');
+  ALL_PERSONAS.forEach((p) => {
+    OX_LANGS.forEach((lang, i) => {
+      // 언어 제목을 클릭하면 그 페르소나·언어의 전 스팟이 일괄 선택/해제된다.
+      const th = makeTh('',
+        'query-ox' + (p === persona && lang.key === queryLang ? ' query-ox-current' : '')
+        + (i === 0 ? ' query-group-start' : ''));
+      th.dataset.oxScope = 'persona-lang';
+      th.dataset.oxPersona = p;
+      th.dataset.oxLang = lang.key;
+      const langHeadBtn = document.createElement('button');
+      langHeadBtn.type = 'button';
+      langHeadBtn.className = 'query-ox-head-btn';
+      langHeadBtn.textContent = lang.shortLabel;
+      langHeadBtn.title = (PERSONA_LABELS[p] || p) + ' · ' + lang.label
+        + ' 전체 일괄 선택/해제 (전 스팟)';
+      langHeadBtn.setAttribute('aria-label', langHeadBtn.title);
+      langHeadBtn.addEventListener('click', () => toggleOxBulk(p, lang.key));
+      th.appendChild(langHeadBtn);
+      subHeadTr.appendChild(th);
+    });
+  });
+  thead.append(headTr, subHeadTr);
   const tbody = document.createElement('tbody');
-  buildPointTableRows(activeCourseBundle.intro, true, -1, persona, prevChecks)
+  buildPointTableRows(activeCourseBundle.intro, true, -1, persona)
     .forEach((row) => tbody.appendChild(row));
   activeCourseBundle.stops.forEach((sp, idx) => {
-    buildPointTableRows(sp, false, idx, persona, prevChecks)
+    buildPointTableRows(sp, false, idx, persona)
       .forEach((row) => tbody.appendChild(row));
   });
   table.append(thead, tbody);
   wrap.appendChild(table);
+  const selectionBar = document.createElement('div');
+  selectionBar.className = 'scenario-ox-selection-bar';
+  const selectionSummary = document.createElement('span');
+  selectionSummary.id = 'oxSelectionSummary';
+  const selectionClearBtn = document.createElement('button');
+  selectionClearBtn.type = 'button';
+  selectionClearBtn.id = 'oxSelectionClearBtn';
+  selectionClearBtn.className = 'secondary';
+  selectionClearBtn.textContent = 'OX 선택 해제';
+  selectionClearBtn.addEventListener('click', () => {
+    oxSelections[currentOxMode()] = new Set();
+    syncOxSelectionUi();
+  });
+  selectionBar.append(selectionSummary, selectionClearBtn);
+  spotsContainer.appendChild(selectionBar);
   spotsContainer.appendChild(wrap);
-  syncSelectAllCheck();
+  wrap.scrollLeft = prevScrollLeft;
+  syncOxSelectionUi();
 
   updateTotalCharsBadge();
 }
@@ -7379,85 +7781,89 @@ previewVoiceBtn.addEventListener('click', async () => {
   }
 });
 
-// 시나리오 생성 설정은 인라인 없이 팝업으로만 입력한다.
-// 조회에서 스팟을 선택한 뒤 일괄생성 → 모델·길이·톤·추가 지시사항 입력 → 생성.
+// 시나리오 조회 상단은 조회·설정·일괄생성 버튼만 둔다.
+// 언어·페르소나 구분은 조회 결과 O/- 항목 선정이 대신하고,
+// 생성 설정(모델·길이·톤·추가 지시사항)은 [설정] 팝업으로만 입력한다.
 const scenarioPopupOverlay = document.getElementById('scenarioGeneratePopup');
-const scenarioBulkGenerateOpenBtn = document.getElementById('scenarioBulkGenerateOpenBtn');
-
-function scenarioPopupSelectedIds() {
-  if (scenarioPopupTargetIds) return [...scenarioPopupTargetIds];
-  return [...document.querySelectorAll('.point-check:checked')].map((b) => b.dataset.id);
-}
+const scenarioSettingsOpenBtn = document.getElementById('scenarioSettingsOpenBtn');
+const scenarioBulkGenerateBtn = document.getElementById('scenarioBulkGenerateBtn');
 
 function refreshScenarioPopupSummary() {
-  const ids = scenarioPopupSelectedIds();
+  const targets = oxSelectedTargets('scenario');
+  const existingCount = targets.filter((target) => target.exists).length;
   const summary = document.getElementById('scenarioPopupSummary');
   if (summary) {
-    summary.textContent = ids.length > 0
-      ? '선택 ' + ids.length + '개 · ' + scenarioLanguageLabel(currentTtsLanguage())
-        + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value)
+    summary.textContent = targets.length > 0
+      ? 'OX 선정 ' + targets.length + '개 · 각 칸의 페르소나·언어로 생성'
         + (activeCourseBundle ? ' · ' + (activeCourseBundle.course.title || '') : '')
-      : '선택 항목 없음 · 조회 결과에서 스팟을 선택하세요';
+      : 'OX 선정 없음 · 조회 결과에서 O/- 항목을 클릭해 선정하세요';
   }
-  const generateBtn = document.getElementById('scenarioPopupGenerateBtn');
-  if (generateBtn) {
-    generateBtn.disabled = scenarioGenerating || ids.length === 0;
-    generateBtn.textContent = ids.length === 1 ? '⚡ 생성 시작' : '⚡ 선택 항목 일괄생성 시작';
+  const warning = document.getElementById('scenarioPopupWarning');
+  if (warning) {
+    warning.classList.toggle('hidden', existingCount === 0);
+    warning.textContent = existingCount > 0
+      ? '⚠ 이미 생성된 시나리오 ' + existingCount
+        + '개가 포함되어 있습니다. [일괄생성]을 누르면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.'
+      : '';
   }
-  const allPersonasBtn = document.getElementById('batchGenerateAllPersonasBtn');
-  if (allPersonasBtn) allPersonasBtn.disabled = scenarioGenerating || ids.length === 0;
-  return ids;
+  return targets;
 }
 
-function closeScenarioGeneratePopup() {
+function closeScenarioSettingsPopup() {
   if (!scenarioPopupOverlay) return;
   scenarioPopupOverlay.classList.add('hidden');
-  scenarioPopupTargetIds = null;
-  if (scenarioBulkGenerateOpenBtn && studioMode === 'scenario') scenarioBulkGenerateOpenBtn.focus();
+  if (scenarioSettingsOpenBtn && studioMode === 'scenario') scenarioSettingsOpenBtn.focus();
 }
 
-function openScenarioGeneratePopup(targetIds) {
+function openScenarioSettingsPopup() {
   if (!scenarioPopupOverlay) return;
   if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
-  // 편집 행의 [시나리오 생성]은 그 스팟 하나를, 상단 [일괄생성]은 체크한 스팟들을 대상으로 한다.
-  scenarioPopupTargetIds = Array.isArray(targetIds) ? [...targetIds] : null;
   refreshScenarioPopupSummary();
   scenarioPopupOverlay.classList.remove('hidden');
   const closeBtn = document.getElementById('scenarioPopupCloseBtn');
   if (closeBtn) closeBtn.focus();
 }
 
-if (scenarioBulkGenerateOpenBtn) {
-  scenarioBulkGenerateOpenBtn.addEventListener('click', () => openScenarioGeneratePopup());
+if (scenarioSettingsOpenBtn) {
+  scenarioSettingsOpenBtn.addEventListener('click', openScenarioSettingsPopup);
 }
 if (scenarioPopupOverlay) {
   scenarioPopupOverlay.addEventListener('click', (event) => {
-    if (event.target === scenarioPopupOverlay) closeScenarioGeneratePopup();
+    if (event.target === scenarioPopupOverlay) closeScenarioSettingsPopup();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !scenarioPopupOverlay.classList.contains('hidden')) {
-      closeScenarioGeneratePopup();
+      closeScenarioSettingsPopup();
     }
   });
 }
 const scenarioPopupCloseBtn = document.getElementById('scenarioPopupCloseBtn');
-if (scenarioPopupCloseBtn) scenarioPopupCloseBtn.addEventListener('click', closeScenarioGeneratePopup);
+if (scenarioPopupCloseBtn) scenarioPopupCloseBtn.addEventListener('click', closeScenarioSettingsPopup);
 const scenarioPopupCancelBtn = document.getElementById('scenarioPopupCancelBtn');
-if (scenarioPopupCancelBtn) scenarioPopupCancelBtn.addEventListener('click', closeScenarioGeneratePopup);
-const scenarioPopupGenerateBtn = document.getElementById('scenarioPopupGenerateBtn');
-if (scenarioPopupGenerateBtn) {
-  scenarioPopupGenerateBtn.addEventListener('click', async () => {
-    const ids = scenarioPopupSelectedIds();
-    closeScenarioGeneratePopup();
-    await generateSelectedScenarios(ids, [personaSelect.value]);
+if (scenarioPopupCancelBtn) scenarioPopupCancelBtn.addEventListener('click', closeScenarioSettingsPopup);
+const scenarioSettingsDoneBtn = document.getElementById('scenarioSettingsDoneBtn');
+if (scenarioSettingsDoneBtn) {
+  scenarioSettingsDoneBtn.addEventListener('click', () => {
+    closeScenarioSettingsPopup();
+    const settings = currentScenarioGenerationSettings();
+    appendLog('[시나리오 설정] 완료 · ' + settings.model
+      + ' · ' + scenarioOptionLabel(scenarioLengthSelect, settings.lengthMode)
+      + ' · ' + scenarioOptionLabel(scenarioToneSelect, settings.toneMode));
   });
 }
-const batchGenerateAllPersonasBtn = document.getElementById('batchGenerateAllPersonasBtn');
-if (batchGenerateAllPersonasBtn) {
-  batchGenerateAllPersonasBtn.addEventListener('click', async () => {
-    const ids = scenarioPopupSelectedIds();
-    closeScenarioGeneratePopup();
-    await generateSelectedScenarios(ids, ALL_PERSONAS);
+// [일괄생성]은 OX로 선정한 대상을 바로 생성하고 DB에 자동 저장한다.
+if (scenarioBulkGenerateBtn) {
+  scenarioBulkGenerateBtn.addEventListener('click', async () => {
+    if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+    if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
+    const targets = oxSelectedTargets('scenario');
+    if (!targets.length) {
+      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/- 항목을 클릭해 선정하세요.');
+    }
+    if (!confirmOxOverwrite(targets, '시나리오')) {
+      return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
+    }
+    await generateSelectedScenarios([], [personaSelect.value], targets);
   });
 }
 // 팝업에서 고른 모델·길이·분위기는 조회 결과 열에도 바로 반영된다.
@@ -7469,7 +7875,7 @@ if (batchGenerateAllPersonasBtn) {
   });
 });
 
-// 시나리오 조회: 코스·언어·페르소나 구분으로 DB를 다시 조회한다.
+// 시나리오 조회: DB를 다시 조회한다.
 // 수정 중인 내용이 있으면 덮지 않고 현재 화면을 그대로 보여준다.
 const scenarioQueryBtn = document.getElementById('scenarioQueryBtn');
 if (scenarioQueryBtn) {
@@ -7482,50 +7888,89 @@ if (scenarioQueryBtn) {
     scenarioQueryBtn.disabled = true;
     try {
       await loadCourses(courseSelect.value);
-      appendLog('[시나리오 조회 완료] ' + (activeCourseBundle?.course?.title || '')
-        + ' · ' + scenarioLanguageLabel(currentTtsLanguage())
-        + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value));
+      appendLog('[시나리오 조회 완료] ' + (activeCourseBundle?.course?.title || ''));
     } finally {
       scenarioQueryBtn.disabled = false;
     }
   });
 }
-if (saveScenarioDbTopBtn) {
-  saveScenarioDbTopBtn.addEventListener('click', async () => {
-    if (scenarioGenerating) return appendLog('! 시나리오 생성이 진행 중입니다.');
-    saveScenarioDbTopBtn.disabled = true;
-    saveScenarioDbTopBtn.textContent = '저장 중...';
-    try {
-      await saveScenariosToDb();
-    } finally {
-      saveScenarioDbTopBtn.disabled = false;
-      saveScenarioDbTopBtn.textContent = '💾 저장';
-    }
-  });
+
+// TTS 조회 상단도 시나리오와 같은 구성이다: 조회·설정·일괄생성 버튼만 두고,
+// 언어·페르소나 구분은 조회 결과 O/- 항목 선정이 대신한다.
+// 보이스 모델설정은 [설정] 팝업으로만 열고, 언어별로 저장해 둔다.
+const voicePopupOverlay = document.getElementById('voiceField');
+const ttsSettingsOpenBtn = document.getElementById('ttsSettingsOpenBtn');
+const ttsBulkGenerateBtn = document.getElementById('ttsBulkGenerateBtn');
+const ttsQueryBtn = document.getElementById('ttsQueryBtn');
+// 언어별 보이스 설정 (설정 팝업에서 설정완료한 값)
+const ttsVoiceSettingsByLang = {};
+let ttsGenerating = false;
+
+const PERSONA_DEFAULT_VOICES = {
+  story: 'ko-KR-Neural2-B',
+  kids: 'ko-KR-Neural2-A',
+  architecture: 'ko-KR-Neural2-C',
+  travelogue: 'ko-KR-Neural2-C',
+};
+const GEMINI_PERSONA_DEFAULT_VOICES = {
+  story: 'Gemini-Kore',
+  kids: 'Gemini-Puck',
+  architecture: 'Gemini-Orus',
+  travelogue: 'Gemini-Charon',
+};
+
+// 선정 항목의 언어·페르소나에 맞는 보이스를 고른다.
+// 그 언어로 설정해 둔 보이스가 있으면 모델 안에서 페르소나 기본 보이스를 우선하고,
+// 없으면 설정 보이스를, 설정 자체가 없으면 페르소나 기본 보이스를 쓴다.
+function ttsVoiceForTarget(persona, lang) {
+  const saved = ttsVoiceSettingsByLang[lang];
+  if (saved && saved.voiceName) {
+    const personaDefault = saved.modelFilter === 'Gemini TTS'
+      ? GEMINI_PERSONA_DEFAULT_VOICES[persona]
+      : (lang === 'ko' ? PERSONA_DEFAULT_VOICES[persona] : '');
+    const voiceName = personaDefault
+      && allVoices.some((v) => v.name === personaDefault && v.family === saved.modelFilter)
+      ? personaDefault
+      : saved.voiceName;
+    return { voiceName, rate: saved.rate || rateInput.value };
+  }
+  return {
+    voiceName: lang === 'ko'
+      ? PERSONA_DEFAULT_VOICES[persona]
+      : GEMINI_PERSONA_DEFAULT_VOICES[persona],
+    rate: persona === 'kids' ? '0.95' : '1.0',
+  };
 }
 
-// 보이스 모델설정은 아래 인라인 카드 없이 팝업으로만 연다.
-// TTS 조회의 보이스 설정 버튼 → 팝업에서 언어·모델명·성별·보이스·속도 설정 → 설정완료로 닫기.
-// (설정값은 전역 select에 그대로 남아 이후 TTS 생성에 쓰인다. 설정완료가 생성을 시작하지는 않는다.)
-const voicePopupOverlay = document.getElementById('voiceField');
-const bulkGenerateOpenBtn = document.getElementById('bulkGenerateOpenBtn');
+function refreshVoicePopupSummary() {
+  const targets = oxSelectedTargets('tts');
+  const existingCount = targets.filter((target) => target.exists).length;
+  const summary = document.getElementById('voicePopupSummary');
+  if (summary) {
+    summary.textContent = targets.length > 0
+      ? 'OX 선정 ' + targets.length + '개 · 각 칸의 페르소나·언어로 생성'
+      : 'OX 선정 없음 · 조회 결과에서 O/- 항목을 클릭해 선정하세요';
+  }
+  const warning = document.getElementById('voicePopupWarning');
+  if (warning) {
+    warning.classList.toggle('hidden', existingCount === 0);
+    warning.textContent = existingCount > 0
+      ? '⚠ 이미 생성된 음성 ' + existingCount
+        + '개가 포함되어 있습니다. [일괄생성]을 누르면 기존 음성이 새 음성으로 업데이트(덮어쓰기)됩니다.'
+      : '';
+  }
+  return targets;
+}
 
 function closeVoiceModelPopup() {
   if (!voicePopupOverlay) return;
   voicePopupOverlay.classList.add('hidden');
-  if (bulkGenerateOpenBtn) bulkGenerateOpenBtn.focus();
+  if (ttsSettingsOpenBtn) ttsSettingsOpenBtn.focus();
 }
 
 function openVoiceModelPopup() {
   if (!voicePopupOverlay) return;
-  const selectedCount = document.querySelectorAll('.point-check:checked').length;
-  const langLabel = { ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' }[currentTtsLanguage()] || '한국어';
-  const personaLabel = PERSONA_LABELS[personaSelect.value] || personaSelect.value;
-  const summary = document.getElementById('voicePopupSummary');
-  if (summary) {
-    summary.textContent = langLabel + ' · ' + personaLabel
-      + (selectedCount > 0 ? ' · 선택 ' + selectedCount + '개' : '');
-  }
+  refreshVoicePopupSummary();
   voicePopupOverlay.classList.remove('hidden');
   // 실행 시 자동 동기화가 실패했으면 팝업을 열 때 자동으로 다시 시도한다 (수동 버튼 없음).
   if (!voiceSyncedLanguages.has(currentTtsLanguage())) {
@@ -7535,7 +7980,7 @@ function openVoiceModelPopup() {
   if (closeBtn) closeBtn.focus();
 }
 
-if (bulkGenerateOpenBtn) bulkGenerateOpenBtn.addEventListener('click', openVoiceModelPopup);
+if (ttsSettingsOpenBtn) ttsSettingsOpenBtn.addEventListener('click', openVoiceModelPopup);
 if (voicePopupOverlay) {
   voicePopupOverlay.addEventListener('click', (event) => {
     if (event.target === voicePopupOverlay) closeVoiceModelPopup();
@@ -7551,176 +7996,132 @@ if (voicePopupCancelBtn) voicePopupCancelBtn.addEventListener('click', closeVoic
 const voicePopupDoneBtn = document.getElementById('voicePopupDoneBtn');
 if (voicePopupDoneBtn) {
   voicePopupDoneBtn.addEventListener('click', () => {
+    // 현재 언어의 보이스 설정을 저장해 두고, 다른 언어는 각자 설정할 수 있게 한다.
+    const lang = currentTtsLanguage();
+    ttsVoiceSettingsByLang[lang] = {
+      voiceName: voiceSelect.value,
+      modelFilter: voiceModelFilter ? voiceModelFilter.value : '',
+      rate: rateInput.value,
+    };
     closeVoiceModelPopup();
     // 설정된 보이스 모델명을 조회 결과 보이스 모델명 열에 바로 반영한다.
     if (activeCourseBundle) renderTtsAndScenarios();
-    appendLog('[보이스 설정] 완료 · ' + (configuredVoiceModelLabel() || '보이스 미선택')
+    appendLog('[보이스 설정] 완료 · ' + scenarioLanguageLabel(lang) + ' · '
+      + (configuredVoiceModelLabel() || '보이스 미선택')
       + ' (' + (voiceSelect.value || '') + ') · 속도 ' + rateInput.value);
   });
 }
 
-document.getElementById('selectAllBtn').addEventListener('click', () => {
-  const boxes = [...document.querySelectorAll('.point-check')];
-  const allChecked = boxes.every((b) => b.checked);
-  boxes.forEach((b) => (b.checked = !allChecked));
-  syncSelectAllCheck();
-});
+// TTS 조회: DB를 다시 조회한다. 수정 중인 시나리오가 있으면 덮지 않는다.
+if (ttsQueryBtn) {
+  ttsQueryBtn.addEventListener('click', async () => {
+    if (ttsGenerating) return appendLog('! TTS 생성이 진행 중입니다.');
+    if (scenarioDirty) {
+      renderTtsAndScenarios();
+      return appendLog('[TTS 조회] 수정 중인 시나리오가 있어 DB 재조회 대신 현재 조회 결과를 표시합니다.');
+    }
+    ttsQueryBtn.disabled = true;
+    try {
+      await loadCourses(courseSelect.value);
+      appendLog('[TTS 조회 완료] ' + (activeCourseBundle?.course?.title || ''));
+    } finally {
+      ttsQueryBtn.disabled = false;
+    }
+  });
+}
 
-const PERSONA_DEFAULT_VOICES = {
-  story: 'ko-KR-Neural2-B',
-  kids: 'ko-KR-Neural2-A',
-  architecture: 'ko-KR-Neural2-C',
-  travelogue: 'ko-KR-Neural2-C',
-};
-const GEMINI_PERSONA_DEFAULT_VOICES = {
-  story: 'Gemini-Kore',
-  kids: 'Gemini-Puck',
-  architecture: 'Gemini-Orus',
-  travelogue: 'Gemini-Charon',
-};
-
-async function generateTtsForPersona(persona, voiceName, pointIds, overwriteOverride) {
+async function generateTtsForPersona(persona, voiceName, pointIds, overwriteOverride, lang, rate) {
   const data = await postJson('api/generate', {
     courseId: activeCourseBundle.course.id,
     persona,
     voiceName,
-    speakingRate: rateInput.value,
-    overwrite: overwriteOverride === undefined ? overwriteCheck.checked : Boolean(overwriteOverride),
+    speakingRate: rate || rateInput.value,
+    overwrite: overwriteOverride === undefined ? true : Boolean(overwriteOverride),
     pointIds,
-    language: currentTtsLanguage(),
+    language: lang || currentTtsLanguage(),
   });
   (data.logs || []).forEach(appendLog);
   return data;
 }
 
-document.getElementById('personaBatchUploadBtn').addEventListener('click', async () => {
+// OX로 선정한 TTS 대상을 페르소나·언어별로 묶어 생성하고 DB에 자동 저장한다.
+// (서버 /api/generate가 생성·업로드·DB 반영을 한 번에 처리한다.)
+async function generateTtsOxTargets(targets, triggerBtn) {
   if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
-  const voiceName = voiceSelect.value;
-  if (!voiceName) return appendLog('! 보이스를 선택하세요.');
-  const persona = personaSelect.value;
-  const personaBtn = document.getElementById('personaBatchUploadBtn');
-  const batchBtn = document.getElementById('batchUploadBtn');
-  const pointIds = [activeCourseBundle.intro.id, ...activeCourseBundle.stops.map((sp) => sp.id)];
-
-  personaBtn.disabled = true;
-  batchBtn.disabled = true;
-  uploadBtn.disabled = true;
-  if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = true;
-  logEl.textContent = '현재 페르소나 전 스팟 TTS 일괄 생성을 시작합니다...';
-  try {
-    if (scenarioDirty) {
-      appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-      const saved = await saveScenariosToDb();
-      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄 생성을 중단했습니다.');
-    }
-    appendLog('[TTS 일괄 생성] ' + (PERSONA_LABELS[persona] || persona)
-      + ' 인트로·전 스팟 ' + activeCourseBundle.stops.length + '곳·이동 멘트 (' + voiceName + ')');
-    await generateTtsForPersona(persona, voiceName, pointIds);
-    appendLog('[TTS 일괄 생성 완료] ' + (PERSONA_LABELS[persona] || persona) + ' 전 스팟 생성이 끝났습니다.');
-    await loadCourses(activeCourseBundle.course.id);
-  } catch (e) {
-    appendLog('! 현재 페르소나 전 스팟 TTS 일괄 생성 실패: ' + e.message);
-  } finally {
-    personaBtn.disabled = false;
-    batchBtn.disabled = false;
-    uploadBtn.disabled = false;
-    if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = false;
-    refreshTtsUsage();
+  if (ttsGenerating) return appendLog('! TTS 생성이 이미 진행 중입니다.');
+  if (!targets.length) {
+    return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/- 항목을 클릭해 선정하세요.');
   }
-});
-
-document.getElementById('batchUploadBtn').addEventListener('click', async () => {
-  if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
-  const batchBtn = document.getElementById('batchUploadBtn');
-  const pointIds = [activeCourseBundle.intro.id, ...activeCourseBundle.stops.map((sp) => sp.id)];
-  const personaBtn = document.getElementById('personaBatchUploadBtn');
-  batchBtn.disabled = true;
-  personaBtn.disabled = true;
-  uploadBtn.disabled = true;
-  if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = true;
-  logEl.textContent = '전 페르소나 각각 전 스팟 TTS 일괄 생성을 시작합니다...';
-  try {
-    if (scenarioDirty) {
-      appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-      const saved = await saveScenariosToDb();
-      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄 생성을 중단했습니다.');
-    }
-    // 선택한 모델 구분 안에서 페르소나 기본 보이스를 쓰고, 없으면 현재 선택 보이스를 쓴다.
-    const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
-    for (const persona of ALL_PERSONAS) {
-      const defaultVoice = modelFilter === 'Gemini TTS'
-        ? GEMINI_PERSONA_DEFAULT_VOICES[persona]
-        : PERSONA_DEFAULT_VOICES[persona];
-      const voiceName = allVoices.some((v) => v.name === defaultVoice && v.family === modelFilter)
-        ? defaultVoice
-        : voiceSelect.value;
-      appendLog('[TTS 일괄 생성] ' + (PERSONA_LABELS[persona] || persona)
-        + ' 인트로·해설·이동 멘트 (' + voiceName + ')');
-      await generateTtsForPersona(persona, voiceName, pointIds);
-    }
-    appendLog('[TTS 일괄 생성 완료] 전 페르소나·전 지점 생성이 끝났습니다.');
-    await loadCourses(activeCourseBundle.course.id);
-  } catch (e) {
-    appendLog('! TTS 일괄 생성 실패: ' + e.message);
-  } finally {
-    batchBtn.disabled = false;
-    personaBtn.disabled = false;
-    uploadBtn.disabled = false;
-    if (ttsBulkGenerateBtn) ttsBulkGenerateBtn.disabled = false;
-    refreshTtsUsage();
-  }
-});
-
-// 선택 항목을 설정된 보이스로 생성해 DB에 저장한다.
-// 상단 [일괄생성]은 설정 보이스로 다시 만들 수 있게 기존 음성을 덮어쓰고,
-// 아래 [선택 항목 TTS 생성 및 Supabase 업로드]는 덮어쓰기 체크를 따른다.
-// 생성·업로드·DB 반영은 서버 /api/generate가 한 번에 처리한다.
-async function generateSelectedTtsBulk(triggerBtn, overwrite) {
-  if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
-  const voiceName = voiceSelect.value;
-  if (!voiceName) return appendLog('! 보이스 설정에서 보이스를 선택하세요.');
-  const selectedIds = [...document.querySelectorAll('.point-check:checked')].map((b) => b.dataset.id);
-  if (!selectedIds.length) return appendLog('! 생성할 스팟을 하나 이상 선택하세요.');
-
-  const bulkBtn = document.getElementById('ttsBulkGenerateBtn');
-  const personaBtn = document.getElementById('personaBatchUploadBtn');
-  const batchBtn = document.getElementById('batchUploadBtn');
-  const buttons = [triggerBtn, bulkBtn, uploadBtn, personaBtn, batchBtn, bulkGenerateOpenBtn]
+  const buttons = [triggerBtn, ttsBulkGenerateBtn, ttsSettingsOpenBtn, ttsQueryBtn]
     .filter((btn, idx, arr) => btn && arr.indexOf(btn) === idx);
   const triggerText = triggerBtn ? triggerBtn.textContent : '';
+  ttsGenerating = true;
   buttons.forEach((btn) => { btn.disabled = true; });
   if (triggerBtn) triggerBtn.textContent = '생성 중...';
+  let uploaded = 0;
+  let failedGroups = 0;
   try {
     if (scenarioDirty) {
       appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
       const saved = await saveScenariosToDb();
-      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄생성을 중단했습니다.');
+      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 생성을 중단했습니다.');
     }
-    appendLog('[TTS 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage())
-      + ' · ' + (PERSONA_LABELS[personaSelect.value] || personaSelect.value)
-      + ' · 설정 ' + (configuredVoiceModelLabel() || voiceName)
-      + ' · 선택 ' + selectedIds.length + '개 · 생성 후 DB 저장'
-      + (overwrite ? ' (기존 음성 덮어쓰기)' : ''));
-    const data = await generateTtsForPersona(personaSelect.value, voiceName, selectedIds, overwrite);
-    appendLog('[TTS 일괄생성 완료] 새로 생성·DB 저장된 음성 '
-      + (data && data.uploadedCount !== undefined ? data.uploadedCount : '?') + '개');
+    // 페르소나·언어 조합별로 묶어 한 번씩 호출한다.
+    const groups = new Map();
+    targets.forEach((target) => {
+      const groupKey = target.persona + '|' + target.lang;
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push(target);
+    });
+    appendLog('[TTS 일괄생성] OX 선정 ' + targets.length + '개 항목 · '
+      + groups.size + '개 페르소나·언어 조합 · 생성 후 DB 자동 저장');
+    for (const groupTargets of groups.values()) {
+      const { persona, lang } = groupTargets[0];
+      const voice = ttsVoiceForTarget(persona, lang);
+      try {
+        appendLog('[TTS 생성] ' + scenarioLanguageLabel(lang) + ' · '
+          + (PERSONA_LABELS[persona] || persona) + ' · ' + groupTargets.length
+          + '개 스팟 (' + voice.voiceName + ')');
+        const data = await generateTtsForPersona(
+          persona, voice.voiceName, groupTargets.map((target) => target.obj.id), true, lang, voice.rate
+        );
+        uploaded += data && data.uploadedCount !== undefined ? data.uploadedCount : 0;
+        // 생성에 성공한 항목은 선정에서 빼서 실수로 다시 덮어쓰지 않게 한다.
+        groupTargets.forEach((target) => oxSelections.tts.delete(target.key));
+      } catch (e) {
+        failedGroups += 1;
+        appendLog('! TTS 생성 실패 (' + scenarioLanguageLabel(lang) + ' · '
+          + (PERSONA_LABELS[persona] || persona) + '): ' + e.message);
+      }
+    }
+    appendLog('[TTS 일괄생성 완료] 새로 생성·DB 저장된 음성 ' + uploaded + '개'
+      + (failedGroups ? ' · 실패한 조합 ' + failedGroups + '개 (선정 유지)' : ''));
     await loadCourses(activeCourseBundle.course.id);
   } catch (e) {
     appendLog('! TTS 일괄생성 실패: ' + e.message);
   } finally {
+    ttsGenerating = false;
     buttons.forEach((btn) => { btn.disabled = false; });
     if (triggerBtn) triggerBtn.textContent = triggerText;
     refreshTtsUsage();
   }
 }
 
-const ttsBulkGenerateBtn = document.getElementById('ttsBulkGenerateBtn');
+// [일괄생성]은 OX로 선정한 대상을 바로 생성하고 DB에 자동 저장한다.
 if (ttsBulkGenerateBtn) {
-  ttsBulkGenerateBtn.addEventListener('click', () => generateSelectedTtsBulk(ttsBulkGenerateBtn, true));
+  ttsBulkGenerateBtn.addEventListener('click', async () => {
+    if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+    if (ttsGenerating) return appendLog('! TTS 생성이 이미 진행 중입니다.');
+    const targets = oxSelectedTargets('tts');
+    if (!targets.length) {
+      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/- 항목을 클릭해 선정하세요.');
+    }
+    if (!confirmOxOverwrite(targets, '음성')) {
+      return appendLog('[안내] 기존 음성 업데이트를 취소했습니다.');
+    }
+    await generateTtsOxTargets(targets, ttsBulkGenerateBtn);
+  });
 }
-
-uploadBtn.addEventListener('click', () => generateSelectedTtsBulk(uploadBtn, overwriteCheck.checked));
-
 
 function renderTtsUsageCard(data) {
   const summary = document.getElementById('ttsUsageSummary');
