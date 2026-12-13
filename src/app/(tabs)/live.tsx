@@ -90,6 +90,8 @@ function LiveDocentScreenInner() {
     activeZoneHeritage,
     notifyRadiusMeters,
     stamps,
+    lastStampEvent,
+    clearLastStampEvent,
     speakingId,
     audioLoadingId,
     speakHeritage,
@@ -687,7 +689,7 @@ function LiveDocentScreenInner() {
           <View style={styles.courseLayer}>
             <CourseModePanel
               currentStopId={focusHeritage.id}
-              topInset={76 + headerHeight}
+              topInset={132 + headerHeight}
               onMoveToStop={(stopIdx) => {
                 setSimStopIndex(stopIdx);
                 setMode('map');
@@ -822,7 +824,7 @@ function LiveDocentScreenInner() {
           />
         ) : null}
 
-        {/* Floating Mode Switch (지도 모드 | 포켓 모드) + Horizontal Controls (이야기 | 속도 | 해설보기) */}
+        {/* Floating Mode Switch (지도/포켓/코스) + Horizontal Controls (이야기 | 속도 | 해설보기) — 전 모드 공통 */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
           <View style={styles.topSwitchPill} accessibilityRole="tablist">
             <Pressable
@@ -904,7 +906,6 @@ function LiveDocentScreenInner() {
               </Text>
             </Pressable>
           </View>
-          {!courseMode ? (
           <View style={styles.horizontalControlsRow}>
             <View style={styles.controlWrap}>
               <Pressable
@@ -1109,7 +1110,6 @@ function LiveDocentScreenInner() {
               </Text>
             </Pressable>
           </View>
-          ) : null}
         </View>
 
         {/* 해설 글 오버레이 */}
@@ -1313,6 +1313,37 @@ function LiveDocentScreenInner() {
       </Animated.View>
       ) : null}
 
+      {/* 스탬프 획득 알림: GPS로 자동 찍힌 순간 상단에 잠시 뜬다 */}
+      {lastStampEvent ? (
+        <Pressable
+          onPress={clearLastStampEvent}
+          style={[styles.stampToast, { top: headerHeight + SPACE.sm }]}
+          accessibilityRole="button"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={t('{order}. {name}, 스탬프를 찍었어요. 스탬프 {stamped}/{total}', {
+            order: lastStampEvent.order,
+            name: lastStampEvent.name,
+            stamped: stampedCount,
+            total: activeStops.length,
+          })}
+        >
+          <View style={styles.stampToastSeal}>
+            <Ionicons name="checkmark" size={20} color={THEME.onPrimary} />
+          </View>
+          <View style={styles.stampToastText}>
+            <Text style={styles.stampToastTitle} numberOfLines={1}>
+              {`${lastStampEvent.order}. ${lastStampEvent.name}`}
+            </Text>
+            <Text style={styles.stampToastSub} numberOfLines={1}>
+              {t('스탬프를 찍었어요 · {stamped}/{total}', {
+                stamped: stampedCount,
+                total: activeStops.length,
+              })}
+            </Text>
+          </View>
+        </Pressable>
+      ) : null}
+
       {/* 저장한 코스 선택: 좌측 상단 코스명을 누르면 열린다 */}
       <Modal
         visible={showCoursePicker}
@@ -1476,6 +1507,42 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  stampToast: {
+    position: 'absolute',
+    left: SPACE.md,
+    right: SPACE.md,
+    zIndex: 970,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    ...SHADOW.card,
+  },
+  stampToastSeal: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.accent,
+  },
+  stampToastText: { flex: 1, minWidth: 0 },
+  stampToastTitle: {
+    ...TYPE.body,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  stampToastSub: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
   customHeader: {
     position: 'absolute',
     top: 0,

@@ -57,6 +57,18 @@ const dict: TranslationDict = {
     zh: '{title}，印章 {stamped}/{total}',
     fr: '{title}, tampons {stamped}/{total}',
   },
+  '{order}. {name}, 스탬프를 찍었어요. 스탬프 {stamped}/{total}': {
+    en: '{order}. {name}, stamp collected. Stamps {stamped}/{total}',
+    ja: '{order}. {name}、スタンプを獲得しました。スタンプ {stamped}/{total}',
+    zh: '{order}. {name}，已获得印章。印章 {stamped}/{total}',
+    fr: '{order}. {name}, tampon obtenu. Tampons {stamped}/{total}',
+  },
+  '스탬프를 찍었어요 · {stamped}/{total}': {
+    en: 'Stamp collected · {stamped}/{total}',
+    ja: 'スタンプを獲得しました · {stamped}/{total}',
+    zh: '已获得印章 · {stamped}/{total}',
+    fr: 'Tampon obtenu · {stamped}/{total}',
+  },
   '스탬프 {stamped}/{total}': {
     en: 'Stamps {stamped}/{total}',
     ja: 'スタンプ {stamped}/{total}',
@@ -291,11 +303,11 @@ const dict: TranslationDict = {
     zh: '尚未选择路线',
     fr: 'Aucun parcours choisi pour le moment',
   },
-  '코스를 고르면 이곳에서 답사 순서와 스탬프 진행률을 볼 수 있어요.': {
-    en: 'Pick a course to see the tour order and your stamp progress here.',
-    ja: 'コースを選ぶと、ここで散策の順序とスタンプの進み具合が見られます。',
-    zh: '选择路线后，可在此查看探访顺序和印章进度。',
-    fr: 'Choisissez un parcours pour voir ici l’ordre de visite et votre progression de tampons.',
+  '코스를 고르면 이곳에서 답사 순서를 볼 수 있어요.': {
+    en: 'Pick a course to see the tour order here.',
+    ja: 'コースを選ぶと、ここで散策の順序が見られます。',
+    zh: '选择路线后，可在此查看探访顺序。',
+    fr: 'Choisissez un parcours pour voir ici l’ordre de visite.',
   },
   '코스 고르기': {
     en: 'Choose a course',
