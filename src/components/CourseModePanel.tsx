@@ -1,40 +1,32 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, EmptyState, PlayButton, SectionTitle } from '@/components/ui';
+import { Card, EmptyState, PlayButton } from '@/components/ui';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { searchStopsWithAlias } from '@/data/courses';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { formatDistance } from '@/utils/geo';
 import { useT } from '@/i18n';
 
 /**
- * 투어 플레이 '코스 모드' 패널 (구 답사 코스 탭).
- * 코스 요약·검색·스팟 목록을 담고,
- * 스팟 이동은 부모(live)가 모드 전환까지 책임진다.
+ * 투어 플레이 '코스 모드' 패널.
+ * 스팟 목록만 남기고, 스팟명을 누르면 부모(live)가
+ * 지도/포켓 모드와 같은 하단 슬라이드 창을 올려 보여준다.
  * 페르소나·속도 등 설정 버튼은 부모(live)의 플로팅 컨트롤을 쓴다.
  */
 export function CourseModePanel({
   currentStopId,
-  onMoveToStop,
+  onSelectStop,
   topInset = 0,
 }: {
   currentStopId?: string;
-  onMoveToStop?: (stopIndex: number) => void;
+  /** 스팟명 탭: 해당 스팟으로 포커스를 옮기고 슬라이드 창을 연다 */
+  onSelectStop?: (stopIndex: number) => void;
   /** 플로팅 모드 스위치 아래로 콘텐츠를 내리는 여백 */
   topInset?: number;
 }) {
   const t = useT();
-  const [query, setQuery] = useState('');
   const {
     activeBundle,
     distancesById,
@@ -42,19 +34,10 @@ export function CourseModePanel({
     speakingId,
     audioLoadingId,
     speakHeritage,
-    locationMode,
-    setSimStopIndex,
     persona,
   } = useDocent();
 
-  const activeCourse = activeBundle.course;
   const activeStops = activeBundle.stops;
-
-  const { matches, aliasHint } = useMemo(
-    () => searchStopsWithAlias(query, activeStops),
-    [query, activeStops]
-  );
-
   const totalCount = activeStops.length;
 
   if (totalCount === 0) {
@@ -77,63 +60,11 @@ export function CourseModePanel({
       contentContainerStyle={[styles.content, { paddingTop: SPACE.lg + topInset }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Course Summary */}
-      <Card>
-        <Text style={styles.courseTitle}>{activeCourse.title}</Text>
-        <Text style={styles.courseMeta}>
-          {t('총 {total}개 문화유산 · 예상 도보 약 {minutes}분', {
-            total: totalCount,
-            minutes: activeCourse.totalWalkMinutes,
-          })}
-        </Text>
-
-        {activeCourse.referenceBook ? (
-          <View style={styles.refBox}>
-            <Ionicons name="book-outline" size={16} color={THEME.accent} />
-            <Text style={styles.refText}>{activeCourse.referenceBook}</Text>
-          </View>
-        ) : null}
-      </Card>
-
-      {/* Search with Alias Hint */}
-      <View style={styles.searchWrap}>
-        <Ionicons name="search" size={18} color={THEME.inkMuted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('문화유산 이름 검색 (예: 승선교, 해우소, 승주문)')}
-          placeholderTextColor={THEME.inkLight}
-          style={styles.searchInput}
-          clearButtonMode="while-editing"
-          accessibilityLabel={t('문화유산 이름 검색')}
-        />
-        {query.length > 0 && (
-          <Pressable
-            onPress={() => setQuery('')}
-            style={({ pressed }) => [styles.searchClearBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('검색어 지우기')}
-          >
-            <Ionicons name="close-circle" size={20} color={THEME.inkMuted} />
-          </Pressable>
-        )}
-      </View>
-
-      {aliasHint && (
-        <View style={styles.aliasHintBox}>
-          <Ionicons name="bulb-outline" size={16} color={THEME.accent} />
-          <Text style={styles.aliasHintText}>{aliasHint}</Text>
-        </View>
-      )}
-
-      {/* Itinerary List */}
-      <SectionTitle title={t('답사 순서')} icon="list" />
       <View style={styles.list}>
-        {matches.map((item) => {
+        {activeStops.map((item, stopIdx) => {
           const isStamped = Boolean(stamps[item.id]);
           const dist = distancesById[item.id];
           const isSpeaking = speakingId === item.id;
-          const stopIdx = activeStops.findIndex((h) => h.id === item.id);
           const isAudioCached = isGeminiSpeechCached(item.id, persona);
           const isCurrent = item.id === currentStopId;
           // 데이터가 없거나 0인 값은 더미 표기 대신 생략한다
@@ -145,14 +76,14 @@ export function CourseModePanel({
           return (
             <Card
               key={item.id}
-              onPress={() => router.push(`/heritage/${item.id}`)}
+              onPress={() => onSelectStop?.(stopIdx)}
               accessibilityLabel={
                 isStamped
-                  ? t('{order}번 {name}, 스탬프 완료, 해설 보기', {
+                  ? t('{order}번 {name}, 스탬프 완료, 현장 정보 열기', {
                       order: item.order,
                       name: item.name,
                     })
-                  : t('{order}번 {name}, 해설 보기', {
+                  : t('{order}번 {name}, 현장 정보 열기', {
                       order: item.order,
                       name: item.name,
                     })
@@ -214,53 +145,9 @@ export function CourseModePanel({
                   }
                 />
               </View>
-
-              <Text style={styles.stopSummary}>{item.summary}</Text>
-
-              {locationMode === 'sim' && stopIdx >= 0 && (
-                <View style={styles.stopFooter}>
-                  <View />
-
-                  <View style={styles.footerActions}>
-                    <Pressable
-                      onPress={() => {
-                        if (onMoveToStop) {
-                          onMoveToStop(stopIdx);
-                        } else {
-                          setSimStopIndex(stopIdx);
-                          router.push('/live');
-                        }
-                      }}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('여기 위치로 이동')}
-                      style={({ pressed }) => [
-                        styles.moveIconButton,
-                        pressed && styles.moveIconButtonPressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name="navigate-outline"
-                        size={18}
-                        color={THEME.inkMuted}
-                      />
-                    </Pressable>
-                  </View>
-                </View>
-              )}
             </Card>
           );
         })}
-
-        {matches.length === 0 && (
-          <EmptyState
-            icon="search-outline"
-            title={t('검색 결과 없음')}
-            message={t('검색어와 일치하는 문화유산이 없습니다.')}
-            actionLabel={query ? t('검색어 지우기') : undefined}
-            onAction={query ? () => setQuery('') : undefined}
-          />
-        )}
       </View>
     </ScrollView>
   );
@@ -275,76 +162,6 @@ const styles = StyleSheet.create({
     padding: SPACE.lg,
     gap: SPACE.md,
     paddingBottom: SPACE.xxl,
-  },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
-  courseTitle: {
-    ...TYPE.heading,
-    fontFamily: FONT.serif,
-    color: THEME.ink,
-  },
-  courseMeta: {
-    ...TYPE.body,
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-    marginTop: SPACE.xs,
-  },
-  refBox: {
-    marginTop: SPACE.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    backgroundColor: THEME.cardWarm,
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  refText: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    flex: 1,
-    color: THEME.inkMuted,
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    backgroundColor: THEME.card,
-    borderRadius: RADIUS.md,
-    paddingLeft: SPACE.md,
-    paddingRight: SPACE.xs,
-    minHeight: 52,
-    borderWidth: 1,
-    borderColor: THEME.border,
-  },
-  searchInput: {
-    ...TYPE.body,
-    fontFamily: FONT.sans,
-    flex: 1,
-    color: THEME.ink,
-    minHeight: 44,
-  },
-  searchClearBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aliasHintBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: SPACE.sm,
-    backgroundColor: THEME.accentSoft,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderRadius: RADIUS.md,
-    padding: SPACE.md,
-  },
-  aliasHintText: {
-    ...TYPE.body,
-    fontFamily: FONT.sans,
-    flex: 1,
-    color: THEME.ink,
   },
   list: {
     gap: SPACE.md,
@@ -436,47 +253,5 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
     marginTop: 2,
-  },
-  stopSummary: {
-    ...TYPE.body,
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-  },
-  stopFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.sm,
-    paddingTop: SPACE.sm,
-    borderTopWidth: 1,
-    borderTopColor: THEME.border,
-  },
-  walkHintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    flexShrink: 1,
-  },
-  walkHint: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-  },
-  footerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.md,
-  },
-  moveIconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moveIconButtonPressed: {
-    opacity: 0.6,
   },
 });

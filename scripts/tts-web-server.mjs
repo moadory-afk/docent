@@ -496,6 +496,7 @@ function normalizeRoutePoints(rawList) {
         lat: Number(lat.toFixed(6)),
         lng: Number(lng.toFixed(6)),
         insertAfterSpotOrder,
+        ...(pt?.translations && typeof pt.translations === 'object' ? { translations: pt.translations } : {}),
       };
     })
     .filter(Boolean);
@@ -1395,13 +1396,13 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
 // TTS 월 무료 한도 사용량 추적. GCP가 실시간 사용량을 API로 주지 않아,
 // 스튜디오에서 합성한 글자 수를 모델 그룹별로 누적해 Supabase 스토리지에 보관한다.
 const TTS_QUOTA_GROUPS = [
-  { key: 'Standard·WaveNet', families: ['Standard', 'WaveNet'], quota: 4000000 },
-  { key: 'Neural2', families: ['Neural2'], quota: 1000000 },
-  { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000 },
-  { key: 'Studio', families: ['Studio'], quota: 1000000 },
-  { key: 'Premier', families: ['Premier'], quota: 1000000 },
-  { key: 'Polyglot', families: ['Polyglot'], quota: 1000000 },
-  { key: 'Gemini TTS', families: ['Gemini TTS'], quota: 0 },
+  { key: 'Standard·WaveNet', families: ['Standard', 'WaveNet'], quota: 4000000, paidRatePerMillion: 4, paidRate: '한도 초과 시 $4 / 100만자' },
+  { key: 'Neural2', families: ['Neural2'], quota: 1000000, paidRatePerMillion: 16, paidRate: '한도 초과 시 $16 / 100만자' },
+  { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000, paidRatePerMillion: 30, paidRate: '한도 초과 시 $30 / 100만자' },
+  { key: 'Studio', families: ['Studio'], quota: 1000000, paidRatePerMillion: 160, paidRate: '한도 초과 시 $160 / 100만자' },
+  { key: 'Premier', families: ['Premier'], quota: 1000000, paidRatePerMillion: null, paidRate: '한도 초과 시 단가 확인 필요' },
+  { key: 'Polyglot', families: ['Polyglot'], quota: 1000000, paidRatePerMillion: 16, paidRate: '한도 초과 시 $16 / 100만자' },
+  { key: 'Gemini TTS', families: ['Gemini TTS'], quota: 0, paidRatePerMillion: null, paidRate: '유료 티어 입력 $0.50 · 음성 출력 $10 / 100만 토큰 (약 $0.015/분)' },
 ];
 const TTS_USAGE_PATH = 'studio/tts-usage.json';
 
@@ -1452,12 +1453,19 @@ async function getTtsUsageSummary() {
     month,
     groups: TTS_QUOTA_GROUPS.map((g) => {
       const used = monthUsage[g.key] || 0;
+      const overChars = g.quota > 0 ? Math.max(0, used - g.quota) : 0;
       return {
         key: g.key,
         families: g.families,
         usedChars: used,
         quotaChars: g.quota,
-        percent: g.quota > 0 ? Math.min(100, Math.round((used / g.quota) * 1000) / 10) : 0,
+        remainingChars: g.quota > 0 ? Math.max(0, g.quota - used) : null,
+        overChars,
+        percent: g.quota > 0 ? Math.round((used / g.quota) * 1000) / 10 : 0,
+        paidRate: g.paidRate,
+        estimatedOverageUsd: overChars > 0 && g.paidRatePerMillion
+          ? Math.round((overChars / 1000000) * g.paidRatePerMillion * 100) / 100
+          : null,
       };
     }),
     note: '스튜디오에서 합성한 글자 수 기준 누적입니다. GCP 콘솔 실제 청구 사용량과 다를 수 있습니다.',
@@ -2106,6 +2114,23 @@ const HTML_UI = `<!doctype html>
       font-size: 0.9rem; background: #ffffff; color: #0f172a; font-family: inherit;
     }
     textarea { resize: vertical; line-height: 1.5; }
+
+    .compact-settings { display: flex; flex-direction: column; gap: 8px; }
+    .setting-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+    .setting-label { font-size: 0.78rem; font-weight: 800; color: #475569; white-space: nowrap; }
+    .setting-line select.grow { flex: 1 1 220px; min-width: 160px; width: auto; }
+    .setting-line select.model-select { flex: 0 1 240px; width: auto; }
+    .setting-line input.rate-input { width: 72px; }
+    .toggle-group { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 999px; overflow: hidden; background: #f1f5f9; }
+    .toggle-group button {
+      border: none; background: transparent; color: #475569; font: inherit;
+      font-size: 0.82rem; font-weight: 700; padding: 7px 14px; cursor: pointer; white-space: nowrap;
+    }
+    .toggle-group button + button { border-left: 1px solid #e2e8f0; }
+    .toggle-group button.active { background: #2e4739; color: #ffffff; }
+    .toggle-group button:hover:not(.active) { background: #e2e8f0; }
+    .player-inline { flex: 1 1 240px; min-width: 180px; }
+    .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
     .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
@@ -2158,7 +2183,7 @@ const HTML_UI = `<!doctype html>
     .status-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
     .status-controls .grow { flex: 1; min-width: 200px; }
     .status-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; }
-    table.status-table { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 0.86rem; }
+    table.status-table { width: 100%; min-width: 1240px; border-collapse: collapse; font-size: 0.86rem; }
     table.status-table th, table.status-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
     table.status-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
     tr.status-course-row { cursor: pointer; }
@@ -2189,13 +2214,14 @@ const HTML_UI = `<!doctype html>
     table.status-table td.status-number.miss { color: #b91c1c; }
     table.status-table th.status-divider, table.status-table td.status-divider { border-left: 2px solid #94a3b8; }
     .status-detail-row td { background: #fcfcfd; padding: 12px; }
-    table.status-spot-table { min-width: 980px; }
+    table.status-spot-table { min-width: 1240px; }
     .status-detail-panel { margin-top: 14px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 12px; padding: 14px; }
     .status-detail-panel h3 { margin: 0 0 4px; font-size: 1.02rem; color: #0f172a; }
     .status-persona-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
     .status-persona-card { border: 1px solid #e2e8f0; background: #ffffff; border-radius: 10px; padding: 10px 12px; font-size: 0.82rem; line-height: 1.5; }
     .status-persona-card .excerpt { color: #475569; margin-top: 5px; word-break: keep-all; }
     .status-empty { padding: 22px; text-align: center; color: #64748b; font-size: 0.9rem; }
+    .status-lang-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
     .toolbar {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
       margin-top: 14px; padding-top: 12px; border-top: 1px solid #f1f5f9;
@@ -2217,6 +2243,26 @@ const HTML_UI = `<!doctype html>
     .badge.done { background: #dcfce7; color: #166534; }
     .badge.dirty { background: #fef3c7; color: #92400e; }
     .badge.quota-warning { background: #fee2e2; color: #991b1b; font-weight: 800; }
+    .tts-usage-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .tts-usage-head .section-title { margin-bottom: 0; font-size: 1rem; }
+    .tts-usage-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .tts-usage-stat { flex: 1 1 150px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+    .tts-usage-stat .label { font-size: 0.74rem; color: #64748b; font-weight: 700; }
+    .tts-usage-stat .value { font-size: 1.08rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .tts-usage-stat.warn { background: #fef2f2; border-color: #fecaca; }
+    .tts-usage-stat.warn .value { color: #991b1b; }
+    .tts-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+    .tts-usage-group { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+    .tts-usage-group.warn { border-color: #fca5a5; background: #fef2f2; }
+    .tts-usage-group .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .tts-usage-group .name { font-weight: 800; color: #0f172a; }
+    .tts-usage-group .pct { font-weight: 800; font-variant-numeric: tabular-nums; color: #334155; }
+    .tts-usage-group.warn .pct { color: #991b1b; }
+    .tts-usage-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 8px 0; }
+    .tts-usage-bar span { display: block; height: 100%; border-radius: 999px; background: #059669; }
+    .tts-usage-bar span.mid { background: #d97706; }
+    .tts-usage-bar span.warn { background: #dc2626; }
+    .tts-usage-group .detail { font-size: 0.8rem; color: #475569; line-height: 1.55; font-variant-numeric: tabular-nums; }
     td.quota-warning { background: #fef2f2; color: #991b1b; font-weight: 800; }
     .badge.naver { background: #dbeafe; color: #1e40af; }
     .badge.leaflet { background: #d1fae5; color: #065f46; }
@@ -2559,127 +2605,121 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 스팟별 표의 1은 완료, 0은 미완료입니다. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 유형별 세부현황이 팝업으로 표시돼요.</div>
+      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 번역 숫자는 코스 자체까지 포함하고, 스팟별 표의 1은 완료, 0은 미완료입니다. 완성 필터는 번역까지 완료된 코스만 보여줘요. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 유형별·언어별 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
   <!-- 탭: 시나리오 생성 / TTS 생성 (공통 선택 공유, 섹션만 전환) -->
   <div id="ttsStudioView" class="hidden">
+    <div id="ttsUsageCard" class="card hidden">
+      <div class="tts-usage-head">
+        <span class="section-title">TTS 사용량 · 한도 종합</span>
+        <span style="display:flex;gap:8px;align-items:center;">
+          <span id="ttsUsageMonthBadge" class="badge">확인 중...</span>
+          <button id="ttsUsageRefreshBtn" class="secondary" type="button">사용량 새로고침</button>
+        </span>
+      </div>
+      <div id="ttsUsageSummary" class="tts-usage-summary">
+        <div class="tts-usage-stat"><div class="label">불러오는 중</div><div class="value">-</div></div>
+      </div>
+      <details class="voice-detail-wrap">
+        <summary>모델별 사용량 · 한도 상세</summary>
+        <div id="ttsUsageGrid" class="tts-usage-grid"></div>
+        <div id="ttsUsageNote" class="voice-note"></div>
+      </details>
+    </div>
     <div class="card">
       <div class="section-title" id="commonSectionTitle">1) 코스·페르소나 선택</div>
-      <div class="settings-table-wrap">
-        <table class="settings-table" aria-label="코스·페르소나·음성 설정">
-          <colgroup>
-            <col style="width:150px;" /><col /><col style="width:150px;" />
-            <col /><col style="width:170px;" /><col style="width:220px;" />
-          </colgroup>
-          <tbody>
-            <tr>
-              <th scope="row"><label for="courseSelect">코스 선택</label></th>
-              <td colspan="2"><select id="courseSelect"><option value="">코스를 불러오는 중...</option></select></td>
-              <th scope="row"><label for="personaSelect">페르소나</label></th>
-              <td colspan="2">
-                <select id="personaSelect">
-                  <option value="story">story (스토리텔링)</option>
-                  <option value="kids">kids (KIDS)</option>
-                  <option value="architecture">architecture (건축/해설)</option>
-                  <option value="travelogue">travelogue (기행문)</option>
-                </select>
-              </td>
-            </tr>
-            <tr id="voiceField">
-              <th scope="row"><label for="voiceSelect">한국어 보이스</label><div class="meta">무료/유료 · 모델 · 남녀</div></th>
-              <td colspan="5">
-                <table class="voice-filter-table" aria-label="보이스 구분 선택">
-                  <thead>
-                    <tr>
-                      <th scope="col"><label for="voiceBillingFilter">요금 구분</label></th>
-                      <th scope="col"><label for="voiceModelFilter">보이스 모델 구분</label></th>
-                      <th scope="col"><label for="voiceGenderFilter">성별 구분</label></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>
-                        <select id="voiceBillingFilter">
-                          <option value="free" selected>무료 · 월 무료 한도 내</option>
-                          <option value="paid">유료 · 한도 초과 단가</option>
-                        </select>
-                      </td>
-                      <td>
-                        <select id="voiceModelFilter">
-                          <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
-                          <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
-                          <option value="Gemini TTS">Gemini TTS (생성형 고급 · 일일 한도)</option>
-                          <option value="WaveNet">WaveNet (자연형)</option>
-                          <option value="Standard">Standard 스탠다드 (기본형)</option>
-                          <option value="Studio">Studio 프리미어 (프리미엄)</option>
-                          <option value="Premier">Premier 프리미어 (프리미엄)</option>
-                          <option value="Polyglot">Polyglot (다국어)</option>
-                          <option value="기타">기타</option>
-                        </select>
-                      </td>
-                      <td>
-                        <select id="voiceGenderFilter">
-                          <option value="all" selected>여성 + 남성</option>
-                          <option value="여성">여성만</option>
-                          <option value="남성">남성만</option>
-                        </select>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <div class="voice-row">
-                  <select id="voiceSelect"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
-                  <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
-                </div>
-                <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
-                <div class="voice-note">Google Cloud 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. Gemini TTS는 앱에서 DB 음성이 없을 때 생성해 재생하는 고급 생성형 모델로, 무료 티어는 하루 요청 수 한도가 작아 대량 일괄 생성에는 한도에 걸릴 수 있습니다.</div>
-              </td>
-            </tr>
-            <tr id="rateField">
-              <th scope="row"><label for="rateInput">말하기 속도</label><div class="meta">0.7 ~ 1.3</div></th>
-              <td><input id="rateInput" type="number" step="0.05" min="0.7" max="1.3" value="1.0" /></td>
-              <th scope="row">미리듣기 재생</th>
-              <td colspan="3"><div id="voicePlayerBox"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div></td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="compact-settings">
+        <div class="setting-line">
+          <span class="setting-label">코스</span>
+          <select id="courseSelect" class="grow"><option value="">코스를 불러오는 중...</option></select>
+          <span class="setting-label">페르소나</span>
+          <div class="toggle-group" data-toggle-for="personaSelect" role="group" aria-label="페르소나">
+            <button type="button" data-value="story" class="active">이야기</button>
+            <button type="button" data-value="kids">KIDS</button>
+            <button type="button" data-value="architecture">심층</button>
+            <button type="button" data-value="travelogue">답사기</button>
+          </div>
+          <select id="personaSelect" class="hidden" aria-hidden="true" tabindex="-1">
+            <option value="story">story (스토리텔링)</option>
+            <option value="kids">kids (KIDS)</option>
+            <option value="architecture">architecture (건축/해설)</option>
+            <option value="travelogue">travelogue (기행문)</option>
+          </select>
+        </div>
+        <div id="voiceField">
+          <div class="setting-line">
+            <span class="setting-label">요금</span>
+            <div class="toggle-group" data-toggle-for="voiceBillingFilter" role="group" aria-label="요금 구분">
+              <button type="button" data-value="free" class="active">무료</button>
+              <button type="button" data-value="paid">유료</button>
+            </div>
+            <select id="voiceBillingFilter" class="hidden" aria-hidden="true" tabindex="-1">
+              <option value="free" selected>무료 · 월 무료 한도 내</option>
+              <option value="paid">유료 · 한도 초과 단가</option>
+            </select>
+            <span class="setting-label">모델</span>
+            <select id="voiceModelFilter" class="model-select" aria-label="보이스 모델 구분">
+              <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
+              <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
+              <option value="Gemini TTS">Gemini TTS (생성형 고급 · 일일 한도)</option>
+              <option value="WaveNet">WaveNet (자연형)</option>
+              <option value="Standard">Standard 스탠다드 (기본형)</option>
+              <option value="Studio">Studio 프리미어 (프리미엄)</option>
+              <option value="Premier">Premier 프리미어 (프리미엄)</option>
+              <option value="Polyglot">Polyglot (다국어)</option>
+              <option value="기타">기타</option>
+            </select>
+            <span class="setting-label">성별</span>
+            <div class="toggle-group" data-toggle-for="voiceGenderFilter" role="group" aria-label="성별 구분">
+              <button type="button" data-value="all" class="active">전체</button>
+              <button type="button" data-value="여성">여성</button>
+              <button type="button" data-value="남성">남성</button>
+            </div>
+            <select id="voiceGenderFilter" class="hidden" aria-hidden="true" tabindex="-1">
+              <option value="all" selected>여성 + 남성</option>
+              <option value="여성">여성만</option>
+              <option value="남성">남성만</option>
+            </select>
+            <span class="setting-label">속도</span>
+            <input id="rateInput" class="rate-input" type="number" step="0.05" min="0.7" max="1.3" value="1.0" aria-label="말하기 속도" />
+          </div>
+          <div class="setting-line" style="margin-top:8px;">
+            <span class="setting-label">보이스</span>
+            <select id="voiceSelect" class="grow"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
+            <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
+            <div id="voicePlayerBox" class="player-inline"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div>
+          </div>
+          <details class="voice-detail-wrap">
+            <summary>보이스 상세 · 한도/단가</summary>
+            <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
+          </details>
+        </div>
+        <div id="rateField" class="hidden"></div>
       </div>
 
       <div id="scenarioSection">
-      <div class="section-title" style="margin-top:16px;">2) AI 시나리오 생성 옵션</div>
-      <div class="grid">
-        <div>
-          <label for="scenarioModelSelect">Gemini 모델 (무료 티어)</label>
-          <select id="scenarioModelSelect">
-            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (무료 · 고쿼터)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (무료)</option>
-            <option value="gemini-3.6-flash">gemini-3.6-flash (무료 · 고품질)</option>
-          </select>
-        </div>
-        <div>
-          <label for="scenarioLengthSelect">해설 길이</label>
-          <select id="scenarioLengthSelect">
-            <option value="short">짧게 (200~300자 · 핵심 요약)</option>
-            <option value="medium" selected>보통 (400~600자 · 표준 도슨트)</option>
-            <option value="long">길게 (700~1,000자 · 상세 해설)</option>
-          </select>
-        </div>
-        <div>
-          <label for="scenarioToneSelect">말투 / 톤</label>
-          <select id="scenarioToneSelect">
-            <option value="calm" selected>차분하고 깊이 있는 도슨트 톤</option>
-            <option value="warm">따뜻하고 감성적인 이야기꾼 톤</option>
-            <option value="friendly">친근하고 대화하듯 편안한 톤</option>
-            <option value="documentary">담백하고 객관적인 다큐멘터리 톤</option>
-            <option value="poetic">여운과 풍경을 살린 서정적 톤</option>
-          </select>
-        </div>
-        <div>
-          <label for="scenarioExtraPromptInput">추가 지시사항 (선택)</label>
-          <input id="scenarioExtraPromptInput" type="text" placeholder="예: 현장에서 보이는 풍경과 역사적 배경을 함께 풀어주세요." />
-        </div>
+      <div class="setting-line" style="margin-top:14px;">
+        <span class="setting-label">시나리오</span>
+        <select id="scenarioModelSelect" class="model-select" aria-label="Gemini 모델">
+          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (무료 · 고쿼터)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (무료)</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash (무료 · 고품질)</option>
+        </select>
+        <select id="scenarioLengthSelect" class="model-select" aria-label="해설 길이">
+          <option value="short">짧게 (200~300자)</option>
+          <option value="medium" selected>보통 (400~600자)</option>
+          <option value="long">길게 (700~1,000자)</option>
+        </select>
+        <select id="scenarioToneSelect" class="model-select" aria-label="말투 / 톤">
+          <option value="calm" selected>차분한 도슨트 톤</option>
+          <option value="warm">따뜻한 이야기꾼 톤</option>
+          <option value="friendly">친근한 대화 톤</option>
+          <option value="documentary">담백한 다큐 톤</option>
+          <option value="poetic">서정적 톤</option>
+        </select>
+        <input id="scenarioExtraPromptInput" class="grow" style="flex:1 1 220px;width:auto;" type="text" placeholder="추가 지시사항 (선택)" aria-label="추가 지시사항" />
       </div>
 
       <div class="toolbar">
@@ -3096,6 +3136,33 @@ const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
 const rateInput = document.getElementById('rateInput');
+
+// 토글 그룹(페르소나·요금·성별) ↔ 숨은 select 동기화
+function syncToggleGroups() {
+  document.querySelectorAll('[data-toggle-for]').forEach((group) => {
+    const target = document.getElementById(group.getAttribute('data-toggle-for'));
+    if (!target) return;
+    group.querySelectorAll('button[data-value]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-value') === target.value);
+    });
+  });
+}
+document.querySelectorAll('[data-toggle-for]').forEach((group) => {
+  const target = document.getElementById(group.getAttribute('data-toggle-for'));
+  if (!target) return;
+  group.querySelectorAll('button[data-value]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const value = btn.getAttribute('data-value');
+      if (target.value === value) return;
+      target.value = value;
+      syncToggleGroups();
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+});
+syncToggleGroups();
+// 코드에서 select 값을 직접 바꾸는 경우(일괄생성·필터 자동 해제 등)에도 토글 표시를 맞춘다.
+setInterval(syncToggleGroups, 500);
 const scenarioModelSelect = document.getElementById('scenarioModelSelect');
 const scenarioLengthSelect = document.getElementById('scenarioLengthSelect');
 const scenarioToneSelect = document.getElementById('scenarioToneSelect');
@@ -3920,6 +3987,8 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (isScenario || isTts) {
     document.getElementById('scenarioSection').classList.toggle('hidden', !isScenario);
     document.getElementById('ttsToolbar').classList.toggle('hidden', !isTts);
+    document.getElementById('ttsUsageCard').classList.toggle('hidden', !isTts);
+    if (isTts) refreshTtsUsage();
     document.getElementById('voiceField').classList.toggle('hidden', !isTts);
     document.getElementById('rateField').classList.toggle('hidden', !isTts);
     voicePlayerBox.classList.toggle('hidden', !isTts);
@@ -3965,6 +4034,33 @@ const STATUS_PERSONAS = [
   { key: 'architecture', label: '심층' },
   { key: 'travelogue', label: '답사기' },
 ];
+const STATUS_LANGS = [
+  { key: 'en', label: '영어' },
+  { key: 'ja', label: '일본어' },
+  { key: 'zh', label: '중국어' },
+  { key: 'fr', label: '프랑스어' },
+];
+
+function hasTranslatedText(value) {
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.some(hasTranslatedText);
+  if (value && typeof value === 'object') return Object.values(value).some(hasTranslatedText);
+  return false;
+}
+
+function computeTranslationStatus(translations) {
+  return STATUS_LANGS.map((lang) => {
+    const entry = translations?.[lang.key] || {};
+    return {
+      key: lang.key,
+      label: lang.label,
+      done: hasTranslatedText(entry),
+      name: String(entry.name || entry.title || '').trim(),
+      address: String(entry.address || '').trim(),
+      summary: String(entry.summary || entry.subtitle || '').trim(),
+    };
+  });
+}
 
 function stEl(tag, className, text) {
   const node = document.createElement(tag);
@@ -4066,6 +4162,7 @@ function computePointStatus(point, isIntro, idx) {
     walkAudioDone: Boolean(audio.walk),
     walkVoiceName: audio.walk_voice || '',
     walkTtsModel: ttsModelLabel(audio.walk_voice, audio.walk),
+    translations: computeTranslationStatus(point.translations),
     hasPhoto: Boolean(imageUrl) && !imageUrl.startsWith('data:image/svg'),
     hasCoords: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0,
     coordsLabel: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0
@@ -4092,6 +4189,16 @@ function computeCourseStatus(bundle) {
     audioDone: points.filter((x) => x.personas.find((y) => y.key === persona.key)?.audioDone).length,
     total: points.length,
   }));
+  const courseTranslations = computeTranslationStatus(bundle.course?.translations);
+  const byLang = STATUS_LANGS.map((lang, langIdx) => ({
+    key: lang.key,
+    label: lang.label,
+    done: points.filter((x) => x.translations[langIdx]?.done).length
+      + (courseTranslations[langIdx]?.done ? 1 : 0),
+    total: points.length + 1,
+  }));
+  const translationDone = byLang.reduce((sum, x) => sum + x.done, 0);
+  const translationTotal = byLang.reduce((sum, x) => sum + x.total, 0);
   return {
     bundle,
     course: bundle.course || {},
@@ -4105,7 +4212,12 @@ function computeCourseStatus(bundle) {
     walkScriptDone,
     walkDone,
     byPersona,
-    complete: scriptDone === personaTotal && audioDone === audioTotal,
+    courseTranslations,
+    byLang,
+    translationDone,
+    translationTotal,
+    complete: scriptDone === personaTotal && audioDone === audioTotal
+      && translationDone === translationTotal,
   };
 }
 
@@ -4119,6 +4231,28 @@ function updateStatusNote() {
 
 function renderStatusSpotTable(status) {
   const wrap = stEl('div', 'status-table-wrap');
+  const langToolbar = stEl('div', 'status-lang-toolbar');
+  const translateBtn = stEl('button', 'emerald', '🌐 이 코스 번역 생성·DB 저장');
+  translateBtn.type = 'button';
+  translateBtn.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    if (!confirm('이 코스(' + (status.course.title || status.course.id) + ')의 코스명·스팟명 등 표시 문구를 영어·일본어·중국어·프랑스어로 번역해 DB에 저장할까요? 1분 가까이 걸릴 수 있습니다.')) return;
+    translateBtn.disabled = true;
+    const originalLabel = translateBtn.textContent;
+    translateBtn.textContent = '번역 생성 중...';
+    try {
+      await postJson('api/courses/translate', { courseId: status.course.id });
+      await loadCourses(courseSelect.value);
+      renderStatusDashboard();
+      alert('번역 저장 완료 · ' + (status.course.title || status.course.id));
+    } catch (e) {
+      alert('번역 실패: ' + e.message);
+      translateBtn.disabled = false;
+      translateBtn.textContent = originalLabel;
+    }
+  });
+  langToolbar.appendChild(translateBtn);
+  wrap.appendChild(langToolbar);
   const table = stEl('table', 'status-table status-spot-table');
   const thead = stEl('thead');
   const groupRow = stEl('tr');
@@ -4126,8 +4260,9 @@ function renderStatusSpotTable(status) {
     ['구분', 1], ['스팟', 1], ['사진', 1], ['좌표', 1],
     ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
+    ['번역', STATUS_LANGS.length],
   ]) {
-    const th = stEl('th', (span > 1 ? 'status-group' : 'status-number-head') + (label === 'TTS' ? ' status-divider' : ''), label);
+    const th = stEl('th', (span > 1 ? 'status-group' : 'status-number-head') + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
@@ -4139,9 +4274,11 @@ function renderStatusSpotTable(status) {
     '이동',
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
+    ...STATUS_LANGS.map((x) => x.label),
   ].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
-      'status-number-head' + (labelIdx === STATUS_PERSONAS.length + 1 ? ' status-divider' : ''), label));
+      'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
+        || labelIdx === (STATUS_PERSONAS.length + 1) * 2) ? ' status-divider' : ''), label));
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
@@ -4180,6 +4317,9 @@ function renderStatusSpotTable(status) {
     row.appendChild(pointStatus.walkNeeded
       ? statusNumberCell(pointStatus.walkAudioDoneCount, STATUS_PERSONAS.length)
       : stEl('td', 'status-number', '0'));
+    pointStatus.translations.forEach((lang, langIdx) => {
+      row.appendChild(statusBinaryCell(lang.done, langIdx === 0 ? 'status-divider' : ''));
+    });
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
@@ -4233,7 +4373,8 @@ function renderStatusDetail(statuses) {
   panel.appendChild(popupHead);
   panel.appendChild(stEl('div', 'status-sub',
     (status.course.title || status.course.id) + ' · 사진 ' + (pointStatus.hasPhoto ? '있음' : '없음')
-    + ' · 좌표 ' + (pointStatus.coordsLabel || '없음')));
+    + ' · 좌표 ' + (pointStatus.coordsLabel || '없음')
+    + ' · 코스 번역 ' + status.courseTranslations.map((x) => x.label + (x.done ? ' ✓' : ' ✕')).join(' ')));
   const grid = stEl('div', 'status-persona-grid');
   for (const persona of pointStatus.personas) {
     const card = stEl('div', 'status-persona-card');
@@ -4287,6 +4428,26 @@ function renderStatusDetail(statuses) {
     }
   }
   panel.appendChild(grid);
+  const langGrid = stEl('div', 'status-persona-grid');
+  for (const lang of pointStatus.translations) {
+    const card = stEl('div', 'status-persona-card');
+    const head = stEl('div', 'st-badges');
+    head.appendChild(stBadge(lang.label + ' 번역', ''));
+    head.appendChild(stBadge(lang.done ? '완료 ✓' : '번역 없음', lang.done ? 'done' : 'miss'));
+    card.appendChild(head);
+    if (lang.done) {
+      if (lang.name) card.appendChild(stEl('div', '', lang.name));
+      if (lang.address) card.appendChild(stEl('div', 'status-sub', lang.address));
+      card.appendChild(stEl('div', 'excerpt',
+        lang.summary
+          ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
+          : '표시 문구 번역이 DB에 저장돼 있어요.'));
+    } else {
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 현황판의 번역 생성 버튼으로 만들 수 있어요.'));
+    }
+    langGrid.appendChild(card);
+  }
+  panel.appendChild(langGrid);
   const toolbar = stEl('div', 'toolbar');
   const manageBtn = stEl('button', 'secondary', '코스 관리에서 열기');
   manageBtn.type = 'button';
@@ -4320,7 +4481,9 @@ function renderStatusDashboard() {
     const haystack = [
       status.course.title, status.course.id, status.course.region,
       status.course.theme, status.course.subtitle,
+      ...status.courseTranslations.map((x) => x.name),
       ...status.points.map((x) => x.name),
+      ...status.points.flatMap((x) => x.translations.map((y) => y.name)),
     ].join(' ').toLowerCase();
     return haystack.includes(query);
   });
@@ -4343,8 +4506,9 @@ function renderStatusDashboard() {
     ['코스', 1], ['스팟 수', 1],
     ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
+    ['번역', STATUS_LANGS.length],
   ]) {
-    const th = stEl('th', (span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : '')) + (label === 'TTS' ? ' status-divider' : ''), label);
+    const th = stEl('th', (span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : '')) + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
@@ -4356,9 +4520,11 @@ function renderStatusDashboard() {
     '이동',
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
+    ...STATUS_LANGS.map((x) => x.label),
   ].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
-      'status-number-head' + (labelIdx === STATUS_PERSONAS.length + 1 ? ' status-divider' : ''), label));
+      'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
+        || labelIdx === (STATUS_PERSONAS.length + 1) * 2) ? ' status-divider' : ''), label));
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
@@ -4382,6 +4548,9 @@ function renderStatusDashboard() {
         personaIdx === 0 ? 'status-divider' : ''));
     });
     row.appendChild(statusNumberCell(status.walkDone, status.walkNeeded));
+    status.byLang.forEach((lang, langIdx) => {
+      row.appendChild(statusNumberCell(lang.done, lang.total, langIdx === 0 ? 'status-divider' : ''));
+    });
     row.addEventListener('click', () => {
       if (expandedStatusCourses.has(status.course.id)) {
         expandedStatusCourses.delete(status.course.id);
@@ -4397,7 +4566,7 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2;
+      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2 + STATUS_LANGS.length;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
@@ -4448,7 +4617,7 @@ if (statusTranslateBtn) {
       }
       await loadCourses(courseSelect.value);
       renderStatusDashboard();
-      alert('번역 저장 완료 ' + done + '/' + coursesData.length + '개 코스' + (failures.length ? '\n실패:\n' + failures.join('\n') : ''));
+      alert('번역 저장 완료 ' + done + '/' + coursesData.length + '개 코스' + (failures.length ? '\\n실패:\\n' + failures.join('\\n') : ''));
     } finally {
       statusTranslateBtn.disabled = false;
       updateStatusNote();
@@ -6241,12 +6410,82 @@ uploadBtn.addEventListener('click', async () => {
   }
 });
 
+
+function renderTtsUsageCard(data) {
+  const summary = document.getElementById('ttsUsageSummary');
+  const grid = document.getElementById('ttsUsageGrid');
+  const monthBadge = document.getElementById('ttsUsageMonthBadge');
+  const note = document.getElementById('ttsUsageNote');
+  if (!summary || !grid) return;
+  if (!data || !Array.isArray(data.groups)) {
+    summary.innerHTML = '<div class="tts-usage-stat warn"><div class="label">사용량 조회 실패</div><div class="value">확인 불가</div></div>';
+    grid.innerHTML = '';
+    if (monthBadge) monthBadge.textContent = '확인 실패';
+    if (note) note.textContent = '사용량 새로고침을 눌러 다시 확인해 주세요.';
+    return;
+  }
+  const quotaGroups = data.groups.filter((g) => g.quotaChars > 0);
+  const totalUsed = quotaGroups.reduce((sum, g) => sum + g.usedChars, 0);
+  const totalQuota = quotaGroups.reduce((sum, g) => sum + g.quotaChars, 0);
+  const totalRemaining = quotaGroups.reduce((sum, g) => sum + (g.remainingChars || 0), 0);
+  const totalOver = quotaGroups.reduce((sum, g) => sum + (g.overChars || 0), 0);
+  const warningGroups = quotaGroups.filter((g) => g.percent >= 90);
+  const overageUsd = data.groups.reduce((sum, g) => sum + (g.estimatedOverageUsd || 0), 0);
+  const gemini = data.groups.find((g) => g.key === 'Gemini TTS');
+  if (monthBadge) {
+    monthBadge.textContent = data.month + ' 기준';
+    monthBadge.classList.toggle('quota-warning', warningGroups.length > 0);
+  }
+  const stat = (label, value, warn) =>
+    '<div class="tts-usage-stat' + (warn ? ' warn' : '') + '"><div class="label">' + label
+    + '</div><div class="value">' + value + '</div></div>';
+  summary.innerHTML =
+    stat('이번 달 총 사용량 (월 한도 모델)', totalUsed.toLocaleString() + '자')
+    + stat('월 무료 한도 합계', totalQuota.toLocaleString() + '자')
+    + stat('남은 무료 한도', totalRemaining.toLocaleString() + '자', totalRemaining === 0)
+    + stat('한도 90% 이상 모델', warningGroups.length
+        ? '⚠ ' + warningGroups.map((g) => g.key + ' ' + g.percent + '%').join(' · ')
+        : '없음', warningGroups.length > 0)
+    + stat('한도 초과분 · 예상 추가 비용', totalOver > 0
+        ? totalOver.toLocaleString() + '자 · 약 $' + overageUsd.toFixed(2)
+        : '없음', totalOver > 0)
+    + stat('Gemini TTS 누적 (일일 한도 별도)', gemini ? gemini.usedChars.toLocaleString() + '자' : '0자');
+  grid.innerHTML = data.groups.map((g) => {
+    if (!(g.quotaChars > 0)) {
+      return '<div class="tts-usage-group"><div class="top"><span class="name">' + g.key
+        + '</span><span class="pct">일일 한도</span></div>'
+        + '<div class="detail">이번 달 누적 ' + g.usedChars.toLocaleString() + '자<br>'
+        + '무료 티어는 하루 요청 수 한도 내 무료 (계정별 상이, AI Studio에서 확인)<br>'
+        + g.paidRate + '</div></div>';
+    }
+    const warn = g.percent >= 90;
+    const barClass = warn ? 'warn' : (g.percent >= 70 ? 'mid' : '');
+    const barWidth = Math.min(100, g.percent);
+    return '<div class="tts-usage-group' + (warn ? ' warn' : '') + '">'
+      + '<div class="top"><span class="name">' + (warn ? '⚠ ' : '') + g.key
+      + '</span><span class="pct">' + g.percent + '%</span></div>'
+      + '<div class="tts-usage-bar"><span class="' + barClass + '" style="width:' + barWidth + '%"></span></div>'
+      + '<div class="detail">사용 ' + g.usedChars.toLocaleString() + '자 / 무료 한도 '
+      + g.quotaChars.toLocaleString() + '자<br>남은 한도 ' + (g.remainingChars || 0).toLocaleString() + '자'
+      + (g.overChars > 0
+          ? '<br>초과 ' + g.overChars.toLocaleString() + '자'
+            + (g.estimatedOverageUsd != null ? ' · 예상 약 $' + g.estimatedOverageUsd.toFixed(2) : ' · 단가 확인 필요')
+          : '')
+      + '<br>' + g.paidRate + '</div></div>';
+  }).join('');
+  if (note) {
+    note.textContent = (data.note || '')
+      + ' 한도 90% 이상 모델은 빨갛게 표시됩니다. Gemini TTS 일일 요청 한도는 스튜디오에서 추적할 수 없어 누적 글자 수만 표시합니다.';
+  }
+}
+
 async function refreshTtsUsage() {
   try {
     const res = await fetch('api/tts-usage');
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '사용량 조회 실패');
     window.__ttsUsage = data;
+    renderTtsUsageCard(data);
     const badge = document.getElementById('ttsUsageBadge');
     if (badge) {
       const quotaGroups = data.groups.filter((g) => g.quotaChars > 0);
@@ -6263,6 +6502,7 @@ async function refreshTtsUsage() {
   } catch (e) {
     const badge = document.getElementById('ttsUsageBadge');
     if (badge) badge.textContent = '한도 사용율 확인 실패';
+    renderTtsUsageCard(null);
   }
 }
 
@@ -6339,6 +6579,7 @@ applyCreateStateToInputs();
 logEl.textContent = '화면 스크립트 연결됨. 데이터 불러오는 중...';
 loadInitialVoices();
 loadCourses();
+document.getElementById('ttsUsageRefreshBtn')?.addEventListener('click', refreshTtsUsage);
 refreshTtsUsage();
 `;
 

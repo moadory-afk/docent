@@ -266,7 +266,7 @@ function LiveDocentScreenInner() {
     activeStops.length > 0 && currentStopIdx === activeStops.length - 1;
   const spotBadge =
     currentStopIdx === -1
-      ? t('출발점')
+      ? null
       : isFirstStop && isLastStop
         ? t('시작 · 마지막')
         : isFirstStop
@@ -276,7 +276,7 @@ function LiveDocentScreenInner() {
             : null;
   const prevSpotName = prevStop
     ? isFirstStop
-      ? t('출발점')
+      ? t('인트로')
       : prevStop.name
     : t('없음');
   const nextSpotName = nextStop ? nextStop.name : t('없음');
@@ -694,9 +694,11 @@ function LiveDocentScreenInner() {
             <CourseModePanel
               currentStopId={focusHeritage.id}
               topInset={132 + headerHeight}
-              onMoveToStop={(stopIdx) => {
-                setSimStopIndex(stopIdx);
-                setMode('map');
+              onSelectStop={(stopIdx) => {
+                // 스팟명을 누르면 그 스팟으로 포커스를 옮기고
+                // 지도/포켓 모드와 같은 하단 슬라이드 창을 올린다.
+                goToStop(stopIdx);
+                animateSheet(true);
               }}
             />
           </View>
@@ -755,14 +757,13 @@ function LiveDocentScreenInner() {
                       {locationMode !== 'sim'
                         ? ` · ${t(getBearingDirection(currentCoords, page.coords))}`
                         : ''}
-                      {pageStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
                     </Text>
                     <View style={styles.spotTitleRow}>
                       <Text
                         style={[styles.pocketSpotTitle, styles.spotTitleText]}
                         numberOfLines={2}
                       >
-                        {page.name}
+                        {pageStopIdx < 0 ? t('인트로') : page.name}
                       </Text>
                       {stamps[page.id] ? (
                         <View
@@ -801,11 +802,10 @@ function LiveDocentScreenInner() {
               {locationMode !== 'sim'
                 ? ` · ${t(getBearingDirection(currentCoords, focusHeritage.coords))}`
                 : ''}
-              {currentStopIdx < 0 ? ` · ${t('답사 출발점')}` : ''}
             </Text>
             <View style={styles.spotTitleRow}>
               <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={2}>
-                {focusHeritage.name}
+                {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
               </Text>
               <PlayButton
                 size={36}
@@ -1145,8 +1145,7 @@ function LiveDocentScreenInner() {
 
       </View>
 
-      {/* Swipe-up Bottom Sheet for Current Spot Info (코스 모드에서는 목록이 주인공) */}
-      {!courseMode ? (
+      {/* Swipe-up Bottom Sheet for Current Spot Info (지도/포켓/코스 공통) */}
       <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
         {/* 통합 바: 이전 | 제목 | 다음. 손잡이·제목 영역만
             스와이프/탭으로 펼치고, 버튼 영역은 제스처에서 제외한다.
@@ -1202,7 +1201,7 @@ function LiveDocentScreenInner() {
               accessibilityState={{ expanded }}
             >
               <Text style={styles.sheetCourseTitle} numberOfLines={1}>
-                {focusHeritage.name}
+                {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
               </Text>
               <View style={styles.sheetMetaRow}>
                 {spotBadge ? (
@@ -1315,7 +1314,6 @@ function LiveDocentScreenInner() {
           </View>
         </ScrollView>
       </Animated.View>
-      ) : null}
 
       {/* 스탬프 획득 알림: GPS로 자동 찍힌 순간 상단에 잠시 뜬다 */}
       {lastStampEvent ? (

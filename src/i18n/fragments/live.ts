@@ -3,6 +3,12 @@ import type { TranslationDict } from '../types';
 // 투어 플레이(live.tsx · CourseModePanel.tsx) 화면 문구.
 // 방위 문구와 PERSONA_META 라벨은 common 사전 담당이라 여기 넣지 않는다.
 const dict: TranslationDict = {
+  '인트로': {
+    en: 'Intro',
+    ja: 'イントロ',
+    zh: '序章',
+    fr: 'Intro',
+  },
   '출발점': {
     en: 'Starting point',
     ja: '出発点',
@@ -464,6 +470,18 @@ const dict: TranslationDict = {
     ja: '{order}番 {name}、解説を見る',
     zh: '{order}号 {name}，查看讲解',
     fr: 'N° {order} {name}, voir le commentaire',
+  },
+  '{order}번 {name}, 스탬프 완료, 현장 정보 열기': {
+    en: 'No. {order} {name}, stamp collected, open on-site info',
+    ja: '{order}番 {name}、スタンプ完了、現地情報を開く',
+    zh: '{order}号 {name}，印章已集，打开现场信息',
+    fr: 'N° {order} {name}, tampon obtenu, ouvrir les infos sur place',
+  },
+  '{order}번 {name}, 현장 정보 열기': {
+    en: 'No. {order} {name}, open on-site info',
+    ja: '{order}番 {name}、現地情報を開く',
+    zh: '{order}号 {name}，打开现场信息',
+    fr: 'N° {order} {name}, ouvrir les infos sur place',
   },
   '지금 여기': {
     en: 'You are here',
