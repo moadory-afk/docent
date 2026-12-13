@@ -1461,35 +1461,46 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
     return { buffer: wavBuffer, ext: 'wav', contentType: 'audio/wav' };
   }
 
-  let response;
+  const ttsClient = getTtsClient(); // 인증키 오류를 차단 오류보다 먼저 알린다
+  // 과금 차단: 월 무료량의 95%에 닿으면(이번 합성으로 닿게 돼도) 합성 전에 막는다.
+  // 예약은 사용량 기록까지 끝난 뒤 해제해 동시 생성이 차단선을 넘지 못하게 한다.
+  // 인증키가 없으면 합성 자체가 실패해 과금될 수 없으므로, 기존 인증키 오류 안내를 그대로 둔다.
+  const releaseQuotaReservation = googleCredentialsRaw()
+    ? await reserveTtsQuota(name, text.trim().length)
+    : () => {};
   try {
-    [response] = await getTtsClient().synthesizeSpeech({
-      input: { text: text.trim() },
-      voice: { languageCode: (name.match(/^[a-z]{2,3}-[A-Z]{2}/) || ['ko-KR'])[0], name },
-      audioConfig: {
-        audioEncoding: 'MP3',
-        speakingRate: Number(speakingRate) || 1.0,
-        pitch: Number(pitch) || 0.0,
-      },
-    });
-  } catch (err) {
-    if (err?.code === 'GOOGLE_TTS_CREDENTIALS_INVALID' || err?.code === 'GOOGLE_TTS_CREDENTIALS_MISSING') {
-      throw err; // 구체적인 원인을 "인증키 없음"으로 뭉개지 않는다
+    let response;
+    try {
+      [response] = await ttsClient.synthesizeSpeech({
+        input: { text: text.trim() },
+        voice: { languageCode: (name.match(/^[a-z]{2,3}-[A-Z]{2}/) || ['ko-KR'])[0], name },
+        audioConfig: {
+          audioEncoding: 'MP3',
+          speakingRate: Number(speakingRate) || 1.0,
+          pitch: Number(pitch) || 0.0,
+        },
+      });
+    } catch (err) {
+      if (err?.code === 'GOOGLE_TTS_CREDENTIALS_INVALID' || err?.code === 'GOOGLE_TTS_CREDENTIALS_MISSING') {
+        throw err; // 구체적인 원인을 "인증키 없음"으로 뭉개지 않는다
+      }
+      if (/Could not load the default credentials|GOOGLE_APPLICATION_CREDENTIALS/i.test(String(err?.message || err))) {
+        const wrapped = new Error('Google TTS 인증키가 없습니다. Vercel 환경변수 GOOGLE_CREDENTIALS_JSON에 서비스 계정 키 파일 내용 전체를 넣어 주세요.');
+        wrapped.code = 'GOOGLE_TTS_CREDENTIALS_MISSING';
+        wrapped.statusCode = 503;
+        throw wrapped;
+      }
+      throw err;
     }
-    if (/Could not load the default credentials|GOOGLE_APPLICATION_CREDENTIALS/i.test(String(err?.message || err))) {
-      const wrapped = new Error('Google TTS 인증키가 없습니다. Vercel 환경변수 GOOGLE_CREDENTIALS_JSON에 서비스 계정 키 파일 내용 전체를 넣어 주세요.');
-      wrapped.code = 'GOOGLE_TTS_CREDENTIALS_MISSING';
-      wrapped.statusCode = 503;
-      throw wrapped;
-    }
-    throw err;
-  }
 
-  if (!response?.audioContent) {
-    throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
+    if (!response?.audioContent) {
+      throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
+    }
+    await recordTtsUsage(name, text.trim().length);
+    return { buffer: Buffer.from(response.audioContent), ext: 'mp3', contentType: 'audio/mpeg' };
+  } finally {
+    releaseQuotaReservation();
   }
-  await recordTtsUsage(name, text.trim().length);
-  return { buffer: Buffer.from(response.audioContent), ext: 'mp3', contentType: 'audio/mpeg' };
 }
 
 // TTS 월 무료 한도 사용량 추적. GCP가 실시간 사용량을 API로 주지 않아,
@@ -1504,6 +1515,83 @@ const TTS_QUOTA_GROUPS = [
   { key: 'Gemini TTS', families: ['Gemini TTS'], quota: 0, paidRatePerMillion: null, paidRate: '유료 티어 입력 $0.50 · 음성 출력 $10 / 100만 토큰 (약 $0.015/분)' },
 ];
 const TTS_USAGE_PATH = 'studio/tts-usage.json';
+// 과금 차단선: 월 무료량의 95%. Google Cloud TTS는 무료량을 넘긴 분량부터
+// 자동 과금되므로, 95%에 닿기 전에 생성을 막아 과금을 원천 차단한다.
+// (Gemini TTS는 무료 티어 한도 초과 시 오류로 막히는 구조라 대상이 아니다.)
+const TTS_QUOTA_BLOCK_RATIO = 0.95;
+// 같은 서버 인스턴스에서 동시에 합성 중인 글자 수(그룹별). 동시 일괄 생성이
+// 각자 검사만 통과하고 합쳐서 차단선을 넘는 것을 막는다.
+const ttsQuotaPendingByGroup = new Map();
+
+function ttsQuotaBlockLimit(group) {
+  return Math.floor(group.quota * TTS_QUOTA_BLOCK_RATIO);
+}
+
+// 차단 검사용 사용량 읽기. 일반 조회와 달리 실패를 0으로 뭉개지 않는다:
+// 사용량을 확인할 수 없으면 과금 방지를 위해 생성을 막는다(fail-closed).
+async function readTtsUsageStrict() {
+  let data;
+  let error;
+  try {
+    ({ data, error } = await getSupabase().storage.from(STORAGE_BUCKET).download(TTS_USAGE_PATH));
+  } catch (err) {
+    error = err;
+  }
+  if (error || !data) {
+    const message = String(error?.message || error || '');
+    if (/not found|no such|does not exist/i.test(message)) return { months: {} }; // 첫 사용: 아직 기록 없음
+    const err = new Error('TTS 사용량을 확인할 수 없어 과금 방지를 위해 생성을 차단했습니다. '
+      + '잠시 후 다시 시도해 주세요.' + (message ? ' (' + message.slice(0, 120) + ')' : ''));
+    err.code = 'TTS_USAGE_UNVERIFIABLE';
+    err.statusCode = 503;
+    throw err;
+  }
+  try {
+    return JSON.parse(await data.text());
+  } catch {
+    const err = new Error('TTS 사용량 기록을 읽을 수 없어 과금 방지를 위해 생성을 차단했습니다.');
+    err.code = 'TTS_USAGE_UNVERIFIABLE';
+    err.statusCode = 503;
+    throw err;
+  }
+}
+
+async function assertTtsQuotaAllows(voiceName, chars) {
+  const group = ttsQuotaGroupOf(voiceName);
+  if (!(group.quota > 0)) return group; // Gemini 등 월 한도 추적 대상 아님
+  const usage = await readTtsUsageStrict();
+  const used = usage.months?.[currentUsageMonth()]?.[group.key] || 0;
+  const pending = ttsQuotaPendingByGroup.get(group.key) || 0;
+  const blockLimit = ttsQuotaBlockLimit(group);
+  if (used + pending + chars > blockLimit) {
+    const percent = Math.floor((used / group.quota) * 1000) / 10; // 차단선 직전이 95%로 반올림돼 보이지 않게
+    const allowed = Math.max(0, blockLimit - used - pending);
+    const err = new Error('⛔ 과금 차단: ' + group.key + ' 이번 달 무료 한도 소진율이 ' + percent
+      + '%(' + used.toLocaleString() + ' / ' + group.quota.toLocaleString() + '자)라, '
+      + '무료량 95% 차단선(' + blockLimit.toLocaleString() + '자)을 넘지 않도록 생성을 막았습니다. '
+      + '이번 요청 ' + chars.toLocaleString() + '자, 차단선까지 남은 허용량 ' + allowed.toLocaleString() + '자. '
+      + '다음 달에 다시 생성하거나 다른 모델을 선택해 주세요.');
+    err.code = 'TTS_QUOTA_BLOCKED';
+    err.statusCode = 429;
+    throw err;
+  }
+  return group;
+}
+
+// 검사 통과 시 합성 중 글자 수를 예약하고, 해제 함수를 돌려준다.
+async function reserveTtsQuota(voiceName, chars) {
+  const group = await assertTtsQuotaAllows(voiceName, chars);
+  if (!(group.quota > 0)) return () => {};
+  ttsQuotaPendingByGroup.set(group.key, (ttsQuotaPendingByGroup.get(group.key) || 0) + chars);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (ttsQuotaPendingByGroup.get(group.key) || 0) - chars;
+    if (left > 0) ttsQuotaPendingByGroup.set(group.key, left);
+    else ttsQuotaPendingByGroup.delete(group.key);
+  };
+}
 
 function ttsQuotaGroupOf(voiceName) {
   const family = voiceFamilyOf(voiceName);
@@ -1561,13 +1649,18 @@ async function getTtsUsageSummary() {
         remainingChars: g.quota > 0 ? Math.max(0, g.quota - used) : null,
         overChars,
         percent: g.quota > 0 ? Math.round((used / g.quota) * 1000) / 10 : 0,
+        blockPercent: Math.round(TTS_QUOTA_BLOCK_RATIO * 100),
+        blockLimitChars: g.quota > 0 ? ttsQuotaBlockLimit(g) : null,
+        remainingToBlockChars: g.quota > 0 ? Math.max(0, ttsQuotaBlockLimit(g) - used) : null,
+        blocked: g.quota > 0 && used >= ttsQuotaBlockLimit(g),
         paidRate: g.paidRate,
         estimatedOverageUsd: overChars > 0 && g.paidRatePerMillion
           ? Math.round((overChars / 1000000) * g.paidRatePerMillion * 100) / 100
           : null,
       };
     }),
-    note: '스튜디오에서 합성한 글자 수 기준 누적입니다. GCP 콘솔 실제 청구 사용량과 다를 수 있습니다.',
+    note: '스튜디오에서 합성한 글자 수 기준 누적입니다. GCP 콘솔 실제 청구 사용량과 다를 수 있습니다. '
+      + '월 무료량의 95%에 닿으면 과금 방지를 위해 해당 모델 생성이 자동 차단됩니다.',
   };
 }
 
@@ -2762,6 +2855,7 @@ const HTML_UI = `<!doctype html>
       <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
       <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
       <button id="tabLogBtn" class="tab-btn" type="button">실행 로그</button>
+      <a class="tab-btn" href="logout" style="text-decoration:none;">로그아웃</a>
     </div>
   </header>
 
@@ -6443,7 +6537,7 @@ function renderVoiceDetail() {
     const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(summaryVoice.family));
     const quotaWarning = Boolean(usageGroup && usageGroup.quotaChars > 0 && usageGroup.percent >= 90);
     const usageText = usageGroup && usageGroup.quotaChars > 0
-      ? (quotaWarning ? '⚠ ' : '') + usageGroup.percent + '% (' + usageGroup.usedChars.toLocaleString()
+      ? (usageGroup.blocked ? '⛔ 생성 차단 중 · ' : quotaWarning ? '⚠ ' : '') + usageGroup.percent + '% (' + usageGroup.usedChars.toLocaleString()
         + ' / ' + usageGroup.quotaChars.toLocaleString() + '자)'
       : usageGroup
         ? usageGroup.usedChars.toLocaleString() + '자 누적 · 일일 한도'
@@ -6508,7 +6602,7 @@ function renderVoiceDetail() {
         bar.appendChild(fill);
         const pct = document.createElement('span');
         pct.className = 'pct';
-        pct.textContent = (quotaWarning ? '⚠ ' : '') + percent + '%';
+        pct.textContent = (usageGroup.blocked ? '⛔ 차단 · ' : quotaWarning ? '⚠ ' : '') + percent + '%';
         barWrap.appendChild(bar);
         barWrap.appendChild(pct);
         value.appendChild(barWrap);
@@ -8752,6 +8846,11 @@ function renderTtsUsageCard(data) {
       const warn = g.percent >= 90;
       const barClass = warn ? 'warn' : (g.percent >= 70 ? 'mid' : '');
       const barWidth = Math.min(100, g.percent);
+      const blockText = g.blocked
+        ? '<br><b>⛔ 무료량 95% 도달 · 생성 차단 중</b>'
+        : (g.percent >= 90 && g.remainingToBlockChars != null
+          ? '<br>95% 차단선까지 ' + g.remainingToBlockChars.toLocaleString() + '자 남음'
+          : '');
       const overText = g.overChars > 0
         ? '<br>초과 ' + g.overChars.toLocaleString() + '자'
           + (g.estimatedOverageUsd != null ? ' · 예상 약 $' + g.estimatedOverageUsd.toFixed(2) : ' · 단가 확인 필요')
@@ -8763,12 +8862,13 @@ function renderTtsUsageCard(data) {
         + '<td><div class="tts-usage-bar-wrap"><div class="tts-usage-bar">'
         + '<span class="' + barClass + '" style="width:' + barWidth + '%"></span></div>'
         + '<span class="pct">' + g.percent + '%</span></div></td>'
-        + '<td class="rate">' + g.paidRate + overText + '</td></tr>';
+        + '<td class="rate">' + g.paidRate + overText + blockText + '</td></tr>';
     }).join('')
     + '</tbody></table>';
   if (note) {
     note.textContent = (data.note || '')
-      + ' 한도 90% 이상 모델은 빨갛게 표시됩니다. Gemini TTS 일일 요청 한도는 스튜디오에서 추적할 수 없어 누적 글자 수만 표시합니다.';
+      + ' 한도 90% 이상 모델은 빨갛게 표시되고, 무료량 95%에 닿은 모델은 과금 방지를 위해 생성이 자동 차단됩니다.'
+      + ' Gemini TTS 일일 요청 한도는 스튜디오에서 추적할 수 없어 누적 글자 수만 표시합니다.';
   }
 }
 
@@ -8783,9 +8883,12 @@ async function refreshTtsUsage() {
     if (badge) {
       const quotaGroups = data.groups.filter((g) => g.quotaChars > 0);
       const warningGroups = quotaGroups.filter((g) => g.percent >= 90);
-      badge.textContent = (warningGroups.length
-          ? '⚠ 한도 90% 이상: ' + warningGroups.map((g) => g.key + ' ' + g.percent + '%').join(' · ') + ' · '
-          : '')
+      const blockedGroups = quotaGroups.filter((g) => g.blocked);
+      badge.textContent = (blockedGroups.length
+          ? '⛔ 생성 차단 중(무료량 95% 도달): ' + blockedGroups.map((g) => g.key + ' ' + g.percent + '%').join(' · ') + ' · '
+          : warningGroups.length
+            ? '⚠ 한도 90% 이상: ' + warningGroups.map((g) => g.key + ' ' + g.percent + '%').join(' · ') + ' · '
+            : '')
         + '한도 사용율 ' + data.month + ' · '
         + quotaGroups.map((g) => (g.percent >= 90 ? '⚠ ' : '') + g.key + ' ' + g.percent + '%').join(' · ');
       badge.classList.toggle('quota-warning', warningGroups.length > 0);
@@ -8884,37 +8987,111 @@ function timingSafeEqualText(a, b) {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-// 인증: STUDIO_PASSWORD 설정 시 Basic Auth(사용자명 admin) 필수.
+// 인증: STUDIO_PASSWORD 설정 시 로그인 필수(아이디 admin 고정).
+// 기본은 폼 로그인(/studio/login) + 서명 쿠키(HttpOnly), 기존 Basic Auth도 허용(하위호환).
 // 미설정 시 서버 함수(웹 배포)에서는 비활성 503, 로컬 직접 실행(127.0.0.1 전용)만 허용.
-function checkStudioAuth(req, res) {
-  if (!studioPassword) {
-    if (isDirectRun) return true;
-    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end('TTS 스튜디오가 비활성화되어 있습니다. Vercel 환경변수 STUDIO_PASSWORD를 설정하세요.');
+const STUDIO_COOKIE = 'studio_session';
+const STUDIO_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function studioSessionToken(expiresAt) {
+  const payload = Buffer.from(JSON.stringify({ u: 'admin', exp: expiresAt })).toString('base64url');
+  const sig = crypto.createHmac('sha256', studioPassword).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function hasValidStudioCookie(req) {
+  const cookieHeader = req.headers?.cookie || '';
+  const pair = cookieHeader.split(';').map((s) => s.trim())
+    .find((s) => s.startsWith(STUDIO_COOKIE + '='));
+  if (!pair) return false;
+  const token = decodeURIComponent(pair.slice(STUDIO_COOKIE.length + 1));
+  const dot = token.lastIndexOf('.');
+  if (dot === -1) return false;
+  const payload = token.slice(0, dot);
+  const expected = crypto.createHmac('sha256', studioPassword).update(payload).digest('base64url');
+  if (!timingSafeEqualText(token.slice(dot + 1), expected)) return false;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return data.u === 'admin' && Number(data.exp) > Date.now();
+  } catch {
     return false;
   }
-  const header = req.headers?.authorization || '';
-  const match = /^Basic\s+(.+)$/i.exec(header);
-  if (match) {
-    const decoded = Buffer.from(match[1], 'base64').toString('utf8');
-    const sep = decoded.indexOf(':');
-    const user = sep === -1 ? decoded : decoded.slice(0, sep);
-    const pass = sep === -1 ? '' : decoded.slice(sep + 1);
-    if (timingSafeEqualText(user, 'admin') && timingSafeEqualText(pass, studioPassword)) {
-      return true;
+}
+
+function hasValidBasicAuth(req) {
+  const match = /^Basic\s+(.+)$/i.exec(req.headers?.authorization || '');
+  if (!match) return false;
+  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+  const sep = decoded.indexOf(':');
+  const user = sep === -1 ? decoded : decoded.slice(0, sep);
+  const pass = sep === -1 ? '' : decoded.slice(sep + 1);
+  return timingSafeEqualText(user, 'admin') && timingSafeEqualText(pass, studioPassword);
+}
+
+function studioCookieHeader(req, value, maxAgeSeconds) {
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim();
+  const secure = proto === 'https' || req.socket?.encrypted ? '; Secure' : '';
+  return `${STUDIO_COOKIE}=${encodeURIComponent(value)}; Path=/studio; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function studioLoginHtml(errorMessage = '') {
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>나길동 스튜디오 로그인</title>
+<style>
+  body { margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
+    background:#FAF6EE; color:#1F2421; font-family:'Pretendard',-apple-system,'Malgun Gothic',sans-serif; }
+  .card { width:min(360px, calc(100vw - 40px)); background:#FFFDF8; border:1px solid #E7DFCE;
+    border-radius:16px; padding:32px 28px; box-sizing:border-box; }
+  h1 { font-size:22px; margin:0 0 4px; color:#2E4739; }
+  p { margin:0 0 24px; font-size:14px; color:#6B7268; }
+  label { display:block; font-size:13px; font-weight:600; margin:16px 0 6px; }
+  input { width:100%; box-sizing:border-box; height:46px; padding:0 14px; font-size:16px;
+    border:1px solid #D8CFB8; border-radius:10px; background:#fff; }
+  input:focus { outline:2px solid #2E4739; outline-offset:1px; }
+  button { width:100%; height:48px; margin-top:24px; border:0; border-radius:999px;
+    background:#9E472A; color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+  .error { margin-top:16px; padding:10px 12px; border-radius:10px; background:#F9E8E4;
+    color:#B3261E; font-size:14px; }
+</style>
+</head>
+<body>
+  <form class="card" method="post" action="/studio/login">
+    <h1>나길동 스튜디오</h1>
+    <p>관리자 로그인</p>
+    <label for="username">아이디</label>
+    <input id="username" name="username" autocomplete="username" required />
+    <label for="password">비밀번호</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required />
+    ${errorMessage ? `<div class="error">${errorMessage}</div>` : ''}
+    <button type="submit">로그인</button>
+  </form>
+</body>
+</html>`;
+}
+
+function readFormBody(req) {
+  if (req.body !== undefined && req.body !== null && req.body !== '') {
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      return Promise.resolve(req.body);
     }
+    return Promise.resolve(Object.fromEntries(new URLSearchParams(String(req.body))));
   }
-  res.writeHead(401, {
-    'Content-Type': 'text/plain; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'WWW-Authenticate': 'Basic realm="Docent Studio", charset="UTF-8"',
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 64 * 1024) req.destroy();
+    });
+    req.on('end', () => resolve(Object.fromEntries(new URLSearchParams(raw))));
+    req.on('error', reject);
   });
-  res.end('인증이 필요합니다.');
-  return false;
 }
 
 export async function handleStudioRequest(req, res) {
-  if (!checkStudioAuth(req, res)) return;
   try {
     const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
     // 웹 배포에서는 vercel.json 리라이트가 /studio/* 를 단일 함수
@@ -8932,6 +9109,60 @@ export async function handleStudioRequest(req, res) {
       return;
     } else if (urlPath.startsWith('/studio/')) urlPath = urlPath.slice('/studio'.length);
     else if (urlPath.startsWith('/api/studio/')) urlPath = urlPath.slice('/api/studio'.length);
+
+    // 비밀번호 미설정: 로컬 직접 실행만 허용, 웹 배포는 비활성.
+    if (!studioPassword) {
+      if (!isDirectRun) {
+        res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('TTS 스튜디오가 비활성화되어 있습니다. Vercel 환경변수 STUDIO_PASSWORD를 설정하세요.');
+        return;
+      }
+    } else if (urlPath === '/login') {
+      if (req.method === 'GET') {
+        if (hasValidStudioCookie(req) || hasValidBasicAuth(req)) {
+          res.writeHead(303, { Location: '/studio/' });
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(studioLoginHtml());
+        return;
+      }
+      if (req.method === 'POST') {
+        const form = await readFormBody(req);
+        const ok = timingSafeEqualText(String(form.username || ''), 'admin')
+          && timingSafeEqualText(String(form.password || ''), studioPassword);
+        if (!ok) {
+          res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(studioLoginHtml('아이디 또는 비밀번호가 올바르지 않습니다.'));
+          return;
+        }
+        const expiresAt = Date.now() + STUDIO_SESSION_MS;
+        res.writeHead(303, {
+          Location: '/studio/',
+          'Set-Cookie': studioCookieHeader(req, studioSessionToken(expiresAt), STUDIO_SESSION_MS / 1000),
+          'Cache-Control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+    } else if (urlPath === '/logout') {
+      res.writeHead(303, {
+        Location: '/studio/login',
+        'Set-Cookie': studioCookieHeader(req, '', 0),
+        'Cache-Control': 'no-store',
+      });
+      res.end();
+      return;
+    } else if (!hasValidStudioCookie(req) && !hasValidBasicAuth(req)) {
+      // 페이지 이동은 로그인 폼으로, API는 401 JSON으로 (브라우저 인증 프롬프트 방지).
+      if (req.method === 'GET' && !urlPath.startsWith('/api/')) {
+        res.writeHead(303, { Location: '/studio/login', 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      return sendJson(res, 401, { error: '인증이 필요합니다. 스튜디오에 로그인해 주세요.' });
+    }
 
     if (req.method === 'GET' && urlPath === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -9174,6 +9405,13 @@ export async function handleStudioRequest(req, res) {
           });
         }
       }
+
+      // 과금 차단 사전 검사: 이번 일괄 생성 전체 글자 수가 95% 차단선을 넘으면
+      // 한 건도 만들지 않고 막는다(부분 생성 후 중단 방지).
+      const eligibleChars = jobs
+        .filter((job) => job.text && !(job.currentAudio[job.kind] && !overwrite))
+        .reduce((sum, job) => sum + job.text.length, 0);
+      if (eligibleChars > 0) await assertTtsQuotaAllows(String(voiceName || ''), eligibleChars);
 
       const logs = [`[1/2] TTS 합성 및 업로드 시작 (언어: ${ttsLanguage}, 보이스: ${voiceName}, 속도: ${speakingRate})`];
       let uploadedCount = 0;
