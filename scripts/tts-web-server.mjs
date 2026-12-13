@@ -2053,10 +2053,13 @@ const SPOT_TRANSLATION_SCHEMA = {
   },
 };
 
-async function translateCourseBundleToDb(courseId, langCodes = null) {
+async function translateCourseBundleToDb(courseId, langCodes = null, options = {}) {
   // DB에 이미 저장된 한국어 코스 정보를 읽어서 번역한다.
   // SQL로 직접 넣은 코스도 이 경로로 번역할 수 있다.
   // 언어를 지정하면 그 언어만, 지정하지 않으면 영·일·중·프 전 언어를 번역한다.
+  // includeBodies=false면 코스 정보(표시 문구)만 번역하고 해설·이동 본문은
+  // 제외한다(기존 본문 번역은 그대로 보존). 전 코스 일괄 번역이 이 옵션을 쓴다.
+  const includeBodies = options?.includeBodies !== false;
   const targetLangs = Array.isArray(langCodes) && langCodes.length
     ? CONTENT_TRANSLATION_LANGS.filter((lang) => langCodes.includes(lang.code))
     : CONTENT_TRANSLATION_LANGS;
@@ -2213,8 +2216,18 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
       });
 
       courseTranslations[lang.code] = parsed.course || {};
+      // 정보 전용 번역(includeBodies=false)에서는 기존 해설·이동 본문 번역을
+      // 지우지 않고 그대로 보존한다.
+      const preservedBodies = (existing) => {
+        if (includeBodies || !existing) return {};
+        const kept = {};
+        if (existing.scriptBodies) kept.scriptBodies = existing.scriptBodies;
+        if (existing.walkingBodies) kept.walkingBodies = existing.walkingBodies;
+        return kept;
+      };
       introTranslations[lang.code] = {
         ...(parsed.intro || {}),
+        ...preservedBodies(intro?.translations?.[lang.code]),
         ...(intro?.translations?.[lang.code]?.scriptGeneration
           ? { scriptGeneration: intro.translations[lang.code].scriptGeneration }
           : {}),
@@ -2222,6 +2235,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
       stops.forEach((_, i) => {
         stopTranslations[i][lang.code] = {
           ...(parsed.stops?.[i] || {}),
+          ...preservedBodies(stops[i]?.translations?.[lang.code]),
           ...(stops[i]?.translations?.[lang.code]?.scriptGeneration
             ? { scriptGeneration: stops[i].translations[lang.code].scriptGeneration }
             : {}),
@@ -2233,7 +2247,10 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
 
       // 본문은 지점들을 묶어 호출 수를 줄인다(원문 크기 기준 청크).
       // 청크가 실패해도 성공한 청크와 표시 문구는 저장하고, 실패만 기록한다.
+      // 정보 전용 번역에서는 본문 청크를 만들지 않는다.
       const chunks = [];
+      const bodyErrors = [];
+      if (includeBodies) {
       let chunk = [];
       let chunkChars = 0;
       bodySources.forEach((bodies, pointIdx) => {
@@ -2249,7 +2266,6 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
       });
       if (chunk.length) chunks.push(chunk);
 
-      const bodyErrors = [];
       for (const items of chunks) {
         try {
           const bodyParsed = await callGeminiJson({
@@ -2292,6 +2308,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
           bodyErrors.push(err.message || String(err));
         }
       }
+      }
 
       await persistTranslations();
       savedLanguages.push(lang.code);
@@ -2317,6 +2334,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null) {
     savedLanguages,
     failedLanguages,
     spotCount: stops.length,
+    includeBodies,
   };
 }
 
@@ -3305,7 +3323,7 @@ const HTML_UI = `<!doctype html>
       </div>
       <div class="status-controls">
         <button id="statusRefreshBtn" class="emerald" type="button">조회</button>
-        <button id="statusTranslateAllBtn" class="secondary" type="button" title="모든 코스의 DB 한국어 코스명·주소·스팟명·소개·해설을 영·일·중·프로 번역해 DB에 저장합니다">전 코스 번역생성</button>
+        <button id="statusTranslateAllBtn" class="secondary" type="button" title="모든 코스의 DB 한국어 코스 정보(코스명·주소·스팟명·소개 등 표시 문구)만 영·일·중·프로 번역해 DB에 저장합니다. 해설 시나리오 본문은 제외됩니다">전 코스 번역생성</button>
         <label class="meta" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input id="statusTranslateSkipExisting" type="checkbox" checked style="width:16px;height:16px;margin:0;cursor:pointer;">
           이미 번역된 언어 건너뛰기
@@ -5530,20 +5548,18 @@ if (statusRefreshBtn) {
   });
 }
 
-// 전 코스 일괄 번역: 코스·언어별로 기존 번역생성 API를 순차 호출한다.
-// 한 번의 요청이 시간 제한에 걸려도 완료된 코스·언어는 이미 DB에 저장돼 있고,
-// [이미 번역된 언어 건너뛰기]를 켠 채 다시 누르면 남은 것만 이어서 번역한다.
+// 전 코스 일괄 번역: 코스 정보(표시 문구)만 번역한다. 해설 시나리오 본문은
+// 제외하며, 본문 번역은 시나리오 화면 [번역생성]으로 별도로 만든다.
+// 코스·언어별로 기존 번역생성 API를 순차 호출하고, 한 번의 요청이 시간 제한에
+// 걸려도 완료된 코스·언어는 이미 DB에 저장돼 있어, [이미 번역된 언어 건너뛰기]를
+// 켠 채 다시 누르면 남은 것만 이어서 번역한다.
 function courseLanguageTranslated(bundle, code) {
+  // 건너뛰기 판정도 코스 정보 기준: 코스 제목과 전 지점 이름 번역이 있으면 완료.
+  // 해설 본문 번역 유무는 보지 않는다.
   const courseEntry = bundle?.course?.translations?.[code] || {};
   if (!String(courseEntry.title || '').trim()) return false;
   const points = [bundle.intro, ...(bundle.stops || [])].filter(Boolean);
-  return points.every((point) => {
-    const entry = point.translations?.[code] || {};
-    if (!String(entry.name || '').trim()) return false;
-    const hasKoreanBody = Object.values(point.scripts || {})
-      .some((script) => String(script?.body || '').trim());
-    return !hasKoreanBody || hasTranslatedText(entry.scriptBodies);
-  });
+  return points.every((point) => String(point.translations?.[code]?.name || '').trim());
 }
 const statusTranslateAllBtn = document.getElementById('statusTranslateAllBtn');
 if (statusTranslateAllBtn) {
@@ -5573,7 +5589,7 @@ if (statusTranslateAllBtn) {
       const overwriteNote = skipExisting
         ? '이미 번역된 언어 ' + skipped + '개는 건너뜁니다.'
         : '이미 번역된 언어도 다시 번역해 덮어씁니다.';
-      if (!window.confirm('전 코스 ' + coursesData.length + '개의 코스 정보를 영·일·중·프로 번역해 DB에 저장할까요?\\n'
+      if (!window.confirm('전 코스 ' + coursesData.length + '개의 코스 정보만 영·일·중·프로 번역해 DB에 저장할까요? (해설 시나리오 본문 제외)\\n'
         + '대상 ' + jobs.length + '개(코스×언어) · ' + overwriteNote + '\\n'
         + '언어별 순차 처리라 오래 걸릴 수 있고, 중간에 멈춰도 완료분은 저장되며 다시 누르면 이어서 진행됩니다.')) {
         appendLog('[전 코스 번역생성] 취소했습니다.');
@@ -5591,6 +5607,7 @@ if (statusTranslateAllBtn) {
           const result = await postJson('api/courses/translate', {
             courseId: job.bundle.course.id,
             languages: [job.code],
+            includeBodies: false,
           });
           const saved = result?.savedLanguages || result?.languages || [];
           const failures = result?.failedLanguages || [];
@@ -9615,12 +9632,16 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'POST' && urlPath === '/api/courses/translate') {
-      const { courseId, languages } = await readJsonBody(req);
+      const { courseId, languages, includeBodies } = await readJsonBody(req);
       if (!courseId) return sendJson(res, 400, { error: '번역할 courseId가 필요합니다.' });
       const langCodes = Array.isArray(languages)
         ? languages.filter((code) => ['en', 'ja', 'zh', 'fr'].includes(code))
         : null;
-      const result = await withTimeout(translateCourseBundleToDb(courseId, langCodes), 58000, '코스 번역 생성');
+      // includeBodies=false면 코스 정보만 번역(전 코스 일괄 번역).
+      // 생략하면 기존처럼 해설 본문까지 번역(코스별 번역생성 버튼).
+      const result = await withTimeout(
+        translateCourseBundleToDb(courseId, langCodes, { includeBodies: includeBodies !== false }),
+        58000, '코스 번역 생성');
       return sendJson(res, 200, { ok: true, ...result });
     }
 
