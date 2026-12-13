@@ -1608,21 +1608,8 @@ const HTML_UI = `<!doctype html>
   <!-- 탭 1: 코스 생성 -->
   <div id="courseCreateView">
     <div class="card">
-      <div class="wizard-head">
-        <div>
-          <div class="section-title" style="margin-bottom:4px;">코스 만들기</div>
-          <div id="createWizardStatus" class="wizard-status">1 / 5 · 코스 기획</div>
-        </div>
-        <div class="wizard-progress"><span id="createWizardProgress"></span></div>
-      </div>
-      <div class="wizard-steps">
-        <button type="button" data-wizard-label="1" class="wizard-label active" title="클릭해 이 단계로 이동">1 기획</button>
-        <button type="button" data-wizard-label="2" class="wizard-label" title="클릭해 이 단계로 이동">2 기본정보</button>
-        <button type="button" data-wizard-label="3" class="wizard-label" title="클릭해 이 단계로 이동">3 지도·경로</button>
-        <button type="button" data-wizard-label="4" class="wizard-label" title="클릭해 이 단계로 이동">4 스팟</button>
-        <button type="button" data-wizard-label="5" class="wizard-label" title="클릭해 이 단계로 이동">5 검토·저장</button>
-      </div>
-      <div class="wizard-step" data-create-step="1">
+      <div class="section-title">코스 만들기 · 기획과 기본정보</div>
+      <div>
       <div class="concept-box">
         <div class="section-title" style="color:#166534;margin-bottom:8px;">✨ 컨셉으로 코스 초안 자동 생성</div>
         <label for="conceptInput">원하는 코스 컨셉 설명</label>
@@ -1645,10 +1632,8 @@ const HTML_UI = `<!doctype html>
           </div>
         </div>
       </div>
-      </div>
 
-      <div class="wizard-step" data-create-step="2">
-      <div class="section-title">코스 기본 정보</div>
+      <div class="section-title" style="margin-top:18px;">코스 기본 정보</div>
       <div class="grid-2">
         <div>
           <label for="createTitleInput">코스명 (필수)</label>
@@ -1701,9 +1686,15 @@ const HTML_UI = `<!doctype html>
       </div>
 
       </div>
-      
-      <!-- 탭 1 지도 & 경로 추가 포인트 -->
-      <div class="wizard-step" data-create-step="3">
+
+      <div class="toolbar">
+        <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
+        <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
+      </div>
+      </div>
+
+      <!-- 지도·경로/스팟 편집은 코스 관리 탭에서 한다. 생성 데이터 렌더링용 DOM은 숨겨 유지한다. -->
+      <div class="hidden" aria-hidden="true">
       <div class="map-panel">
         <div class="map-top-bar">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1734,9 +1725,7 @@ const HTML_UI = `<!doctype html>
         </div>
       </div>
 
-      </div>
-
-      <div class="wizard-step" data-create-step="4">
+      <div>
       <div class="section-head-row">
         <span class="section-title" style="margin-bottom:0;">초기 스팟 목록</span>
         <button id="createAddSpotBtn" class="emerald" type="button">+ 스팟 추가</button>
@@ -1745,19 +1734,12 @@ const HTML_UI = `<!doctype html>
 
       </div>
 
-      <div class="wizard-step" data-create-step="5">
-      <div class="toolbar">
-        <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
-        <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
-      </div>
       </div>
       <div class="wizard-nav">
-        <button id="createWizardPrevBtn" class="secondary" type="button">← 이전</button>
         <div class="wizard-nav-links">
           <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
           <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
         </div>
-        <button id="createWizardNextBtn" class="emerald" type="button">다음 단계 →</button>
       </div>
     </div>
   </div>
@@ -2356,35 +2338,6 @@ const createCoverFileInput = document.getElementById('createCoverFileInput');
 const createSearchCoverBtn = document.getElementById('createSearchCoverBtn');
 const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
-const createWizardStatus = document.getElementById('createWizardStatus');
-const createWizardProgress = document.getElementById('createWizardProgress');
-const createWizardPrevBtn = document.getElementById('createWizardPrevBtn');
-const createWizardNextBtn = document.getElementById('createWizardNextBtn');
-let createWizardStep = 1;
-const CREATE_WIZARD_NAMES = ['코스 기획', '기본정보', '지도·경로', '스팟 편집', '검토·저장'];
-function setCreateWizardStep(step) {
-  createWizardStep = Math.max(1, Math.min(5, step));
-  document.querySelectorAll('[data-create-step]').forEach((el) => {
-    el.classList.toggle('hidden', Number(el.dataset.createStep) !== createWizardStep);
-  });
-  document.querySelectorAll('[data-wizard-label]').forEach((el) => {
-    el.classList.toggle('active', Number(el.dataset.wizardLabel) === createWizardStep);
-  });
-  createWizardStatus.textContent = createWizardStep + ' / 5 · ' + CREATE_WIZARD_NAMES[createWizardStep - 1];
-  createWizardProgress.style.width = (createWizardStep * 20) + '%';
-  createWizardPrevBtn.disabled = createWizardStep === 1;
-  createWizardNextBtn.textContent = createWizardStep === 5 ? '완료' : '다음 단계 →';
-  if (createWizardStep === 3) refreshCreateMap(false, true);
-}
-document.querySelectorAll('[data-wizard-label]').forEach((el) => {
-  el.addEventListener('click', () => setCreateWizardStep(Number(el.dataset.wizardLabel)));
-});
-createWizardPrevBtn.addEventListener('click', () => setCreateWizardStep(createWizardStep - 1));
-createWizardNextBtn.addEventListener('click', () => {
-  if (createWizardStep < 5) setCreateWizardStep(createWizardStep + 1);
-  else saveNewCourseBtn.click();
-});
-setCreateWizardStep(1);
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
 const createStampImageInput = document.getElementById('createStampImageInput');
 const createStampPreview = document.getElementById('createStampPreview');
