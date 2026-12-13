@@ -1451,6 +1451,7 @@ const HTML_UI = `<!doctype html>
     table.status-table td.status-number.done { color: #15803d; }
     table.status-table td.status-number.partial { color: #b45309; }
     table.status-table td.status-number.miss { color: #b91c1c; }
+    table.status-table th.status-divider, table.status-table td.status-divider { border-left: 2px solid #94a3b8; }
     .status-detail-row td { background: #fcfcfd; padding: 12px; }
     table.status-spot-table { min-width: 980px; }
     .status-detail-panel { margin-top: 14px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 12px; padding: 14px; }
@@ -1835,7 +1836,7 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">숫자는 완료/전체이며 전체에는 인트로가 포함돼요. 스팟별 표의 1은 완료, 0은 미완료입니다. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 스팟 행을 누르면 유형별 세부 항목이 아래에 표시돼요.</div>
+      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 스팟별 표의 1은 완료, 0은 미완료입니다. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 스팟 행을 누르면 유형별 세부 항목이 아래에 표시돼요.</div>
     </div>
   </div>
 
@@ -3137,13 +3138,13 @@ function stBadge(text, state) {
   return stEl('span', 'st-badge' + (state ? ' ' + state : ''), text);
 }
 
-function statusNumberCell(done, total) {
+function statusNumberCell(done, total, extraClass) {
   const state = total === 0 ? '' : (done === total ? 'done' : (done === 0 ? 'miss' : 'partial'));
-  return stEl('td', 'status-number ' + state, done + '/' + total);
+  return stEl('td', 'status-number ' + state + (extraClass ? ' ' + extraClass : ''), String(done));
 }
 
-function statusBinaryCell(done) {
-  return stEl('td', 'status-number ' + (done ? 'done' : 'miss'), done ? '1' : '0');
+function statusBinaryCell(done, extraClass) {
+  return stEl('td', 'status-number ' + (done ? 'done' : 'miss') + (extraClass ? ' ' + extraClass : ''), done ? '1' : '0');
 }
 
 function computePointStatus(point, isIntro, idx) {
@@ -3235,11 +3236,13 @@ function renderStatusSummary(statuses) {
     total: statuses.reduce((sum, x) => sum
       + (x.byPersona.find((y) => y.key === persona.key)?.total || 0), 0),
   }));
+  const walkScriptDone = statuses.reduce((sum, x) => sum + x.walkNeeded, 0);
   const cards = [
     [String(statuses.length), '코스 수', true],
     [String(spotTotal), '스팟 수', true],
-    ...personaTotals.map((x) => [x.scriptDone + '/' + x.total, '시나리오 · ' + x.label, false]),
-    ...personaTotals.map((x) => [x.audioDone + '/' + x.total, 'TTS · ' + x.label, false]),
+    ...personaTotals.map((x) => [String(x.scriptDone), '시나리오 · ' + x.label, false]),
+    [String(walkScriptDone), '시나리오 · 이동', false],
+    ...personaTotals.map((x) => [String(x.audioDone), 'TTS · ' + x.label, false]),
   ];
   for (const [num, cap, primary] of cards) {
     const card = stEl('div', 'status-card' + (primary ? ' primary' : ''));
@@ -3250,7 +3253,7 @@ function renderStatusSummary(statuses) {
   if (statusNote) {
     statusNote.textContent = scenarioDirty
       ? 'DB 저장 기준 · 저장 안 된 시나리오 수정은 반영되지 않아요'
-      : 'DB 저장 기준 · 숫자는 완료/전체 (인트로 포함)';
+      : 'DB 저장 기준 · 숫자는 완료 건수 (인트로 포함)';
   }
 }
 
@@ -3261,23 +3264,25 @@ function renderStatusSpotTable(status) {
   const groupRow = stEl('tr');
   for (const [label, span] of [
     ['구분', 1], ['스팟', 1], ['사진', 1], ['좌표', 1],
-    ['시나리오', STATUS_PERSONAS.length],
+    ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
   ]) {
-    const th = stEl('th', span > 1 ? 'status-group' : 'status-number-head', label);
+    const th = stEl('th', (span > 1 ? 'status-group' : 'status-number-head') + (label === 'TTS' ? ' status-divider' : ''), label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
   }
   thead.appendChild(groupRow);
   const headRow = stEl('tr');
-  for (const label of [
-    ...STATUS_PERSONAS.map((x) => x.label),
+  [
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
-  ]) {
-    headRow.appendChild(stEl('th', 'status-number-head', label));
-  }
+    ...STATUS_PERSONAS.map((x) => x.label),
+    '이동',
+  ].forEach((label, labelIdx) => {
+    headRow.appendChild(stEl('th',
+      'status-number-head' + (labelIdx === STATUS_PERSONAS.length + 1 ? ' status-divider' : ''), label));
+  });
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = stEl('tbody');
@@ -3298,9 +3303,10 @@ function renderStatusSpotTable(status) {
     for (const persona of pointStatus.personas) {
       row.appendChild(statusBinaryCell(persona.scriptDone));
     }
-    for (const persona of pointStatus.personas) {
-      row.appendChild(statusBinaryCell(persona.audioDone));
-    }
+    row.appendChild(statusBinaryCell(pointStatus.walkNeeded));
+    pointStatus.personas.forEach((persona, personaIdx) => {
+      row.appendChild(statusBinaryCell(persona.audioDone, personaIdx === 0 ? 'status-divider' : ''));
+    });
     row.appendChild(pointStatus.walkNeeded
       ? statusBinaryCell(pointStatus.walkAudioDone)
       : stEl('td', 'status-number', '0'));
@@ -3439,23 +3445,25 @@ function renderStatusDashboard() {
   const groupRow = stEl('tr');
   for (const [label, span] of [
     ['코스', 1], ['스팟 수', 1],
-    ['시나리오', STATUS_PERSONAS.length],
+    ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
   ]) {
-    const th = stEl('th', span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : ''), label);
+    const th = stEl('th', (span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : '')) + (label === 'TTS' ? ' status-divider' : ''), label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
   }
   thead.appendChild(groupRow);
   const headRow = stEl('tr');
-  for (const label of [
-    ...STATUS_PERSONAS.map((x) => x.label),
+  [
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
-  ]) {
-    headRow.appendChild(stEl('th', 'status-number-head', label));
-  }
+    ...STATUS_PERSONAS.map((x) => x.label),
+    '이동',
+  ].forEach((label, labelIdx) => {
+    headRow.appendChild(stEl('th',
+      'status-number-head' + (labelIdx === STATUS_PERSONAS.length + 1 ? ' status-divider' : ''), label));
+  });
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = stEl('tbody');
@@ -3472,9 +3480,11 @@ function renderStatusDashboard() {
     for (const persona of status.byPersona) {
       row.appendChild(statusNumberCell(persona.scriptDone, persona.total));
     }
-    for (const persona of status.byPersona) {
-      row.appendChild(statusNumberCell(persona.audioDone, persona.total));
-    }
+    row.appendChild(statusNumberCell(status.walkNeeded, status.spotCount));
+    status.byPersona.forEach((persona, personaIdx) => {
+      row.appendChild(statusNumberCell(persona.audioDone, persona.total,
+        personaIdx === 0 ? 'status-divider' : ''));
+    });
     row.appendChild(statusNumberCell(status.walkDone, status.walkNeeded));
     row.addEventListener('click', () => {
       if (expandedStatusCourses.has(status.course.id)) expandedStatusCourses.delete(status.course.id);
@@ -3485,7 +3495,7 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 1;
+      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
