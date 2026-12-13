@@ -21,7 +21,8 @@ import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript, getP
 import { askHeritageDocent } from '@/services/geminiDocent';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
-import { useT } from '@/i18n';
+import { useLanguage, useT } from '@/i18n';
+import { formatDurationLabel, getDisplayScriptBody, getDisplayWalkBody } from '@/i18n/content';
 
 const SPEECH_RATES = [0.85, 1.0, 1.15, 1.3];
 
@@ -62,6 +63,7 @@ function HeritageDetailContent({
   heritage: HeritagePoint;
 }) {
   const t = useT();
+  const { language } = useLanguage();
   const {
     persona,
     speechRate,
@@ -274,7 +276,7 @@ function HeritageDetailContent({
 
           <View style={styles.scriptBlock}>
             <Text style={styles.scriptTitle}>{script.title}</Text>
-            <Text style={styles.scriptBody}>{script.body}</Text>
+            <Text style={styles.scriptBody}>{getDisplayScriptBody(heritage, persona)}</Text>
           </View>
         </Card>
 
@@ -417,7 +419,7 @@ function HeritageDetailContent({
                 {getPersonaWalk(heritage, persona)?.title}
               </Text>
               <Text style={styles.scriptBody}>
-                {getPersonaWalk(heritage, persona)?.body}
+                {getDisplayWalkBody(heritage, persona)}
               </Text>
             </View>
             <Button
@@ -428,7 +430,7 @@ function HeritageDetailContent({
                     ? t('이동 이야기 멈추기')
                     : heritage.walkingInterlude?.durationLabel
                       ? t('걸어가며 듣기 ({duration})', {
-                          duration: heritage.walkingInterlude.durationLabel,
+                          duration: formatDurationLabel(heritage.walkingInterlude.durationLabel, language),
                         })
                       : t('걸어가며 듣기')
               }

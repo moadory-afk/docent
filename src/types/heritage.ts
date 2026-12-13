@@ -15,7 +15,10 @@ export interface SpotTranslation {
   checklist?: string[];
   faqs?: { question: string; answer: string }[];
   scriptTitles?: Partial<Record<DocentPersona, string>>;
+  /** 해설 대본 본문 번역(표시용). 음성 생성은 한국어 원문 body를 쓴다. */
+  scriptBodies?: Partial<Record<DocentPersona, string>>;
   walkingTitle?: string;
+  walkingBodies?: Partial<Record<DocentPersona, string>>;
 }
 
 export interface CourseTranslation {
@@ -64,7 +67,12 @@ export interface WalkingInterlude {
   personas?: Partial<Record<DocentPersona, { title: string; body: string }>>;
 }
 
-export type AudioUrlKey = DocentPersona | 'walk' | `walk_${DocentPersona}`;
+export type AudioUrlKey =
+  | DocentPersona
+  | 'walk'
+  | `walk_${DocentPersona}`
+  | `${DocentPersona}_${ContentLanguage}`
+  | `walk_${DocentPersona}_${ContentLanguage}`;
 
 export interface HeritageRoutePoint {
   id: string;
@@ -99,6 +107,9 @@ export interface HeritagePoint {
   nextId?: string;
   /** 언어별 표시 문구 번역(DB translations_json / intro_json.translations). */
   translations?: SpotTranslations;
+  /** 설정 언어 해설 본문(표시 전용, localizePoint가 채운다). */
+  displayScriptBodies?: Partial<Record<DocentPersona, string>>;
+  displayWalkingBodies?: Partial<Record<DocentPersona, string>>;
 }
 
 export type CourseRegionCategory =

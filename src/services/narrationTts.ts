@@ -6,6 +6,8 @@ import {
   HeritagePoint,
 } from '@/types/heritage';
 import { getPersonaScript, getPersonaWalk } from '@/data/courses';
+import { getDisplayScriptBody, getDisplayWalkBody } from '@/i18n/content';
+import type { Language } from '@/i18n/types';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
 
@@ -105,10 +107,43 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return out;
 }
 
-function getPersonaVoiceAndStyle(persona: DocentPersona): {
+const LANGUAGE_NAMES: Record<Language, string> = {
+  ko: 'Korean',
+  en: 'English',
+  ja: 'Japanese',
+  zh: 'Simplified Chinese',
+  fr: 'French',
+};
+
+function getPersonaVoiceAndStyle(
+  persona: DocentPersona,
+  language: Language = 'ko'
+): {
   voiceName: GeminiVoiceName;
   styleDirection: string;
 } {
+  if (language !== 'ko') {
+    const voiceName: GeminiVoiceName =
+      persona === 'travelogue'
+        ? 'Charon'
+        : persona === 'kids'
+          ? 'Puck'
+          : persona === 'architecture'
+            ? 'Orus'
+            : 'Kore';
+    const tone =
+      persona === 'kids'
+        ? 'a warm, lively storyteller speaking to a child'
+        : persona === 'architecture'
+          ? 'a clear, trustworthy museum curator'
+          : persona === 'travelogue'
+            ? 'a calm cultural-documentary narrator'
+            : 'a friendly audio docent walking beside the visitor';
+    return {
+      voiceName,
+      styleDirection: `Read the script aloud in ${LANGUAGE_NAMES[language]} as ${tone}, with natural pacing and emotion. Pronounce Korean place names in the way written in the script.`,
+    };
+  }
   switch (persona) {
     case 'travelogue':
       return {
@@ -140,16 +175,23 @@ function getPersonaVoiceAndStyle(persona: DocentPersona): {
 
 const webAudioCache = new Map<string, string>();
 
-export function getSpeechCacheKey(cacheId: string, persona: DocentPersona): string {
-  const { voiceName } = getPersonaVoiceAndStyle(persona);
-  return `docent_tts_v1_${cacheId}_${persona}_${voiceName}.wav`;
+export function getSpeechCacheKey(
+  cacheId: string,
+  persona: DocentPersona,
+  language: Language = 'ko'
+): string {
+  const { voiceName } = getPersonaVoiceAndStyle(persona, language);
+  // 한국어는 기존 캐시 키를 유지하고, 외국어 음성만 언어 접미사로 분리한다.
+  const suffix = language === 'ko' ? '' : `_${language}`;
+  return `docent_tts_v1_${cacheId}_${persona}_${voiceName}${suffix}.wav`;
 }
 
 export function isGeminiSpeechCached(
   cacheId: string,
-  persona: DocentPersona
+  persona: DocentPersona,
+  language: Language = 'ko'
 ): boolean {
-  const cacheKey = getSpeechCacheKey(cacheId, persona);
+  const cacheKey = getSpeechCacheKey(cacheId, persona, language);
   if (Platform.OS === 'web') {
     return webAudioCache.has(cacheKey);
   }
@@ -161,11 +203,13 @@ export interface CourseAudioTask {
   cacheId: string;
   title: string;
   body: string;
+  language: Language;
 }
 
 export function getCourseAudioTasks(
   bundle: HeritageCourseBundle,
-  persona: DocentPersona
+  persona: DocentPersona,
+  language: Language = 'ko'
 ): CourseAudioTask[] {
   const points = [bundle.intro, ...bundle.stops];
   const mainTasks: CourseAudioTask[] = [];
@@ -174,17 +218,25 @@ export function getCourseAudioTasks(
   // Prioritize main spot narrations before walking interludes so Free Tier limits cover all spots first
   for (const point of points) {
     const script = getPersonaScript(point, persona);
+    const displayBody = getDisplayScriptBody(point, persona);
+    const translated = language !== 'ko' && displayBody !== script.body;
     mainTasks.push({
-      cacheId: point.id,
+      cacheId: translated ? `${point.id}_${language}` : point.id,
       title: `${point.name}. ${script.title}`,
-      body: script.body,
+      body: translated ? displayBody : script.body,
+      language: translated ? language : 'ko',
     });
     const walk = getPersonaWalk(point, persona);
     if (walk) {
+      const displayWalkBody = getDisplayWalkBody(point, persona);
+      const walkTranslated = language !== 'ko' && displayWalkBody !== walk.body;
       walkTasks.push({
-        cacheId: `${point.id}_walk_${persona}`,
+        cacheId: walkTranslated
+          ? `${point.id}_walk_${persona}_${language}`
+          : `${point.id}_walk_${persona}`,
         title: walk.title,
-        body: walk.body,
+        body: walkTranslated ? displayWalkBody : walk.body,
+        language: walkTranslated ? language : 'ko',
       });
     }
   }
@@ -193,12 +245,13 @@ export function getCourseAudioTasks(
 
 export function getCourseCachedStats(
   bundle: HeritageCourseBundle,
-  persona: DocentPersona
+  persona: DocentPersona,
+  language: Language = 'ko'
 ): { cachedCount: number; totalCount: number } {
-  const tasks = getCourseAudioTasks(bundle, persona);
+  const tasks = getCourseAudioTasks(bundle, persona, language);
   let cachedCount = 0;
   for (const t of tasks) {
-    if (isGeminiSpeechCached(t.cacheId, persona)) {
+    if (isGeminiSpeechCached(t.cacheId, persona, t.language)) {
       cachedCount += 1;
     }
   }
@@ -208,6 +261,7 @@ export function getCourseCachedStats(
 export async function downloadCourseNarration(params: {
   bundle: HeritageCourseBundle;
   persona: DocentPersona;
+  language?: Language;
   apiKey: string;
   onProgress?: (progress: {
     completed: number;
@@ -223,8 +277,8 @@ export async function downloadCourseNarration(params: {
   failed: number;
   quotaExhausted: boolean;
 }> {
-  const { bundle, persona, apiKey, onProgress, shouldCancel } = params;
-  const tasks = getCourseAudioTasks(bundle, persona);
+  const { bundle, persona, language = 'ko', apiKey, onProgress, shouldCancel } = params;
+  const tasks = getCourseAudioTasks(bundle, persona, language);
   let completed = 0;
   let succeeded = 0;
   let failed = 0;
@@ -233,7 +287,7 @@ export async function downloadCourseNarration(params: {
   for (const task of tasks) {
     if (shouldCancel?.()) break;
 
-    if (isGeminiSpeechCached(task.cacheId, persona)) {
+    if (isGeminiSpeechCached(task.cacheId, persona, task.language)) {
       succeeded += 1;
       completed += 1;
       onProgress?.({ completed, succeeded, failed, total: tasks.length });
@@ -246,6 +300,7 @@ export async function downloadCourseNarration(params: {
         title: task.title,
         body: task.body,
         persona,
+        language: task.language,
         apiKey,
       });
       succeeded += 1;
@@ -276,16 +331,17 @@ export async function generateGeminiSpeech(params: {
   title: string;
   body: string;
   persona: DocentPersona;
+  language?: Language;
   apiKey: string;
 }): Promise<{ uri: string; wavBytes: Uint8Array }> {
-  const { cacheId, body, persona, apiKey } = params;
+  const { cacheId, body, persona, language = 'ko', apiKey } = params;
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new GeminiTtsError('NO_API_KEY', 'API 키가 없습니다.');
   }
 
-  const { voiceName, styleDirection } = getPersonaVoiceAndStyle(persona);
-  const cacheKey = getSpeechCacheKey(cacheId, persona);
+  const { voiceName, styleDirection } = getPersonaVoiceAndStyle(persona, language);
+  const cacheKey = getSpeechCacheKey(cacheId, persona, language);
 
   // Return cached audio on web immediately without calling Gemini
   if (Platform.OS === 'web') {
@@ -296,9 +352,13 @@ export async function generateGeminiSpeech(params: {
   }
 
   const promptText =
-    `${styleDirection}\n` +
-    `지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n` +
-    body;
+    language === 'ko'
+      ? `${styleDirection}\n` +
+        `지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n` +
+        body
+      : `${styleDirection}\n` +
+        `Do not read these instructions; read only the script below.\n\n` +
+        body;
 
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(trimmedKey)}`;
@@ -394,10 +454,11 @@ export async function getOrCreateGeminiSpeechUri(params: {
   title: string;
   body: string;
   persona: DocentPersona;
+  language?: Language;
   apiKey: string;
 }): Promise<string> {
-  const { cacheId, persona } = params;
-  const cacheKey = getSpeechCacheKey(cacheId, persona);
+  const { cacheId, persona, language = 'ko' } = params;
+  const cacheKey = getSpeechCacheKey(cacheId, persona, language);
 
   // Return cached audio immediately if available
   if (Platform.OS === 'web') {

@@ -6,7 +6,8 @@ import { useDocent } from '@/context/DocentContext';
 import { getPersonaScript } from '@/data/courses';
 import { isGeminiSpeechCached } from '@/services/narrationTts';
 import { DocentPersona, HeritagePoint } from '@/types/heritage';
-import { useT } from '@/i18n';
+import { useLanguage, useT } from '@/i18n';
+import { formatDurationLabel } from '@/i18n/content';
 
 interface AudioGuideBarProps {
   heritage: HeritagePoint;
@@ -27,9 +28,13 @@ export function AudioGuideBar({
 }: AudioGuideBarProps) {
   const { speechError, audioLoadingId, narrationSource } = useDocent();
   const t = useT();
+  const { language } = useLanguage();
   const isLoading = audioLoadingId === heritage.id;
   const active = isSpeaking || isLoading;
-  const isCached = isGeminiSpeechCached(heritage.id, persona);
+  const isCached =
+    isGeminiSpeechCached(heritage.id, persona) ||
+    (language !== 'ko' &&
+      isGeminiSpeechCached(`${heritage.id}_${language}`, persona));
   const script = getPersonaScript(heritage, persona);
 
   const statusText = isLoading
@@ -66,7 +71,7 @@ export function AudioGuideBar({
         <View style={styles.meta}>
           <View style={styles.metaTopRow}>
             <Text style={styles.metaTitle} numberOfLines={1}>
-              {t(PERSONA_META[persona].label)} · {script.durationLabel}
+              {t(PERSONA_META[persona].label)} · {formatDurationLabel(script.durationLabel, language)}
             </Text>
             {isCached ? (
               <View style={styles.cachedPill}>

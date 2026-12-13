@@ -282,7 +282,7 @@ export default function ExploreCoursesScreen() {
       }
       if (!q) return true;
       const hay =
-        `${course.title} ${course.subtitle} ${course.region} ${course.theme} ${course.difficulty}`.toLowerCase();
+        `${course.title} ${course.subtitle} ${course.region} ${course.theme} ${course.difficulty} ${JSON.stringify(course.translations ?? {})}`.toLowerCase();
       return hay.includes(q);
     });
   }, [

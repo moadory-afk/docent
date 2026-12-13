@@ -1277,7 +1277,7 @@ function wrapPcmWithWavHeader(pcmBuffer, sampleRate) {
   return Buffer.concat([header, pcmBuffer]);
 }
 
-async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, persona = 'story' }) {
+async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, persona = 'story', language = 'ko' }) {
   if (!geminiApiKey) {
     const err = new Error('Gemini API 키가 없습니다. Vercel 환경변수 GEMINI_API_KEY(또는 EXPO_PUBLIC_GEMINI_API_KEY)를 설정해 주세요.');
     err.code = 'GEMINI_API_KEY_MISSING';
@@ -1285,12 +1285,24 @@ async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, person
     throw err;
   }
   const speaker = voiceName.replace(/^Gemini-/, '').trim();
-  const style = GEMINI_PERSONA_STYLES[persona] || GEMINI_PERSONA_STYLES.story;
   const rate = Number(speakingRate) || 1.0;
-  const paceHint = rate <= 0.92 ? '평소보다 조금 천천히 읽어 주세요.\n'
-    : rate >= 1.08 ? '평소보다 조금 빠르게 읽어 주세요.\n' : '';
-  const promptText = style + '\n' + paceHint
-    + '지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n' + text.trim();
+  let promptText;
+  if (language && language !== 'ko') {
+    const langName = { en: 'English', ja: 'Japanese', zh: 'Simplified Chinese', fr: 'French' }[language] || language;
+    const tone = persona === 'kids' ? 'a warm, lively storyteller speaking to a child'
+      : persona === 'architecture' ? 'a clear, trustworthy museum curator'
+      : persona === 'travelogue' ? 'a calm cultural-documentary narrator'
+      : 'a friendly audio docent walking beside the visitor';
+    const pace = rate <= 0.92 ? ' Read a little slower than usual.' : rate >= 1.08 ? ' Read a little faster than usual.' : '';
+    promptText = `Read the script aloud in ${langName} as ${tone}, with natural pacing and emotion.${pace} Pronounce Korean place names in the way written in the script.\n`
+      + 'Do not read these instructions; read only the script below.\n\n' + text.trim();
+  } else {
+    const style = GEMINI_PERSONA_STYLES[persona] || GEMINI_PERSONA_STYLES.story;
+    const paceHint = rate <= 0.92 ? '평소보다 조금 천천히 읽어 주세요.\n'
+      : rate >= 1.08 ? '평소보다 조금 빠르게 읽어 주세요.\n' : '';
+    promptText = style + '\n' + paceHint
+      + '지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n' + text.trim();
+  }
 
   let res;
   try {
@@ -1351,13 +1363,13 @@ async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, person
   return wrapPcmWithWavHeader(rawBuffer, rateMatch ? Number(rateMatch[1]) : 24000);
 }
 
-async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.0, persona = 'story' }) {
+async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.0, persona = 'story', language = 'ko' }) {
   if (!text || !text.trim()) throw new Error('합성할 텍스트가 비어 있습니다.');
   if (!voiceName || !voiceName.trim()) throw new Error('보이스 이름을 지정해 주세요.');
   const name = voiceName.trim();
 
   if (name.startsWith('Gemini-')) {
-    const wavBuffer = await synthesizeGeminiWav({ text, voiceName: name, speakingRate, persona });
+    const wavBuffer = await synthesizeGeminiWav({ text, voiceName: name, speakingRate, persona, language });
     await recordTtsUsage(name, text.trim().length);
     return { buffer: wavBuffer, ext: 'wav', contentType: 'audio/wav' };
   }
@@ -1366,7 +1378,7 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
   try {
     [response] = await getTtsClient().synthesizeSpeech({
       input: { text: text.trim() },
-      voice: { languageCode: 'ko-KR', name },
+      voice: { languageCode: (name.match(/^[a-z]{2}-[A-Z]{2}/) || ['ko-KR'])[0], name },
       audioConfig: {
         audioEncoding: 'MP3',
         speakingRate: Number(speakingRate) || 1.0,
@@ -1683,8 +1695,8 @@ async function persistCourseBundleToDb(bundle) {
   return existingMap;
 }
 
-// 코스·스팟 표시 문구를 en/ja/zh/fr로 번역해 DB translations_json에 저장한다.
-// 해설 대본 본문은 음성 해설 원문이라 제외하고, 제목·요약 등 표시 문구만 옮긴다.
+// 코스·스팟 표시 문구와 해설·이동 본문을 en/ja/zh/fr로 번역해 DB translations_json에 저장한다.
+// 본문 번역은 표시와 해당 언어 TTS 재생에 쓰인다. 긴 본문은 스팟·언어별로 나눠 호출한다.
 const CONTENT_TRANSLATION_LANGS = [
   { code: 'en', label: 'English' },
   { code: 'ja', label: 'Japanese' },
@@ -1764,9 +1776,6 @@ async function translateCourseBundleToDb(courseId) {
       address: course.address || '',
       subtitle: course.subtitle || '',
       region: course.region || '',
-      regionCategory: course.regionCategory || '',
-      theme: course.theme || '',
-      difficulty: course.difficulty || '',
       referenceBook: course.referenceBook || '',
       trailheadName: course.trailheadName || '',
       stampLabel: course.stamp?.label || '',
@@ -1802,9 +1811,6 @@ async function translateCourseBundleToDb(courseId) {
                 address: { type: 'STRING' },
                 subtitle: { type: 'STRING' },
                 region: { type: 'STRING' },
-                regionCategory: { type: 'STRING' },
-                theme: { type: 'STRING' },
-                difficulty: { type: 'STRING' },
                 referenceBook: { type: 'STRING' },
                 trailheadName: { type: 'STRING' },
                 stampLabel: { type: 'STRING' },
@@ -1841,6 +1847,80 @@ async function translateCourseBundleToDb(courseId) {
       routeTranslations[i][code] = parsed.routePoints?.[i] || {};
     });
   }
+
+  // 해설·이동 본문 번역: 스팟·언어별 분리 호출(출력 한도·시간 초과 방지), 동시 6개.
+  const bodyPoints = [intro, ...stops];
+  const bodyJobs = [];
+  bodyPoints.forEach((point, pointIdx) => {
+    const scripts = point?.scripts || {};
+    const walk = point?.walkingInterlude || {};
+    const sourceBodies = {
+      scriptBodies: {
+        story: scripts.story?.body || '',
+        kids: scripts.kids?.body || '',
+        architecture: scripts.architecture?.body || '',
+        travelogue: scripts.travelogue?.body || '',
+      },
+      walkingBodies: {
+        story: walk.personas?.story?.body || walk.body || '',
+        kids: walk.personas?.kids?.body || '',
+        architecture: walk.personas?.architecture?.body || '',
+        travelogue: walk.personas?.travelogue?.body || '',
+      },
+    };
+    if (!JSON.stringify(sourceBodies).replace(/[^\u3131-\uD79D]/g, '')) return;
+    for (const lang of CONTENT_TRANSLATION_LANGS) {
+      bodyJobs.push({ pointIdx, lang, sourceBodies });
+    }
+  });
+  const bodySchema = {
+    type: 'OBJECT',
+    properties: {
+      scriptBodies: {
+        type: 'OBJECT',
+        properties: {
+          story: { type: 'STRING' }, kids: { type: 'STRING' },
+          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
+        },
+      },
+      walkingBodies: {
+        type: 'OBJECT',
+        properties: {
+          story: { type: 'STRING' }, kids: { type: 'STRING' },
+          architecture: { type: 'STRING' }, travelogue: { type: 'STRING' },
+        },
+      },
+    },
+    required: ['scriptBodies', 'walkingBodies'],
+  };
+  let bodyCursor = 0;
+  async function bodyWorker() {
+    while (bodyCursor < bodyJobs.length) {
+      const job = bodyJobs[bodyCursor];
+      bodyCursor += 1;
+      const parsed = await callGeminiJson({
+        model: 'gemini-3.1-flash-lite',
+        temperature: 0.3,
+        timeoutMs: 50000,
+        systemInstruction: [
+          `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate the Korean narration scripts in the JSON into ${job.lang.label}.`,
+          'Keep the exact same JSON structure and keys. Empty strings stay empty. Translate every non-empty script in full, preserving paragraph breaks, tone, and persona character (story/kids/architecture/travelogue).',
+          'Place names: use the established translation or romanization for the target language so a foreign visitor can recognize the location.',
+          'Respond with JSON only, matching the requested schema.',
+        ].join('\n'),
+        prompt: JSON.stringify(job.sourceBodies),
+        responseSchema: bodySchema,
+      });
+      const target = job.pointIdx === 0
+        ? introTranslations[job.lang.code]
+        : stopTranslations[job.pointIdx - 1][job.lang.code];
+      target.scriptBodies = parsed.scriptBodies || {};
+      target.walkingBodies = parsed.walkingBodies || {};
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(6, bodyJobs.length) }, () => bodyWorker())
+  );
 
   const introToSave = {
     ...(intro || {}),
@@ -2029,9 +2109,18 @@ const HTML_UI = `<!doctype html>
       border: 3px solid #2563eb; background: #e2e8f0;
     }
     .manage-course-summary {
-      display: flex; align-items: center; gap: 18px; margin-bottom: 18px;
+      display: flex; align-items: flex-start; gap: 18px; margin-bottom: 18px;
       padding: 16px; border-radius: 14px; border: 1px solid #cbd5e1;
       background: linear-gradient(135deg, #f8fafc, #eef6ff);
+    }
+    .manage-course-fields {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 12px; margin-top: 8px;
+    }
+    .manage-course-fields .field-wide { grid-column: 1 / -1; }
+    .manage-course-fields input[type="color"] { padding: 4px; height: 38px; }
+    @media (max-width: 900px) {
+      .manage-course-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
     .manage-course-cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; border: none; background: #e2e8f0; }
@@ -2050,12 +2139,25 @@ const HTML_UI = `<!doctype html>
     .photo-overlay-actions button.secondary { background: rgba(51, 65, 85, 0.92); }
     .photo-overlay-actions button.secondary:hover { background: rgba(30, 41, 59, 0.96); }
     .create-cover-photo { width: min(560px, 100%); height: 240px; margin-top: 8px; }
-    .manage-cover-photo { width: 240px; height: 150px; flex: 0 0 auto; }
+    .manage-cover-photo { width: 300px; height: 232px; flex: 0 0 auto; }
     .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
+    /* 코스관리: 코스 선택·기본정보·지도는 고정하고, 지도 아래(스팟 설정)부터 스크롤 */
+    #courseManageView:has(#manageEditorFields:not(.hidden)) > .card {
+      display: flex; flex-direction: column;
+      height: calc(100dvh - 150px); min-height: 640px;
+    }
+    #courseManageView > .card > .grid-2 { flex: 0 0 auto; }
+    #manageEditorFields:not(.hidden) {
+      display: flex; flex-direction: column; flex: 1; min-height: 0;
+    }
+    #manageEditorFields .manage-course-summary { flex: 0 0 auto; margin-bottom: 12px; }
+    #manageEditorFields .photo-picker-wrap {
+      flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 12px;
+    }
     .manage-split {
-      display: grid; grid-template-columns: minmax(560px, 1.12fr) minmax(560px, 0.88fr);
-      gap: 16px; align-items: stretch; margin-top: 16px;
-      height: min(980px, calc(100vh - 150px)); min-height: 680px;
+      display: grid; grid-template-columns: minmax(480px, 1.12fr) minmax(480px, 0.88fr);
+      gap: 16px; align-items: stretch; margin-top: 0;
+      flex: 1; min-height: 0;
     }
     .manage-map-frame, .manage-settings-frame {
       min-width: 0; min-height: 0; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px;
@@ -2065,23 +2167,23 @@ const HTML_UI = `<!doctype html>
       margin-top: 0; padding: 0; border: none; background: transparent;
       flex: 1; min-height: 0; display: flex; flex-direction: column;
     }
-    .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 520px; }
+    .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 0; }
     .manage-settings-frame {
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: #ffffff;
     }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
     .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
     @media (max-width: 1250px) {
-      .manage-split { grid-template-columns: 1fr; height: auto; min-height: 0; }
-      .manage-map-frame .map-canvas { flex: none; height: 480px; min-height: 0; }
-      .manage-settings-frame { overflow-y: visible; }
+      /* 좁은 화면: 지도를 위에 고정하고 지도 아래 스팟 설정만 스크롤 */
+      .manage-split {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(280px, 44%) minmax(0, 1fr);
+      }
+      .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 0; }
+      .manage-settings-frame { overflow-y: auto; }
     }
-    .manage-course-stamp { width: 66px; height: 66px; object-fit: cover; border-radius: 50%; border: 3px solid #2563eb; background: #fff; }
-    .manage-course-summary-text { min-width: 0; }
+    .manage-course-summary-text { min-width: 0; flex: 1; }
     .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
-    .manage-course-summary h2 { margin: 0; color: #0f172a; font-size: 1.25rem; }
-    .manage-course-summary p { margin: 5px 0 8px; color: #475569; font-size: .88rem; }
-    .manage-course-summary-meta { color: #2563eb; font-size: .78rem; font-weight: 700; }
     .photo-picker-wrap {
       margin-top: 10px; padding: 10px; border-radius: 10px;
       border: 1px solid #cbd5e1; background: #f8fafc;
@@ -2097,6 +2199,22 @@ const HTML_UI = `<!doctype html>
     .photo-picker-more {
       margin-top: 8px; text-align: center; font-size: 0.78rem; color: #64748b;
     }
+    .photo-picker-reopen { padding: 5px 10px; font-size: 0.76rem; }
+    .photo-picker-overlay {
+      position: fixed; inset: 0; z-index: 1100; background: rgba(15, 23, 42, 0.55);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .photo-picker-overlay.hidden { display: none; }
+    .photo-picker-panel {
+      width: min(960px, 100%); max-height: 88vh; display: flex; flex-direction: column;
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 14px; padding: 16px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .photo-picker-panel .photo-picker-grid {
+      flex: 1; min-height: 0; max-height: none;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    }
+    .photo-picker-panel .photo-candidate img { height: 110px; }
     .photo-candidate {
       border: 2px solid #cbd5e1; border-radius: 8px; background: #ffffff;
       padding: 4px; cursor: pointer; text-align: left;
@@ -2131,6 +2249,14 @@ const HTML_UI = `<!doctype html>
     .toggle-group button:hover:not(.active) { background: #e2e8f0; }
     .player-inline { flex: 1 1 240px; min-width: 180px; }
     .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
+    .voice-table-wrap { margin-top: 8px; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+    table.voice-select-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 0.84rem; }
+    table.voice-select-table th, table.voice-select-table td { padding: 8px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
+    table.voice-select-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
+    table.voice-select-table tr.voice-row-selected td { background: #eef4f0; }
+    table.voice-select-table tr:hover td { background: #f8fbff; }
+    table.voice-select-table label.voice-name-label { display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 700; color: #0f172a; margin: 0; }
+    table.voice-select-table td.quota-warning { background: #fef2f2; color: #991b1b; font-weight: 700; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
     .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
@@ -2251,18 +2377,30 @@ const HTML_UI = `<!doctype html>
     .tts-usage-stat .value { font-size: 1.08rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
     .tts-usage-stat.warn { background: #fef2f2; border-color: #fecaca; }
     .tts-usage-stat.warn .value { color: #991b1b; }
-    .tts-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-    .tts-usage-group { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
-    .tts-usage-group.warn { border-color: #fca5a5; background: #fef2f2; }
-    .tts-usage-group .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-    .tts-usage-group .name { font-weight: 800; color: #0f172a; }
-    .tts-usage-group .pct { font-weight: 800; font-variant-numeric: tabular-nums; color: #334155; }
-    .tts-usage-group.warn .pct { color: #991b1b; }
-    .tts-usage-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 8px 0; }
+    .tts-usage-total { flex: 1 1 100%; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #fff; }
+    .tts-usage-total.warn { background: #fef2f2; border-color: #fecaca; }
+    .tts-usage-total-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+    .tts-usage-total-head .label { font-size: 0.82rem; color: #334155; font-weight: 800; }
+    .tts-usage-total-head .pct { font-size: 1.35rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .tts-usage-total.warn .pct { color: #991b1b; }
+    .tts-usage-total .tts-usage-bar { height: 16px; }
+    .tts-usage-total-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 0.8rem; color: #475569; font-variant-numeric: tabular-nums; }
+    .tts-usage-total-meta b { color: #0f172a; }
+    .tts-usage-grid { overflow-x: auto; }
+    table.tts-usage-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+    table.tts-usage-table th, table.tts-usage-table td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: middle; white-space: nowrap; }
+    table.tts-usage-table th { color: #64748b; font-size: 0.76rem; font-weight: 800; background: #f8fafc; }
+    table.tts-usage-table td.num, table.tts-usage-table th.num { text-align: right; }
+    table.tts-usage-table td.name { font-weight: 800; color: #0f172a; }
+    table.tts-usage-table tr.warn td { background: #fef2f2; }
+    table.tts-usage-table tr.warn td.name, table.tts-usage-table td.pct-warn { color: #991b1b; font-weight: 800; }
+    table.tts-usage-table td.rate { white-space: normal; color: #475569; font-size: 0.8rem; }
+    .tts-usage-bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 180px; }
+    .tts-usage-bar { flex: 1; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
     .tts-usage-bar span { display: block; height: 100%; border-radius: 999px; background: #059669; }
     .tts-usage-bar span.mid { background: #d97706; }
     .tts-usage-bar span.warn { background: #dc2626; }
-    .tts-usage-group .detail { font-size: 0.8rem; color: #475569; line-height: 1.55; font-variant-numeric: tabular-nums; }
+    .tts-usage-bar-wrap .pct { font-weight: 800; color: #334155; min-width: 52px; text-align: right; }
     td.quota-warning { background: #fef2f2; color: #991b1b; font-weight: 800; }
     .badge.naver { background: #dbeafe; color: #1e40af; }
     .badge.leaflet { background: #d1fae5; color: #065f46; }
@@ -2463,7 +2601,6 @@ const HTML_UI = `<!doctype html>
   <!-- 탭 2: 코스 수정/삭제 -->
   <div id="courseManageView" class="hidden">
     <div class="card">
-      <div class="section-title">코스 선택 및 기본정보 · 지도/경로 포인트 · 스팟 좌표 · 실사 사진 수정</div>
       <div class="grid-2">
         <div>
           <label for="manageCourseSelect">코스 선택</label>
@@ -2488,47 +2625,35 @@ const HTML_UI = `<!doctype html>
               </div>
               <input id="editCoverFileInput" type="file" accept="image/*" style="display:none;" />
             </div>
-            <img id="manageCourseStampSummary" class="manage-course-stamp" alt="코스 스탬프" />
           </div>
           <div class="manage-course-summary-text">
-            <div class="manage-course-summary-kicker">선택한 코스</div>
-            <h2 id="manageCourseSummaryTitle">코스명</h2>
-            <p id="manageCourseSummarySubtitle">부제</p>
-            <div id="manageCourseSummaryMeta" class="manage-course-summary-meta"></div>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div>
-            <label for="editCourseTitleInput">코스명</label>
-            <input id="editCourseTitleInput" type="text" />
-          </div>
-          <div>
-            <label for="editCourseSubtitleInput">부제</label>
-            <input id="editCourseSubtitleInput" type="text" />
-          </div>
-          <div>
-            <label for="editCourseRegionInput">지역 (국내→네이버 지도 / 해외→Leaflet 자동 전환)</label>
-            <input id="editCourseRegionInput" type="text" />
-          </div>
-          <div>
-            <label for="editCourseThemeInput">테마</label>
-            <input id="editCourseThemeInput" type="text" />
-          </div>
-          <div>
-            <label for="editCourseWalkMinInput">예상 소요 시간 (분)</label>
-            <input id="editCourseWalkMinInput" type="number" min="5" max="600" />
-          </div>
-          <div>
-            <label for="editCourseStampLabelInput">코스 스탬프 이름</label>
-            <input id="editCourseStampLabelInput" type="text" placeholder="예: 부산 근대산업길 완주" />
-          </div>
-          <div>
-            <label for="editCourseStampIconInput">스탬프 아이콘</label>
-            <input id="editCourseStampIconInput" type="text" maxlength="4" placeholder="✦" />
-          </div>
-          <div>
-            <label for="editCourseStampColorInput">스탬프 색상</label>
-            <input id="editCourseStampColorInput" type="color" value="#2563EB" />
+            <div class="manage-course-summary-kicker">선택한 코스 기본정보</div>
+            <div class="manage-course-fields">
+              <div class="field-wide">
+                <label for="editCourseTitleInput">코스명</label>
+                <input id="editCourseTitleInput" type="text" />
+              </div>
+              <div class="field-wide">
+                <label for="editCourseSubtitleInput">부제</label>
+                <input id="editCourseSubtitleInput" type="text" />
+              </div>
+              <div>
+                <label for="editCourseRegionInput" title="국내→네이버 지도 / 해외→Leaflet 자동 전환">지역</label>
+                <input id="editCourseRegionInput" type="text" />
+              </div>
+              <div>
+                <label for="editCourseThemeInput">테마</label>
+                <input id="editCourseThemeInput" type="text" />
+              </div>
+              <div>
+                <label for="editCourseWalkMinInput">소요시간 (분)</label>
+                <input id="editCourseWalkMinInput" type="number" min="5" max="600" />
+              </div>
+              <div>
+                <label for="editCourseStampColorInput">스탬프 색상</label>
+                <input id="editCourseStampColorInput" type="color" value="#2563EB" />
+              </div>
+            </div>
           </div>
         </div>
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
@@ -2591,6 +2716,17 @@ const HTML_UI = `<!doctype html>
           <input id="statusSearchInput" type="text" placeholder="예: 부산, 사찰, 스팟 이름" />
         </div>
         <div>
+          <label for="statusLangSelect">언어</label>
+          <select id="statusLangSelect">
+            <option value="all" selected>전체 언어</option>
+            <option value="ko">한국어</option>
+            <option value="en">영어</option>
+            <option value="ja">일본어</option>
+            <option value="zh">중국어</option>
+            <option value="fr">프랑스어</option>
+          </select>
+        </div>
+        <div>
           <label for="statusFilterSelect">상태</label>
           <select id="statusFilterSelect">
             <option value="all" selected>전체</option>
@@ -2650,6 +2786,21 @@ const HTML_UI = `<!doctype html>
         </div>
         <div id="voiceField">
           <div class="setting-line">
+            <span class="setting-label">언어</span>
+            <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="TTS 언어 구분">
+              <button type="button" data-value="ko" class="active">한국어</button>
+              <button type="button" data-value="en">영어</button>
+              <button type="button" data-value="ja">일본어</button>
+              <button type="button" data-value="zh">중국어</button>
+              <button type="button" data-value="fr">프랑스어</button>
+            </div>
+            <select id="ttsLangSelect" class="hidden" aria-hidden="true" tabindex="-1">
+              <option value="ko" selected>한국어</option>
+              <option value="en">영어</option>
+              <option value="ja">일본어</option>
+              <option value="zh">중국어</option>
+              <option value="fr">프랑스어</option>
+            </select>
             <span class="setting-label">요금</span>
             <div class="toggle-group" data-toggle-for="voiceBillingFilter" role="group" aria-label="요금 구분">
               <button type="button" data-value="free" class="active">무료</button>
@@ -2687,14 +2838,11 @@ const HTML_UI = `<!doctype html>
           </div>
           <div class="setting-line" style="margin-top:8px;">
             <span class="setting-label">보이스</span>
-            <select id="voiceSelect" class="grow"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
+            <select id="voiceSelect" class="hidden" aria-hidden="true" tabindex="-1"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
             <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
             <div id="voicePlayerBox" class="player-inline"><div class="voice-player-status">미리듣기를 누르면 이곳에서 재생됩니다.</div></div>
           </div>
-          <details class="voice-detail-wrap">
-            <summary>보이스 상세 · 한도/단가</summary>
-            <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
-          </details>
+          <div id="voiceDetailBox" class="voice-table-wrap">보이스를 불러오는 중...</div>
         </div>
         <div id="rateField" class="hidden"></div>
       </div>
@@ -3060,6 +3208,7 @@ const statusDetail = document.getElementById('statusDetail');
 const statusNote = document.getElementById('statusNote');
 const statusSearchInput = document.getElementById('statusSearchInput');
 const statusFilterSelect = document.getElementById('statusFilterSelect');
+const statusLangSelect = document.getElementById('statusLangSelect');
 const statusRefreshBtn = document.getElementById('statusRefreshBtn');
 const statusTranslateBtn = document.getElementById('statusTranslateBtn');
 
@@ -3101,17 +3250,11 @@ const editCourseSubtitleInput = document.getElementById('editCourseSubtitleInput
 const editCourseRegionInput = document.getElementById('editCourseRegionInput');
 const editCourseThemeInput = document.getElementById('editCourseThemeInput');
 const editCourseWalkMinInput = document.getElementById('editCourseWalkMinInput');
-const editCourseStampLabelInput = document.getElementById('editCourseStampLabelInput');
-const editCourseStampIconInput = document.getElementById('editCourseStampIconInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
 const editUploadCoverBtn = document.getElementById('editUploadCoverBtn');
 const editCoverFileInput = document.getElementById('editCoverFileInput');
 const manageCourseCoverSummary = document.getElementById('manageCourseCoverSummary');
-const manageCourseStampSummary = document.getElementById('manageCourseStampSummary');
-const manageCourseSummaryTitle = document.getElementById('manageCourseSummaryTitle');
-const manageCourseSummarySubtitle = document.getElementById('manageCourseSummarySubtitle');
-const manageCourseSummaryMeta = document.getElementById('manageCourseSummaryMeta');
 const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPickerWrap');
 const manageMapEngineBadge = document.getElementById('manageMapEngineBadge');
 const manageWalkStatsBadge = document.getElementById('manageWalkStatsBadge');
@@ -3132,6 +3275,8 @@ const voiceSelect = document.getElementById('voiceSelect');
 const voiceBillingFilter = document.getElementById('voiceBillingFilter');
 const voiceGenderFilter = document.getElementById('voiceGenderFilter');
 const voiceModelFilter = document.getElementById('voiceModelFilter');
+const ttsLangSelect = document.getElementById('ttsLangSelect');
+function currentTtsLanguage() { return ttsLangSelect ? ttsLangSelect.value : 'ko'; }
 const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
@@ -3820,14 +3965,77 @@ async function fetchMorePhotoCandidates(body, candidates, shownUrls) {
   return { added: fresh.length, exhausted: Boolean(found.exhausted) || fresh.length === 0, shown, found };
 }
 
-function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore) {
+// 썸네일 검색 후보는 인라인으로 펼치지 않고 팝업창으로 보여준다.
+// 검색 버튼을 눌렀을 때(options.open)만 열고, 화면 재렌더링 때는
+// 다시 보기 버튼만 남겨 팝업이 저절로 뜨지 않게 한다.
+let photoPickerOverlay = null;
+let photoPickerPanel = null;
+let photoPickerOwner = null;
+
+function ensurePhotoPickerPopup() {
+  if (photoPickerOverlay) return;
+  photoPickerOverlay = document.createElement('div');
+  photoPickerOverlay.className = 'photo-picker-overlay hidden';
+  photoPickerPanel = document.createElement('div');
+  photoPickerPanel.className = 'photo-picker-panel';
+  photoPickerPanel.setAttribute('role', 'dialog');
+  photoPickerPanel.setAttribute('aria-modal', 'true');
+  photoPickerPanel.setAttribute('aria-label', '썸네일 검색 사진 선택');
+  photoPickerOverlay.appendChild(photoPickerPanel);
+  photoPickerOverlay.addEventListener('click', (event) => {
+    if (event.target === photoPickerOverlay) closePhotoPickerPopup();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && photoPickerOwner) closePhotoPickerPopup();
+  });
+  document.body.appendChild(photoPickerOverlay);
+}
+
+function closePhotoPickerPopup() {
+  if (!photoPickerOverlay) return;
+  photoPickerOverlay.classList.add('hidden');
+  photoPickerPanel.innerHTML = '';
+  photoPickerOwner = null;
+}
+
+function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore, options) {
   if (!Array.isArray(candidates) || candidates.length === 0) {
     containerEl.classList.add('hidden');
     containerEl.innerHTML = '';
+    if (photoPickerOwner === containerEl) closePhotoPickerPopup();
     return;
   }
+  const shouldOpen = Boolean(options && options.open) || photoPickerOwner === containerEl;
+  if (!shouldOpen) {
+    // 후보는 있지만 팝업은 닫힌 상태: 다시 보기 버튼만 인라인에 남긴다.
+    containerEl.classList.remove('hidden');
+    containerEl.innerHTML = '';
+    const reopenBtn = document.createElement('button');
+    reopenBtn.type = 'button';
+    reopenBtn.className = 'secondary photo-picker-reopen';
+    reopenBtn.textContent = '검색된 사진 ' + candidates.length + '장 다시 보기';
+    reopenBtn.addEventListener('click', () => {
+      renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore, { open: true });
+    });
+    containerEl.appendChild(reopenBtn);
+    return;
+  }
+  ensurePhotoPickerPopup();
+  photoPickerOwner = containerEl;
+  photoPickerOverlay.classList.remove('hidden');
+  const panelEl = photoPickerPanel;
+  panelEl.innerHTML = '';
+  // 팝업이 열려 있는 동안 인라인 자리에는 다시 보기 버튼을 유지한다.
   containerEl.classList.remove('hidden');
   containerEl.innerHTML = '';
+  const reopenBtn = document.createElement('button');
+  reopenBtn.type = 'button';
+  reopenBtn.className = 'secondary photo-picker-reopen';
+  reopenBtn.textContent = '검색된 사진 ' + candidates.length + '장 다시 보기';
+  reopenBtn.addEventListener('click', () => {
+    renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore, { open: true });
+  });
+  containerEl.appendChild(reopenBtn);
 
   const head = document.createElement('div');
   head.className = 'photo-picker-header';
@@ -3841,9 +4049,9 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
   closeBtn.className = 'secondary';
   closeBtn.style.cssText = 'padding:4px 8px;font-size:0.74rem;';
   closeBtn.textContent = '닫기';
-  closeBtn.addEventListener('click', () => containerEl.classList.add('hidden'));
+  closeBtn.addEventListener('click', () => closePhotoPickerPopup());
   head.append(titleEl, closeBtn);
-  containerEl.appendChild(head);
+  panelEl.appendChild(head);
 
   const grid = document.createElement('div');
   grid.className = 'photo-picker-grid';
@@ -3899,11 +4107,12 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
         return;
       }
       onSelectUrl(chosen);
+      closePhotoPickerPopup();
       renderCandidatePicker(containerEl, candidates, chosen, onSelectUrl, meta, onLoadMore);
     });
     grid.appendChild(card);
   });
-  containerEl.appendChild(grid);
+  panelEl.appendChild(grid);
 
   // 10장씩 보여주고, 그리드를 끝까지 스크롤하면 다음 10장을 계속 추가 검색한다.
   if (typeof onLoadMore === 'function') {
@@ -3924,7 +4133,7 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
         candidates._loadingMore = false;
       }
       renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore);
-      const nextGrid = containerEl.querySelector('.photo-picker-grid');
+      const nextGrid = panelEl.querySelector('.photo-picker-grid');
       if (nextGrid) nextGrid.scrollTop = scrollTop;
     };
     if (candidates._exhausted) {
@@ -3941,7 +4150,7 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
         if (grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 90) loadMore();
       });
     }
-    containerEl.appendChild(footer);
+    panelEl.appendChild(footer);
   }
 }
 
@@ -4041,6 +4250,15 @@ const STATUS_LANGS = [
   { key: 'fr', label: '프랑스어' },
 ];
 
+// 현황판 언어 구분자: all=전 언어 열, ko=번역 열 숨김, 그 외=해당 언어 열만.
+function statusVisibleLangs() {
+  const selected = statusLangSelect?.value || 'all';
+  if (selected === 'ko') return [];
+  if (selected === 'all') return STATUS_LANGS.map((lang, idx) => ({ ...lang, idx }));
+  const idx = STATUS_LANGS.findIndex((lang) => lang.key === selected);
+  return idx >= 0 ? [{ ...STATUS_LANGS[idx], idx }] : [];
+}
+
 function hasTranslatedText(value) {
   if (typeof value === 'string') return value.trim().length > 0;
   if (Array.isArray(value)) return value.some(hasTranslatedText);
@@ -4054,7 +4272,9 @@ function computeTranslationStatus(translations) {
     return {
       key: lang.key,
       label: lang.label,
-      done: hasTranslatedText(entry),
+      // 스팟은 해설 본문 번역까지 있어야 완료(코스는 title 기준).
+      done: hasTranslatedText(entry)
+        && (!entry.name || hasTranslatedText(entry.scriptBodies)),
       name: String(entry.name || entry.title || '').trim(),
       address: String(entry.address || '').trim(),
       summary: String(entry.summary || entry.subtitle || '').trim(),
@@ -4256,11 +4476,12 @@ function renderStatusSpotTable(status) {
   const table = stEl('table', 'status-table status-spot-table');
   const thead = stEl('thead');
   const groupRow = stEl('tr');
+  const visibleLangs = statusVisibleLangs();
   for (const [label, span] of [
     ['구분', 1], ['스팟', 1], ['사진', 1], ['좌표', 1],
     ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
-    ['번역', STATUS_LANGS.length],
+    ...(visibleLangs.length ? [['번역', visibleLangs.length]] : []),
   ]) {
     const th = stEl('th', (span > 1 ? 'status-group' : 'status-number-head') + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
     th.colSpan = span;
@@ -4274,7 +4495,7 @@ function renderStatusSpotTable(status) {
     '이동',
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
-    ...STATUS_LANGS.map((x) => x.label),
+    ...visibleLangs.map((x) => x.label),
   ].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
       'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
@@ -4317,8 +4538,10 @@ function renderStatusSpotTable(status) {
     row.appendChild(pointStatus.walkNeeded
       ? statusNumberCell(pointStatus.walkAudioDoneCount, STATUS_PERSONAS.length)
       : stEl('td', 'status-number', '0'));
-    pointStatus.translations.forEach((lang, langIdx) => {
-      row.appendChild(statusBinaryCell(lang.done, langIdx === 0 ? 'status-divider' : ''));
+    visibleLangs.forEach((lang, langIdx) => {
+      row.appendChild(statusBinaryCell(
+        pointStatus.translations[lang.idx]?.done,
+        langIdx === 0 ? 'status-divider' : ''));
     });
     tbody.appendChild(row);
   }
@@ -4429,7 +4652,8 @@ function renderStatusDetail(statuses) {
   }
   panel.appendChild(grid);
   const langGrid = stEl('div', 'status-persona-grid');
-  for (const lang of pointStatus.translations) {
+  for (const visibleLang of statusVisibleLangs()) {
+    const lang = pointStatus.translations[visibleLang.idx];
     const card = stEl('div', 'status-persona-card');
     const head = stEl('div', 'st-badges');
     head.appendChild(stBadge(lang.label + ' 번역', ''));
@@ -4474,9 +4698,19 @@ function renderStatusDashboard() {
   updateStatusNote();
   const query = (statusSearchInput?.value || '').trim().toLowerCase();
   const filter = statusFilterSelect?.value || 'all';
+  const visibleLangs = statusVisibleLangs();
+  const selectedLang = statusLangSelect?.value || 'all';
+  const isCompleteForLang = (status) => {
+    if (selectedLang === 'all') return status.complete;
+    const base = status.scriptDone === status.scriptTotal
+      && status.audioDone === status.audioTotal;
+    if (selectedLang === 'ko') return base;
+    const lang = status.byLang.find((x) => x.key === selectedLang);
+    return base && lang && lang.done === lang.total;
+  };
   const visible = statuses.filter((status) => {
-    if (filter === 'complete' && !status.complete) return false;
-    if (filter === 'incomplete' && status.complete) return false;
+    if (filter === 'complete' && !isCompleteForLang(status)) return false;
+    if (filter === 'incomplete' && isCompleteForLang(status)) return false;
     if (!query) return true;
     const haystack = [
       status.course.title, status.course.id, status.course.region,
@@ -4506,7 +4740,7 @@ function renderStatusDashboard() {
     ['코스', 1], ['스팟 수', 1],
     ['시나리오', STATUS_PERSONAS.length + 1],
     ['TTS', STATUS_PERSONAS.length + 1],
-    ['번역', STATUS_LANGS.length],
+    ...(visibleLangs.length ? [['번역', visibleLangs.length]] : []),
   ]) {
     const th = stEl('th', (span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : '')) + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
     th.colSpan = span;
@@ -4520,7 +4754,7 @@ function renderStatusDashboard() {
     '이동',
     ...STATUS_PERSONAS.map((x) => x.label),
     '이동',
-    ...STATUS_LANGS.map((x) => x.label),
+    ...visibleLangs.map((x) => x.label),
   ].forEach((label, labelIdx) => {
     headRow.appendChild(stEl('th',
       'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
@@ -4548,8 +4782,9 @@ function renderStatusDashboard() {
         personaIdx === 0 ? 'status-divider' : ''));
     });
     row.appendChild(statusNumberCell(status.walkDone, status.walkNeeded));
-    status.byLang.forEach((lang, langIdx) => {
-      row.appendChild(statusNumberCell(lang.done, lang.total, langIdx === 0 ? 'status-divider' : ''));
+    visibleLangs.forEach((lang, langIdx) => {
+      const entry = status.byLang[lang.idx];
+      row.appendChild(statusNumberCell(entry.done, entry.total, langIdx === 0 ? 'status-divider' : ''));
     });
     row.addEventListener('click', () => {
       if (expandedStatusCourses.has(status.course.id)) {
@@ -4566,7 +4801,7 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2 + STATUS_LANGS.length;
+      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2 + visibleLangs.length;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
@@ -4585,6 +4820,7 @@ document.addEventListener('keydown', (event) => {
 });
 if (statusSearchInput) statusSearchInput.addEventListener('input', renderStatusDashboard);
 if (statusFilterSelect) statusFilterSelect.addEventListener('change', renderStatusDashboard);
+if (statusLangSelect) statusLangSelect.addEventListener('change', renderStatusDashboard);
 if (statusRefreshBtn) {
   statusRefreshBtn.addEventListener('click', async () => {
     statusRefreshBtn.disabled = true;
@@ -4784,7 +5020,7 @@ createSearchCoverBtn.addEventListener('click', async () => {
     if (createState.coverCandidates && createState.coverCandidates.length > 0) {
       const result = await loadMoreCreateCoverCandidates();
       if (result.exhausted) createState.coverCandidates._exhausted = true;
-      renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, result.found, loadMoreCreateCoverCandidates);
+      renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, result.found, loadMoreCreateCoverCandidates, { open: true });
       appendLog('[대표 사진 검색] 후보 ' + createState.coverCandidates.length + '장');
       return;
     }
@@ -4806,7 +5042,7 @@ createSearchCoverBtn.addEventListener('click', async () => {
       createState.coverImageUrl = found.imageUrl;
       updatePreviewImage(createCoverPreview, found.imageUrl, DEFAULT_COURSE_COVER);
     }
-    renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, found, loadMoreCreateCoverCandidates);
+    renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, found, loadMoreCreateCoverCandidates, { open: true });
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
@@ -4987,10 +5223,14 @@ async function saveNewCourse(goNextTab = '') {
   syncCreateFromInputs();
   if (!createState.title) return appendLog('! 코스명을 입력해 주세요.');
   const payload = buildCourseSavePayload(createState);
-  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
+  payload.autoTranslate = true;
+  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 + 전 언어 번역 생성 중... (1분 가까이 걸릴 수 있어요)');
   try {
-    await postJson('api/courses/save', payload);
+    const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
+    appendLog(saved.translationError
+      ? '! 전 언어 번역 생성 실패: ' + saved.translationError + ' — 코스 현황판에서 번역 생성을 다시 눌러 주세요.'
+      : '[전 언어 번역 완료] 영어·일본어·중국어·프랑스어 번역이 DB에 저장됐습니다.');
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
   } catch (e) {
@@ -5138,7 +5378,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       if (sp.photoCandidates && sp.photoCandidates.length > 0) {
         const result = await loadMoreSpotCandidates();
         if (result.exhausted) sp.photoCandidates._exhausted = true;
-        renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, result.found, loadMoreSpotCandidates);
+        renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, result.found, loadMoreSpotCandidates, { open: true });
         appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
         return;
       }
@@ -5158,7 +5398,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       searchBtn.textContent = '🌐 추가 검색';
       if (found.exhausted) appendLog('[썸네일 검색] 더 이상 새로운 후보 사진이 없습니다.');
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
-      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found, loadMoreSpotCandidates);
+      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found, loadMoreSpotCandidates, { open: true });
       appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
     } catch (err) {
       appendLog('! 스팟 사진 조회 오류: ' + err.message);
@@ -5359,18 +5599,8 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseWalkMinInput.value = String(editingBundle.course.totalWalkMinutes || 60);
   const stamp = editingBundle.course.stamp || { label: (editingBundle.course.title || '코스') + ' 완주', icon: '✦', color: '#2563EB' };
   editingBundle.course.stamp = stamp;
-  editCourseStampLabelInput.value = stamp.label || '';
-  editCourseStampIconInput.value = stamp.icon || '✦';
   editCourseStampColorInput.value = stamp.color || '#2563EB';
-  manageCourseSummaryTitle.textContent = editingBundle.course.title || '코스명 없음';
-  manageCourseSummarySubtitle.textContent = editingBundle.course.subtitle || '부제가 없습니다.';
-  manageCourseSummaryMeta.textContent = [
-    editingBundle.course.region || '지역 미지정',
-    editingBundle.course.theme || '테마 미지정',
-    editingBundle.stops.length + '개 스팟 · 약 ' + (editingBundle.course.totalWalkMinutes || 60) + '분',
-  ].join('  ·  ');
   updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
-  updatePreviewImage(manageCourseStampSummary, stamp.imageUrl || editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
   editCourseCoverPickerWrap.classList.add('hidden');
   renderManageSpots();
   refreshManageMap(true, true);
@@ -5406,7 +5636,7 @@ editSearchCoverBtn.addEventListener('click', async () => {
     if (editingBundle.course.coverCandidates && editingBundle.course.coverCandidates.length > 0) {
       const result = await loadMoreEditCoverCandidates();
       if (result.exhausted) editingBundle.course.coverCandidates._exhausted = true;
-      renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, result.found, loadMoreEditCoverCandidates);
+      renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, result.found, loadMoreEditCoverCandidates, { open: true });
       return;
     }
     const found = await postJson('api/photo/search', {
@@ -5423,7 +5653,7 @@ editSearchCoverBtn.addEventListener('click', async () => {
     ])];
     editSearchCoverBtn.textContent = '🌐 추가 검색';
     if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
-    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, found, loadMoreEditCoverCandidates);
+    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, found, loadMoreEditCoverCandidates, { open: true });
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
@@ -5512,8 +5742,9 @@ async function handleSaveEditedCourse() {
     totalWalkMinutes: editCourseWalkMinInput.value,
     coverImageUrl: editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER,
     stamp: {
-      label: editCourseStampLabelInput.value.trim() || (editCourseTitleInput.value.trim() + ' 완주'),
-      icon: editCourseStampIconInput.value.trim() || '✦',
+      // 스탬프 이름·아이콘 입력칸은 제거됐지만 기존 DB 값은 그대로 보존한다.
+      label: editingBundle.course.stamp?.label || (title + ' 완주'),
+      icon: editingBundle.course.stamp?.icon || '✦',
       color: editCourseStampColorInput.value || '#2563EB',
       imageUrl: editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER,
     },
@@ -5522,10 +5753,14 @@ async function handleSaveEditedCourse() {
     intro: editingBundle.intro,
   });
 
-  appendLog('[DB 수정 저장] "' + payload.course.title + '" 좌표·경로포인트·사진 반영 중...');
+  payload.autoTranslate = true;
+  appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영 + 전 언어 번역 재생성 중... (1분 가까이 걸릴 수 있어요)');
   try {
-    await postJson('api/courses/save', payload);
+    const saved = await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
+    appendLog(saved.translationError
+      ? '! 전 언어 번역 생성 실패: ' + saved.translationError + ' — 코스 현황판에서 번역 생성을 다시 눌러 주세요.'
+      : '[전 언어 번역 완료] 영어·일본어·중국어·프랑스어 번역이 DB에 저장됐습니다.');
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
   } catch (e) {
@@ -5586,36 +5821,21 @@ function voiceOptionLabel(v, billing) {
 
 function renderVoiceDetail() {
   if (!voiceDetailBox) return;
-  const v = allVoices.find((item) => item.name === voiceSelect.value);
-  if (!v) {
-    voiceDetailBox.textContent = '선택한 모델 구분에 한국어 보이스가 없습니다. GCP 보이스 동기화를 눌러 계정 보이스를 불러오거나 다른 모델을 선택해 주세요.';
+  const list = window.__filteredVoices || [];
+  voiceDetailBox.innerHTML = '';
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.style.padding = '10px';
+    empty.textContent = '선택한 구분에 한국어 보이스가 없습니다. 다른 모델·성별을 선택해 주세요.';
+    voiceDetailBox.appendChild(empty);
     return;
   }
-  const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
-  const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
-  const usageText = usageGroup && usageGroup.quotaChars > 0
-    ? usageGroup.usedChars.toLocaleString() + '자 / ' + usageGroup.quotaChars.toLocaleString()
-      + '자 (' + usageGroup.percent + '%, ' + window.__ttsUsage.month + ' 스튜디오 누적)'
-    : usageGroup
-      ? usageGroup.usedChars.toLocaleString() + '자 누적 (' + window.__ttsUsage.month
-        + ' 스튜디오 합성 기준 · 일일 한도는 AI Studio에서 확인)'
-      : '확인 중...';
-
-  voiceDetailBox.innerHTML = '';
   const table = document.createElement('table');
-  table.className = 'voice-detail-table';
-  table.setAttribute('aria-label', '선택한 보이스 상세 정보');
-  const colgroup = document.createElement('colgroup');
-  for (const width of ['150px', '150px', '250px', '150px', '190px', '190px', '120px', '120px']) {
-    const col = document.createElement('col');
-    col.style.width = width;
-    colgroup.appendChild(col);
-  }
-  table.appendChild(colgroup);
-
+  table.className = 'voice-select-table';
+  table.setAttribute('aria-label', '보이스 선택');
   const thead = document.createElement('thead');
   const headRow = document.createElement('tr');
-  for (const label of ['보이스', '구분', '특성', '추천 용도', '현재 한도 사용율', '무료 한도', '유료 단가', '조절']) {
+  for (const label of ['보이스', '추천 용도', '특성', '한도 소진율', '유료 단가']) {
     const th = document.createElement('th');
     th.scope = 'col';
     th.textContent = label;
@@ -5623,48 +5843,44 @@ function renderVoiceDetail() {
   }
   thead.appendChild(headRow);
   table.appendChild(thead);
-
   const tbody = document.createElement('tbody');
-  const row = document.createElement('tr');
-  const nameCell = document.createElement('td');
-  nameCell.className = 'voice-detail-name';
-  nameCell.textContent = v.name;
-  row.appendChild(nameCell);
-
-  const chipCell = document.createElement('td');
-  const chipWrap = document.createElement('div');
-  chipWrap.className = 'voice-detail-chips';
-  const chips = [
-    [billing === 'paid' ? '유료 · 한도 초과' : '무료 · 한도 내', billing === 'paid' ? 'voice-chip paid' : 'voice-chip'],
-    [v.gender, 'voice-chip gender'],
-    [v.family + ' · ' + v.quality, 'voice-chip'],
-  ];
-  if (v.personaDefault) chips.push([v.personaDefault, 'voice-chip']);
-  for (const [text, cls] of chips) {
-    const chip = document.createElement('span');
-    chip.className = cls;
-    chip.textContent = text;
-    chipWrap.appendChild(chip);
+  for (const v of list) {
+    const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
+    const quotaWarning = Boolean(usageGroup && usageGroup.quotaChars > 0 && usageGroup.percent >= 90);
+    const usageText = usageGroup && usageGroup.quotaChars > 0
+      ? (quotaWarning ? '⚠ ' : '') + usageGroup.percent + '% (' + usageGroup.usedChars.toLocaleString()
+        + ' / ' + usageGroup.quotaChars.toLocaleString() + '자)'
+      : usageGroup
+        ? usageGroup.usedChars.toLocaleString() + '자 누적 · 일일 한도'
+        : '확인 중...';
+    const row = document.createElement('tr');
+    if (v.name === voiceSelect.value) row.className = 'voice-row-selected';
+    const nameCell = document.createElement('td');
+    const label = document.createElement('label');
+    label.className = 'voice-name-label';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'voiceRadio';
+    radio.value = v.name;
+    radio.checked = v.name === voiceSelect.value;
+    radio.addEventListener('change', () => {
+      voiceSelect.value = v.name;
+      voiceSelect.dispatchEvent(new Event('change'));
+    });
+    label.appendChild(radio);
+    label.appendChild(document.createTextNode(v.shortName + ' · ' + v.gender
+      + (v.personaDefault ? ' · ' + v.personaDefault : '')));
+    nameCell.appendChild(label);
+    row.appendChild(nameCell);
+    const cells = [v.recommended, v.trait + ' — ' + v.detail, usageText, v.paidRate];
+    cells.forEach((text, idx) => {
+      const td = document.createElement('td');
+      td.textContent = text;
+      if (idx === 2 && quotaWarning) td.className = 'quota-warning';
+      row.appendChild(td);
+    });
+    tbody.appendChild(row);
   }
-  chipCell.appendChild(chipWrap);
-  row.appendChild(chipCell);
-
-  const quotaWarning = Boolean(usageGroup && usageGroup.quotaChars > 0 && usageGroup.percent >= 90);
-  const detailCells = [
-    v.trait + ' — ' + v.detail,
-    v.recommended,
-    quotaWarning ? '⚠ 한도 90% 이상 · ' + usageText : usageText,
-    v.freeQuota,
-    v.paidRate,
-    v.controls,
-  ];
-  detailCells.forEach((text, idx) => {
-    const td = document.createElement('td');
-    td.textContent = text;
-    if (idx === 2 && quotaWarning) td.className = 'quota-warning';
-    row.appendChild(td);
-  });
-  tbody.appendChild(row);
   table.appendChild(tbody);
   voiceDetailBox.appendChild(table);
 }
@@ -5689,6 +5905,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
     ? (billing === 'paid' ? '유료 티어 (토큰 과금)' : '무료 티어 (일일 한도 내)')
     : (billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)');
   voiceSelect.innerHTML = '';
+  const filteredVoices = [];
   // 구분자: 요금(무료/유료) · 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별
   for (const gender of ['여성', '남성', '성별 정보 없음']) {
     if (genderFilter !== 'all' && genderFilter !== gender) continue;
@@ -5705,6 +5922,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
         opt.value = item.name;
         opt.textContent = voiceOptionLabel(item, billing);
         optgroup.appendChild(opt);
+        filteredVoices.push(item);
       }
       voiceSelect.appendChild(optgroup);
     }
@@ -5713,6 +5931,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   voiceSelect.value = [...voiceSelect.options].some((o) => o.value === target)
     ? target
     : (voiceSelect.options[0]?.value || '');
+  window.__filteredVoices = filteredVoices;
   renderVoiceDetail();
 }
 
@@ -5724,6 +5943,17 @@ if (voiceGenderFilter) {
 }
 if (voiceModelFilter) {
   voiceModelFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
+}
+if (ttsLangSelect) {
+  ttsLangSelect.addEventListener('change', () => {
+    // 외국어 음성은 다국어 Gemini TTS 보이스로 생성한다.
+    if (currentTtsLanguage() !== 'ko' && voiceModelFilter
+      && voiceModelFilter.value !== 'Gemini TTS') {
+      voiceModelFilter.value = 'Gemini TTS';
+      populateVoiceSelect(GEMINI_PERSONA_DEFAULT_VOICES[personaSelect.value]);
+    }
+    renderTtsAndScenarios();
+  });
 }
 voiceSelect.addEventListener('change', renderVoiceDetail);
 
@@ -5806,14 +6036,22 @@ function syncWalkMirror(pointObj) {
 
 function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const sc = ensurePointPersonaScript(pointObj, persona);
-  const mainText = (sc.body || '').trim();
+  const lang = currentTtsLanguage();
+  const tr = lang === 'ko' ? null : pointObj.translations?.[lang];
+  const mainText = lang === 'ko'
+    ? (sc.body || '').trim()
+    : String(tr?.scriptBodies?.[persona] || tr?.scriptBodies?.story || '').trim();
   const walkObj = !isIntro ? getWalkPersona(pointObj, persona) : null;
-  const walkText = walkObj ? (walkObj.body || '').trim() : '';
+  const walkText = lang === 'ko'
+    ? (walkObj ? (walkObj.body || '').trim() : '')
+    : (!isIntro ? String(tr?.walkingBodies?.[persona] || tr?.walkingBodies?.story || '').trim() : '');
   const lat = pointObj.coords?.latitude ?? '';
   const lng = pointObj.coords?.longitude ?? '';
   const audioMap = pointObj.dbAudioUrls || pointObj.audioUrls || {};
-  const walkAudioDone = Boolean(audioMap && (audioMap['walk_' + persona] || (persona === 'story' && audioMap.walk)));
-  const isDone = Boolean(audioMap && audioMap[persona]) && (!walkText || walkAudioDone);
+  const suffix = lang === 'ko' ? '' : '_' + lang;
+  const walkAudioDone = Boolean(audioMap && (audioMap['walk_' + persona + suffix]
+    || (lang === 'ko' && persona === 'story' && audioMap.walk)));
+  const isDone = Boolean(audioMap && audioMap[persona + suffix]) && (!walkText || walkAudioDone);
   const chars = mainText.length + walkText.length;
 
   return {
@@ -6169,7 +6407,7 @@ function speakBrowserPreview(text, label, reason) {
   voicePlayerBox.appendChild(stopBtn);
 
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'ko-KR';
+  utterance.lang = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN', fr: 'fr-FR' }[currentTtsLanguage()] || 'ko-KR';
   utterance.rate = Math.min(1.3, Math.max(0.7, Number(rateInput.value) || 1));
   const koreanVoices = window.speechSynthesis.getVoices().filter((voice) => /^ko(-|_)/i.test(voice.lang || ''));
   const selectedGender = voiceGenderFilter ? voiceGenderFilter.value : 'all';
@@ -6200,7 +6438,7 @@ async function requestVoicePreview(text, voiceName, label) {
     res = await fetch('api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voiceName, speakingRate: rateInput.value, persona: personaSelect.value }),
+      body: JSON.stringify({ text, voiceName, speakingRate: rateInput.value, persona: personaSelect.value, language: currentTtsLanguage() }),
     });
   } catch (networkError) {
     const message = '미리듣기 서버에 연결하지 못했습니다: ' + networkError.message;
@@ -6259,7 +6497,15 @@ previewVoiceBtn.addEventListener('click', async () => {
   const introText = activeCourseBundle
     ? getTtsPointSummary(activeCourseBundle.intro, persona, true, -1).mainText.trim()
     : '';
-  const sampleText = (introText || '안녕하세요. 나길동 도슨트 음성 미리듣기입니다. 선택한 보이스의 발음과 호흡을 확인해 보세요.').slice(0, 140);
+  const langSamples = {
+    en: 'Hello. This is the Nagildong docent voice preview.',
+    ja: 'こんにちは。ナギルドン・ドーセントの音声プレビューです。',
+    zh: '您好，这是那吉童讲解语音预览。',
+    fr: 'Bonjour. Voici un aperçu de la voix du docent Nagildong.',
+  };
+  const sampleText = (introText
+    || langSamples[currentTtsLanguage()]
+    || '안녕하세요. 나길동 도슨트 음성 미리듣기입니다. 선택한 보이스의 발음과 호흡을 확인해 보세요.').slice(0, 140);
 
   previewVoiceBtn.disabled = true;
   appendLog('[보이스 미리듣기] ' + voiceName + ' (속도: ' + rateInput.value + ')');
@@ -6297,6 +6543,7 @@ async function generateTtsForPersona(persona, voiceName, pointIds, overwriteOver
     speakingRate: rateInput.value,
     overwrite: overwriteOverride === undefined ? overwriteCheck.checked : Boolean(overwriteOverride),
     pointIds,
+    language: currentTtsLanguage(),
   });
   (data.logs || []).forEach(appendLog);
   return data;
@@ -6399,6 +6646,7 @@ uploadBtn.addEventListener('click', async () => {
       speakingRate: rateInput.value,
       overwrite: overwriteCheck.checked,
       pointIds: selectedIds,
+      language: currentTtsLanguage(),
     });
     (data.logs || []).forEach(appendLog);
     await loadCourses(activeCourseBundle.course.id);
@@ -6439,8 +6687,27 @@ function renderTtsUsageCard(data) {
   const stat = (label, value, warn) =>
     '<div class="tts-usage-stat' + (warn ? ' warn' : '') + '"><div class="label">' + label
     + '</div><div class="value">' + value + '</div></div>';
-  summary.innerHTML =
-    stat('이번 달 총 사용량 (월 한도 모델)', totalUsed.toLocaleString() + '자')
+  const totalPercentRaw = totalQuota > 0 ? (totalUsed / totalQuota) * 100 : 0;
+  const totalPercent = totalPercentRaw.toFixed(1).replace(/\.0$/, '');
+  const totalWarn = totalPercentRaw >= 90;
+  const totalBarClass = totalWarn ? 'warn' : (totalPercentRaw >= 70 ? 'mid' : '');
+  const totalBarWidth = Math.min(100, Math.max(totalUsed > 0 ? 0.5 : 0, totalPercentRaw));
+  const totalBar =
+    '<div class="tts-usage-total' + (totalWarn ? ' warn' : '') + '">'
+    + '<div class="tts-usage-total-head"><span class="label">'
+    + (totalWarn ? '⚠ ' : '') + '전체 합산 소진율 (월 한도 모델)</span>'
+    + '<span class="pct">' + totalPercent + '%</span></div>'
+    + '<div class="tts-usage-bar" role="progressbar" aria-label="전체 합산 소진율"'
+    + ' aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(totalPercentRaw)) + '">'
+    + '<span class="' + totalBarClass + '" style="width:' + totalBarWidth + '%"></span></div>'
+    + '<div class="tts-usage-total-meta">'
+    + '<span>사용 <b>' + totalUsed.toLocaleString() + '자</b></span>'
+    + '<span>한도 <b>' + totalQuota.toLocaleString() + '자</b></span>'
+    + '<span>남은 무료 한도 <b>' + totalRemaining.toLocaleString() + '자</b></span>'
+    + (totalOver > 0 ? '<span>초과 <b>' + totalOver.toLocaleString() + '자</b></span>' : '')
+    + '</div></div>';
+  summary.innerHTML = totalBar
+    + stat('이번 달 총 사용량 (월 한도 모델)', totalUsed.toLocaleString() + '자')
     + stat('월 무료 한도 합계', totalQuota.toLocaleString() + '자')
     + stat('남은 무료 한도', totalRemaining.toLocaleString() + '자', totalRemaining === 0)
     + stat('한도 90% 이상 모델', warningGroups.length
@@ -6450,29 +6717,34 @@ function renderTtsUsageCard(data) {
         ? totalOver.toLocaleString() + '자 · 약 $' + overageUsd.toFixed(2)
         : '없음', totalOver > 0)
     + stat('Gemini TTS 누적 (일일 한도 별도)', gemini ? gemini.usedChars.toLocaleString() + '자' : '0자');
-  grid.innerHTML = data.groups.map((g) => {
-    if (!(g.quotaChars > 0)) {
-      return '<div class="tts-usage-group"><div class="top"><span class="name">' + g.key
-        + '</span><span class="pct">일일 한도</span></div>'
-        + '<div class="detail">이번 달 누적 ' + g.usedChars.toLocaleString() + '자<br>'
-        + '무료 티어는 하루 요청 수 한도 내 무료 (계정별 상이, AI Studio에서 확인)<br>'
-        + g.paidRate + '</div></div>';
-    }
-    const warn = g.percent >= 90;
-    const barClass = warn ? 'warn' : (g.percent >= 70 ? 'mid' : '');
-    const barWidth = Math.min(100, g.percent);
-    return '<div class="tts-usage-group' + (warn ? ' warn' : '') + '">'
-      + '<div class="top"><span class="name">' + (warn ? '⚠ ' : '') + g.key
-      + '</span><span class="pct">' + g.percent + '%</span></div>'
-      + '<div class="tts-usage-bar"><span class="' + barClass + '" style="width:' + barWidth + '%"></span></div>'
-      + '<div class="detail">사용 ' + g.usedChars.toLocaleString() + '자 / 무료 한도 '
-      + g.quotaChars.toLocaleString() + '자<br>남은 한도 ' + (g.remainingChars || 0).toLocaleString() + '자'
-      + (g.overChars > 0
-          ? '<br>초과 ' + g.overChars.toLocaleString() + '자'
-            + (g.estimatedOverageUsd != null ? ' · 예상 약 $' + g.estimatedOverageUsd.toFixed(2) : ' · 단가 확인 필요')
-          : '')
-      + '<br>' + g.paidRate + '</div></div>';
-  }).join('');
+  grid.innerHTML = '<table class="tts-usage-table"><thead><tr>'
+    + '<th>모델명</th><th class="num">한도</th><th class="num">사용</th>'
+    + '<th>소진율</th><th>초과시 비용</th></tr></thead><tbody>'
+    + data.groups.map((g) => {
+      if (!(g.quotaChars > 0)) {
+        return '<tr><td class="name">' + g.key + '</td>'
+          + '<td class="num">일일 한도</td>'
+          + '<td class="num">' + g.usedChars.toLocaleString() + '자 누적</td>'
+          + '<td>추적 불가</td>'
+          + '<td class="rate">' + g.paidRate + '</td></tr>';
+      }
+      const warn = g.percent >= 90;
+      const barClass = warn ? 'warn' : (g.percent >= 70 ? 'mid' : '');
+      const barWidth = Math.min(100, g.percent);
+      const overText = g.overChars > 0
+        ? '<br>초과 ' + g.overChars.toLocaleString() + '자'
+          + (g.estimatedOverageUsd != null ? ' · 예상 약 $' + g.estimatedOverageUsd.toFixed(2) : ' · 단가 확인 필요')
+        : '';
+      return '<tr' + (warn ? ' class="warn"' : '') + '>'
+        + '<td class="name">' + (warn ? '⚠ ' : '') + g.key + '</td>'
+        + '<td class="num">' + g.quotaChars.toLocaleString() + '자</td>'
+        + '<td class="num">' + g.usedChars.toLocaleString() + '자</td>'
+        + '<td><div class="tts-usage-bar-wrap"><div class="tts-usage-bar">'
+        + '<span class="' + barClass + '" style="width:' + barWidth + '%"></span></div>'
+        + '<span class="pct">' + g.percent + '%</span></div></td>'
+        + '<td class="rate">' + g.paidRate + overText + '</td></tr>';
+    }).join('')
+    + '</tbody></table>';
   if (note) {
     note.textContent = (data.note || '')
       + ' 한도 90% 이상 모델은 빨갛게 표시됩니다. Gemini TTS 일일 요청 한도는 스튜디오에서 추적할 수 없어 누적 글자 수만 표시합니다.';
@@ -6732,8 +7004,25 @@ export async function handleStudioRequest(req, res) {
         return sendJson(res, 400, { error: '코스 ID와 코스명이 필요합니다.' });
       }
       bundle.course.id = toSafeStorageSegment(bundle.course.id, 'course');
+      const autoTranslate = Boolean(bundle.autoTranslate);
+      delete bundle.autoTranslate;
       await persistCourseBundleToDb(bundle);
-      return sendJson(res, 200, { ok: true, courseId: bundle.course.id });
+      // 코스 만들기·코스 관리 저장 시 전 언어(영어·일본어·중국어·프랑스어)
+      // 표시 문구와 해설 본문을 번역해 DB에 함께 저장한다.
+      // 번역이 실패해도 코스 저장은 유지하고 현황판에서 재생성할 수 있게 알린다.
+      let translation = null;
+      let translationError = null;
+      if (autoTranslate) {
+        try {
+          translation = await withTimeout(
+            translateCourseBundleToDb(bundle.course.id), 52000, '전 언어 번역 생성');
+        } catch (err) {
+          translationError = err.message || String(err);
+        }
+      }
+      return sendJson(res, 200, {
+        ok: true, courseId: bundle.course.id, translation, translationError,
+      });
     }
 
     if (req.method === 'POST' && urlPath === '/api/courses/delete') {
@@ -6783,7 +7072,9 @@ export async function handleStudioRequest(req, res) {
         speakingRate = 1.0,
         overwrite = false,
         pointIds = [],
+        language = 'ko',
       } = await readJsonBody(req);
+      const ttsLanguage = ['en', 'ja', 'zh', 'fr'].includes(language) ? language : 'ko';
 
       const bundles = await fetchAllCourseBundlesFromDb(courseId);
       const bundle = bundles[0];
@@ -6800,40 +7091,53 @@ export async function handleStudioRequest(req, res) {
         const isIntro = point.id === intro.id;
         const currentAudio = { ...(point.audioUrls || {}) };
         const scriptObj = point.scripts?.[persona] || point.scripts?.story || { title: '', body: '' };
+        // 외국어는 DB 번역 본문으로 생성하고 음성 키를 언어별로 분리한다.
+        const tr = ttsLanguage === 'ko' ? null : point.translations?.[ttsLanguage];
+        const mainText = ttsLanguage === 'ko'
+          ? String(scriptObj.body || '').trim()
+          : String(tr?.scriptBodies?.[persona] || tr?.scriptBodies?.story || '').trim();
+        const kindSuffix = ttsLanguage === 'ko' ? '' : `_${ttsLanguage}`;
 
         jobs.push({
           point,
           isIntro,
           currentAudio,
-          kind: persona,
-          cacheId: point.id,
-          text: String(scriptObj.body || '').trim(),
+          kind: persona + kindSuffix,
+          cacheId: point.id + kindSuffix,
+          text: mainText,
         });
 
         const walkPersona = point.walkingInterlude?.personas?.[persona]
           || (persona === 'story' ? point.walkingInterlude : null);
-        if (!isIntro && walkPersona && walkPersona.body?.trim()) {
+        const walkText = ttsLanguage === 'ko'
+          ? String(walkPersona?.body || '').trim()
+          : String(tr?.walkingBodies?.[persona] || tr?.walkingBodies?.story || '').trim();
+        if (!isIntro && walkText) {
           jobs.push({
             point,
             isIntro,
             currentAudio,
-            kind: `walk_${persona}`,
-            cacheId: `${point.id}_walk_${persona}`,
-            text: String(walkPersona.body || '').trim(),
+            kind: `walk_${persona}` + kindSuffix,
+            cacheId: `${point.id}_walk_${persona}` + kindSuffix,
+            text: walkText,
           });
         }
       }
 
-      const logs = [`[1/2] TTS 합성 및 업로드 시작 (보이스: ${voiceName}, 속도: ${speakingRate})`];
+      const logs = [`[1/2] TTS 합성 및 업로드 시작 (언어: ${ttsLanguage}, 보이스: ${voiceName}, 속도: ${speakingRate})`];
       let uploadedCount = 0;
 
       await runWithConcurrency(jobs, 3, async (job) => {
+        if (!job.text) {
+          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '현황판에서 번역 생성'}해 주세요`);
+          return;
+        }
         if (job.currentAudio[job.kind] && !overwrite) {
           logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) 이미 업로드됨`);
           return;
         }
 
-        const audio = await synthesizeAudio({ text: job.text, voiceName, speakingRate, persona });
+        const audio = await synthesizeAudio({ text: job.text, voiceName, speakingRate, persona, language: ttsLanguage });
         const safeCacheId = toSafeStorageSegment(job.cacheId, 'point');
         const prefix = audio.ext === 'wav' ? 'gemini_tts_v1' : 'gcp_tts_v1';
         const storagePath = `audio/${safeCourseId}/${prefix}_${safeCacheId}_${safePersona}.${audio.ext}`;

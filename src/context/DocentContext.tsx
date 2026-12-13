@@ -52,7 +52,12 @@ import {
 import { getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { translate, useLanguage, type Language } from '@/i18n';
-import { localizeBundle, localizePoint } from '@/i18n/content';
+import {
+  getDisplayScriptBody,
+  getDisplayWalkBody,
+  localizeBundle,
+  localizePoint,
+} from '@/i18n/content';
 
 function splitIntoSpeechChunks(text: string, maxLen = 180): string[] {
   const sentences = text
@@ -407,7 +412,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const cancelDownloadRef = useRef<boolean>(false);
   const ttsCooldownUntilRef = useRef<number>(0);
   const speechSessionRef = useRef<number>(0);
-  const koreanVoiceIdRef = useRef<string | undefined>(undefined);
+  const voiceIdByLanguageRef = useRef<Partial<Record<Language, string>>>({});
   const audioModeReadyRef = useRef<boolean>(false);
   const playerRef = useRef<AudioPlayer | null>(null);
   const playerSubRef = useRef<{ remove: () => void } | null>(null);
@@ -1076,30 +1081,30 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setNarrationSource(null);
   }, [cleanupAudioPlayer]);
 
-  const resolveKoreanVoiceId = useCallback(async (): Promise<string | undefined> => {
-    if (koreanVoiceIdRef.current) return koreanVoiceIdRef.current;
-    try {
-      const voices = await Speech.getAvailableVoicesAsync();
-      const koVoices = voices.filter((v) =>
-        v.language.toLowerCase().startsWith('ko')
-      );
-      if (koVoices.length > 0) {
-        const preferred =
-          koVoices.find(
-            (v) =>
-              v.language.toLowerCase() === 'ko-kr' &&
-              v.quality === Speech.VoiceQuality.Enhanced
-          ) ??
-          koVoices.find((v) => v.language.toLowerCase() === 'ko-kr') ??
-          koVoices[0];
-        koreanVoiceIdRef.current = preferred.identifier;
-        return preferred.identifier;
+  const resolveVoiceId = useCallback(
+    async (speechLanguage: Language): Promise<string | undefined> => {
+      const cached = voiceIdByLanguageRef.current[speechLanguage];
+      if (cached) return cached;
+      try {
+        const voices = await Speech.getAvailableVoicesAsync();
+        const matched = voices.filter((v) =>
+          v.language.toLowerCase().startsWith(speechLanguage)
+        );
+        if (matched.length > 0) {
+          const preferred =
+            matched.find(
+              (v) => v.quality === Speech.VoiceQuality.Enhanced
+            ) ?? matched[0];
+          voiceIdByLanguageRef.current[speechLanguage] = preferred.identifier;
+          return preferred.identifier;
+        }
+      } catch {
+        // Ignore voice lookup failure; fall back to language code
       }
-    } catch {
-      // Ignore voice lookup failure; fall back to language code
-    }
-    return undefined;
-  }, []);
+      return undefined;
+    },
+    []
+  );
 
   const speakWithDeviceTts = useCallback(
     async (
@@ -1107,9 +1112,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       title: string,
       body: string,
       sessionId: number,
-      rate: number
+      rate: number,
+      speechLanguage: Language = 'ko'
     ) => {
-      const voiceId = await resolveKoreanVoiceId();
+      const voiceId = await resolveVoiceId(speechLanguage);
       if (speechSessionRef.current !== sessionId) return;
 
       setNarrationSource('device');
@@ -1126,7 +1132,17 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           ? rawParagraphs.flatMap((p) => splitIntoSpeechChunks(p, 170))
           : rawParagraphs;
 
-      const language = Platform.OS === 'android' ? 'ko' : 'ko-KR';
+      const SPEECH_LOCALES: Record<Language, string> = {
+        ko: 'ko-KR',
+        en: 'en-US',
+        ja: 'ja-JP',
+        zh: 'zh-CN',
+        fr: 'fr-FR',
+      };
+      const language =
+        Platform.OS === 'android' && speechLanguage === 'ko'
+          ? 'ko'
+          : SPEECH_LOCALES[speechLanguage];
       const baseOptions: Speech.SpeechOptions = {
         language,
         ...(voiceId ? { voice: voiceId } : {}),
@@ -1169,7 +1185,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
       speakSegment(0);
     },
-    [resolveKoreanVoiceId, tr]
+    [resolveVoiceId, tr]
   );
 
   const playGuidedSpeech = useCallback(
@@ -1180,6 +1196,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       body: string;
       persona: DocentPersona;
       remoteAudioUrl?: string;
+      /** 실제 재생 언어. 외국어면 번역 본문으로 생성하고 한국어 클라우드 음성은 쓰지 않는다. */
+      speechLanguage?: Language;
     }) => {
       const {
         speechId,
@@ -1188,6 +1206,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         body,
         persona: targetPersona,
         remoteAudioUrl,
+        speechLanguage = 'ko',
       } = params;
 
       if (speakingId === speechId || audioLoadingId === speechId) {
@@ -1219,7 +1238,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         if (speechSessionRef.current !== sessionId) return;
 
         // Prefer locally cached audio, then Supabase cloud audio URL, then Gemini TTS
-        const isCachedLocally = isGeminiSpeechCached(cacheId, targetPersona);
+        const isCachedLocally = isGeminiSpeechCached(cacheId, targetPersona, speechLanguage);
         const hasCloudAudio = Boolean(remoteAudioUrl?.trim());
         const inCooldown = Date.now() < ttsCooldownUntilRef.current;
 
@@ -1236,6 +1255,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
                   title,
                   body,
                   persona: targetPersona,
+                  language: speechLanguage,
                   apiKey: persisted.geminiApiKey,
                 })
               : hasCloudAudio
@@ -1245,6 +1265,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
                     title,
                     body,
                     persona: targetPersona,
+                    language: speechLanguage,
                     apiKey: persisted.geminiApiKey,
                   });
             setCacheVersion((v) => v + 1);
@@ -1299,7 +1320,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           title,
           body,
           sessionId,
-          persisted.speechRate
+          persisted.speechRate,
+          speechLanguage
         );
       } catch {
         if (speechSessionRef.current === sessionId) {
@@ -1334,11 +1356,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       const merged = await ensureCourseDetail(owner.course.id);
       if (!merged) return heritage;
       const normalized = normalizeBundle(merged);
-      return (
+      const found =
         [normalized.intro, ...normalized.stops].find(
           (point) => point.id === heritage.id
-        ) ?? heritage
-      );
+        ) ?? heritage;
+      return localizePoint(found, languageRef.current);
     },
     [ensureCourseDetail]
   );
@@ -1348,13 +1370,22 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       const targetPersona = personaOverride ?? persona;
       const play = (point: HeritagePoint) => {
         const script = getPersonaScript(point, targetPersona);
+        const lang = languageRef.current;
+        const displayBody = getDisplayScriptBody(point, targetPersona);
+        const translated = lang !== 'ko' && displayBody !== script.body;
         void playGuidedSpeech({
           speechId: point.id,
-          cacheId: point.id,
+          cacheId: translated ? `${point.id}_${lang}` : point.id,
           title: `${point.name}. ${script.title}`,
-          body: script.body,
+          body: translated ? displayBody : script.body,
           persona: targetPersona,
-          remoteAudioUrl: point.audioUrls?.[targetPersona],
+          // 외국어는 스튜디오에서 언어별로 생성한 클라우드 음성을 우선 쓴다.
+          remoteAudioUrl: translated
+            ? point.audioUrls?.[
+                `${targetPersona}_${lang}` as keyof typeof point.audioUrls
+              ]
+            : point.audioUrls?.[targetPersona],
+          speechLanguage: translated ? lang : 'ko',
         });
       };
       const hasScript = Object.values(heritage.scripts ?? {}).some((s) =>
@@ -1374,15 +1405,24 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       const play = (point: HeritagePoint) => {
         const walk = getPersonaWalk(point, persona);
         if (!walk) return;
+        const lang = languageRef.current;
+        const displayBody = getDisplayWalkBody(point, persona);
+        const translated = lang !== 'ko' && displayBody !== walk.body;
         void playGuidedSpeech({
           speechId: `${point.id}:walk:${persona}`,
-          cacheId: `${point.id}_walk_${persona}`,
+          cacheId: translated
+            ? `${point.id}_walk_${persona}_${lang}`
+            : `${point.id}_walk_${persona}`,
           title: walk.title,
-          body: walk.body,
+          body: translated ? displayBody : walk.body,
           persona,
-          remoteAudioUrl:
-            point.audioUrls?.[`walk_${persona}`] ??
-            (persona === 'story' ? point.audioUrls?.walk : undefined),
+          remoteAudioUrl: translated
+            ? point.audioUrls?.[
+                `walk_${persona}_${lang}` as keyof typeof point.audioUrls
+              ]
+            : (point.audioUrls?.[`walk_${persona}`] ??
+              (persona === 'story' ? point.audioUrls?.walk : undefined)),
+          speechLanguage: translated ? lang : 'ko',
         });
       };
       if (heritage.walkingInterlude) {
@@ -1642,7 +1682,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const courseAudioStats = useMemo(() => {
     // Re-evaluate whenever cacheVersion increments
     void cacheVersion;
-    const local = getCourseCachedStats(activeBundle, persona);
+    const local = getCourseCachedStats(
+      localizeBundle(activeBundle, language),
+      persona,
+      language
+    );
     let cloudCount = 0;
     const allPoints = [activeBundle.intro, ...activeBundle.stops];
     for (const p of allPoints) {
@@ -1650,7 +1694,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       if (getPersonaWalk(p, persona) && (p.audioUrls?.[`walk_${persona}`] || (persona === 'story' && p.audioUrls?.walk))) cloudCount += 1;
     }
     return { ...local, cloudCount };
-  }, [activeBundle, persona, cacheVersion]);
+  }, [activeBundle, persona, cacheVersion, language]);
 
   const cancelCourseAudioDownload = useCallback(() => {
     cancelDownloadRef.current = true;
@@ -1674,9 +1718,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
     cancelDownloadRef.current = false;
     // 대본이 없는 가벼운 번들로 음성을 만들지 않게 상세를 먼저 받는다.
-    const bundle =
+    const rawBundle =
       (await ensureCourseDetail(activeBundle.course.id)) ?? activeBundle;
-    const stats = getCourseCachedStats(bundle, persona);
+    const bundle = localizeBundle(rawBundle, languageRef.current);
+    const stats = getCourseCachedStats(bundle, persona, languageRef.current);
     setAudioDownload({
       downloading: true,
       completed: stats.cachedCount,
@@ -1701,6 +1746,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     const result = await downloadCourseNarration({
       bundle,
       persona,
+      language: languageRef.current,
       apiKey,
       shouldCancel: () => cancelDownloadRef.current,
       onProgress: ({ completed, succeeded, failed, total }) => {

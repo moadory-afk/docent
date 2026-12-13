@@ -36,6 +36,7 @@ import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/co
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
+import { getDisplayScriptBody } from '@/i18n/content';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -1137,7 +1138,7 @@ function LiveDocentScreenInner() {
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.lyricsBody}>
-                {getPersonaScript(focusHeritage, persona).body}
+                {getDisplayScriptBody(focusHeritage, persona)}
               </Text>
             </ScrollView>
           </View>
