@@ -6,7 +6,7 @@ import {
   HeritagePoint,
 } from '@/types/heritage';
 import { getPersonaScript, getPersonaWalk } from '@/data/courses';
-import { getDisplayScriptBody, getDisplayWalkBody } from '@/i18n/content';
+import { getDisplayScript, getDisplayWalk } from '@/i18n/content';
 import type { Language } from '@/i18n/types';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
@@ -218,8 +218,9 @@ export function getCourseAudioTasks(
   // Prioritize main spot narrations before walking interludes so Free Tier limits cover all spots first
   for (const point of points) {
     const script = getPersonaScript(point, persona);
-    const displayBody = getDisplayScriptBody(point, persona);
-    const translated = language !== 'ko' && displayBody !== script.body;
+    const { body: displayBody, translated: hasTranslation } =
+      getDisplayScript(point, persona);
+    const translated = language !== 'ko' && hasTranslation;
     mainTasks.push({
       cacheId: translated ? `${point.id}_${language}` : point.id,
       title: `${point.name}. ${script.title}`,
@@ -228,8 +229,9 @@ export function getCourseAudioTasks(
     });
     const walk = getPersonaWalk(point, persona);
     if (walk) {
-      const displayWalkBody = getDisplayWalkBody(point, persona);
-      const walkTranslated = language !== 'ko' && displayWalkBody !== walk.body;
+      const { body: displayWalkBody, translated: walkHasTranslation } =
+        getDisplayWalk(point, persona);
+      const walkTranslated = language !== 'ko' && walkHasTranslation;
       walkTasks.push({
         cacheId: walkTranslated
           ? `${point.id}_walk_${persona}_${language}`

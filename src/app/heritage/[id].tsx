@@ -150,6 +150,7 @@ function HeritageDetailContent({
         heritage,
         persona,
         question: q,
+        language,
         apiKey: geminiApiKey,
       });
       setQaReply({

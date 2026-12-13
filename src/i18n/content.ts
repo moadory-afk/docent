@@ -111,18 +111,53 @@ export function localizeBundle(
 
 const PERSONA_FALLBACK = ['story', 'kids', 'architecture', 'travelogue'] as const;
 
-/** 설정 언어 해설 본문. 번역이 없으면 한국어 원문. 페르소나 폴백은 getPersonaScript와 동일. */
+/**
+ * 설정 언어 해설 본문과 번역 여부. 번역이 없으면 한국어 원문.
+ * 페르소나 폴백은 getPersonaScript와 동일하다. 번역 여부는 본문 문자열
+ * 비교가 아니라 번역 본문 존재로 판정한다(짧은 본문은 번역문이 원문과
+ * 같을 수 있어, 비교하면 외국어 본문을 한국어 음성으로 읽게 된다).
+ * point는 localizePoint를 거친 표시용이어야 displayScriptBodies가 있다.
+ */
+export function getDisplayScript(
+  point: HeritagePoint,
+  persona: (typeof PERSONA_FALLBACK)[number]
+): { body: string; translated: boolean } {
+  const order = [persona, ...PERSONA_FALLBACK.filter((p) => p !== persona)];
+  for (const key of order) {
+    if (point.scripts?.[key]?.body?.trim()) {
+      const translatedBody = point.displayScriptBodies?.[key]?.trim();
+      return translatedBody
+        ? { body: translatedBody, translated: true }
+        : { body: point.scripts[key].body, translated: false };
+    }
+  }
+  return { body: point.scripts?.[persona]?.body ?? '', translated: false };
+}
+
+/** 설정 언어 해설 본문. 번역이 없으면 한국어 원문. */
 export function getDisplayScriptBody(
   point: HeritagePoint,
   persona: (typeof PERSONA_FALLBACK)[number]
 ): string {
-  const order = [persona, ...PERSONA_FALLBACK.filter((p) => p !== persona)];
-  for (const key of order) {
-    if (point.scripts?.[key]?.body?.trim()) {
-      return point.displayScriptBodies?.[key]?.trim() || point.scripts[key].body;
-    }
+  return getDisplayScript(point, persona).body;
+}
+
+/** 설정 언어 이동 멘트 본문과 번역 여부. 번역이 없으면 한국어 원문. */
+export function getDisplayWalk(
+  point: HeritagePoint,
+  persona: (typeof PERSONA_FALLBACK)[number]
+): { body: string; translated: boolean } {
+  const walk = point.walkingInterlude;
+  if (!walk) return { body: '', translated: false };
+  if (walk.personas?.[persona]?.body?.trim()) {
+    const translatedBody = point.displayWalkingBodies?.[persona]?.trim();
+    return translatedBody
+      ? { body: translatedBody, translated: true }
+      : { body: walk.personas[persona].body, translated: false };
   }
-  return point.scripts?.[persona]?.body ?? '';
+  const translatedBody = point.displayWalkingBodies?.story?.trim();
+  if (translatedBody) return { body: translatedBody, translated: true };
+  return { body: walk.body || '', translated: false };
 }
 
 /** 설정 언어 이동 멘트 본문. 번역이 없으면 한국어 원문. */
@@ -130,12 +165,7 @@ export function getDisplayWalkBody(
   point: HeritagePoint,
   persona: (typeof PERSONA_FALLBACK)[number]
 ): string {
-  const walk = point.walkingInterlude;
-  if (!walk) return '';
-  if (walk.personas?.[persona]?.body?.trim()) {
-    return point.displayWalkingBodies?.[persona]?.trim() || walk.personas[persona].body;
-  }
-  return point.displayWalkingBodies?.story?.trim() || walk.body || '';
+  return getDisplayWalk(point, persona).body;
 }
 
 const DURATION_TEMPLATES: Record<Language, (min: number, sec: number) => string> = {

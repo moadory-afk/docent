@@ -1,5 +1,14 @@
 import { PERSONA_META } from '@/constants/theme';
+import type { Language } from '@/i18n/types';
 import { DocentPersona, HeritagePoint } from '@/types/heritage';
+
+const ANSWER_LANGUAGE: Record<Language, string> = {
+  ko: '한국어',
+  en: 'English',
+  ja: '日本語',
+  zh: '简体中文',
+  fr: 'français',
+};
 
 export interface AskDocentResult {
   answer: string;
@@ -11,8 +20,10 @@ export async function askHeritageDocent(params: {
   persona: DocentPersona;
   question: string;
   apiKey?: string;
+  /** 답변 언어(설정 언어). heritage는 해당 언어로 번역된 표시용을 넘긴다. */
+  language?: Language;
 }): Promise<AskDocentResult> {
-  const { heritage, persona, question, apiKey } = params;
+  const { heritage, persona, question, apiKey, language = 'ko' } = params;
   const trimmedKey = (apiKey ?? '').trim();
   const normalizedQ = question.trim().toLowerCase();
 
@@ -25,7 +36,7 @@ export async function askHeritageDocent(params: {
         `현재 위치 문화유산: ${heritage.name} (${heritage.hanja}), 지정: ${heritage.designation}, 시대: ${heritage.era}\n` +
         `해설 톤: ${personaInfo.label} (${personaInfo.description})\n` +
         `원칙:\n` +
-        `1. 특정 저작권 도서의 문장을 인용·복제하지 말고, 사실에 기반해 자연스럽고 현장감 있는 오리지널 한국어 설명으로 답하세요.\n` +
+        `1. 특정 저작권 도서의 문장을 인용·복제하지 말고, 사실에 기반해 자연스럽고 현장감 있는 오리지널 설명으로 답하세요. 답변은 반드시 ${ANSWER_LANGUAGE[language]}로 작성하세요.\n` +
         `2. 지금 현장에서 눈으로 바로 확인해 볼 수 있는 관찰 포인트를 1가지 이상 곁들이세요.\n` +
         `3. 추측이나 불확실한 정보는 지어내지 말고, 모르면 확인이 필요하다고 솔직히 안내하세요.\n` +
         `4. 모바일 화면에서 읽기 좋게 3~5문장 정도로 간결하게 답하세요.`;
@@ -79,8 +90,9 @@ export async function askHeritageDocent(params: {
 
   // Offline / fallback smart matching
   if (
-    normalizedQ.includes('승주문') ||
-    (normalizedQ.includes('승주') && normalizedQ.includes('문'))
+    language === 'ko' &&
+    (normalizedQ.includes('승주문') ||
+    (normalizedQ.includes('승주') && normalizedQ.includes('문')))
   ) {
     return {
       source: 'offline',
@@ -97,11 +109,27 @@ export async function askHeritageDocent(params: {
     }
   }
 
-  return {
-    source: 'offline',
-    answer:
+  const offlineTemplate: Record<Language, string> = {
+    ko:
       `${heritage.name}(${heritage.designation})은(는) ${heritage.summary} ` +
       `지금 현장에서는 "${heritage.approachCue}" ` +
       `(더 자유로운 AI 질의응답을 원하시면 [기록·설정] 탭에서 Gemini API 키를 등록해 주세요.)`,
+    en:
+      `${heritage.name} (${heritage.designation}): ${heritage.summary} ` +
+      `On site, look for this: "${heritage.approachCue}" ` +
+      `(For freer AI Q&A, add a Gemini API key in the [Records · Settings] tab.)`,
+    ja:
+      `${heritage.name}（${heritage.designation}）：${heritage.summary} ` +
+      `現地では「${heritage.approachCue}」に注目してください。` +
+      `（より自由なAI質疑応答には、[記録・設定]タブでGemini APIキーを登録してください。）`,
+    zh:
+      `${heritage.name}（${heritage.designation}）：${heritage.summary} ` +
+      `在现场请留意：“${heritage.approachCue}”` +
+      `（如需更自由的AI问答，请在[记录·设置]标签中登记Gemini API密钥。）`,
+    fr:
+      `${heritage.name} (${heritage.designation}) : ${heritage.summary} ` +
+      `Sur place, repérez ceci : « ${heritage.approachCue} » ` +
+      `(Pour des questions-réponses IA plus libres, ajoutez une clé API Gemini dans l'onglet [Journal · Réglages].)`,
   };
+  return { source: 'offline', answer: offlineTemplate[language] };
 }

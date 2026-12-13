@@ -53,8 +53,8 @@ import { getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { translate, useLanguage, type Language } from '@/i18n';
 import {
-  getDisplayScriptBody,
-  getDisplayWalkBody,
+  getDisplayScript,
+  getDisplayWalk,
   localizeBundle,
   localizePoint,
 } from '@/i18n/content';
@@ -1081,6 +1081,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setNarrationSource(null);
   }, [cleanupAudioPlayer]);
 
+  // 언어를 바꾸면 이전 언어로 재생 중인 해설을 멈춘다. 그대로 두면
+  // 설정과 다른 언어가 계속 나오고, 재생 버튼도 정지로만 동작한다.
+  const prevLanguageRef = useRef(language);
+  useEffect(() => {
+    if (prevLanguageRef.current === language) return;
+    prevLanguageRef.current = language;
+    autoPlayedZoneIdRef.current = null;
+    stopSpeech();
+  }, [language, stopSpeech]);
+
   const resolveVoiceId = useCallback(
     async (speechLanguage: Language): Promise<string | undefined> => {
       const cached = voiceIdByLanguageRef.current[speechLanguage];
@@ -1368,11 +1378,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const speakHeritage = useCallback(
     (heritage: HeritagePoint, personaOverride?: DocentPersona) => {
       const targetPersona = personaOverride ?? persona;
-      const play = (point: HeritagePoint) => {
-        const script = getPersonaScript(point, targetPersona);
+      const play = (rawPoint: HeritagePoint) => {
         const lang = languageRef.current;
-        const displayBody = getDisplayScriptBody(point, targetPersona);
-        const translated = lang !== 'ko' && displayBody !== script.body;
+        // GPS 자동재생처럼 번역 안 된 원본 스팟이 넘어와도 설정 언어로
+        // 재생되게, 재생 시점에 현재 언어를 입힌다.
+        const point = localizePoint(rawPoint, lang);
+        const script = getPersonaScript(point, targetPersona);
+        const { body: displayBody, translated: hasTranslation } =
+          getDisplayScript(point, targetPersona);
+        const translated = lang !== 'ko' && hasTranslation;
         void playGuidedSpeech({
           speechId: point.id,
           cacheId: translated ? `${point.id}_${lang}` : point.id,
@@ -1402,12 +1416,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   const speakWalkingInterlude = useCallback(
     (heritage: HeritagePoint) => {
-      const play = (point: HeritagePoint) => {
+      const play = (rawPoint: HeritagePoint) => {
+        const lang = languageRef.current;
+        const point = localizePoint(rawPoint, lang);
         const walk = getPersonaWalk(point, persona);
         if (!walk) return;
-        const lang = languageRef.current;
-        const displayBody = getDisplayWalkBody(point, persona);
-        const translated = lang !== 'ko' && displayBody !== walk.body;
+        const { body: displayBody, translated: hasTranslation } =
+          getDisplayWalk(point, persona);
+        const translated = lang !== 'ko' && hasTranslation;
         void playGuidedSpeech({
           speechId: `${point.id}:walk:${persona}`,
           cacheId: translated
@@ -1690,8 +1706,20 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     let cloudCount = 0;
     const allPoints = [activeBundle.intro, ...activeBundle.stops];
     for (const p of allPoints) {
-      if (p.audioUrls?.[persona]) cloudCount += 1;
-      if (getPersonaWalk(p, persona) && (p.audioUrls?.[`walk_${persona}`] || (persona === 'story' && p.audioUrls?.walk))) cloudCount += 1;
+      // 클라우드 음성 개수도 설정 언어 기준(외국어는 언어별 음성 키).
+      const mainKey =
+        language === 'ko' ? persona : (`${persona}_${language}` as const);
+      const walkKey =
+        language === 'ko'
+          ? (`walk_${persona}` as const)
+          : (`walk_${persona}_${language}` as const);
+      if (p.audioUrls?.[mainKey]) cloudCount += 1;
+      if (
+        getPersonaWalk(p, persona) &&
+        (p.audioUrls?.[walkKey] ||
+          (language === 'ko' && persona === 'story' && p.audioUrls?.walk))
+      )
+        cloudCount += 1;
     }
     return { ...local, cloudCount };
   }, [activeBundle, persona, cacheVersion, language]);

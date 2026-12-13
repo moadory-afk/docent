@@ -2563,13 +2563,14 @@ const HTML_UI = `<!doctype html>
     table.status-table { width: 100%; min-width: 1640px; border-collapse: collapse; font-size: 0.86rem; }
     table.status-table th, table.status-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
     table.status-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
-    tr.status-course-row { cursor: pointer; }
     tr.status-course-row:hover { background: #f8fbff; }
     tr.status-spot-row.selected { background: #fef3c7; }
-    button.status-spot-name { background: none; color: #0f172a; padding: 0; font: inherit; font-weight: 800; text-align: left; white-space: normal; }
-    button.status-spot-name:hover { color: #2563eb; text-decoration: underline; }
+    button.status-spot-name, button.status-course-name { background: none; color: #0f172a; padding: 0; font: inherit; font-weight: 800; text-align: left; white-space: normal; }
+    button.status-spot-name:hover, button.status-course-name:hover { color: #2563eb; text-decoration: underline; }
     .status-popup-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
     .status-popup-overlay .status-detail-panel { margin-top: 0; width: min(960px, 100%); max-height: 88vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
+    .status-popup-overlay .status-course-popup-panel { width: min(1680px, 100%); }
+    .status-course-popup-panel .status-table-wrap { margin-top: 10px; }
     .status-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .status-popup-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .status-popup-actions button.secondary { padding: 6px 10px; font-size: 0.78rem; }
@@ -2590,7 +2591,6 @@ const HTML_UI = `<!doctype html>
     table.status-table td.status-number.partial { color: #b45309; }
     table.status-table td.status-number.miss { color: #b91c1c; }
     table.status-table th.status-divider, table.status-table td.status-divider { border-left: 2px solid #94a3b8; }
-    .status-detail-row td { background: #fcfcfd; padding: 12px; }
     table.status-spot-table { min-width: 1240px; }
     table.status-main-table { min-width: 720px; }
     .status-detail-panel { margin-top: 14px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 12px; padding: 14px; }
@@ -3018,7 +3018,7 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">페르소나·언어별 숫자는 시나리오 수/TTS 수예요(인트로 포함). 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
+      <div class="voice-note">페르소나·언어별 숫자는 시나리오 수/TTS 수예요(인트로 포함). 코스명을 누르면 세부 스팟별 현황이 팝업으로 표시돼요. 팝업에서 스팟명을 누르면 그 스팟의 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
@@ -3243,7 +3243,8 @@ let scenarioGenerating = false;
 // 조회 결과 O/- 매트릭스에서 클릭해 선정한 생성 대상 (스팟·페르소나·언어 조합).
 const oxSelections = { scenario: new Set(), tts: new Set() };
 const oxSelectionCourseIds = { scenario: '', tts: '' };
-let expandedStatusCourses = new Set();
+// 코스명을 누르면 세부 스팟별 현황 팝업을 연다.
+let selectedStatusCourseId = null;
 let selectedStatusPoint = null;
 
 let createClickAddMode = false;
@@ -4953,7 +4954,6 @@ function renderStatusSpotTable(status) {
 }
 
 function renderStatusDetail(statuses) {
-  statusDetail.innerHTML = '';
   if (!selectedStatusPoint) return;
   const status = statuses.find((x) => x.course.id === selectedStatusPoint.courseId);
   const pointStatus = status?.points.find((x) => x.id === selectedStatusPoint.pointId);
@@ -4983,6 +4983,7 @@ function renderStatusDetail(statuses) {
   openScenarioBtn.type = 'button';
   openScenarioBtn.addEventListener('click', () => {
     selectedStatusPoint = null;
+    selectedStatusCourseId = null;
     switchMainTab('scenario', status.course.id);
   });
   popupActions.appendChild(openScenarioBtn);
@@ -4990,6 +4991,7 @@ function renderStatusDetail(statuses) {
   openTtsHeadBtn.type = 'button';
   openTtsHeadBtn.addEventListener('click', () => {
     selectedStatusPoint = null;
+    selectedStatusCourseId = null;
     switchMainTab('tts', status.course.id);
   });
   popupActions.appendChild(openTtsHeadBtn);
@@ -5079,6 +5081,7 @@ function renderStatusDetail(statuses) {
   manageBtn.type = 'button';
   manageBtn.addEventListener('click', () => {
     selectedStatusPoint = null;
+    selectedStatusCourseId = null;
     switchMainTab('manage', status.course.id);
   });
   toolbar.appendChild(manageBtn);
@@ -5094,15 +5097,56 @@ function renderStatusDetail(statuses) {
   statusDetail.appendChild(overlay);
 }
 
+// 코스명을 누르면 열리는 세부 스팟별 현황 팝업.
+function renderStatusCoursePopup(statuses) {
+  if (!selectedStatusCourseId) return;
+  const status = statuses.find((x) => x.course.id === selectedStatusCourseId);
+  if (!status) {
+    selectedStatusCourseId = null;
+    return;
+  }
+  const overlay = stEl('div', 'status-popup-overlay');
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) {
+      selectedStatusCourseId = null;
+      selectedStatusPoint = null;
+      renderStatusDashboard();
+    }
+  });
+  const panel = stEl('div', 'status-detail-panel status-course-popup-panel');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  const popupHead = stEl('div', 'status-popup-head');
+  const headText = stEl('div');
+  headText.appendChild(stEl('h3', '', status.course.title || status.course.id));
+  headText.appendChild(stEl('div', 'status-sub',
+    '세부 스팟별 현황 · 스팟 ' + status.spotCount + '개 · 페르소나·언어별 시나리오 수/TTS 수 (인트로 포함) · 스팟명을 누르면 세부현황'));
+  popupHead.appendChild(headText);
+  const popupCloseBtn = stEl('button', 'status-popup-close', '✕');
+  popupCloseBtn.type = 'button';
+  popupCloseBtn.title = '닫기';
+  popupCloseBtn.setAttribute('aria-label', '스팟별 현황 팝업 닫기');
+  popupCloseBtn.addEventListener('click', () => {
+    selectedStatusCourseId = null;
+    selectedStatusPoint = null;
+    renderStatusDashboard();
+  });
+  popupHead.appendChild(popupCloseBtn);
+  panel.appendChild(popupHead);
+  panel.appendChild(renderStatusSpotTable(status));
+  overlay.appendChild(panel);
+  statusDetail.appendChild(overlay);
+}
+
 function renderStatusDashboard() {
   if (!statusTableWrap) return;
   const statuses = (coursesData || []).map(computeCourseStatus);
   updateStatusNote();
   statusTableWrap.innerHTML = '';
+  statusDetail.innerHTML = '';
   if (!statuses.length) {
     statusTableWrap.appendChild(stEl('div', 'status-empty',
       '표시할 코스가 없습니다. 코스 로딩이 끝났는지 확인하거나 조회해 주세요.'));
-    renderStatusDetail(statuses);
     return;
   }
   const table = stEl('table', 'status-table status-main-table');
@@ -5111,44 +5155,38 @@ function renderStatusDashboard() {
   ]));
   const tbody = stEl('tbody');
   statuses.forEach((status, statusIdx) => {
-    const expanded = expandedStatusCourses.has(status.course.id);
     const row = stEl('tr', 'status-course-row');
     row.appendChild(stEl('td', 'status-number', String(statusIdx + 1)));
     const courseCell = stEl('td');
-    courseCell.appendChild(stEl('div', 'status-course-title',
-      (expanded ? '▾ ' : '▸ ') + (status.course.title || status.course.id)));
+    const courseNameBtn = stEl('button', 'status-course-name',
+      status.course.title || status.course.id);
+    courseNameBtn.type = 'button';
+    courseNameBtn.title = '세부 스팟별 현황 보기';
+    courseNameBtn.addEventListener('click', () => {
+      selectedStatusCourseId = status.course.id;
+      selectedStatusPoint = null;
+      renderStatusDashboard();
+    });
+    courseCell.appendChild(courseNameBtn);
     row.appendChild(courseCell);
     row.appendChild(stEl('td', 'status-number', String(status.spotCount)));
     appendStatusMatrixCells(row, statusPersonaLangCounts(status));
-    row.addEventListener('click', () => {
-      if (expandedStatusCourses.has(status.course.id)) {
-        expandedStatusCourses.delete(status.course.id);
-        if (selectedStatusPoint && selectedStatusPoint.courseId === status.course.id) {
-          selectedStatusPoint = null;
-        }
-      } else {
-        expandedStatusCourses.add(status.course.id);
-      }
-      renderStatusDashboard();
-    });
     tbody.appendChild(row);
-    if (expanded) {
-      const detailRow = stEl('tr', 'status-detail-row');
-      const detailCell = stEl('td');
-      detailCell.colSpan = 3 + STATUS_PERSONAS.length * STATUS_ALL_LANGS.length;
-      detailCell.appendChild(renderStatusSpotTable(status));
-      detailRow.appendChild(detailCell);
-      tbody.appendChild(detailRow);
-    }
   });
   table.appendChild(tbody);
   statusTableWrap.appendChild(table);
+  // 코스 팝업을 먼저, 스팟 세부 팝업을 그 위에 겹쳐 표시한다.
+  renderStatusCoursePopup(statuses);
   renderStatusDetail(statuses);
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && selectedStatusPoint) {
+  if (event.key !== 'Escape') return;
+  if (selectedStatusPoint) {
     selectedStatusPoint = null;
+    renderStatusDashboard();
+  } else if (selectedStatusCourseId) {
+    selectedStatusCourseId = null;
     renderStatusDashboard();
   }
 });

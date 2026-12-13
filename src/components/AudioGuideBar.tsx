@@ -31,10 +31,12 @@ export function AudioGuideBar({
   const { language } = useLanguage();
   const isLoading = audioLoadingId === heritage.id;
   const active = isSpeaking || isLoading;
+  // 저장됨 표시는 설정 언어 음성 기준. 한국어 캐시만 있는데 외국어
+  // 화면에서 저장됨으로 보이면 안 된다.
   const isCached =
-    isGeminiSpeechCached(heritage.id, persona) ||
-    (language !== 'ko' &&
-      isGeminiSpeechCached(`${heritage.id}_${language}`, persona));
+    language === 'ko'
+      ? isGeminiSpeechCached(heritage.id, persona)
+      : isGeminiSpeechCached(`${heritage.id}_${language}`, persona, language);
   const script = getPersonaScript(heritage, persona);
 
   const statusText = isLoading
