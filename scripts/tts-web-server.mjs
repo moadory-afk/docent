@@ -2462,6 +2462,7 @@ const HTML_UI = `<!doctype html>
     table.scenario-query-table th.query-ox, table.scenario-query-table td.query-ox { width: 42px; padding-left: 4px; padding-right: 4px; text-align: center; white-space: nowrap; }
     table.scenario-query-table td.query-ox { font-weight: 800; padding: 0; }
     table.scenario-query-table td.query-ox.ox-done { color: #2e4739; }
+    table.scenario-query-table td.query-ox.ox-partial { color: #b45309; }
     table.scenario-query-table td.query-ox.ox-miss { color: #c4b8a8; }
     table.scenario-query-table th.query-ox-current, table.scenario-query-table td.query-ox-current { background: #eef4f0; color: #2e4739; }
     table.scenario-query-table th.query-group-start, table.scenario-query-table td.query-group-start { border-left: 1px solid #e2e8f0; }
@@ -2499,8 +2500,14 @@ const HTML_UI = `<!doctype html>
     @media (max-width: 640px) { .scenario-popup-form { grid-template-columns: 1fr; } }
     table.scenario-query-table .query-name { font-weight: 700; color: #0f172a; }
     table.scenario-query-table .query-sub { display: block; margin-top: 2px; font-size: 0.74rem; color: #64748b; }
-    table.scenario-query-table tr.query-editor-row > td { background: #fbfaf7; }
-    table.scenario-query-table tr.query-editor-row .thumb { max-width: 320px; }
+    /* 스팟명을 누르면 시나리오 수정 팝업이 열린다. */
+    button.query-name-btn {
+      background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer;
+    }
+    button.query-name-btn:hover { color: #2e4739; text-decoration: underline; }
+    button.query-name-btn:focus-visible { outline: 2px solid #2e4739; outline-offset: 2px; }
+    .voice-popup-panel.scenario-editor-panel { width: min(860px, 100%); }
+    .scenario-editor-panel label { display: block; margin: 12px 0 5px; font-weight: 700; color: #334155; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
     .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
@@ -3057,7 +3064,7 @@ const HTML_UI = `<!doctype html>
           <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
           <button id="ttsQueryBtn" class="secondary tts-only hidden" type="button">조회</button>
           <button id="ttsSettingsOpenBtn" class="secondary tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">설정</button>
-          <button id="ttsBulkGenerateBtn" class="emerald tts-only hidden" type="button" title="O/- 항목으로 선정한 대상을 설정 보이스로 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
+          <button id="ttsBulkGenerateBtn" class="emerald tts-only hidden" type="button" title="O/△/- 항목으로 선정한 대상을 설정 보이스로 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
         </div>
       </div>
 
@@ -6772,7 +6779,8 @@ function scenarioGenerationLabels(pointObj, persona, lang) {
 }
 
 // 조회 결과 O/- 현황 (시나리오·TTS 공통 구성):
-// 해당 페르소나·언어의 시나리오 본문/해설 음성이 있으면 O, 없으면 -.
+// 시나리오 모드는 본문이 있으면 O, 없으면 -.
+// TTS 모드는 해설 음성이 있으면 O, 시나리오만 있고 음성이 없으면 △, 둘 다 없으면 -.
 // 각 항목을 클릭하면 그 스팟·페르소나·언어 조합이 생성 대상으로 선정되고,
 // 페르소나·언어 제목을 클릭하면 해당 범위가 일괄 선택/해제된다.
 const OX_LANGS = [
@@ -6880,7 +6888,9 @@ function updateOxSelectionSummary() {
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
           : '')
         + ' · [일괄생성]을 누르면 선정한 페르소나·언어로 생성 후 DB에 자동 저장합니다.'
-      : 'O/- 항목을 클릭해 생성 대상을 선정하세요. 페르소나·언어 제목을 클릭하면 일괄 선택됩니다.';
+      : (mode === 'tts'
+        ? 'O/△/- 항목을 클릭해 생성 대상을 선정하세요. (O TTS 있음 · △ 시나리오만 있음 · - 없음) 페르소나·언어 제목을 클릭하면 일괄 선택됩니다.'
+        : 'O/- 항목을 클릭해 생성 대상을 선정하세요. 페르소나·언어 제목을 클릭하면 일괄 선택됩니다.');
   }
   if (clearBtn) clearBtn.disabled = targets.length === 0;
   return targets;
@@ -6906,14 +6916,13 @@ function syncOxCheckboxes() {
 // 선정 상태가 바뀌면 표를 다시 그리지 않고 칸·제목·체크박스 표시만 맞춘다(가로 스크롤 유지).
 function syncOxSelectionUi() {
   const selection = oxSelectionSet();
-  const kindLabel = currentOxMode() === 'tts' ? 'TTS 음성' : '시나리오';
   document.querySelectorAll('td.query-ox[data-ox-key]').forEach((td) => {
     const selected = selection.has(td.dataset.oxKey);
     td.classList.toggle('ox-selected', selected);
     const btn = td.querySelector('button.query-ox-btn');
     if (btn) {
       btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      btn.title = td.dataset.oxLabel + ' ' + kindLabel + ' ' + td.dataset.oxState
+      btn.title = td.dataset.oxLabel + ' ' + td.dataset.oxState
         + (selected ? ' · 생성 대상으로 선정됨 (다시 클릭하면 해제)' : ' · 클릭해 생성 대상으로 선정');
     }
   });
@@ -6964,25 +6973,32 @@ function toggleOxBulk(persona, lang) {
 function oxCell(pointObj, isIntro, persona, lang, isCurrent, isGroupStart) {
   const mode = currentOxMode();
   const done = oxExists(mode, pointObj, persona, isIntro, lang.key);
-  const kindLabel = mode === 'tts' ? 'TTS 음성' : '시나리오';
+  // TTS 조회에서는 시나리오만 있고 음성이 없는 항목을 △로 구분한다.
+  const scenarioOnly = mode === 'tts' && !done
+    && scenarioBodyExists(pointObj, persona, isIntro, lang.key);
+  const mark = done ? 'O' : (scenarioOnly ? '△' : '-');
+  const stateLabel = mode === 'tts'
+    ? (done ? 'TTS 음성 있음'
+      : (scenarioOnly ? '시나리오만 있음 · TTS 음성 없음' : '시나리오·TTS 음성 없음'))
+    : ('시나리오 ' + (done ? '있음' : '없음'));
   const label = (PERSONA_LABELS[persona] || persona) + ' · ' + lang.label;
   const key = oxKey(pointObj.id, persona, lang.key);
   const selected = oxSelectionSet(mode).has(key);
   const td = document.createElement('td');
-  td.className = 'query-ox ' + (done ? 'ox-done' : 'ox-miss')
+  td.className = 'query-ox ' + (done ? 'ox-done' : (scenarioOnly ? 'ox-partial' : 'ox-miss'))
     + (isCurrent ? ' query-ox-current' : '')
     + (isGroupStart ? ' query-group-start' : '')
     + (selected ? ' ox-selected' : '');
   td.dataset.oxKey = key;
   td.dataset.oxLabel = label;
-  td.dataset.oxState = done ? '있음' : '없음';
+  td.dataset.oxState = stateLabel;
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'query-ox-btn';
-  btn.textContent = done ? 'O' : '-';
+  btn.textContent = mark;
   btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-  btn.setAttribute('aria-label', label + ' ' + kindLabel + ' ' + (done ? '있음' : '없음') + ' · 생성 대상 선정');
-  btn.title = label + ' ' + kindLabel + ' ' + (done ? '있음' : '없음')
+  btn.setAttribute('aria-label', label + ' ' + stateLabel + ' · 생성 대상 선정');
+  btn.title = label + ' ' + stateLabel
     + (selected
       ? ' · 생성 대상으로 선정됨 (다시 클릭하면 해제)'
       : ' · 클릭해 생성 대상으로 선정');
@@ -7043,15 +7059,15 @@ function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const generatedModel = ttsModelLabel(generatedVoice, audioUrl);
   const configuredLabel = configuredVoiceModelLabel();
   const configuredVoiceName = voiceSelect ? voiceSelect.value : '';
-  // 설정된 보이스 모델명을 조회 결과에 반영한다. DB 음성이 다른 보이스로
-  // 생성돼 있으면 설정값과 DB 값을 함께 보여줘 일괄생성 대상임을 알 수 있게 한다.
-  const voiceModelLabel = !audioDone
-    ? (configuredLabel ? '미생성 · 설정 ' + configuredLabel : '미생성')
+  // 보이스 모델명은 DB에 생성된 값이 있을 때만 표시하고, 없으면 '-'로 표시한다.
+  // DB 음성이 설정과 다른 보이스로 생성돼 있으면 설정값과 DB 값을 함께 보여준다.
+  const voiceModelLabel = !audioDone || !generatedModel
+    ? '-'
     : (generatedVoice && generatedVoice === configuredVoiceName
-      ? (generatedModel || configuredLabel)
+      ? generatedModel
       : (configuredLabel
-        ? '설정 ' + configuredLabel + ' (DB ' + (generatedModel || '모델 정보 없음') + ')'
-        : (generatedModel || '생성됨 · 모델 정보 없음')));
+        ? '설정 ' + configuredLabel + ' (DB ' + generatedModel + ')'
+        : generatedModel));
   return {
     id: pointObj.id,
     isIntro,
@@ -7269,6 +7285,147 @@ async function saveScenariosToDb() {
   }
 }
 
+
+// 스팟명을 누르면 열리는 시나리오 수정 팝업. 이미지 없이 본문·이동 멘트만 수정한다.
+function openScenarioEditorPopup(pointObj, isIntro, idx, persona, displayName) {
+  const existing = document.getElementById('scenarioEditorPopup');
+  if (existing) existing.remove();
+  const lang = currentTtsLanguage();
+  const exact = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+  const personaLabel = PERSONA_LABELS[persona] || persona;
+  const langLabel = scenarioLanguageLabel(lang);
+
+  const overlay = document.createElement('div');
+  overlay.id = 'scenarioEditorPopup';
+  overlay.className = 'voice-popup-overlay';
+  const panel = document.createElement('div');
+  panel.className = 'voice-popup-panel scenario-editor-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', displayName + ' 시나리오 수정');
+
+  const head = document.createElement('div');
+  head.className = 'voice-popup-head';
+  const title = document.createElement('span');
+  title.className = 'section-title';
+  title.textContent = (isIntro ? '인트로' : displayName) + ' 시나리오 수정';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'voice-popup-close';
+  closeBtn.textContent = '✕';
+  closeBtn.title = '닫기';
+  closeBtn.setAttribute('aria-label', '시나리오 수정 팝업 닫기');
+  head.append(title, closeBtn);
+
+  const meta = document.createElement('div');
+  meta.className = 'badge';
+  meta.style.marginTop = '10px';
+  meta.textContent = (isIntro ? '인트로' : '스팟 ' + (idx + 1)) + ' · ' + personaLabel + ' · ' + langLabel;
+
+  const bodyLbl = document.createElement('label');
+  bodyLbl.textContent = (isIntro ? '인트로' : '해설') + ' 시나리오 · ' + langLabel + ' · ' + personaLabel;
+  const bodyArea = document.createElement('textarea');
+  bodyArea.rows = 8;
+  bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 시나리오 · ' + langLabel + ' · ' + personaLabel
+    + ' (스팟명은 부제로 따로 쓰지 말고 본문 흐름에 자연스럽게 녹여 주세요)';
+  bodyArea.value = exact.body || '';
+  bodyArea.addEventListener('input', (e) => {
+    const cur = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+    setScenarioExactBodies(pointObj, persona, isIntro, lang, e.target.value, cur.walkBody);
+    setScenarioDirty(true);
+    updateTotalCharsBadge();
+  });
+
+  panel.append(head, meta, bodyLbl, bodyArea);
+
+  if (!isIntro) {
+    const walkLbl = document.createElement('label');
+    walkLbl.textContent = '이동 멘트 · ' + langLabel + ' · ' + personaLabel;
+    const walkBodyArea = document.createElement('textarea');
+    walkBodyArea.rows = 4;
+    walkBodyArea.placeholder = '이동 멘트 시나리오 · ' + langLabel + ' · ' + personaLabel
+      + ' (제목 없이 다음 장소와 이동 흐름을 문장에 녹여 주세요)';
+    walkBodyArea.value = exact.walkBody || '';
+    walkBodyArea.addEventListener('input', (e) => {
+      const cur = getScenarioExactBodies(pointObj, persona, isIntro, lang);
+      setScenarioExactBodies(pointObj, persona, isIntro, lang, cur.body, e.target.value);
+      setScenarioDirty(true);
+      updateTotalCharsBadge();
+    });
+    panel.append(walkLbl, walkBodyArea);
+  }
+
+  const foot = document.createElement('div');
+  foot.className = 'voice-popup-foot';
+  const spacer = document.createElement('span');
+  spacer.className = 'spacer';
+  const genBtn = document.createElement('button');
+  genBtn.type = 'button';
+  genBtn.className = 'emerald';
+  genBtn.textContent = '시나리오 생성';
+  genBtn.title = '현재 페르소나·언어로 생성하고 DB에 자동 저장합니다';
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'secondary';
+  saveBtn.textContent = '저장';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'secondary';
+  cancelBtn.textContent = '닫기';
+  foot.append(spacer, genBtn, saveBtn, cancelBtn);
+  panel.appendChild(foot);
+  overlay.appendChild(panel);
+
+  const closePopup = () => {
+    document.removeEventListener('keydown', onKeydown);
+    overlay.remove();
+    // 수정한 본문이 조회 결과 O/△/- 현황에 바로 반영되게 다시 그린다.
+    renderTtsAndScenarios();
+  };
+  const onKeydown = (e) => {
+    if (e.key === 'Escape') closePopup();
+  };
+  closeBtn.addEventListener('click', closePopup);
+  cancelBtn.addEventListener('click', closePopup);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closePopup();
+  });
+  document.addEventListener('keydown', onKeydown);
+
+  genBtn.addEventListener('click', async () => {
+    const target = {
+      obj: pointObj, isIntro, idx, persona, lang,
+      key: oxKey(pointObj.id, persona, lang),
+      exists: scenarioBodyExists(pointObj, persona, isIntro, lang),
+    };
+    if (!confirmOxOverwrite([target], '시나리오')) {
+      return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
+    }
+    genBtn.disabled = true;
+    saveBtn.disabled = true;
+    try {
+      await generateSelectedScenarios([], [persona], [target]);
+    } finally {
+      // 생성·자동 저장 후에는 코스가 다시 불러와져 팝업의 옛 참조를 쓰면 안 되므로 닫는다.
+      closePopup();
+    }
+  });
+  saveBtn.addEventListener('click', async () => {
+    saveBtn.disabled = true;
+    saveBtn.textContent = '저장 중...';
+    try {
+      const saved = await saveScenariosToDb();
+      if (saved) closePopup();
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '저장';
+    }
+  });
+
+  document.body.appendChild(overlay);
+  bodyArea.focus();
+}
+
 function buildPointTableRows(pointObj, isIntro, idx, persona) {
   const isScenarioMode = studioMode === 'scenario';
   const sum = getTtsPointSummary(pointObj, persona, isIntro, idx);
@@ -7303,11 +7460,17 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   numTd.textContent = isIntro ? '인트로' : String(idx + 1);
 
   const nameTd = document.createElement('td');
-  const nameSpan = document.createElement('span');
-  nameSpan.className = 'query-name';
-  nameSpan.textContent = sum.displayName;
+  const nameBtn = document.createElement('button');
+  nameBtn.type = 'button';
+  nameBtn.className = 'query-name query-name-btn';
+  nameBtn.textContent = sum.displayName;
+  nameBtn.title = '클릭해 시나리오 수정';
+  nameBtn.setAttribute('aria-label', sum.displayName + ' 시나리오 수정 열기');
+  nameBtn.addEventListener('click', () => {
+    openScenarioEditorPopup(pointObj, isIntro, idx, persona, sum.displayName);
+  });
   // 조회 결과에서는 스팟명 아래 글자 수·시나리오 상태·좌표 줄을 표시하지 않는다.
-  nameTd.append(nameSpan);
+  nameTd.append(nameBtn);
 
   const modelTd = document.createElement('td');
   modelTd.className = isScenarioMode ? 'query-setting' : '';
@@ -7318,27 +7481,6 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   const toneTd = document.createElement('td');
   toneTd.className = 'query-setting';
   toneTd.textContent = sum.generationLabels.toneLabel;
-
-  // 시나리오 수정: 누르면 아래에 편집 행이 펼쳐진다.
-  const editorTr = document.createElement('tr');
-  editorTr.className = 'query-editor-row';
-  const editorTd = document.createElement('td');
-  editorTd.colSpan = isScenarioMode ? 27 : 26;
-  editorTr.appendChild(editorTd);
-  const expanded = window.__expandedPointId === sum.id;
-  editorTr.classList.toggle('hidden', !expanded);
-
-  const editTd = document.createElement('td');
-  editTd.className = 'query-action';
-  const editBtn = document.createElement('button');
-  editBtn.type = 'button';
-  editBtn.className = 'secondary';
-  editBtn.textContent = expanded ? '시나리오 닫기' : '시나리오 수정';
-  editBtn.addEventListener('click', () => {
-    window.__expandedPointId = window.__expandedPointId === sum.id ? '' : sum.id;
-    renderTtsAndScenarios();
-  });
-  editTd.appendChild(editBtn);
 
   const ttsTd = document.createElement('td');
   ttsTd.className = 'query-action';
@@ -7356,13 +7498,11 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
     if (!confirmOxOverwrite([target], '음성')) {
       return appendLog('[안내] 기존 음성 업데이트를 취소했습니다.');
     }
-    editBtn.disabled = true;
     ttsOneBtn.disabled = true;
     ttsOneBtn.textContent = 'TTS 생성 중...';
     try {
       await generateTtsOxTargets([target], ttsOneBtn);
     } finally {
-      editBtn.disabled = false;
       ttsOneBtn.disabled = false;
       ttsOneBtn.textContent = 'TTS 생성';
       refreshTtsUsage();
@@ -7371,8 +7511,8 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   ttsTd.appendChild(ttsOneBtn);
 
   // 조회 결과는 시나리오·TTS 모두 같은 구성이다:
-  // 체크박스 · 스팟번호 · 스팟명 · (생성모델·길이·분위기 | 보이스 모델명)
-  // · 페르소나(이야기/KIDS/심층/답사기) 아래 각각 한·영·일·중·프 O/- 매트릭스 · 시나리오 수정
+  // 체크박스 · 스팟번호 · 스팟명(클릭 시 수정 팝업) · (생성모델·길이·분위기 | 보이스 모델명)
+  // · 페르소나(이야기/KIDS/심층/답사기) 아래 각각 한·영·일·중·프 O/- 매트릭스 (+ TTS 생성)
   // O/- 항목을 클릭하면 그 조합이 생성 대상으로 선정된다.
   const queryLang = currentTtsLanguage();
   const matrixOxCells = ALL_PERSONAS.flatMap((p) => OX_LANGS.map((lang, i) => oxCell(
@@ -7385,104 +7525,12 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   )));
   if (isScenarioMode) {
     tr.append(checkTd, numTd, nameTd, modelTd, lengthTd, toneTd,
-      ...matrixOxCells, editTd);
+      ...matrixOxCells);
   } else {
-    tr.append(checkTd, numTd, nameTd, modelTd, ...matrixOxCells, editTd, ttsTd);
+    tr.append(checkTd, numTd, nameTd, modelTd, ...matrixOxCells, ttsTd);
   }
 
-  if (expanded) {
-    const thumb = document.createElement('img');
-    thumb.className = 'thumb';
-    thumb.alt = sum.name;
-    updatePreviewImage(thumb, sum.imageUrl, isIntro ? DEFAULT_COURSE_COVER : makeDefaultSpotPhoto(idx, sum.name));
-
-    const bodyArea = document.createElement('textarea');
-    bodyArea.rows = 5;
-    bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 시나리오 · '
-      + scenarioLanguageLabel(currentTtsLanguage()) + ' · ' + (PERSONA_LABELS[persona] || persona)
-      + ' (스팟명은 부제로 따로 쓰지 말고 본문 흐름에 자연스럽게 녹여 주세요)';
-    bodyArea.value = sum.exactBody || '';
-    bodyArea.style.marginTop = '10px';
-
-    const refreshCharMeta = () => {
-      updateTotalCharsBadge();
-    };
-    bodyArea.addEventListener('input', (e) => {
-      const lang = currentTtsLanguage();
-      const exact = getScenarioExactBodies(pointObj, persona, isIntro, lang);
-      setScenarioExactBodies(pointObj, persona, isIntro, lang, e.target.value, exact.walkBody);
-      setScenarioDirty(true);
-      refreshCharMeta();
-    });
-
-    editorTd.append(thumb, bodyArea);
-
-    if (!isIntro) {
-      const walkBox = document.createElement('div');
-      walkBox.className = 'walk-box';
-      const walkLbl = document.createElement('label');
-      walkLbl.textContent = '이동 멘트 · ' + scenarioLanguageLabel(currentTtsLanguage())
-        + ' · ' + (PERSONA_LABELS[persona] || persona);
-      const walkBodyArea = document.createElement('textarea');
-      walkBodyArea.rows = 3;
-      walkBodyArea.placeholder = '이동 멘트 시나리오 · ' + scenarioLanguageLabel(currentTtsLanguage())
-        + ' · ' + (PERSONA_LABELS[persona] || persona)
-        + ' (제목 없이 다음 장소와 이동 흐름을 문장에 녹여 주세요)';
-      walkBodyArea.value = sum.exactWalkBody || '';
-      walkBodyArea.addEventListener('input', (e) => {
-        const lang = currentTtsLanguage();
-        const exact = getScenarioExactBodies(pointObj, persona, isIntro, lang);
-        setScenarioExactBodies(pointObj, persona, isIntro, lang, exact.body, e.target.value);
-        setScenarioDirty(true);
-        refreshCharMeta();
-      });
-      walkBox.append(walkLbl, walkBodyArea);
-      editorTd.appendChild(walkBox);
-    }
-
-    const editorToolbar = document.createElement('div');
-    editorToolbar.className = 'toolbar';
-    const genBtn = document.createElement('button');
-    genBtn.type = 'button';
-    genBtn.className = 'emerald';
-    genBtn.textContent = '시나리오 생성';
-    genBtn.title = '현재 페르소나·언어로 생성하고 DB에 자동 저장합니다';
-    genBtn.addEventListener('click', async () => {
-      const lang = currentTtsLanguage();
-      const target = {
-        obj: pointObj, isIntro, idx, persona, lang,
-        key: oxKey(sum.id, persona, lang),
-        exists: scenarioBodyExists(pointObj, persona, isIntro, lang),
-      };
-      if (!confirmOxOverwrite([target], '시나리오')) {
-        return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
-      }
-      genBtn.disabled = true;
-      try {
-        await generateSelectedScenarios([], [persona], [target]);
-      } finally {
-        genBtn.disabled = false;
-      }
-    });
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'secondary';
-    saveBtn.textContent = '저장';
-    saveBtn.addEventListener('click', async () => {
-      saveBtn.disabled = true;
-      saveBtn.textContent = '저장 중...';
-      try {
-        await saveScenariosToDb();
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = '저장';
-      }
-    });
-    editorToolbar.append(genBtn, saveBtn);
-    editorTd.appendChild(editorToolbar);
-  }
-
-  return [tr, editorTr];
+  return [tr];
 }
 
 function syncSelectAllCheck() {
@@ -7504,8 +7552,8 @@ function renderTtsAndScenarios() {
   spotsContainer.innerHTML = '';
 
   // 조회 결과는 시나리오·TTS 모두 같은 구성이다:
-  // 체크박스 · 스팟번호 · 스팟명 · (생성모델·길이·분위기 | 보이스 모델명)
-  // · 페르소나 아래 한·영·일·중·프 생성현황 O/- 매트릭스 · 시나리오 수정 (+ TTS 생성)
+  // 체크박스 · 스팟번호 · 스팟명(클릭 시 수정 팝업) · (생성모델·길이·분위기 | 보이스 모델명)
+  // · 페르소나 아래 한·영·일·중·프 생성현황 O/- 매트릭스 (+ TTS 생성)
   const isScenarioMode = studioMode === 'scenario';
   const wrap = document.createElement('div');
   wrap.className = 'scenario-query-wrap';
@@ -7571,9 +7619,6 @@ function renderTtsAndScenarios() {
     personaGroupTh.appendChild(personaHeadBtn);
     headTr.appendChild(personaGroupTh);
   });
-  const editTh = makeTh('시나리오 수정', '');
-  editTh.rowSpan = 2;
-  headTr.appendChild(editTh);
   if (!isScenarioMode) {
     const ttsTh = makeTh('TTS 생성', '');
     ttsTh.rowSpan = 2;
@@ -7949,7 +7994,7 @@ function refreshVoicePopupSummary() {
   if (summary) {
     summary.textContent = targets.length > 0
       ? 'OX 선정 ' + targets.length + '개 · 각 칸의 페르소나·언어로 생성'
-      : 'OX 선정 없음 · 조회 결과에서 O/- 항목을 클릭해 선정하세요';
+      : 'OX 선정 없음 · 조회 결과에서 O/△/- 항목을 클릭해 선정하세요';
   }
   const warning = document.getElementById('voicePopupWarning');
   if (warning) {
@@ -8050,7 +8095,7 @@ async function generateTtsOxTargets(targets, triggerBtn) {
   if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
   if (ttsGenerating) return appendLog('! TTS 생성이 이미 진행 중입니다.');
   if (!targets.length) {
-    return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/- 항목을 클릭해 선정하세요.');
+    return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/△/- 항목을 클릭해 선정하세요.');
   }
   const buttons = [triggerBtn, ttsBulkGenerateBtn, ttsSettingsOpenBtn, ttsQueryBtn]
     .filter((btn, idx, arr) => btn && arr.indexOf(btn) === idx);
@@ -8114,7 +8159,7 @@ if (ttsBulkGenerateBtn) {
     if (ttsGenerating) return appendLog('! TTS 생성이 이미 진행 중입니다.');
     const targets = oxSelectedTargets('tts');
     if (!targets.length) {
-      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/- 항목을 클릭해 선정하세요.');
+      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 O/△/- 항목을 클릭해 선정하세요.');
     }
     if (!confirmOxOverwrite(targets, '음성')) {
       return appendLog('[안내] 기존 음성 업데이트를 취소했습니다.');
