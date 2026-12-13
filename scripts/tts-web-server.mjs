@@ -1150,7 +1150,7 @@ async function persistCourseBundleToDb(bundle) {
   });
   if (cErr) throw new Error(`courses 업서트 실패: ${cErr.message}`);
 
-  const { data: existingSpots, error: qErr } = await supabase
+  const { data: existingSpots, error: qErr } = await getSupabase()
     .from('heritage_spots')
     .select('id, scripts_json, walking_interlude_json, audio_urls_json')
     .eq('course_id', course.id);
@@ -1435,6 +1435,8 @@ const HTML_UI = `<!doctype html>
     .status-popup-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
     .status-popup-overlay .status-detail-panel { margin-top: 0; width: min(960px, 100%); max-height: 88vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
     .status-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .status-popup-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .status-popup-actions button.secondary { padding: 6px 10px; font-size: 0.78rem; }
     button.status-popup-close { background: none; color: #64748b; padding: 2px 6px; font-size: 1.05rem; line-height: 1; }
     button.status-popup-close:hover { color: #0f172a; }
     .status-course-title { font-weight: 800; color: #0f172a; }
@@ -3145,6 +3147,22 @@ function statusBinaryCell(done, extraClass) {
   return stEl('td', 'status-number ' + (done ? 'done' : 'miss') + (extraClass ? ' ' + extraClass : ''), done ? '1' : '0');
 }
 
+function ttsModelLabel(voiceName, audioUrl) {
+  const name = String(voiceName || '').trim();
+  if (name) {
+    if (name.includes('-Chirp3-HD-')) return 'Chirp 3: HD · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Neural2-')) return 'Neural2 · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Wavenet-')) return 'WaveNet · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Standard-')) return 'Standard · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Studio-')) return 'Studio · ' + name.replace(/^ko-KR-/, '');
+    return name;
+  }
+  // 앱에서 생성한 음성은 파일명에 보이스명이 들어 있다 (docent_tts_v1_..._Charon.wav)
+  const match = String(audioUrl || '').match(/docent_tts_v1_[^/]*_([A-Za-z]+)\.wav/);
+  if (match) return 'Gemini TTS · ' + match[1];
+  return '';
+}
+
 function computePointStatus(point, isIntro, idx) {
   const scripts = point.scripts || {};
   const audio = point.dbAudioUrls || point.audioUrls || {};
@@ -3160,6 +3178,8 @@ function computePointStatus(point, isIntro, idx) {
       scriptDone: body.length > 0,
       audioUrl: audio[persona.key] || '',
       audioDone: Boolean(audio[persona.key]),
+      voiceName: audio[persona.key + '_voice'] || '',
+      ttsModel: ttsModelLabel(audio[persona.key + '_voice'], audio[persona.key]),
     };
   });
   const walk = !isIntro && point.walkingInterlude ? point.walkingInterlude : null;
@@ -3181,6 +3201,8 @@ function computePointStatus(point, isIntro, idx) {
     walkBody: walk ? String(walk.body || '').trim() : '',
     walkAudioUrl: audio.walk || '',
     walkAudioDone: Boolean(audio.walk),
+    walkVoiceName: audio.walk_voice || '',
+    walkTtsModel: ttsModelLabel(audio.walk_voice, audio.walk),
     hasPhoto: Boolean(imageUrl) && !imageUrl.startsWith('data:image/svg'),
     hasCoords: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0,
     coordsLabel: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0
@@ -3324,7 +3346,23 @@ function renderStatusDetail(statuses) {
     selectedStatusPoint = null;
     renderStatusDashboard();
   });
-  popupHead.appendChild(popupCloseBtn);
+  const popupActions = stEl('div', 'status-popup-actions');
+  const openScenarioBtn = stEl('button', 'secondary', '시나리오에서 열기');
+  openScenarioBtn.type = 'button';
+  openScenarioBtn.addEventListener('click', () => {
+    selectedStatusPoint = null;
+    switchMainTab('scenario', status.course.id);
+  });
+  popupActions.appendChild(openScenarioBtn);
+  const openTtsHeadBtn = stEl('button', 'secondary', 'TTS에서 열기');
+  openTtsHeadBtn.type = 'button';
+  openTtsHeadBtn.addEventListener('click', () => {
+    selectedStatusPoint = null;
+    switchMainTab('tts', status.course.id);
+  });
+  popupActions.appendChild(openTtsHeadBtn);
+  popupActions.appendChild(popupCloseBtn);
+  popupHead.appendChild(popupActions);
   panel.appendChild(popupHead);
   panel.appendChild(stEl('div', 'status-sub',
     (status.course.title || status.course.id) + ' · 사진 ' + (pointStatus.hasPhoto ? '있음' : '없음')
@@ -3338,6 +3376,9 @@ function renderStatusDetail(statuses) {
       persona.scriptDone ? 'done' : 'miss'));
     head.appendChild(stBadge(persona.audioDone ? 'TTS ✓' : 'TTS 없음',
       persona.audioDone ? 'done' : 'miss'));
+    head.appendChild(stBadge('TTS 모델 · ' + (persona.audioDone
+      ? (persona.ttsModel || '정보 없음 (기존 생성분)')
+      : '미생성'), ''));
     card.appendChild(head);
     if (persona.title) card.appendChild(stEl('div', '', persona.title));
     card.appendChild(stEl('div', 'excerpt',
@@ -3351,27 +3392,6 @@ function renderStatusDetail(statuses) {
       audio.src = persona.audioUrl;
       card.appendChild(audio);
     }
-    const openBtn = stEl('button', 'secondary', '시나리오에서 열기');
-    openBtn.type = 'button';
-    openBtn.style.marginTop = '8px';
-    openBtn.addEventListener('click', () => {
-      selectedStatusPoint = null;
-      switchMainTab('scenario', status.course.id);
-      personaSelect.value = persona.key;
-      personaSelect.dispatchEvent(new Event('change'));
-    });
-    card.appendChild(openBtn);
-    const openTtsBtn = stEl('button', 'secondary', 'TTS에서 열기');
-    openTtsBtn.type = 'button';
-    openTtsBtn.style.marginTop = '8px';
-    openTtsBtn.style.marginLeft = '6px';
-    openTtsBtn.addEventListener('click', () => {
-      selectedStatusPoint = null;
-      switchMainTab('tts', status.course.id);
-      personaSelect.value = persona.key;
-      personaSelect.dispatchEvent(new Event('change'));
-    });
-    card.appendChild(openTtsBtn);
     grid.appendChild(card);
   }
   if (pointStatus.walkNeeded) {
@@ -3380,6 +3400,9 @@ function renderStatusDetail(statuses) {
     head.appendChild(stBadge('이동 멘트', ''));
     head.appendChild(stBadge(pointStatus.walkAudioDone ? 'TTS ✓' : 'TTS 없음',
       pointStatus.walkAudioDone ? 'done' : 'miss'));
+    head.appendChild(stBadge('TTS 모델 · ' + (pointStatus.walkAudioDone
+      ? (pointStatus.walkTtsModel || '정보 없음 (기존 생성분)')
+      : '미생성'), ''));
     card.appendChild(head);
     if (pointStatus.walkTitle) card.appendChild(stEl('div', '', pointStatus.walkTitle));
     card.appendChild(stEl('div', 'excerpt', pointStatus.walkBody || '이동 멘트 본문이 없습니다.'));
@@ -5211,6 +5234,7 @@ export async function handleStudioRequest(req, res) {
 
         const { data: pub } = getSupabase().storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
         job.currentAudio[job.kind] = pub.publicUrl;
+        job.currentAudio[job.kind + '_voice'] = voiceName;
         uploadedCount += 1;
         logs.push(`  + [업로드 완료] ${job.point.name} (${job.kind})`);
 
@@ -5219,7 +5243,7 @@ export async function handleStudioRequest(req, res) {
           const { error: uErr } = await getSupabase().from('courses').update({ intro_json: job.point }).eq('id', course.id);
           if (uErr) throw new Error(`courses intro_json 갱신 실패: ${uErr.message}`);
         } else {
-          const { error: uErr } = await supabase
+          const { error: uErr } = await getSupabase()
             .from('heritage_spots')
             .update({ audio_urls_json: job.currentAudio })
             .eq('id', job.point.id);
