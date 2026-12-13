@@ -2218,12 +2218,11 @@ const HTML_UI = `<!doctype html>
     .photo-overlay-actions button.secondary { background: rgba(51, 65, 85, 0.92); }
     .photo-overlay-actions button.secondary:hover { background: rgba(30, 41, 59, 0.96); }
     .create-cover-photo { width: min(560px, 100%); height: 240px; margin-top: 8px; }
-    /* 코스만들기: 스크롤 없이 한 화면에 표시 (아래 로그 카드는 숨기고 오른쪽 로그 패널 사용) */
+    /* 코스만들기: 스크롤 없이 한 화면에 표시 (실행 로그는 전용 메뉴에서만 표시) */
     #courseCreateView > .card {
       height: calc(100dvh - 148px); min-height: 580px; margin-bottom: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
-    body:has(#courseCreateView:not(.hidden)) #logCard { display: none; }
     .create-layout {
       flex: 1; min-height: 0; display: grid;
       grid-template-columns: minmax(0, 1.9fr) minmax(340px, 0.9fr); gap: 16px;
@@ -2246,8 +2245,7 @@ const HTML_UI = `<!doctype html>
       width: min(150px, 100%); height: auto; aspect-ratio: 1; max-height: calc(100% - 34px);
     }
     .create-stamp-block button { margin-top: 8px; width: 100%; }
-    .create-side-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-    .create-side-col .manage-log-panel { flex: 1 1 auto; min-width: 0; }
+    .create-side-col { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
     .create-side-col .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
     .create-side-col .toolbar button { flex: 1; }
     .create-side-col .wizard-nav { margin-top: 0; padding-top: 0; border-top: none; }
@@ -2267,19 +2265,16 @@ const HTML_UI = `<!doctype html>
     @media (max-width: 900px) {
       #courseCreateView > .card { height: auto; min-height: 0; overflow: visible; }
       .create-layout { grid-template-columns: 1fr; }
-      .create-side-col .manage-log-panel { min-height: 160px; }
       .create-photo-row { flex-wrap: wrap; }
       .create-stamp-block { flex: 1 1 200px; min-height: 200px; }
     }
     .manage-cover-photo { width: 300px; height: 232px; flex: 0 0 auto; }
     .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
-    /* 코스관리: 코스 선택·기본정보·지도는 고정하고, 지도 아래(스팟 설정)부터 스크롤 */
+    /* 코스관리: 좌우 프레임 — 왼쪽 지도 고정, 오른쪽 기본정보 아래로 스팟 정보(오른쪽만 스크롤) */
     #courseManageView:has(#manageEditorFields:not(.hidden)) > .card {
       display: flex; flex-direction: column;
-      /* 실행 로그를 기본정보 옆으로 옮겼으므로, 아래 로그 카드가 있던 높이만큼 지도를 확장한다 */
-      height: calc(100dvh - 150px + 277px); min-height: 917px;
+      height: calc(100dvh - 150px); min-height: 640px;
     }
-    body:has(#courseManageView:not(.hidden) #manageEditorFields:not(.hidden)) #logCard { display: none; }
     /* 코스 선택 부분: 라벨을 옆으로 붙인 한 줄로 높이를 기존(약 58px)의 2/3인 38px로 축소 */
     #courseManageView > .card > .manage-course-picker { flex: 0 0 auto; }
     .manage-course-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -2303,7 +2298,7 @@ const HTML_UI = `<!doctype html>
       flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 12px;
     }
     .manage-split {
-      display: grid; grid-template-columns: minmax(480px, 1.12fr) minmax(480px, 0.88fr);
+      display: grid; grid-template-columns: minmax(480px, 1fr) minmax(520px, 1fr);
       gap: 16px; align-items: stretch; margin-top: 0;
       flex: 1; min-height: 0;
     }
@@ -2319,6 +2314,10 @@ const HTML_UI = `<!doctype html>
     .manage-settings-frame {
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: #ffffff;
     }
+    /* 오른쪽 프레임: 위 코스 기본정보, 아래 스팟 정보 */
+    .manage-right-frame .manage-course-summary { gap: 14px; padding: 14px; }
+    .manage-right-frame .manage-cover-photo { width: 260px; height: 210px; }
+    .manage-right-frame .manage-course-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
     .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
     @media (max-width: 1250px) {
@@ -2331,20 +2330,10 @@ const HTML_UI = `<!doctype html>
       .manage-settings-frame { overflow-y: auto; }
     }
     .manage-course-summary { align-items: stretch; }
-    /* 기본정보 텍스트 폭을 대폭 줄이고, 남는 오른쪽 자리에 실행 로그를 표시한다 */
-    .manage-course-summary-text { min-width: 0; flex: 0 1 560px; }
+    .manage-course-summary-text { min-width: 0; flex: 1 1 auto; }
     .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
-    .manage-log-panel { flex: 1 1 360px; min-width: 300px; min-height: 0; display: flex; flex-direction: column; }
-    .manage-log-title { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
-    .manage-log-view {
-      flex: 1; min-height: 0; max-height: none;
-      background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
-      font-family: Consolas, Monaco, monospace; font-size: 0.82rem;
-      overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
-    }
     @media (max-width: 1250px) {
       .manage-course-summary { flex-wrap: wrap; }
-      .manage-log-panel { flex-basis: 100%; min-width: 0; min-height: 160px; }
     }
     .photo-picker-wrap {
       margin-top: 10px; padding: 10px; border-radius: 10px;
@@ -2710,7 +2699,8 @@ const HTML_UI = `<!doctype html>
     .hidden { display: none; }
     #log {
       background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
-      font-family: Consolas, Monaco, monospace; font-size: 0.82rem; max-height: 220px;
+      font-family: Consolas, Monaco, monospace; font-size: 0.82rem;
+      height: calc(100dvh - 280px); min-height: 320px;
       overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
     }
     audio { height: 34px; margin-top: 10px; width: 100%; }
@@ -2729,6 +2719,7 @@ const HTML_UI = `<!doctype html>
       <button id="tabScenarioBtn" class="tab-btn" type="button">시나리오 생성</button>
       <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
       <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
+      <button id="tabLogBtn" class="tab-btn" type="button">실행 로그</button>
     </div>
   </header>
 
@@ -2816,10 +2807,6 @@ const HTML_UI = `<!doctype html>
       </div>
 
       <div class="create-side-col">
-        <div class="manage-log-panel" aria-label="실행 로그">
-          <div class="manage-log-title">실행 로그</div>
-          <div id="createLogView" class="manage-log-view log-mirror">초기화 중...</div>
-        </div>
         <div class="translate-lang-row">
           <span class="setting-label">저장 시 번역 언어</span>
           <div class="translate-lang-checks" data-translate-langs="create" role="group" aria-label="번역 언어 선택">
@@ -2911,6 +2898,34 @@ const HTML_UI = `<!doctype html>
       </div>
 
       <div id="manageEditorFields" class="hidden" style="margin-top:10px;">
+        <div class="manage-split">
+        <section class="manage-map-frame" aria-label="코스 지도">
+        <!-- 탭 2 지도 & 경로 추가 포인트 -->
+        <div class="map-panel">
+          <div class="map-top-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.9rem;">🗺️ 실제 도보 경로 지도 & 경로 포인트 수정</strong>
+              <span id="manageMapEngineBadge" class="badge naver">지도 엔진 확인 중</span>
+              <span id="manageWalkStatsBadge" class="badge">도보 경로 계산 대기</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="manageMapEngineOverride" style="width:auto;padding:6px 10px;font-size:0.82rem;">
+                <option value="auto">자동 (국내: 네이버 / 해외: Leaflet)</option>
+                <option value="naver">강제: 네이버 지도 (국내)</option>
+                <option value="leaflet">강제: Leaflet (해외/OSM)</option>
+              </select>
+              <button id="manageClickAddModeBtn" class="secondary" type="button">📍 지도 클릭으로 경로 포인트 추가: OFF</button>
+              <button id="manageAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
+              <button id="manageFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
+            </div>
+          </div>
+          <div id="manageMapCanvas" class="map-canvas"></div>
+          <div id="manageMapNotice" class="map-notice"></div>
+          <div id="managePointNavBar" class="point-nav-bar" aria-label="포인트 이동"></div>
+        </div>
+        </section>
+
+        <section class="manage-settings-frame manage-right-frame" aria-label="코스 기본정보와 스팟 정보">
         <div class="manage-course-summary">
           <div class="manage-course-visuals">
             <div class="photo-overlay-wrap manage-cover-photo">
@@ -2951,41 +2966,8 @@ const HTML_UI = `<!doctype html>
               </div>
             </div>
           </div>
-          <div class="manage-log-panel" aria-label="실행 로그">
-            <div class="manage-log-title">실행 로그</div>
-            <div id="manageLogView" class="manage-log-view log-mirror">초기화 중...</div>
-          </div>
         </div>
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
-
-        <div class="manage-split">
-        <section class="manage-map-frame" aria-label="코스 지도">
-        <!-- 탭 2 지도 & 경로 추가 포인트 -->
-        <div class="map-panel">
-          <div class="map-top-bar">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:0.9rem;">🗺️ 실제 도보 경로 지도 & 경로 포인트 수정</strong>
-              <span id="manageMapEngineBadge" class="badge naver">지도 엔진 확인 중</span>
-              <span id="manageWalkStatsBadge" class="badge">도보 경로 계산 대기</span>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <select id="manageMapEngineOverride" style="width:auto;padding:6px 10px;font-size:0.82rem;">
-                <option value="auto">자동 (국내: 네이버 / 해외: Leaflet)</option>
-                <option value="naver">강제: 네이버 지도 (국내)</option>
-                <option value="leaflet">강제: Leaflet (해외/OSM)</option>
-              </select>
-              <button id="manageClickAddModeBtn" class="secondary" type="button">📍 지도 클릭으로 경로 포인트 추가: OFF</button>
-              <button id="manageAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
-              <button id="manageFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
-            </div>
-          </div>
-          <div id="manageMapCanvas" class="map-canvas"></div>
-          <div id="manageMapNotice" class="map-notice"></div>
-          <div id="managePointNavBar" class="point-nav-bar" aria-label="포인트 이동"></div>
-        </div>
-        </section>
-
-        <section class="manage-settings-frame" aria-label="스팟 설정">
           <div id="manageRoutePointsBox" class="route-pts-box hidden">
             <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
               <span id="manageRoutePointsTitle" class="section-title" style="margin-bottom:0;">경로 포인트 설정</span>
@@ -2999,6 +2981,7 @@ const HTML_UI = `<!doctype html>
         <div id="manageSpotsList"></div>
         </section>
         </div>
+
       </div>
     </div>
   </div>
@@ -3197,9 +3180,12 @@ const HTML_UI = `<!doctype html>
     </div>
   </div>
 
-  <div class="card" id="logCard">
-    <label for="log">실행 로그</label>
-    <div id="log">초기화 중...</div>
+  <!-- 탭: 실행 로그 (다른 화면에는 표시하지 않는다) -->
+  <div id="executionLogView" class="hidden">
+    <div class="card">
+      <div class="section-title">실행 로그</div>
+      <div id="log">초기화 중...</div>
+    </div>
   </div>
 
   <script>
@@ -3212,6 +3198,7 @@ const HTML_UI = `<!doctype html>
         ['tabScenarioBtn', 'ttsStudioView'],
         ['tabTtsBtn', 'ttsStudioView'],
         ['tabStatusBtn', 'courseStatusView'],
+        ['tabLogBtn', 'executionLogView'],
       ];
       tabs.forEach(function (pair) {
         var btn = document.getElementById(pair[0]);
@@ -3508,11 +3495,13 @@ const logEl = document.getElementById('log');
 const tabCreateBtn = document.getElementById('tabCreateBtn');
 const tabManageBtn = document.getElementById('tabManageBtn');
 const tabStatusBtn = document.getElementById('tabStatusBtn');
+const tabLogBtn = document.getElementById('tabLogBtn');
 const tabScenarioBtn = document.getElementById('tabScenarioBtn');
 const tabTtsBtn = document.getElementById('tabTtsBtn');
 const courseCreateView = document.getElementById('courseCreateView');
 const courseManageView = document.getElementById('courseManageView');
 const courseStatusView = document.getElementById('courseStatusView');
+const executionLogView = document.getElementById('executionLogView');
 const ttsStudioView = document.getElementById('ttsStudioView');
 const statusTableWrap = document.getElementById('statusTableWrap');
 const statusDetail = document.getElementById('statusDetail');
@@ -3648,19 +3637,6 @@ function appendLog(msg) {
   logEl.textContent += '\\n' + msg;
   logEl.scrollTop = logEl.scrollHeight;
 }
-
-// 코스만들기 오른쪽·코스관리 기본정보 옆 실행 로그는 전역 로그와 같은 내용을 보여준다.
-// (아래 로그 카드는 두 화면에서 숨기고, 다른 탭에서는 그대로 표시)
-function syncLogMirrors() {
-  document.querySelectorAll('.log-mirror').forEach((view) => {
-    if (view.textContent !== logEl.textContent) view.textContent = logEl.textContent;
-    view.scrollTop = view.scrollHeight;
-  });
-}
-if (window.MutationObserver) {
-  new MutationObserver(syncLogMirrors).observe(logEl, { childList: true, characterData: true, subtree: true });
-}
-syncLogMirrors();
 
 window.addEventListener('error', (e) => {
   appendLog('! 화면 스크립트 오류: ' + e.message);
@@ -4026,14 +4002,12 @@ async function renderInteractiveCourseMap({
       ctrl.naverOverlays.push(polyline);
     }
 
+    // 스팟을 이동(선택·드래그)해도 지도는 고정하고 스팟만 움직인다.
+    // 지도 중심·범위는 처음 불러올 때와 '전체 경로 맞추기'에서만 맞춘다.
     if (fitTrigger && allBoundsPts.length > 0) {
       const bounds = new nMaps.LatLngBounds();
       allBoundsPts.forEach((ll) => bounds.extend(ll));
       nMap.fitBounds(bounds);
-    } else if (focusWaypoint && Number.isFinite(Number(focusWaypoint.lat)) && Number.isFinite(Number(focusWaypoint.lng))) {
-      nMap.setCenter(new nMaps.LatLng(Number(focusWaypoint.lat), Number(focusWaypoint.lng)));
-    } else if (allBoundsPts.length > 0) {
-      nMap.setCenter(allBoundsPts[0]);
     }
     return;
   }
@@ -4134,10 +4108,9 @@ async function renderInteractiveCourseMap({
 
   setTimeout(() => {
     lMap.invalidateSize();
+    // 스팟을 이동(선택·드래그)해도 지도는 고정하고 스팟만 움직인다.
     if (fitTrigger && boundsPairs.length > 0) {
       lMap.fitBounds(window.L.latLngBounds(boundsPairs), { padding: [24, 24] });
-    } else if (focusWaypoint && Number.isFinite(Number(focusWaypoint.lat)) && Number.isFinite(Number(focusWaypoint.lng))) {
-      lMap.panTo([Number(focusWaypoint.lat), Number(focusWaypoint.lng)]);
     }
   }, 60);
 }
@@ -4523,11 +4496,13 @@ function switchMainTab(tab, preferredCourseId = '') {
   tabCreateBtn.classList.toggle('active', tab === 'create');
   tabManageBtn.classList.toggle('active', tab === 'manage');
   tabStatusBtn.classList.toggle('active', tab === 'status');
+  tabLogBtn.classList.toggle('active', tab === 'log');
   tabScenarioBtn.classList.toggle('active', isScenario);
   tabTtsBtn.classList.toggle('active', isTts);
   courseCreateView.classList.toggle('hidden', tab !== 'create');
   courseManageView.classList.toggle('hidden', tab !== 'manage');
   courseStatusView.classList.toggle('hidden', tab !== 'status');
+  executionLogView.classList.toggle('hidden', tab !== 'log');
   ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
   if (isScenario || isTts) {
     // 시나리오·TTS 모두 언어 구분·조회·설정·일괄생성 버튼과 페르소나별 조회 결과로 구성하고,
@@ -4561,6 +4536,9 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (tab === 'status') {
     renderStatusDashboard();
   }
+  if (tab === 'log') {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
   if ((tab === 'scenario' || tab === 'tts') && targetId && coursesData.some((b) => b.course.id === targetId)) {
     if (courseSelect.value !== targetId) {
       courseSelect.value = targetId;
@@ -4577,6 +4555,7 @@ function switchMainTab(tab, preferredCourseId = '') {
 tabCreateBtn.addEventListener('click', () => switchMainTab('create'));
 tabManageBtn.addEventListener('click', () => switchMainTab('manage'));
 tabStatusBtn.addEventListener('click', () => switchMainTab('status'));
+tabLogBtn.addEventListener('click', () => switchMainTab('log'));
 tabScenarioBtn.addEventListener('click', () => switchMainTab('scenario'));
 tabTtsBtn.addEventListener('click', () => switchMainTab('tts'));
 
@@ -5833,7 +5812,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
 
 // ================= 코스관리 포인트 네비게이션 =================
 // 지도 아래 네비게이션 바(이전/다음·포인트 칩)로 이동하면 오른쪽 프레임에
-// 해당 스팟(또는 경로 포인트)만 표시하고 지도 중심도 그 포인트로 옮긴다.
+// 해당 스팟(또는 경로 포인트)만 표시한다. 지도는 고정하고 스팟만 이동한다.
 function manageWaypoints() {
   if (!editingBundle) return [];
   if (!Array.isArray(editingBundle.routePoints)) editingBundle.routePoints = [];
@@ -5953,13 +5932,7 @@ function selectManageWaypoint(index) {
     spotIdx: waypoint.kind === 'spot' ? waypoint.spotIdx : -1,
     routeIdx: waypoint.kind === 'route' ? waypoint.routeIdx : -1,
   };
-  // 지도 중심을 먼저 옮기고, 이어서 마커 강조·오른쪽 프레임을 맞춘다.
-  const ctrl = mapControllers.manage;
-  if (ctrl.naverMap && window.naver && window.naver.maps) {
-    ctrl.naverMap.setCenter(new window.naver.maps.LatLng(waypoint.lat, waypoint.lng));
-  } else if (ctrl.leafletMap) {
-    ctrl.leafletMap.panTo([waypoint.lat, waypoint.lng]);
-  }
+  // 지도는 고정한 채 마커 강조와 오른쪽 프레임의 스팟만 바꾼다.
   renderManageNavBar();
   renderManageSpots();
   refreshManageMap(false, false);
@@ -7278,7 +7251,8 @@ function getTtsPointSummary(pointObj, persona, isIntro, idx) {
     isIntro,
     idx,
     name: pointObj.name || pointObj.id,
-    displayName: String(tr?.name || tr?.title || '').trim() || pointObj.name || pointObj.id,
+    // 시나리오·TTS 조회 화면의 스팟명은 조회 언어와 무관하게 항상 한국어 원문으로 표시한다.
+    displayName: pointObj.name || pointObj.id,
     voiceModelLabel,
     statusLabel,
     scenarioStatusLabel,
