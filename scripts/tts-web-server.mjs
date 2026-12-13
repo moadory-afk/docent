@@ -2134,10 +2134,6 @@ const HTML_UI = `<!doctype html>
       font-weight: 800; color: #1e3a8a;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .point-nav-sub {
-      margin-top: 2px; font-size: 0.78rem; color: #475569;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
     .point-nav-chips {
       display: flex; gap: 6px; overflow-x: auto;
       padding: 8px 2px 2px; scrollbar-gutter: stable;
@@ -2192,15 +2188,16 @@ const HTML_UI = `<!doctype html>
       padding: 16px; border-radius: 14px; border: 1px solid #cbd5e1;
       background: linear-gradient(135deg, #f8fafc, #eef6ff);
     }
+    /* 기본정보는 제목+내용 한 줄씩 총 4줄: 코스명 / 부제 / 지역·테마 / 소요시간·스탬프 색상 */
     .manage-course-fields {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px 12px; margin-top: 8px;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
     }
     .manage-course-fields .field-wide { grid-column: 1 / -1; }
-    .manage-course-fields input[type="color"] { padding: 4px; height: 38px; }
-    @media (max-width: 900px) {
-      .manage-course-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
+    .manage-course-fields > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .manage-course-fields label { margin: 0; white-space: nowrap; flex: 0 0 auto; }
+    .manage-course-fields input { flex: 1 1 auto; min-width: 0; width: auto; height: 38px; }
+    .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
     .manage-course-cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; border: none; background: #e2e8f0; }
     .photo-overlay-wrap { position: relative; overflow: hidden; border-radius: 10px; border: 1px solid #cbd5e1; background: #e2e8f0; }
@@ -2223,21 +2220,16 @@ const HTML_UI = `<!doctype html>
       height: calc(100dvh - 148px); min-height: 580px; margin-bottom: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
+    /* 좌측: 대표 사진(상단)·스탬프 사진(하단) / 우측: 초안 생성·기본정보·저장 */
     .create-layout {
       flex: 1; min-height: 0; display: grid;
-      grid-template-columns: minmax(0, 1.9fr) minmax(340px, 0.9fr); gap: 16px;
+      grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.6fr); gap: 16px;
     }
-    .create-main-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-    .create-main-col .section-title { margin-bottom: 8px; }
-    .create-main-col .concept-box { margin-bottom: 0; padding: 12px 14px; }
-    .create-main-col .concept-box textarea { height: 52px; resize: none; }
-    .create-basic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
-    .create-photo-row { flex: 1; min-height: 170px; display: flex; gap: 16px; align-items: stretch; }
-    .create-cover-block { flex: 0 1 560px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .create-photo-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .create-cover-block { flex: 1.25 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
     .create-cover-block .create-cover-photo { flex: 1; width: 100%; height: auto; min-height: 140px; margin-top: 0; }
     .create-cover-block .photo-picker-wrap { flex: 0 0 auto; margin-top: 8px; }
-    /* 대표사진 오른쪽에 스탬프 사진 표시 */
-    .create-stamp-block { flex: 0 0 240px; min-height: 0; display: flex; flex-direction: column; }
+    .create-stamp-block { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .create-stamp-block .stamp-preview-card {
       flex: 1; min-height: 0; margin-top: 0; flex-direction: column; justify-content: center; gap: 8px;
     }
@@ -2245,28 +2237,31 @@ const HTML_UI = `<!doctype html>
       width: min(150px, 100%); height: auto; aspect-ratio: 1; max-height: calc(100% - 34px);
     }
     .create-stamp-block button { margin-top: 8px; width: 100%; }
-    .create-side-col { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
-    .create-side-col .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
-    .create-side-col .toolbar button { flex: 1; }
-    .create-side-col .wizard-nav { margin-top: 0; padding-top: 0; border-top: none; }
-    .create-side-col .wizard-nav-links { flex-direction: column; }
-    .create-side-col .wizard-nav-links button { width: 100%; }
+    .create-main-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .create-main-col .section-title { margin-bottom: 8px; }
+    .create-main-col .concept-box { margin-bottom: 0; padding: 12px 14px; }
+    .create-main-col .concept-box textarea { height: 52px; resize: none; }
+    .create-basic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+    .create-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+    .create-actions .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
+    .create-actions .toolbar button { flex: 1; }
+    .create-actions .wizard-nav { margin-top: 0; padding-top: 0; border-top: none; }
+    .create-actions .wizard-nav-links button { flex: 1; }
     @media (max-width: 1250px) {
-      .create-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+      .create-layout { grid-template-columns: 320px minmax(0, 1fr); }
       .create-basic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .create-stamp-block { flex-basis: 200px; }
     }
     @media (max-height: 820px) {
-      .create-main-col { gap: 8px; }
+      .create-photo-col, .create-main-col { gap: 8px; }
       .create-main-col .concept-box textarea { height: 38px; }
-      .create-photo-row { min-height: 140px; }
       .create-cover-block .create-cover-photo { min-height: 110px; }
     }
     @media (max-width: 900px) {
       #courseCreateView > .card { height: auto; min-height: 0; overflow: visible; }
       .create-layout { grid-template-columns: 1fr; }
-      .create-photo-row { flex-wrap: wrap; }
-      .create-stamp-block { flex: 1 1 200px; min-height: 200px; }
+      .create-cover-block .create-cover-photo { flex: none; height: 240px; }
+      .create-stamp-block { min-height: 220px; }
+      .create-main-col { overflow-y: visible; }
     }
     .manage-cover-photo { width: 300px; height: 232px; flex: 0 0 auto; }
     .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
@@ -2315,9 +2310,8 @@ const HTML_UI = `<!doctype html>
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: #ffffff;
     }
     /* 오른쪽 프레임: 위 코스 기본정보, 아래 스팟 정보 */
-    .manage-right-frame .manage-course-summary { gap: 14px; padding: 14px; }
+    .manage-right-frame .manage-course-summary { gap: 14px; padding: 14px; align-items: center; }
     .manage-right-frame .manage-cover-photo { width: 260px; height: 210px; }
-    .manage-right-frame .manage-course-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
     .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
     @media (max-width: 1250px) {
@@ -2331,7 +2325,6 @@ const HTML_UI = `<!doctype html>
     }
     .manage-course-summary { align-items: stretch; }
     .manage-course-summary-text { min-width: 0; flex: 1 1 auto; }
-    .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
     @media (max-width: 1250px) {
       .manage-course-summary { flex-wrap: wrap; }
     }
@@ -2728,6 +2721,29 @@ const HTML_UI = `<!doctype html>
     <div class="card">
       <div class="section-title">코스 만들기 · 기획과 기본정보</div>
       <div class="create-layout">
+      <div class="create-photo-col">
+        <div class="create-cover-block">
+          <label>코스 대표 사진</label>
+          <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
+          <div class="photo-overlay-wrap create-cover-photo">
+            <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
+            <div class="photo-overlay-actions">
+              <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
+              <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+            </div>
+          </div>
+          <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
+        </div>
+        <div class="create-stamp-block">
+          <label>코스 스탬프 사진</label>
+          <div class="stamp-preview-card">
+            <img id="createStampPreview" class="stamp-preview" alt="생성 코스 스탬프 사진" />
+            <span>스탬프 미리보기</span>
+          </div>
+          <button id="createUseCoverAsStampBtn" class="secondary" type="button">대표 사진 사용</button>
+        </div>
+      </div>
+
       <div class="create-main-col">
       <div class="concept-box">
         <div class="section-title" style="color:#166534;margin-bottom:8px;">✨ 컨셉으로 코스 초안 자동 생성</div>
@@ -2782,31 +2798,7 @@ const HTML_UI = `<!doctype html>
       </div>
       </div>
 
-      <div class="create-photo-row">
-        <div class="create-cover-block">
-          <label>코스 대표 사진</label>
-          <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
-          <div class="photo-overlay-wrap create-cover-photo">
-            <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
-            <div class="photo-overlay-actions">
-              <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
-              <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
-            </div>
-          </div>
-          <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
-        </div>
-        <div class="create-stamp-block">
-          <label>코스 스탬프 사진</label>
-          <div class="stamp-preview-card">
-            <img id="createStampPreview" class="stamp-preview" alt="생성 코스 스탬프 사진" />
-            <span>스탬프 미리보기</span>
-          </div>
-          <button id="createUseCoverAsStampBtn" class="secondary" type="button">대표 사진 사용</button>
-        </div>
-      </div>
-      </div>
-
-      <div class="create-side-col">
+      <div class="create-actions">
         <div class="translate-lang-row">
           <span class="setting-label">저장 시 번역 언어</span>
           <div class="translate-lang-checks" data-translate-langs="create" role="group" aria-label="번역 언어 선택">
@@ -2826,6 +2818,7 @@ const HTML_UI = `<!doctype html>
             <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
           </div>
         </div>
+      </div>
       </div>
       </div>
 
@@ -2938,7 +2931,6 @@ const HTML_UI = `<!doctype html>
             </div>
           </div>
           <div class="manage-course-summary-text">
-            <div class="manage-course-summary-kicker">선택한 코스 기본정보</div>
             <div class="manage-course-fields">
               <div class="field-wide">
                 <label for="editCourseTitleInput">코스명</label>
@@ -5885,11 +5877,7 @@ function renderManageNavBar() {
   titleEl.className = 'point-nav-title';
   titleEl.textContent = manageWaypointTitle(sel.waypoint);
   titleEl.title = titleEl.textContent;
-  const subEl = document.createElement('div');
-  subEl.className = 'point-nav-sub';
-  subEl.textContent = (sel.index + 1) + ' / ' + sel.total
-    + ' · 좌표 ' + Number(sel.waypoint.lat).toFixed(6) + ', ' + Number(sel.waypoint.lng).toFixed(6);
-  center.append(titleEl, subEl);
+  center.append(titleEl);
 
   const nextBtn = document.createElement('button');
   nextBtn.type = 'button';
