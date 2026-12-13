@@ -201,6 +201,15 @@ function LiveDocentScreenInner() {
   const activeIntro = activeBundle.intro;
   const activeStops = activeBundle.stops;
 
+  // 포켓 첫 페이지(출발점)는 인트로 사진이 아니라 코스 메인사진부터 시작한다.
+  const pocketImageFor = React.useCallback(
+    (page: { id: string; imageUrl?: string }) =>
+      page.id === activeIntro.id
+        ? activeCourse.coverImageUrl || page.imageUrl || FALLBACK_IMG
+        : page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
+    [activeIntro.id, activeCourse.coverImageUrl]
+  );
+
   const isAtTrailhead =
     locationMode === 'sim' && simStopIndex === -1 && !activeZoneHeritage;
   const focusHeritage = isAtTrailhead
@@ -366,13 +375,13 @@ function LiveDocentScreenInner() {
     if (pocketMode) {
       for (const idx of [currentStopIdx - 2, currentStopIdx + 2]) {
         const stop = idx === -1 ? activeIntro : activeStops[idx];
-        if (stop) targets.push(stop.imageUrl || activeCourse.coverImageUrl);
+        if (stop) targets.push(pocketImageFor(stop));
       }
     } else if (mode === 'map') {
       // 포켓 진입 시 첫 사진이 바로 뜨도록 지도 모드에서 미리 받아 둔다.
       targets.push(
-        focusHeritage.imageUrl || activeCourse.coverImageUrl,
-        nextStop?.imageUrl || activeCourse.coverImageUrl
+        pocketImageFor(focusHeritage),
+        nextStop ? pocketImageFor(nextStop) : activeCourse.coverImageUrl
       );
     }
     const urls = targets
@@ -396,8 +405,9 @@ function LiveDocentScreenInner() {
     activeStops,
     activeIntro,
     activeCourse.coverImageUrl,
-    focusHeritage.imageUrl,
+    focusHeritage,
     nextStop,
+    pocketImageFor,
   ]);
 
   // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
@@ -728,8 +738,8 @@ function LiveDocentScreenInner() {
                   ]}
                 >
                   <PocketCoverImage
-                    key={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
-                    uri={page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG}
+                    key={pocketImageFor(page)}
+                    uri={pocketImageFor(page)}
                   />
                   <PhotoScrim height="36%" opacity={0.45} />
                   <View style={styles.pocketInfo}>
