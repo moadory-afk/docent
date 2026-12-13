@@ -1024,7 +1024,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       setNarrationSource('device');
       setSpeakingId(speechId);
 
-      const rawParagraphs = [`${title}.`, ...body.split(/\n+/)].filter(
+      // 스팟명·부제는 따로 읽지 않고, 시나리오 본문에 녹아 있는 흐름만 재생한다.
+      void title;
+      const rawParagraphs = body.split(/\n+/).filter(
         (p) => p.trim().length > 0
       );
 

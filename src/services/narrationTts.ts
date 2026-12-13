@@ -278,7 +278,7 @@ export async function generateGeminiSpeech(params: {
   persona: DocentPersona;
   apiKey: string;
 }): Promise<{ uri: string; wavBytes: Uint8Array }> {
-  const { cacheId, title, body, persona, apiKey } = params;
+  const { cacheId, body, persona, apiKey } = params;
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new GeminiTtsError('NO_API_KEY', 'API 키가 없습니다.');
@@ -298,7 +298,7 @@ export async function generateGeminiSpeech(params: {
   const promptText =
     `${styleDirection}\n` +
     `지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n` +
-    `${title}.\n\n${body}`;
+    body;
 
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(trimmedKey)}`;

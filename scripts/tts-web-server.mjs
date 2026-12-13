@@ -874,8 +874,8 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
       `사용자 컨셉 설명: ${concept.trim()}`,
       `목표 스팟 수: ${count}개`,
       '요구사항:',
-      '- title: 매력적이고 명확한 코스명 (12~30자 내외)',
-      '- subtitle: 코스 부제 (15~40자 내외)',
+      '- title: 부제로 사용할 매력적이고 명확한 코스명 (12~30자 내외). 코스명은 사용자가 직접 작성하므로 title은 부제 칸에 들어간다',
+      '- subtitle: title과 같은 부제 문구 (15~40자 내외)',
       '- region: 주요 지역명 (예: 부산 동래구, 서울 종로구, 교토 히가시야마, 파리 마레지구 등)',
       '- theme: 코스 테마',
       '- totalWalkMinutes: 예상 총 도보 소요 시간(분 단위 정수)',
@@ -1043,13 +1043,16 @@ async function generateScenarioWithGemini({
       approachCue ? `도착/관람 포인트: ${approachCue}` : '',
       `페르소나(${persona}): ${PERSONA_GUIDES[persona] || PERSONA_GUIDES.story}`,
       `말투 및 톤: ${TONE_GUIDES[toneMode] || TONE_GUIDES.calm}`,
-      existingTitle || existingBody ? `기존 해설 참고:\n- 제목: ${existingTitle}\n- 본문: ${existingBody}` : '',
-      includeWalk && (existingWalkTitle || existingWalkBody)
-        ? `기존 이동 멘트 참고:\n- 제목: ${existingWalkTitle}\n- 본문: ${existingWalkBody}`
-        : '',
-      `요구사항:\n1) title: 해설 소제목 (15~30자)\n2) body: 현장 해설 (${lengthSpec.bodyRule})${
-        includeWalk ? `\n3) walkTitle: 이동 멘트 제목 (12~25자)\n4) walkBody: 이동 멘트 (${lengthSpec.walkRule})` : ''
-      }`,
+      existingBody ? `기존 해설 본문 참고:\n${existingBody}` : '',
+      includeWalk && existingWalkBody ? `기존 이동 멘트 본문 참고:\n${existingWalkBody}` : '',
+      [
+        '구성 원칙:',
+        '- 스팟명이나 부제·소제목을 따로 만들지 마세요.',
+        '- 스팟명은 첫 문장이나 도입부의 문맥 속에 자연스럽게 녹여 넣고, 스팟명만 단독 문장으로 앞세우지 마세요.',
+        '- 제목처럼 끊어 읽히는 표현 없이 처음부터 끝까지 하나의 해설 흐름으로 이어지게 쓰세요.',
+        includeWalk ? '- 이동 멘트도 제목 없이, 다음 장소와 이동 방향을 문장 속에 자연스럽게 녹여 쓰세요.' : '',
+      ].filter(Boolean).join('\n'),
+      `요구사항:\n1) body: 현장 해설 (${lengthSpec.bodyRule})${includeWalk ? `\n2) walkBody: 이동 멘트 (${lengthSpec.walkRule})` : ''}`,
       extraInstruction ? `추가 지시사항: ${extraInstruction}` : '',
     ]
       .filter(Boolean)
@@ -1057,18 +1060,18 @@ async function generateScenarioWithGemini({
     responseSchema: {
       type: 'OBJECT',
       properties: {
-        title: { type: 'STRING' },
         body: { type: 'STRING' },
-        ...(includeWalk ? { walkTitle: { type: 'STRING' }, walkBody: { type: 'STRING' } } : {}),
+        ...(includeWalk ? { walkBody: { type: 'STRING' } } : {}),
       },
-      required: includeWalk ? ['title', 'body', 'walkTitle', 'walkBody'] : ['title', 'body'],
+      required: includeWalk ? ['body', 'walkBody'] : ['body'],
     },
   });
 
   return {
-    title: String(parsed.title || '').trim(),
+    // 기존 데이터 구조와 호환되도록 빈 제목을 유지하되, 부제는 만들지 않는다.
+    title: '',
     body: String(parsed.body || '').trim(),
-    walkTitle: includeWalk ? String(parsed.walkTitle || '').trim() : '',
+    walkTitle: '',
     walkBody: includeWalk ? String(parsed.walkBody || '').trim() : '',
   };
 }
@@ -1520,7 +1523,48 @@ const HTML_UI = `<!doctype html>
       background: linear-gradient(135deg, #f8fafc, #eef6ff);
     }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
-    .manage-course-cover { width: 132px; height: 86px; object-fit: cover; border-radius: 10px; border: 1px solid #cbd5e1; background: #e2e8f0; }
+    .manage-course-cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; border: none; background: #e2e8f0; }
+    .photo-overlay-wrap { position: relative; overflow: hidden; border-radius: 10px; border: 1px solid #cbd5e1; background: #e2e8f0; }
+    .photo-overlay-wrap > img { display: block; width: 100%; height: 100%; object-fit: cover; margin: 0; border: none; border-radius: 0; }
+    .photo-overlay-actions {
+      position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    }
+    .photo-overlay-actions button {
+      min-width: 0; padding: 7px 8px; font-size: 0.78rem;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28); backdrop-filter: blur(6px);
+    }
+    .photo-overlay-actions button.emerald { background: rgba(5, 150, 105, 0.92); }
+    .photo-overlay-actions button.emerald:hover { background: rgba(4, 120, 87, 0.96); }
+    .photo-overlay-actions button.secondary { background: rgba(51, 65, 85, 0.92); }
+    .photo-overlay-actions button.secondary:hover { background: rgba(30, 41, 59, 0.96); }
+    .create-cover-photo { width: min(560px, 100%); height: 240px; margin-top: 8px; }
+    .manage-cover-photo { width: 240px; height: 150px; flex: 0 0 auto; }
+    .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
+    .manage-split {
+      display: grid; grid-template-columns: minmax(560px, 1.12fr) minmax(560px, 0.88fr);
+      gap: 16px; align-items: stretch; margin-top: 16px;
+      height: min(980px, calc(100vh - 150px)); min-height: 680px;
+    }
+    .manage-map-frame, .manage-settings-frame {
+      min-width: 0; min-height: 0; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px;
+    }
+    .manage-map-frame { display: flex; flex-direction: column; background: #f8fafc; }
+    .manage-map-frame .map-panel {
+      margin-top: 0; padding: 0; border: none; background: transparent;
+      flex: 1; min-height: 0; display: flex; flex-direction: column;
+    }
+    .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 520px; }
+    .manage-settings-frame {
+      overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: #ffffff;
+    }
+    .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
+    .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
+    @media (max-width: 1250px) {
+      .manage-split { grid-template-columns: 1fr; height: auto; min-height: 0; }
+      .manage-map-frame .map-canvas { flex: none; height: 480px; min-height: 0; }
+      .manage-settings-frame { overflow-y: visible; }
+    }
     .manage-course-stamp { width: 66px; height: 66px; object-fit: cover; border-radius: 50%; border: 3px solid #2563eb; background: #fff; }
     .manage-course-summary-text { min-width: 0; }
     .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
@@ -1674,14 +1718,13 @@ const HTML_UI = `<!doctype html>
     .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
     .manage-spot-visual { min-width: 0; }
     .manage-spot-visual .photo-row { display: flex; flex-direction: column; gap: 7px; }
-    .manage-photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-    .manage-photo-actions button { min-width: 0; padding-left: 6px; padding-right: 6px; }
-    .manage-spot-visual .thumb { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-top: 8px; }
+    .manage-spot-visual .photo-overlay-wrap { width: 100%; height: 150px; }
+    .manage-spot-visual .thumb { width: 100%; height: 100%; object-fit: cover; border-radius: 0; margin: 0; }
     .manage-spot-info { min-width: 0; }
     .manage-spot-info .photo-picker-wrap { margin-top: 10px; }
     .spot-header-actions { display: flex; align-items: center; gap: 7px; }
     .spot-insert-btn { padding: 7px 10px; }
-    @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .thumb { height: 180px; } }
+    @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .photo-overlay-wrap { height: 190px; } .manage-course-summary { flex-wrap: wrap; } .manage-cover-photo { width: min(100%, 320px); } }
     .walk-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .meta { font-size: 0.78rem; color: #64748b; }
     .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 0.88rem; white-space: pre-wrap; }
@@ -1754,8 +1797,8 @@ const HTML_UI = `<!doctype html>
       <div class="section-title" style="margin-top:18px;">코스 기본 정보</div>
       <div class="grid-2">
         <div>
-          <label for="createTitleInput">코스명 (필수)</label>
-          <input id="createTitleInput" type="text" placeholder="예: 동래읍성 성곽길 도보 코스" />
+          <label for="createTitleInput">코스명 (필수 · 직접 작성)</label>
+          <input id="createTitleInput" type="text" placeholder="코스명은 직접 입력하세요. 예: 동래읍성 성곽길" />
         </div>
         <div>
           <label for="createIdInput">코스 ID</label>
@@ -1763,7 +1806,7 @@ const HTML_UI = `<!doctype html>
         </div>
         <div>
           <label for="createSubtitleInput">부제</label>
-          <input id="createSubtitleInput" type="text" placeholder="예: 천년 성곽의 흔적을 따라 걷는 길" />
+          <input id="createSubtitleInput" type="text" placeholder="컨셉 생성 시 AI가 만든 코스명이 부제로 들어갑니다" />
         </div>
         <div>
           <label for="createRegionInput">지역 (국내→네이버 지도 / 해외→Leaflet 자동 전환)</label>
@@ -1780,21 +1823,21 @@ const HTML_UI = `<!doctype html>
       </div>
 
       <div style="margin-top:14px;">
-        <label for="createCoverImageInput">코스 대표 사진</label>
-        <div class="photo-row">
-          <input id="createCoverImageInput" type="text" placeholder="대표 사진 URL을 입력하거나 실사 검색을 누르세요." />
-          <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
-          <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
-          <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+        <label>코스 대표 사진</label>
+        <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
+        <div class="photo-overlay-wrap create-cover-photo">
+          <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
+          <div class="photo-overlay-actions">
+            <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
+            <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+          </div>
         </div>
-        <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
         <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
       </div>
 
       <div style="margin-top:14px;">
-        <label for="createStampImageInput">코스 스탬프 이미지</label>
+        <label>코스 스탬프 이미지</label>
         <div class="photo-row">
-          <input id="createStampImageInput" type="url" placeholder="코스 대표 사진을 사용하거나 별도 이미지 URL을 입력하세요." />
           <button id="createUseCoverAsStampBtn" class="secondary" type="button">대표 사진 사용</button>
         </div>
         <div class="stamp-preview-card">
@@ -1882,7 +1925,14 @@ const HTML_UI = `<!doctype html>
       <div id="manageEditorFields" class="hidden" style="margin-top:16px;">
         <div class="manage-course-summary">
           <div class="manage-course-visuals">
-            <img id="manageCourseCoverSummary" class="manage-course-cover" alt="코스 대표 이미지" />
+            <div class="photo-overlay-wrap manage-cover-photo">
+              <img id="manageCourseCoverSummary" class="manage-course-cover" alt="코스 대표 이미지" />
+              <div class="photo-overlay-actions">
+                <button id="editSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
+                <button id="editUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+              </div>
+              <input id="editCoverFileInput" type="file" accept="image/*" style="display:none;" />
+            </div>
             <img id="manageCourseStampSummary" class="manage-course-stamp" alt="코스 스탬프" />
           </div>
           <div class="manage-course-summary-text">
@@ -1914,13 +1964,6 @@ const HTML_UI = `<!doctype html>
             <input id="editCourseWalkMinInput" type="number" min="5" max="600" />
           </div>
           <div>
-            <label for="editCourseCoverInput">코스 대표 사진 URL</label>
-            <div class="photo-row" style="margin-top:0;">
-              <input id="editCourseCoverInput" type="text" />
-              <button id="editSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
-            </div>
-          </div>
-          <div>
             <label for="editCourseStampLabelInput">코스 스탬프 이름</label>
             <input id="editCourseStampLabelInput" type="text" placeholder="예: 부산 근대산업길 완주" />
           </div>
@@ -1935,6 +1978,8 @@ const HTML_UI = `<!doctype html>
         </div>
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
 
+        <div class="manage-split">
+        <section class="manage-map-frame" aria-label="코스 지도">
         <!-- 탭 2 지도 & 경로 추가 포인트 -->
         <div class="map-panel">
           <div class="map-top-bar">
@@ -1957,20 +2002,22 @@ const HTML_UI = `<!doctype html>
           <div id="manageMapCanvas" class="map-canvas"></div>
           <div id="manageMapNotice" class="map-notice"></div>
           <div id="manageOrderedSeqPreview" class="ordered-seq-preview"></div>
+        </div>
+        </section>
 
+        <section class="manage-settings-frame" aria-label="스팟 설정">
           <div class="route-pts-box">
             <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
               <span class="section-title" style="margin-bottom:0;">사용자 추가 경로 포인트 (스팟 사이 위치 지정 · 수정 · 순서변경 · 삭제)</span>
             </div>
             <div id="manageRoutePointsList"></div>
           </div>
-        </div>
 
         <div class="section-head-row">
           <span class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
         </div>
         <div id="manageSpotsList"></div>
-        <div class="toolbar">
+        </section>
         </div>
       </div>
     </div>
@@ -2474,13 +2521,11 @@ const createSubtitleInput = document.getElementById('createSubtitleInput');
 const createRegionInput = document.getElementById('createRegionInput');
 const createThemeInput = document.getElementById('createThemeInput');
 const createWalkMinutesInput = document.getElementById('createWalkMinutesInput');
-const createCoverImageInput = document.getElementById('createCoverImageInput');
 const createCoverFileInput = document.getElementById('createCoverFileInput');
 const createSearchCoverBtn = document.getElementById('createSearchCoverBtn');
 const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
-const createStampImageInput = document.getElementById('createStampImageInput');
 const createStampPreview = document.getElementById('createStampPreview');
 const createUseCoverAsStampBtn = document.getElementById('createUseCoverAsStampBtn');
 const createMapEngineBadge = document.getElementById('createMapEngineBadge');
@@ -2503,11 +2548,12 @@ const editCourseSubtitleInput = document.getElementById('editCourseSubtitleInput
 const editCourseRegionInput = document.getElementById('editCourseRegionInput');
 const editCourseThemeInput = document.getElementById('editCourseThemeInput');
 const editCourseWalkMinInput = document.getElementById('editCourseWalkMinInput');
-const editCourseCoverInput = document.getElementById('editCourseCoverInput');
 const editCourseStampLabelInput = document.getElementById('editCourseStampLabelInput');
 const editCourseStampIconInput = document.getElementById('editCourseStampIconInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
+const editUploadCoverBtn = document.getElementById('editUploadCoverBtn');
+const editCoverFileInput = document.getElementById('editCoverFileInput');
 const manageCourseCoverSummary = document.getElementById('manageCourseCoverSummary');
 const manageCourseStampSummary = document.getElementById('manageCourseStampSummary');
 const manageCourseSummaryTitle = document.getElementById('manageCourseSummaryTitle');
@@ -3202,7 +3248,7 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
 
     const cap = document.createElement('div');
     cap.className = 'photo-candidate-cap';
-    cap.title = cand.title || cand.url;
+    cap.title = cand.title || '';
     cap.textContent = (idx + 1) + '. ' + (cand.title || '사진 후보');
 
     card.append(img, cap);
@@ -3839,13 +3885,10 @@ createAddRoutePtBtn.addEventListener('click', () => {
   refreshCreateMap(false, true);
 });
 
-createStampImageInput.addEventListener('input', () => {
-  createState.stamp = { ...(createState.stamp || {}), imageUrl: createStampImageInput.value.trim() || createState.coverImageUrl || DEFAULT_COURSE_COVER };
-  updatePreviewImage(createStampPreview, createStampImageInput.value, DEFAULT_COURSE_COVER);
-});
 createUseCoverAsStampBtn.addEventListener('click', () => {
-  createStampImageInput.value = createCoverImageInput.value.trim() || DEFAULT_COURSE_COVER;
-  createStampImageInput.dispatchEvent(new Event('input'));
+  const coverUrl = createState.coverImageUrl || DEFAULT_COURSE_COVER;
+  createState.stamp = { ...(createState.stamp || {}), imageUrl: coverUrl };
+  updatePreviewImage(createStampPreview, coverUrl, DEFAULT_COURSE_COVER);
 });
 
 function syncCreateFromInputs() {
@@ -3857,8 +3900,8 @@ function syncCreateFromInputs() {
   createState.region = createRegionInput.value.trim() || '부산';
   createState.theme = createThemeInput.value.trim() || '도보 문화유산';
   createState.totalWalkMinutes = Number(createWalkMinutesInput.value) || 60;
-  createState.coverImageUrl = createCoverImageInput.value.trim() || DEFAULT_COURSE_COVER;
-  createState.stamp = { ...(createState.stamp || {}), imageUrl: createStampImageInput.value.trim() || createState.coverImageUrl };
+  createState.coverImageUrl = createState.coverImageUrl || DEFAULT_COURSE_COVER;
+  createState.stamp = { ...(createState.stamp || {}), imageUrl: createState.stamp?.imageUrl || createState.coverImageUrl };
 }
 
 function applyCreateStateToInputs() {
@@ -3868,13 +3911,10 @@ function applyCreateStateToInputs() {
   createRegionInput.value = createState.region || '부산 동래구';
   createThemeInput.value = createState.theme || '역사·문화유산 도보';
   createWalkMinutesInput.value = String(createState.totalWalkMinutes || 60);
-  createCoverImageInput.value = createState.coverImageUrl || DEFAULT_COURSE_COVER;
-  createStampImageInput.value = createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER;
   updatePreviewImage(createCoverPreview, createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
-  updatePreviewImage(createStampPreview, createStampImageInput.value, DEFAULT_COURSE_COVER);
+  updatePreviewImage(createStampPreview, createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
   renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, (url) => {
     createState.coverImageUrl = url;
-    createCoverImageInput.value = url;
     updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
   });
   renderCreateSpots();
@@ -3903,11 +3943,6 @@ function renderCreateSpots() {
   });
 }
 
-createCoverImageInput.addEventListener('input', () => {
-  createState.coverImageUrl = createCoverImageInput.value.trim();
-  updatePreviewImage(createCoverPreview, createState.coverImageUrl, DEFAULT_COURSE_COVER);
-});
-
 createSearchCoverBtn.addEventListener('click', async () => {
   syncCreateFromInputs();
   const q = ((createState.region ? createState.region + ' ' : '') + (createState.title || '문화유산')).trim();
@@ -3926,16 +3961,14 @@ createSearchCoverBtn.addEventListener('click', async () => {
       ...(createState.shownCoverUrls || []),
       ...createState.coverCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
     ])];
-    createSearchCoverBtn.textContent = '🌐 추가 검색 (새 사진만)';
+    createSearchCoverBtn.textContent = '🌐 추가 검색';
     if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
     if (!createState.coverImageUrl || createState.coverImageUrl === DEFAULT_COURSE_COVER) {
       createState.coverImageUrl = found.imageUrl;
-      createCoverImageInput.value = found.imageUrl;
       updatePreviewImage(createCoverPreview, found.imageUrl, DEFAULT_COURSE_COVER);
     }
     renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, (url) => {
       createState.coverImageUrl = url;
-      createCoverImageInput.value = url;
       updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
     }, found);
   } catch (err) {
@@ -3953,7 +3986,6 @@ createCoverFileInput.addEventListener('change', async (e) => {
   try {
     const publicUrl = await uploadImageFileToServer(file, 'course-covers');
     createState.coverImageUrl = publicUrl;
-    createCoverImageInput.value = publicUrl;
     updatePreviewImage(createCoverPreview, publicUrl, DEFAULT_COURSE_COVER);
     appendLog('[사진 업로드 완료] 코스 대표 사진 반영됨.');
   } catch (err) {
@@ -3993,10 +4025,15 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
       model: conceptModelSelect.value,
     });
     const outline = data.outline;
-    const newId = slugifyCourseId(outline.title);
+    // 코스명은 사용자가 직접 쓴 값을 유지한다. AI가 만든 코스명은 부제로 들어간다.
+    const manualTitle = createTitleInput.value.trim();
+    const manualId = createIdInput.value.trim();
+    const generatedSubtitle = String(outline.title || outline.subtitle || '').trim();
+    const spotIdPrefix = slugifyCourseId(manualTitle || generatedSubtitle);
+    const newId = manualId ? slugifyCourseId(manualId) : (manualTitle ? slugifyCourseId(manualTitle) : '');
     const mappedSpots = (outline.spots || []).map((s, idx) => {
       const spot = makeEmptySpot(
-        newId + '-spot-' + (idx + 1),
+        spotIdPrefix + '-spot-' + (idx + 1),
         idx,
         Number(s.lat) || (35.2112 + idx * 0.0014),
         Number(s.lng) || (129.0834 + idx * 0.0016),
@@ -4012,8 +4049,8 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
 
     createState = {
       id: newId,
-      title: outline.title,
-      subtitle: outline.subtitle,
+      title: manualTitle,
+      subtitle: generatedSubtitle,
       region: outline.region,
       theme: outline.theme,
       totalWalkMinutes: outline.totalWalkMinutes || 60,
@@ -4025,7 +4062,11 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
       spots: mappedSpots,
     };
     applyCreateStateToInputs();
-    appendLog('[컨셉 코스 생성 완료] "' + createState.title + '" (스팟 ' + createState.spots.length + '개)');
+    appendLog('[컨셉 코스 생성 완료] 부제 "' + createState.subtitle + '" (스팟 ' + createState.spots.length + '개)');
+    if (!manualTitle) {
+      appendLog('! 코스명은 직접 작성해 주세요. AI 코스명은 부제에 넣었습니다.');
+      createTitleInput.focus();
+    }
   } catch (e) {
     appendLog('! 컨셉 코스 생성 오류: ' + e.message);
   } finally {
@@ -4148,7 +4189,10 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const top = document.createElement('div');
   top.className = 'spot-header';
   const titleSpan = document.createElement('strong');
-  titleSpan.textContent = '스팟 #' + (idx + 1) + ' (' + sp.lat + ', ' + sp.lng + ')';
+  function updateSpotTitle() {
+    titleSpan.textContent = '스팟 ' + (idx + 1) + ' · ' + ((sp.name || '').trim() || '이름 없음');
+  }
+  updateSpotTitle();
 
   const delBtn = document.createElement('button');
   delBtn.type = 'button';
@@ -4180,7 +4224,10 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     inp.value = sp[key] || '';
     inp.addEventListener('input', (e) => {
       sp[key] = e.target.value;
-      if (key === 'name' && typeof onNameChange === 'function') onNameChange();
+      if (key === 'name') {
+        updateSpotTitle();
+        if (typeof onNameChange === 'function') onNameChange();
+      }
     });
     return inp;
   };
@@ -4194,7 +4241,6 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     inp.addEventListener('input', (e) => {
       const val = Number(e.target.value);
       if (Number.isFinite(val)) sp[key] = val;
-      titleSpan.textContent = '스팟 #' + (idx + 1) + ' (' + sp.lat + ', ' + sp.lng + ')';
       if (typeof onCoordChange === 'function') onCoordChange();
     });
     return inp;
@@ -4212,11 +4258,6 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const photoRow = document.createElement('div');
   photoRow.className = 'photo-row';
 
-  const imgUrlInp = document.createElement('input');
-  imgUrlInp.type = 'text';
-  imgUrlInp.placeholder = '스팟 사진 URL';
-  imgUrlInp.value = sp.imageUrl || '';
-
   const previewImg = document.createElement('img');
   previewImg.className = 'thumb';
   previewImg.alt = (sp.name || ('스팟 ' + (idx + 1))) + ' 사진';
@@ -4227,14 +4268,8 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
 
   function selectSpotPhotoUrl(chosenUrl) {
     sp.imageUrl = chosenUrl;
-    imgUrlInp.value = chosenUrl;
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
   }
-
-  imgUrlInp.addEventListener('input', (e) => {
-    sp.imageUrl = e.target.value.trim();
-    updatePreviewImage(previewImg, sp.imageUrl, makeDefaultSpotPhoto(idx, sp.name));
-  });
 
   const searchBtn = document.createElement('button');
   searchBtn.type = 'button';
@@ -4260,7 +4295,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         ...(sp.shownPhotoUrls || []),
         ...sp.photoCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
       ])];
-      searchBtn.textContent = '🌐 추가 검색 (새 사진만)';
+      searchBtn.textContent = '🌐 추가 검색';
       if (found.exhausted) appendLog('[썸네일 검색] 더 이상 새로운 후보 사진이 없습니다.');
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
       renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found);
@@ -4300,11 +4335,12 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   });
 
   const photoActions = document.createElement('div');
-  photoActions.className = 'manage-photo-actions';
+  photoActions.className = 'photo-overlay-actions';
   photoActions.append(searchBtn, upBtn);
-  photoRow.append(imgUrlInp, fileInp);
-  if (displayMode === 'manage') photoRow.append(photoActions);
-  else photoRow.append(searchBtn, upBtn);
+  const photoOverlay = document.createElement('div');
+  photoOverlay.className = displayMode === 'manage' ? 'photo-overlay-wrap' : 'photo-overlay-wrap spot-photo-overlay';
+  photoOverlay.append(previewImg, photoActions);
+  photoRow.append(fileInp);
   if (displayMode === 'manage') {
     const split = document.createElement('div');
     split.className = 'manage-spot-split';
@@ -4312,12 +4348,12 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     visual.className = 'manage-spot-visual';
     const info = document.createElement('div');
     info.className = 'manage-spot-info';
-    visual.append(previewImg, photoRow);
+    visual.append(photoOverlay, photoRow);
     info.append(g, pickerWrap);
     split.append(visual, info);
     box.append(top, split);
   } else {
-    box.append(top, g, photoRow, previewImg, pickerWrap);
+    box.append(top, g, photoRow, photoOverlay, pickerWrap);
   }
   if (sp.photoCandidates.length > 0) {
     renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
@@ -4415,7 +4451,7 @@ function populateManageSelect(preferredId) {
   for (const b of coursesData) {
     const opt = document.createElement('option');
     opt.value = b.course.id;
-    opt.textContent = (b.course.title || b.course.id) + ' (' + b.course.id + ')';
+    opt.textContent = b.course.title || '제목 없음';
     manageCourseSelect.appendChild(opt);
   }
   const target = preferredId && coursesData.some((b) => b.course.id === preferredId) ? preferredId : coursesData[0].course.id;
@@ -4461,7 +4497,6 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseRegionInput.value = editingBundle.course.region || '';
   editCourseThemeInput.value = editingBundle.course.theme || '';
   editCourseWalkMinInput.value = String(editingBundle.course.totalWalkMinutes || 60);
-  editCourseCoverInput.value = editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER;
   const stamp = editingBundle.course.stamp || { label: (editingBundle.course.title || '코스') + ' 완주', icon: '✦', color: '#2563EB' };
   editingBundle.course.stamp = stamp;
   editCourseStampLabelInput.value = stamp.label || '';
@@ -4480,12 +4515,6 @@ function loadCourseIntoManageEditor(courseId) {
   renderManageSpots();
   refreshManageMap(true, true);
 }
-
-editCourseCoverInput.addEventListener('input', () => {
-  if (!editingBundle) return;
-  editingBundle.course.coverImageUrl = editCourseCoverInput.value.trim();
-  updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
-});
 
 editSearchCoverBtn.addEventListener('click', async () => {
   if (!editingBundle) return;
@@ -4506,16 +4535,34 @@ editSearchCoverBtn.addEventListener('click', async () => {
       ...(editingBundle.course.shownCoverUrls || []),
       ...editingBundle.course.coverCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
     ])];
-    editSearchCoverBtn.textContent = '🌐 추가 검색 (새 사진만)';
+    editSearchCoverBtn.textContent = '🌐 추가 검색';
     if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
-    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editCourseCoverInput.value.trim(), (url) => {
+    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, (url) => {
       editingBundle.course.coverImageUrl = url;
-      editCourseCoverInput.value = url;
+      updatePreviewImage(manageCourseCoverSummary, url, DEFAULT_COURSE_COVER);
     }, found);
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
     editSearchCoverBtn.disabled = false;
+  }
+});
+
+editUploadCoverBtn.addEventListener('click', () => editCoverFileInput.click());
+editCoverFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file || !editingBundle) return;
+  editUploadCoverBtn.disabled = true;
+  try {
+    const publicUrl = await uploadImageFileToServer(file, 'course-covers');
+    editingBundle.course.coverImageUrl = publicUrl;
+    updatePreviewImage(manageCourseCoverSummary, publicUrl, DEFAULT_COURSE_COVER);
+    appendLog('[사진 업로드 완료] 코스 대표 사진 반영됨.');
+  } catch (err) {
+    appendLog('! 코스 대표 사진 업로드 오류: ' + err.message);
+  } finally {
+    editUploadCoverBtn.disabled = false;
+    e.target.value = '';
   }
 });
 
@@ -4580,12 +4627,12 @@ async function handleSaveEditedCourse() {
     region: editCourseRegionInput.value,
     theme: editCourseThemeInput.value,
     totalWalkMinutes: editCourseWalkMinInput.value,
-    coverImageUrl: editCourseCoverInput.value,
+    coverImageUrl: editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER,
     stamp: {
       label: editCourseStampLabelInput.value.trim() || (editCourseTitleInput.value.trim() + ' 완주'),
       icon: editCourseStampIconInput.value.trim() || '✦',
       color: editCourseStampColorInput.value || '#2563EB',
-      imageUrl: editCourseCoverInput.value.trim() || DEFAULT_COURSE_COVER,
+      imageUrl: editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER,
     },
     spots: editingBundle.stops,
     routePoints: editingBundle.routePoints,
@@ -4863,11 +4910,9 @@ function syncWalkMirror(pointObj) {
 
 function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const sc = ensurePointPersonaScript(pointObj, persona);
-  const mainText = (pointObj.name || '') + '. ' + (sc.title || '') + '. ' + (sc.body || '');
+  const mainText = (sc.body || '').trim();
   const walkObj = !isIntro ? getWalkPersona(pointObj, persona) : null;
-  const walkText = walkObj && (walkObj.title || walkObj.body)
-    ? ((walkObj.title || '') + '. ' + (walkObj.body || '')).trim()
-    : '';
+  const walkText = walkObj ? (walkObj.body || '').trim() : '';
   const lat = pointObj.coords?.latitude ?? '';
   const lng = pointObj.coords?.longitude ?? '';
   const audioMap = pointObj.dbAudioUrls || pointObj.audioUrls || {};
@@ -5118,17 +5163,12 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
   thumb.alt = sum.name;
   updatePreviewImage(thumb, sum.imageUrl, isIntro ? DEFAULT_COURSE_COVER : makeDefaultSpotPhoto(idx, sum.name));
 
-  const titleInp = document.createElement('input');
-  titleInp.type = 'text';
-  titleInp.placeholder = (isIntro ? '인트로' : '해설') + ' 제목 · ' + (PERSONA_LABELS[persona] || persona);
-  titleInp.value = sum.sc.title || '';
-  titleInp.style.marginTop = '10px';
-  titleInp.style.marginBottom = '6px';
-
   const bodyArea = document.createElement('textarea');
-  bodyArea.rows = 4;
-  bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 본문 · ' + (PERSONA_LABELS[persona] || persona);
+  bodyArea.rows = 5;
+  bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 시나리오 · ' + (PERSONA_LABELS[persona] || persona)
+    + ' (스팟명은 부제로 따로 쓰지 말고 본문 흐름에 자연스럽게 녹여 주세요)';
   bodyArea.value = sum.sc.body || '';
+  bodyArea.style.marginTop = '10px';
 
   const refreshCharMeta = () => {
     const updated = getTtsPointSummary(pointObj, persona, isIntro, idx);
@@ -5136,19 +5176,13 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
     updateTotalCharsBadge();
   };
 
-  titleInp.addEventListener('input', (e) => {
-    sum.sc.title = e.target.value;
-    setScenarioDirty(true);
-    refreshCharMeta();
-  });
-
   bodyArea.addEventListener('input', (e) => {
     sum.sc.body = e.target.value;
     setScenarioDirty(true);
     refreshCharMeta();
   });
 
-  row.append(header, thumb, titleInp, bodyArea);
+  row.append(header, thumb, bodyArea);
 
   if (!isIntro) {
     const walkPersona = ensureWalkPersona(pointObj, persona);
@@ -5157,21 +5191,10 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
     const walkLbl = document.createElement('label');
     walkLbl.textContent = '이동 멘트 · ' + (PERSONA_LABELS[persona] || persona);
 
-    const walkTitleInp = document.createElement('input');
-    walkTitleInp.type = 'text';
-    walkTitleInp.placeholder = '이동 멘트 제목 · ' + (PERSONA_LABELS[persona] || persona);
-    walkTitleInp.value = walkPersona.title || '';
-    walkTitleInp.style.marginBottom = '6px';
-    walkTitleInp.addEventListener('input', (e) => {
-      walkPersona.title = e.target.value;
-      syncWalkMirror(pointObj);
-      setScenarioDirty(true);
-      refreshCharMeta();
-    });
-
     const walkBodyArea = document.createElement('textarea');
-    walkBodyArea.rows = 2;
-    walkBodyArea.placeholder = '이동 멘트 본문 · ' + (PERSONA_LABELS[persona] || persona);
+    walkBodyArea.rows = 3;
+    walkBodyArea.placeholder = '이동 멘트 시나리오 · ' + (PERSONA_LABELS[persona] || persona)
+      + ' (제목 없이 다음 장소와 이동 흐름을 문장에 녹여 주세요)';
     walkBodyArea.value = walkPersona.body || '';
     walkBodyArea.addEventListener('input', (e) => {
       walkPersona.body = e.target.value;
@@ -5180,7 +5203,7 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
       refreshCharMeta();
     });
 
-    walkBox.append(walkLbl, walkTitleInp, walkBodyArea);
+    walkBox.append(walkLbl, walkBodyArea);
     row.appendChild(walkBox);
   }
 
@@ -5560,7 +5583,7 @@ async function loadCourses(keepId) {
     for (const b of coursesData) {
       const opt = document.createElement('option');
       opt.value = b.course.id;
-      opt.textContent = (b.course.title || b.course.id) + ' (' + b.course.id + ')';
+      opt.textContent = b.course.title || '제목 없음';
       courseSelect.appendChild(opt);
     }
     const targetId = keepId && coursesData.some((b) => b.course.id === keepId) ? keepId : coursesData[0].course.id;
@@ -5805,19 +5828,19 @@ export async function handleStudioRequest(req, res) {
           currentAudio,
           kind: persona,
           cacheId: point.id,
-          text: `${point.name}. ${scriptObj.title}. ${scriptObj.body}`,
+          text: String(scriptObj.body || '').trim(),
         });
 
         const walkPersona = point.walkingInterlude?.personas?.[persona]
           || (persona === 'story' ? point.walkingInterlude : null);
-        if (!isIntro && walkPersona && (walkPersona.title || walkPersona.body)) {
+        if (!isIntro && walkPersona && walkPersona.body?.trim()) {
           jobs.push({
             point,
             isIntro,
             currentAudio,
             kind: `walk_${persona}`,
             cacheId: `${point.id}_walk_${persona}`,
-            text: `${walkPersona.title || ''}. ${walkPersona.body || ''}`,
+            text: String(walkPersona.body || '').trim(),
           });
         }
       }
