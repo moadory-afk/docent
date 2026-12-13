@@ -2183,13 +2183,68 @@ const HTML_UI = `<!doctype html>
     .photo-overlay-actions button.secondary { background: rgba(51, 65, 85, 0.92); }
     .photo-overlay-actions button.secondary:hover { background: rgba(30, 41, 59, 0.96); }
     .create-cover-photo { width: min(560px, 100%); height: 240px; margin-top: 8px; }
+    /* 코스만들기: 스크롤 없이 한 화면에 표시 (아래 로그 카드는 숨기고 오른쪽 로그 패널 사용) */
+    #courseCreateView > .card {
+      height: calc(100dvh - 148px); min-height: 580px; margin-bottom: 0;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    body:has(#courseCreateView:not(.hidden)) #logCard { display: none; }
+    .create-layout {
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: minmax(0, 1.9fr) minmax(340px, 0.9fr); gap: 16px;
+    }
+    .create-main-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .create-main-col .section-title { margin-bottom: 8px; }
+    .create-main-col .concept-box { margin-bottom: 0; padding: 12px 14px; }
+    .create-main-col .concept-box textarea { height: 52px; resize: none; }
+    .create-basic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+    .create-photo-row { flex: 1; min-height: 170px; display: flex; gap: 16px; align-items: stretch; }
+    .create-cover-block { flex: 0 1 560px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .create-cover-block .create-cover-photo { flex: 1; width: 100%; height: auto; min-height: 140px; margin-top: 0; }
+    .create-cover-block .photo-picker-wrap { flex: 0 0 auto; margin-top: 8px; }
+    /* 대표사진 오른쪽에 스탬프 사진 표시 */
+    .create-stamp-block { flex: 0 0 240px; min-height: 0; display: flex; flex-direction: column; }
+    .create-stamp-block .stamp-preview-card {
+      flex: 1; min-height: 0; margin-top: 0; flex-direction: column; justify-content: center; gap: 8px;
+    }
+    .create-stamp-block .stamp-preview {
+      width: min(150px, 100%); height: auto; aspect-ratio: 1; max-height: calc(100% - 34px);
+    }
+    .create-stamp-block button { margin-top: 8px; width: 100%; }
+    .create-side-col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .create-side-col .manage-log-panel { flex: 1 1 auto; min-width: 0; }
+    .create-side-col .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
+    .create-side-col .toolbar button { flex: 1; }
+    .create-side-col .wizard-nav { margin-top: 0; padding-top: 0; border-top: none; }
+    .create-side-col .wizard-nav-links { flex-direction: column; }
+    .create-side-col .wizard-nav-links button { width: 100%; }
+    @media (max-width: 1250px) {
+      .create-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+      .create-basic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .create-stamp-block { flex-basis: 200px; }
+    }
+    @media (max-height: 820px) {
+      .create-main-col { gap: 8px; }
+      .create-main-col .concept-box textarea { height: 38px; }
+      .create-photo-row { min-height: 140px; }
+      .create-cover-block .create-cover-photo { min-height: 110px; }
+    }
+    @media (max-width: 900px) {
+      #courseCreateView > .card { height: auto; min-height: 0; overflow: visible; }
+      .create-layout { grid-template-columns: 1fr; }
+      .create-side-col .manage-log-panel { min-height: 160px; }
+      .create-photo-row { flex-wrap: wrap; }
+      .create-stamp-block { flex: 1 1 200px; min-height: 200px; }
+    }
     .manage-cover-photo { width: 300px; height: 232px; flex: 0 0 auto; }
     .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
     /* 코스관리: 코스 선택·기본정보·지도는 고정하고, 지도 아래(스팟 설정)부터 스크롤 */
     #courseManageView:has(#manageEditorFields:not(.hidden)) > .card {
       display: flex; flex-direction: column;
-      height: calc(100dvh - 150px); min-height: 640px;
+      /* 실행 로그를 기본정보 옆으로 옮겼으므로, 아래 로그 카드가 있던 높이만큼 지도를 확장한다 */
+      height: calc(100dvh - 150px + 277px); min-height: 917px;
     }
+    body:has(#courseManageView:not(.hidden) #manageEditorFields:not(.hidden)) #logCard { display: none; }
     #courseManageView > .card > .grid-2 { flex: 0 0 auto; }
     #manageEditorFields:not(.hidden) {
       display: flex; flex-direction: column; flex: 1; min-height: 0;
@@ -2226,8 +2281,22 @@ const HTML_UI = `<!doctype html>
       .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 0; }
       .manage-settings-frame { overflow-y: auto; }
     }
-    .manage-course-summary-text { min-width: 0; flex: 1; }
+    .manage-course-summary { align-items: stretch; }
+    /* 기본정보 텍스트 폭을 대폭 줄이고, 남는 오른쪽 자리에 실행 로그를 표시한다 */
+    .manage-course-summary-text { min-width: 0; flex: 0 1 560px; }
     .manage-course-summary-kicker { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
+    .manage-log-panel { flex: 1 1 360px; min-width: 300px; min-height: 0; display: flex; flex-direction: column; }
+    .manage-log-title { color: #64748b; font-size: .75rem; font-weight: 800; margin-bottom: 4px; }
+    .manage-log-view {
+      flex: 1; min-height: 0; max-height: none;
+      background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
+      font-family: Consolas, Monaco, monospace; font-size: 0.82rem;
+      overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
+    }
+    @media (max-width: 1250px) {
+      .manage-course-summary { flex-wrap: wrap; }
+      .manage-log-panel { flex-basis: 100%; min-width: 0; min-height: 160px; }
+    }
     .photo-picker-wrap {
       margin-top: 10px; padding: 10px; border-radius: 10px;
       border: 1px solid #cbd5e1; background: #f8fafc;
@@ -2417,6 +2486,7 @@ const HTML_UI = `<!doctype html>
     table.status-table th.status-divider, table.status-table td.status-divider { border-left: 2px solid #94a3b8; }
     .status-detail-row td { background: #fcfcfd; padding: 12px; }
     table.status-spot-table { min-width: 1240px; }
+    table.status-main-table { min-width: 720px; }
     .status-detail-panel { margin-top: 14px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 12px; padding: 14px; }
     .status-detail-panel h3 { margin: 0 0 4px; font-size: 1.02rem; color: #0f172a; }
     .status-persona-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
@@ -2445,23 +2515,34 @@ const HTML_UI = `<!doctype html>
     .badge.done { background: #dcfce7; color: #166534; }
     .badge.dirty { background: #fef3c7; color: #92400e; }
     .badge.quota-warning { background: #fee2e2; color: #991b1b; font-weight: 800; }
-    .tts-usage-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .tts-usage-head .section-title { margin-bottom: 0; font-size: 1rem; }
-    .tts-usage-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .tts-usage-stat { flex: 1 1 150px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
-    .tts-usage-stat .label { font-size: 0.74rem; color: #64748b; font-weight: 700; }
-    .tts-usage-stat .value { font-size: 1.08rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
-    .tts-usage-stat.warn { background: #fef2f2; border-color: #fecaca; }
-    .tts-usage-stat.warn .value { color: #991b1b; }
-    .tts-usage-total { flex: 1 1 100%; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #fff; }
-    .tts-usage-total.warn { background: #fef2f2; border-color: #fecaca; }
-    .tts-usage-total-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-    .tts-usage-total-head .label { font-size: 0.82rem; color: #334155; font-weight: 800; }
-    .tts-usage-total-head .pct { font-size: 1.35rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
-    .tts-usage-total.warn .pct { color: #991b1b; }
-    .tts-usage-total .tts-usage-bar { height: 16px; }
-    .tts-usage-total-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 0.8rem; color: #475569; font-variant-numeric: tabular-nums; }
-    .tts-usage-total-meta b { color: #0f172a; }
+    .tts-usage-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
+    .tts-usage-head .section-title { margin-bottom: 0; font-size: 1rem; white-space: nowrap; }
+    .tts-usage-summary { display: flex; flex: 1 1 520px; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 0.82rem; color: #475569; font-variant-numeric: tabular-nums; }
+    .tts-usage-summary .label { color: #334155; font-weight: 800; white-space: nowrap; }
+    .tts-usage-summary .pct { font-size: 1.2rem; font-weight: 800; color: #0f172a; }
+    .tts-usage-summary.warn .pct, .tts-usage-summary.warn .label { color: #991b1b; }
+    .tts-usage-summary b { color: #0f172a; }
+    .tts-usage-bar-line { margin-bottom: 10px; }
+    .tts-usage-bar-line .tts-usage-bar { height: 14px; }
+    .voice-popup-overlay {
+      position: fixed; inset: 0; z-index: 1100; background: rgba(15, 23, 42, 0.55);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .voice-popup-overlay.hidden { display: none; }
+    .voice-popup-panel {
+      width: min(1100px, 100%); max-height: 88vh; overflow-y: auto;
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 16px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .voice-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .voice-popup-head .section-title { margin-bottom: 0; }
+    button.voice-popup-close { background: none; color: #64748b; padding: 2px 6px; font-size: 1.05rem; line-height: 1; }
+    button.voice-popup-close:hover { color: #0f172a; }
+    .voice-popup-foot {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0;
+    }
+    .voice-popup-foot .spacer { flex: 1; }
     .tts-usage-grid { overflow-x: auto; }
     table.tts-usage-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
     table.tts-usage-table th, table.tts-usage-table td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: middle; white-space: nowrap; }
@@ -2539,7 +2620,8 @@ const HTML_UI = `<!doctype html>
   <div id="courseCreateView">
     <div class="card">
       <div class="section-title">코스 만들기 · 기획과 기본정보</div>
-      <div>
+      <div class="create-layout">
+      <div class="create-main-col">
       <div class="concept-box">
         <div class="section-title" style="color:#166534;margin-bottom:8px;">✨ 컨셉으로 코스 초안 자동 생성</div>
         <label for="conceptInput">원하는 코스 컨셉 설명</label>
@@ -2563,8 +2645,9 @@ const HTML_UI = `<!doctype html>
         </div>
       </div>
 
-      <div class="section-title" style="margin-top:18px;">코스 기본 정보</div>
-      <div class="grid-2">
+      <div>
+      <div class="section-title">코스 기본 정보</div>
+      <div class="create-basic-grid">
         <div>
           <label for="createTitleInput">코스명 (필수 · 직접 작성)</label>
           <input id="createTitleInput" type="text" placeholder="코스명은 직접 입력하세요. 예: 동래읍성 성곽길" />
@@ -2578,7 +2661,7 @@ const HTML_UI = `<!doctype html>
           <input id="createSubtitleInput" type="text" placeholder="컨셉 생성 시 AI가 만든 코스명이 부제로 들어갑니다" />
         </div>
         <div>
-          <label for="createRegionInput">지역 (국내→네이버 지도 / 해외→Leaflet 자동 전환)</label>
+          <label for="createRegionInput" title="국내→네이버 지도 / 해외→Leaflet 자동 전환">지역</label>
           <input id="createRegionInput" type="text" value="부산 동래구" />
         </div>
         <div>
@@ -2590,36 +2673,47 @@ const HTML_UI = `<!doctype html>
           <input id="createWalkMinutesInput" type="number" min="5" max="600" value="60" />
         </div>
       </div>
-
-      <div style="margin-top:14px;">
-        <label>코스 대표 사진</label>
-        <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
-        <div class="photo-overlay-wrap create-cover-photo">
-          <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
-          <div class="photo-overlay-actions">
-            <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
-            <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
-          </div>
-        </div>
-        <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
       </div>
 
-      <div style="margin-top:14px;">
-        <label>코스 스탬프 이미지</label>
-        <div class="photo-row">
+      <div class="create-photo-row">
+        <div class="create-cover-block">
+          <label>코스 대표 사진</label>
+          <input id="createCoverFileInput" type="file" accept="image/*" style="display:none;" />
+          <div class="photo-overlay-wrap create-cover-photo">
+            <img id="createCoverPreview" class="thumb" alt="코스 대표 사진 미리보기" />
+            <div class="photo-overlay-actions">
+              <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
+              <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+            </div>
+          </div>
+          <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
+        </div>
+        <div class="create-stamp-block">
+          <label>코스 스탬프 사진</label>
+          <div class="stamp-preview-card">
+            <img id="createStampPreview" class="stamp-preview" alt="생성 코스 스탬프 사진" />
+            <span>스탬프 미리보기</span>
+          </div>
           <button id="createUseCoverAsStampBtn" class="secondary" type="button">대표 사진 사용</button>
         </div>
-        <div class="stamp-preview-card">
-          <span>스탬프 미리보기</span>
-          <img id="createStampPreview" class="stamp-preview" alt="생성 코스 스탬프 미리보기" />
+      </div>
+      </div>
+
+      <div class="create-side-col">
+        <div class="manage-log-panel" aria-label="실행 로그">
+          <div class="manage-log-title">실행 로그</div>
+          <div id="createLogView" class="manage-log-view log-mirror">초기화 중...</div>
         </div>
-      </div>
-
-      </div>
-
-      <div class="toolbar">
-        <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
-        <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
+        <div class="toolbar">
+          <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
+          <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
+        </div>
+        <div class="wizard-nav">
+          <div class="wizard-nav-links">
+            <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
+            <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
+          </div>
+        </div>
       </div>
       </div>
 
@@ -2663,12 +2757,6 @@ const HTML_UI = `<!doctype html>
 
       </div>
 
-      </div>
-      <div class="wizard-nav">
-        <div class="wizard-nav-links">
-          <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
-          <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
-        </div>
       </div>
     </div>
   </div>
@@ -2730,6 +2818,10 @@ const HTML_UI = `<!doctype html>
               </div>
             </div>
           </div>
+          <div class="manage-log-panel" aria-label="실행 로그">
+            <div class="manage-log-title">실행 로그</div>
+            <div id="manageLogView" class="manage-log-view log-mirror">초기화 중...</div>
+          </div>
         </div>
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
 
@@ -2786,15 +2878,10 @@ const HTML_UI = `<!doctype html>
         <span id="statusNote" class="meta">DB 저장 기준</span>
       </div>
       <div class="status-controls">
-        <div class="grow">
-          <label for="statusSearchInput">검색 (코스·지역·테마·스팟)</label>
-          <input id="statusSearchInput" type="text" placeholder="예: 부산, 사찰, 스팟 이름" />
-        </div>
         <div>
           <label for="statusLangSelect">언어</label>
           <select id="statusLangSelect">
-            <option value="all" selected>전체 언어</option>
-            <option value="ko">한국어</option>
+            <option value="ko" selected>한국어</option>
             <option value="en">영어</option>
             <option value="ja">일본어</option>
             <option value="zh">중국어</option>
@@ -2816,7 +2903,7 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 번역 숫자는 코스 자체까지 포함하고, 스팟별 표의 1은 완료, 0은 미완료입니다. 완성 필터는 번역까지 완료된 코스만 보여줘요. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 유형별·언어별 세부현황이 팝업으로 표시돼요.</div>
+      <div class="voice-note">언어·상태로 조회해요. 페르소나별 숫자는 시나리오 수/TTS 수이며 인트로가 포함돼요(예: 스팟 10개 코스에서 11/11). 완성 상태는 선택한 언어에서 네 페르소나 모두 시나리오·TTS가 전부 채워진 코스예요. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
@@ -2825,14 +2912,11 @@ const HTML_UI = `<!doctype html>
     <div id="ttsUsageCard" class="card hidden">
       <div class="tts-usage-head">
         <span class="section-title">TTS 사용량 · 한도 종합</span>
-        <span style="display:flex;gap:8px;align-items:center;">
-          <span id="ttsUsageMonthBadge" class="badge">확인 중...</span>
-          <button id="ttsUsageRefreshBtn" class="secondary" type="button">사용량 새로고침</button>
-        </span>
+        <span id="ttsUsageMonthBadge" class="badge">확인 중...</span>
+        <div id="ttsUsageSummary" class="tts-usage-summary">불러오는 중...</div>
+        <button id="ttsUsageRefreshBtn" class="secondary" type="button">사용량 새로고침</button>
       </div>
-      <div id="ttsUsageSummary" class="tts-usage-summary">
-        <div class="tts-usage-stat"><div class="label">불러오는 중</div><div class="value">-</div></div>
-      </div>
+      <div id="ttsUsageBar" class="tts-usage-bar-line"></div>
       <details class="voice-detail-wrap">
         <summary>모델별 사용량 · 한도 상세</summary>
         <div id="ttsUsageGrid" class="tts-usage-grid"></div>
@@ -2873,6 +2957,7 @@ const HTML_UI = `<!doctype html>
             <option value="architecture">architecture (건축/해설)</option>
             <option value="travelogue">travelogue (기행문)</option>
           </select>
+          <button id="bulkGenerateOpenBtn" class="emerald" type="button" title="보이스 모델을 설정하고 선택 항목을 일괄 생성합니다">⚡ 일괄생성</button>
         </div>
       </div>
 
@@ -2925,8 +3010,13 @@ const HTML_UI = `<!doctype html>
       </div>
     </div>
 
-    <div class="card" id="voiceField">
-      <div class="section-title">2) 보이스 모델설정</div>
+    <!-- 보이스 모델설정은 인라인 카드 없이 팝업으로만 연다 (일괄생성 버튼) -->
+    <div id="voiceField" class="voice-popup-overlay hidden">
+     <div class="voice-popup-panel" role="dialog" aria-modal="true" aria-label="보이스 모델설정">
+      <div class="voice-popup-head">
+        <span class="section-title">보이스 모델설정</span>
+        <button id="voicePopupCloseBtn" class="voice-popup-close" type="button" title="닫기" aria-label="보이스 모델설정 팝업 닫기">✕</button>
+      </div>
       <div class="compact-settings">
         <div class="setting-line">
           <span class="setting-label">언어</span>
@@ -2983,10 +3073,17 @@ const HTML_UI = `<!doctype html>
         <div id="voiceDetailBox" class="voice-select-wrap">보이스를 불러오는 중...</div>
       </div>
       <div id="rateField" class="hidden"></div>
+      <div class="voice-popup-foot">
+        <span id="voicePopupSummary" class="badge">선택 항목 없음</span>
+        <span class="spacer"></span>
+        <button id="voicePopupCancelBtn" class="secondary" type="button">닫기</button>
+        <button id="voicePopupGenerateBtn" class="emerald" type="button">⚡ 선택 항목 일괄생성 시작</button>
+      </div>
+     </div>
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="logCard">
     <label for="log">실행 로그</label>
     <div id="log">초기화 중...</div>
   </div>
@@ -3029,6 +3126,7 @@ const HTML_UI = `<!doctype html>
 const CLIENT_JS = `
 let allVoices = [];
 let coursesData = [];
+let loadCoursesSeq = 0;
 let activeCourseBundle = null;
 let editingBundle = null;
 let scenarioDirty = false;
@@ -3295,7 +3393,6 @@ const ttsStudioView = document.getElementById('ttsStudioView');
 const statusTableWrap = document.getElementById('statusTableWrap');
 const statusDetail = document.getElementById('statusDetail');
 const statusNote = document.getElementById('statusNote');
-const statusSearchInput = document.getElementById('statusSearchInput');
 const statusFilterSelect = document.getElementById('statusFilterSelect');
 const statusLangSelect = document.getElementById('statusLangSelect');
 const statusRefreshBtn = document.getElementById('statusRefreshBtn');
@@ -3416,6 +3513,19 @@ function appendLog(msg) {
   logEl.textContent += '\\n' + msg;
   logEl.scrollTop = logEl.scrollHeight;
 }
+
+// 코스만들기 오른쪽·코스관리 기본정보 옆 실행 로그는 전역 로그와 같은 내용을 보여준다.
+// (아래 로그 카드는 두 화면에서 숨기고, 다른 탭에서는 그대로 표시)
+function syncLogMirrors() {
+  document.querySelectorAll('.log-mirror').forEach((view) => {
+    if (view.textContent !== logEl.textContent) view.textContent = logEl.textContent;
+    view.scrollTop = view.scrollHeight;
+  });
+}
+if (window.MutationObserver) {
+  new MutationObserver(syncLogMirrors).observe(logEl, { childList: true, characterData: true, subtree: true });
+}
+syncLogMirrors();
 
 window.addEventListener('error', (e) => {
   appendLog('! 화면 스크립트 오류: ' + e.message);
@@ -4285,8 +4395,8 @@ function switchMainTab(tab, preferredCourseId = '') {
   courseStatusView.classList.toggle('hidden', tab !== 'status');
   ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
   if (isScenario || isTts) {
-    // 1) 시나리오 조회(코스·언어·페르소나 → 조회 결과 표)와
-    // 2) 보이스 모델설정(언어·모델명·성별 → 보이스 버튼)은 두 탭 공통으로 보여준다.
+    // 시나리오 조회(코스·언어·페르소나 → 조회 결과 표)는 두 탭 공통으로 보여주고,
+    // 보이스 모델설정(언어·모델명·성별 → 보이스 버튼)은 일괄생성 버튼 팝업으로만 연다.
     document.getElementById('scenarioSection').classList.toggle('hidden', !isScenario);
     document.getElementById('ttsUsageCard').classList.toggle('hidden', !isTts);
     if (isTts) refreshTtsUsage();
@@ -4312,6 +4422,9 @@ function switchMainTab(tab, preferredCourseId = '') {
     } else {
       renderTtsAndScenarios();
     }
+    // DB에 이미 생성·저장된 시나리오·TTS가 조회 결과에 바로 반영되도록
+    // 탭에 들어올 때 다시 불러온다. 수정 중인 내용이 있으면 덮지 않는다.
+    if (!scenarioDirty) loadCourses(targetId, { background: true });
   }
 }
 
@@ -4335,11 +4448,15 @@ const STATUS_LANGS = [
   { key: 'fr', label: '프랑스어' },
 ];
 
-// 현황판 언어 구분자: all=전 언어 열, ko=번역 열 숨김, 그 외=해당 언어 열만.
+// 현황판 조회 언어: ko=한국어 원문, 그 외=해당 언어 번역 본문·음성 기준.
+function statusSelectedLang() {
+  const selected = statusLangSelect?.value || 'ko';
+  return STATUS_LANGS.some((lang) => lang.key === selected) ? selected : 'ko';
+}
+
 function statusVisibleLangs() {
-  const selected = statusLangSelect?.value || 'all';
+  const selected = statusSelectedLang();
   if (selected === 'ko') return [];
-  if (selected === 'all') return STATUS_LANGS.map((lang, idx) => ({ ...lang, idx }));
   const idx = STATUS_LANGS.findIndex((lang) => lang.key === selected);
   return idx >= 0 ? [{ ...STATUS_LANGS[idx], idx }] : [];
 }
@@ -4387,6 +4504,16 @@ function statusBinaryCell(done, extraClass) {
   return stEl('td', 'status-number ' + (done ? 'done' : 'miss') + (extraClass ? ' ' + extraClass : ''), done ? '1' : '0');
 }
 
+// 페르소나별 시나리오 수/TTS 수 한 칸 (예: 11/11).
+function statusPairCell(scriptDone, audioDone, total) {
+  const state = total > 0 && scriptDone === total && audioDone === total
+    ? 'done'
+    : (scriptDone === 0 && audioDone === 0 ? 'miss' : 'partial');
+  const cell = stEl('td', 'status-number ' + state, scriptDone + '/' + audioDone);
+  cell.title = '시나리오 ' + scriptDone + '개 · TTS ' + audioDone + '개 (인트로 포함 전체 ' + total + '개)';
+  return cell;
+}
+
 function ttsModelLabel(voiceName, audioUrl) {
   const name = String(voiceName || '').trim();
   if (name) {
@@ -4403,6 +4530,8 @@ function ttsModelLabel(voiceName, audioUrl) {
   // 앱에서 생성한 음성은 파일명에 보이스명이 들어 있다 (docent_tts_v1_..._Charon.wav)
   const match = String(audioUrl || '').match(/docent_tts_v1_[^/]*_([A-Za-z]+)\.wav/);
   if (match) return 'Gemini TTS · ' + match[1];
+  // 스튜디오 Gemini 생성분은 파일명 접두사로 모델만 알 수 있다.
+  if (String(audioUrl || '').includes('gemini_tts_v1_')) return 'Gemini TTS';
   return '';
 }
 
@@ -4468,6 +4597,19 @@ function computePointStatus(point, isIntro, idx) {
     walkVoiceName: audio.walk_voice || '',
     walkTtsModel: ttsModelLabel(audio.walk_voice, audio.walk),
     translations: computeTranslationStatus(point.translations),
+    // 언어별 페르소나 시나리오(번역 본문)·TTS(언어별 음성 키) 완료 여부.
+    langPersonas: Object.fromEntries(STATUS_LANGS.map((lang) => {
+      const tr = point.translations?.[lang.key] || {};
+      return [lang.key, STATUS_PERSONAS.map((persona) => ({
+        key: persona.key,
+        label: persona.label,
+        scriptDone: Boolean(String(tr.scriptBodies?.[persona.key] || '').trim()),
+        audioDone: Boolean(audio[persona.key + '_' + lang.key]),
+        walkScriptDone: !isIntro
+          && Boolean(String(tr.walkingBodies?.[persona.key] || '').trim()),
+        walkAudioDone: !isIntro && Boolean(audio['walk_' + persona.key + '_' + lang.key]),
+      }))];
+    })),
     hasPhoto: Boolean(imageUrl) && !imageUrl.startsWith('data:image/svg'),
     hasCoords: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0,
     coordsLabel: Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0
@@ -4502,6 +4644,18 @@ function computeCourseStatus(bundle) {
       + (courseTranslations[langIdx]?.done ? 1 : 0),
     total: points.length + 1,
   }));
+  const byLangPersona = Object.fromEntries(STATUS_LANGS.map((lang) => [
+    lang.key,
+    STATUS_PERSONAS.map((persona) => ({
+      key: persona.key,
+      label: persona.label,
+      scriptDone: points.filter((x) => x.langPersonas[lang.key]
+        ?.find((y) => y.key === persona.key)?.scriptDone).length,
+      audioDone: points.filter((x) => x.langPersonas[lang.key]
+        ?.find((y) => y.key === persona.key)?.audioDone).length,
+      total: points.length,
+    })),
+  ]));
   const translationDone = byLang.reduce((sum, x) => sum + x.done, 0);
   const translationTotal = byLang.reduce((sum, x) => sum + x.total, 0);
   return {
@@ -4517,6 +4671,7 @@ function computeCourseStatus(bundle) {
     walkScriptDone,
     walkDone,
     byPersona,
+    byLangPersona,
     courseTranslations,
     byLang,
     translationDone,
@@ -4526,11 +4681,21 @@ function computeCourseStatus(bundle) {
   };
 }
 
+// 선택 언어 기준 페르소나별 시나리오/TTS 수.
+function statusPersonaCounts(status, lang) {
+  return lang === 'ko' ? status.byPersona : (status.byLangPersona[lang] || status.byPersona);
+}
+
+function statusIsComplete(status, lang) {
+  return statusPersonaCounts(status, lang)
+    .every((x) => x.total > 0 && x.scriptDone === x.total && x.audioDone === x.total);
+}
+
 function updateStatusNote() {
   if (statusNote) {
     statusNote.textContent = scenarioDirty
       ? 'DB 저장 기준 · 저장 안 된 시나리오 수정은 반영되지 않아요'
-      : 'DB 저장 기준 · 숫자는 완료 건수 (인트로 포함)';
+      : 'DB 저장 기준 · 시나리오 수/TTS 수 (인트로 포함)';
   }
 }
 
@@ -4611,17 +4776,26 @@ function renderStatusSpotTable(status) {
     row.appendChild(nameCell);
     row.appendChild(statusBinaryCell(pointStatus.hasPhoto));
     row.appendChild(statusBinaryCell(pointStatus.hasCoords));
-    for (const persona of pointStatus.personas) {
+    const selectedLang = statusSelectedLang();
+    const langRows = selectedLang === 'ko'
+      ? pointStatus.personas.map((persona, personaIdx) => ({
+        scriptDone: persona.scriptDone,
+        audioDone: persona.audioDone,
+        walkScriptDone: pointStatus.walkPersonas[personaIdx]?.scriptDone,
+        walkAudioDone: pointStatus.walkPersonas[personaIdx]?.audioDone,
+      }))
+      : (pointStatus.langPersonas[selectedLang] || []);
+    for (const persona of langRows) {
       row.appendChild(statusBinaryCell(persona.scriptDone));
     }
     row.appendChild(pointStatus.walkNeeded
-      ? statusNumberCell(pointStatus.walkScriptDoneCount, STATUS_PERSONAS.length)
+      ? statusNumberCell(langRows.filter((x) => x.walkScriptDone).length, STATUS_PERSONAS.length)
       : stEl('td', 'status-number', '0'));
-    pointStatus.personas.forEach((persona, personaIdx) => {
+    langRows.forEach((persona, personaIdx) => {
       row.appendChild(statusBinaryCell(persona.audioDone, personaIdx === 0 ? 'status-divider' : ''));
     });
     row.appendChild(pointStatus.walkNeeded
-      ? statusNumberCell(pointStatus.walkAudioDoneCount, STATUS_PERSONAS.length)
+      ? statusNumberCell(langRows.filter((x) => x.walkAudioDone).length, STATUS_PERSONAS.length)
       : stEl('td', 'status-number', '0'));
     visibleLangs.forEach((lang, langIdx) => {
       row.appendChild(statusBinaryCell(
@@ -4781,30 +4955,12 @@ function renderStatusDashboard() {
   if (!statusTableWrap) return;
   const statuses = (coursesData || []).map(computeCourseStatus);
   updateStatusNote();
-  const query = (statusSearchInput?.value || '').trim().toLowerCase();
   const filter = statusFilterSelect?.value || 'all';
-  const visibleLangs = statusVisibleLangs();
-  const selectedLang = statusLangSelect?.value || 'all';
-  const isCompleteForLang = (status) => {
-    if (selectedLang === 'all') return status.complete;
-    const base = status.scriptDone === status.scriptTotal
-      && status.audioDone === status.audioTotal;
-    if (selectedLang === 'ko') return base;
-    const lang = status.byLang.find((x) => x.key === selectedLang);
-    return base && lang && lang.done === lang.total;
-  };
+  const selectedLang = statusSelectedLang();
   const visible = statuses.filter((status) => {
-    if (filter === 'complete' && !isCompleteForLang(status)) return false;
-    if (filter === 'incomplete' && isCompleteForLang(status)) return false;
-    if (!query) return true;
-    const haystack = [
-      status.course.title, status.course.id, status.course.region,
-      status.course.theme, status.course.subtitle,
-      ...status.courseTranslations.map((x) => x.name),
-      ...status.points.map((x) => x.name),
-      ...status.points.flatMap((x) => x.translations.map((y) => y.name)),
-    ].join(' ').toLowerCase();
-    return haystack.includes(query);
+    if (filter === 'complete') return statusIsComplete(status, selectedLang);
+    if (filter === 'incomplete') return !statusIsComplete(status, selectedLang);
+    return true;
   });
   statusTableWrap.innerHTML = '';
   if (!statuses.length) {
@@ -4814,62 +4970,49 @@ function renderStatusDashboard() {
     return;
   }
   if (!visible.length) {
-    statusTableWrap.appendChild(stEl('div', 'status-empty', '검색·필터 조건에 맞는 코스가 없습니다.'));
+    statusTableWrap.appendChild(stEl('div', 'status-empty', '조회 조건에 맞는 코스가 없습니다.'));
     renderStatusDetail(statuses);
     return;
   }
-  const table = stEl('table', 'status-table');
+  const table = stEl('table', 'status-table status-main-table');
   const thead = stEl('thead');
   const groupRow = stEl('tr');
   for (const [label, span] of [
-    ['코스', 1], ['스팟 수', 1],
-    ['시나리오', STATUS_PERSONAS.length + 1],
-    ['TTS', STATUS_PERSONAS.length + 1],
-    ...(visibleLangs.length ? [['번역', visibleLangs.length]] : []),
+    ['코스번호', 1], ['코스명', 1], ['스팟수', 1],
+    ['시나리오/TTS 수', STATUS_PERSONAS.length],
   ]) {
-    const th = stEl('th', (span > 1 ? 'status-group' : (label === '스팟 수' ? 'status-number-head' : '')) + ((label === 'TTS' || label === '번역') ? ' status-divider' : ''), label);
+    const th = stEl('th',
+      span > 1 ? 'status-group status-divider' : (label === '코스명' ? '' : 'status-number-head'),
+      label);
     th.colSpan = span;
     th.rowSpan = span > 1 ? 1 : 2;
     groupRow.appendChild(th);
   }
   thead.appendChild(groupRow);
   const headRow = stEl('tr');
-  [
-    ...STATUS_PERSONAS.map((x) => x.label),
-    '이동',
-    ...STATUS_PERSONAS.map((x) => x.label),
-    '이동',
-    ...visibleLangs.map((x) => x.label),
-  ].forEach((label, labelIdx) => {
+  STATUS_PERSONAS.forEach((persona, personaIdx) => {
     headRow.appendChild(stEl('th',
-      'status-number-head' + ((labelIdx === STATUS_PERSONAS.length + 1
-        || labelIdx === (STATUS_PERSONAS.length + 1) * 2) ? ' status-divider' : ''), label));
+      'status-number-head' + (personaIdx === 0 ? ' status-divider' : ''), persona.label));
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = stEl('tbody');
-  for (const status of visible) {
+  visible.forEach((status, visibleIdx) => {
     const expanded = expandedStatusCourses.has(status.course.id);
     const row = stEl('tr', 'status-course-row');
+    row.appendChild(stEl('td', 'status-number', String(visibleIdx + 1)));
+    const translatedName = selectedLang === 'ko'
+      ? ''
+      : (status.courseTranslations.find((x) => x.key === selectedLang)?.name || '');
     const courseCell = stEl('td');
     courseCell.appendChild(stEl('div', 'status-course-title',
-      (expanded ? '▾ ' : '▸ ') + (status.course.title || status.course.id)));
-    courseCell.appendChild(stEl('div', 'status-sub',
-      [status.course.region, status.course.theme, status.course.id].filter(Boolean).join(' · ')));
+      (expanded ? '▾ ' : '▸ ') + (translatedName || status.course.title || status.course.id)));
     row.appendChild(courseCell);
     row.appendChild(stEl('td', 'status-number', String(status.spotCount)));
-    for (const persona of status.byPersona) {
-      row.appendChild(statusNumberCell(persona.scriptDone, persona.total));
-    }
-    row.appendChild(statusNumberCell(status.walkScriptDone, status.walkNeeded));
-    status.byPersona.forEach((persona, personaIdx) => {
-      row.appendChild(statusNumberCell(persona.audioDone, persona.total,
-        personaIdx === 0 ? 'status-divider' : ''));
-    });
-    row.appendChild(statusNumberCell(status.walkDone, status.walkNeeded));
-    visibleLangs.forEach((lang, langIdx) => {
-      const entry = status.byLang[lang.idx];
-      row.appendChild(statusNumberCell(entry.done, entry.total, langIdx === 0 ? 'status-divider' : ''));
+    statusPersonaCounts(status, selectedLang).forEach((persona, personaIdx) => {
+      const cell = statusPairCell(persona.scriptDone, persona.audioDone, persona.total);
+      if (personaIdx === 0) cell.className += ' status-divider';
+      row.appendChild(cell);
     });
     row.addEventListener('click', () => {
       if (expandedStatusCourses.has(status.course.id)) {
@@ -4886,12 +5029,12 @@ function renderStatusDashboard() {
     if (expanded) {
       const detailRow = stEl('tr', 'status-detail-row');
       const detailCell = stEl('td');
-      detailCell.colSpan = 2 + (STATUS_PERSONAS.length * 2) + 2 + visibleLangs.length;
+      detailCell.colSpan = 3 + STATUS_PERSONAS.length;
       detailCell.appendChild(renderStatusSpotTable(status));
       detailRow.appendChild(detailCell);
       tbody.appendChild(detailRow);
     }
-  }
+  });
   table.appendChild(tbody);
   statusTableWrap.appendChild(table);
   renderStatusDetail(statuses);
@@ -4903,7 +5046,6 @@ document.addEventListener('keydown', (event) => {
     renderStatusDashboard();
   }
 });
-if (statusSearchInput) statusSearchInput.addEventListener('input', renderStatusDashboard);
 if (statusFilterSelect) statusFilterSelect.addEventListener('change', renderStatusDashboard);
 if (statusLangSelect) statusLangSelect.addEventListener('change', renderStatusDashboard);
 if (statusRefreshBtn) {
@@ -6475,13 +6617,21 @@ function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const lng = pointObj.coords?.longitude ?? '';
   const audioMap = pointObj.dbAudioUrls || pointObj.audioUrls || {};
   const suffix = lang === 'ko' ? '' : '_' + lang;
+  const audioUrl = audioMap ? (audioMap[persona + suffix] || '') : '';
+  const audioDone = Boolean(audioUrl);
   const walkAudioDone = Boolean(audioMap && (audioMap['walk_' + persona + suffix]
     || (lang === 'ko' && persona === 'story' && audioMap.walk)));
-  const isDone = Boolean(audioMap && audioMap[persona + suffix]) && (!walkText || walkAudioDone);
+  const isDone = audioDone && (!walkText || walkAudioDone);
+  // DB에 이미 생성된 음성은 이동 멘트만 없어도 '미생성'으로 뭉뚱그리지 않는다.
+  const statusLabel = isDone
+    ? 'TTS 업로드됨'
+    : (audioDone
+      ? '해설 업로드됨 · 이동 미생성'
+      : (walkAudioDone ? '해설 미생성 · 이동 업로드됨' : 'TTS 미생성'));
   const chars = mainText.length + walkText.length;
 
   const generatedVoice = audioMap ? (audioMap[persona + suffix + '_voice'] || '') : '';
-  const generatedModel = ttsModelLabel(generatedVoice, audioMap ? audioMap[persona + suffix] : '');
+  const generatedModel = ttsModelLabel(generatedVoice, audioUrl);
   const selectedModel = voiceModelFilter ? voiceModelFilter.value : '';
   return {
     id: pointObj.id,
@@ -6489,7 +6639,12 @@ function getTtsPointSummary(pointObj, persona, isIntro, idx) {
     idx,
     name: pointObj.name || pointObj.id,
     displayName: String(tr?.name || tr?.title || '').trim() || pointObj.name || pointObj.id,
-    voiceModelLabel: generatedModel || (selectedModel ? '미생성 · ' + selectedModel : '미생성'),
+    // DB 음성이 있는데 보이스 메타데이터가 없는 기존 생성분도 미생성으로 표시하지 않는다.
+    voiceModelLabel: generatedModel
+      || (audioDone ? '생성됨 · 모델 정보 없음' : (selectedModel ? '미생성 · ' + selectedModel : '미생성')),
+    statusLabel,
+    audioDone,
+    walkAudioDone,
     coordsLabel: lat !== '' && lng !== '' ? (' · 좌표 ' + lat + ', ' + lng) : '',
     imageUrl:
       pointObj.imageUrl ||
@@ -6660,7 +6815,7 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
   nameSpan.textContent = sum.displayName;
   const subSpan = document.createElement('span');
   subSpan.className = 'query-sub';
-  subSpan.textContent = sum.chars.toLocaleString() + '자 · ' + (sum.isDone ? 'TTS 업로드됨' : 'TTS 미생성') + sum.coordsLabel;
+  subSpan.textContent = sum.chars.toLocaleString() + '자 · ' + sum.statusLabel + sum.coordsLabel;
   nameTd.append(nameSpan, subSpan);
 
   const modelTd = document.createElement('td');
@@ -6739,7 +6894,7 @@ function buildPointTableRows(pointObj, isIntro, idx, persona, checkedMap) {
     const refreshCharMeta = () => {
       const updated = getTtsPointSummary(pointObj, persona, isIntro, idx);
       subSpan.textContent = updated.chars.toLocaleString() + '자 · '
-        + (updated.isDone ? 'TTS 업로드됨' : 'TTS 미생성') + updated.coordsLabel;
+        + updated.statusLabel + updated.coordsLabel;
       updateTotalCharsBadge();
     };
     bodyArea.addEventListener('input', (e) => {
@@ -7009,6 +7164,56 @@ previewVoiceBtn.addEventListener('click', async () => {
   }
 });
 
+// 보이스 모델설정은 아래 인라인 카드 없이 팝업으로만 연다.
+// 시나리오 조회의 일괄생성 버튼 → 팝업에서 언어·모델명·성별·보이스 설정 → 선택 항목 일괄생성.
+const voicePopupOverlay = document.getElementById('voiceField');
+const bulkGenerateOpenBtn = document.getElementById('bulkGenerateOpenBtn');
+
+function closeVoiceModelPopup() {
+  if (!voicePopupOverlay) return;
+  voicePopupOverlay.classList.add('hidden');
+  if (bulkGenerateOpenBtn) bulkGenerateOpenBtn.focus();
+}
+
+function openVoiceModelPopup() {
+  if (!voicePopupOverlay) return;
+  const selectedCount = document.querySelectorAll('.point-check:checked').length;
+  const langLabel = { ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' }[currentTtsLanguage()] || '한국어';
+  const personaLabel = PERSONA_LABELS[personaSelect.value] || personaSelect.value;
+  const summary = document.getElementById('voicePopupSummary');
+  if (summary) {
+    summary.textContent = selectedCount > 0
+      ? '선택 ' + selectedCount + '개 · ' + langLabel + ' · ' + personaLabel
+      : '선택 항목 없음 · 조회 결과에서 항목을 선택하세요';
+  }
+  const generateBtn = document.getElementById('voicePopupGenerateBtn');
+  if (generateBtn) generateBtn.disabled = selectedCount === 0;
+  voicePopupOverlay.classList.remove('hidden');
+  const closeBtn = document.getElementById('voicePopupCloseBtn');
+  if (closeBtn) closeBtn.focus();
+}
+
+if (bulkGenerateOpenBtn) bulkGenerateOpenBtn.addEventListener('click', openVoiceModelPopup);
+if (voicePopupOverlay) {
+  voicePopupOverlay.addEventListener('click', (event) => {
+    if (event.target === voicePopupOverlay) closeVoiceModelPopup();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !voicePopupOverlay.classList.contains('hidden')) closeVoiceModelPopup();
+  });
+}
+const voicePopupCloseBtn = document.getElementById('voicePopupCloseBtn');
+if (voicePopupCloseBtn) voicePopupCloseBtn.addEventListener('click', closeVoiceModelPopup);
+const voicePopupCancelBtn = document.getElementById('voicePopupCancelBtn');
+if (voicePopupCancelBtn) voicePopupCancelBtn.addEventListener('click', closeVoiceModelPopup);
+const voicePopupGenerateBtn = document.getElementById('voicePopupGenerateBtn');
+if (voicePopupGenerateBtn) {
+  voicePopupGenerateBtn.addEventListener('click', () => {
+    closeVoiceModelPopup();
+    uploadBtn.click();
+  });
+}
+
 document.getElementById('selectAllBtn').addEventListener('click', () => {
   const boxes = [...document.querySelectorAll('.point-check')];
   const allChecked = boxes.every((b) => b.checked);
@@ -7155,12 +7360,15 @@ uploadBtn.addEventListener('click', async () => {
 
 function renderTtsUsageCard(data) {
   const summary = document.getElementById('ttsUsageSummary');
+  const barLine = document.getElementById('ttsUsageBar');
   const grid = document.getElementById('ttsUsageGrid');
   const monthBadge = document.getElementById('ttsUsageMonthBadge');
   const note = document.getElementById('ttsUsageNote');
   if (!summary || !grid) return;
   if (!data || !Array.isArray(data.groups)) {
-    summary.innerHTML = '<div class="tts-usage-stat warn"><div class="label">사용량 조회 실패</div><div class="value">확인 불가</div></div>';
+    summary.className = 'tts-usage-summary warn';
+    summary.innerHTML = '<span class="label">사용량 조회 실패</span><span class="pct">확인 불가</span>';
+    if (barLine) barLine.innerHTML = '';
     grid.innerHTML = '';
     if (monthBadge) monthBadge.textContent = '확인 실패';
     if (note) note.textContent = '사용량 새로고침을 눌러 다시 확인해 주세요.';
@@ -7181,21 +7389,20 @@ function renderTtsUsageCard(data) {
   const totalWarn = totalPercentRaw >= 90;
   const totalBarClass = totalWarn ? 'warn' : (totalPercentRaw >= 70 ? 'mid' : '');
   const totalBarWidth = Math.min(100, Math.max(totalUsed > 0 ? 0.5 : 0, totalPercentRaw));
-  const totalBar =
-    '<div class="tts-usage-total' + (totalWarn ? ' warn' : '') + '">'
-    + '<div class="tts-usage-total-head"><span class="label">'
-    + (totalWarn ? '⚠ ' : '') + '전체 합산 소진율 (월 한도 모델)</span>'
-    + '<span class="pct">' + totalPercent + '%</span></div>'
-    + '<div class="tts-usage-bar" role="progressbar" aria-label="전체 합산 소진율"'
-    + ' aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(totalPercentRaw)) + '">'
-    + '<span class="' + totalBarClass + '" style="width:' + totalBarWidth + '%"></span></div>'
-    + '<div class="tts-usage-total-meta">'
+  summary.className = 'tts-usage-summary' + (totalWarn ? ' warn' : '');
+  summary.innerHTML =
+    '<span class="label">' + (totalWarn ? '⚠ ' : '') + '전체 합산 소진율 (월 한도 모델)</span>'
+    + '<span class="pct">' + totalPercent + '%</span>'
     + '<span>사용 <b>' + totalUsed.toLocaleString() + '자</b></span>'
     + '<span>한도 <b>' + totalQuota.toLocaleString() + '자</b></span>'
     + '<span>남은 무료 한도 <b>' + totalRemaining.toLocaleString() + '자</b></span>'
-    + (totalOver > 0 ? '<span>초과 <b>' + totalOver.toLocaleString() + '자</b></span>' : '')
-    + '</div></div>';
-  summary.innerHTML = totalBar;
+    + (totalOver > 0 ? '<span>초과 <b>' + totalOver.toLocaleString() + '자</b></span>' : '');
+  if (barLine) {
+    barLine.innerHTML =
+      '<div class="tts-usage-bar" role="progressbar" aria-label="전체 합산 소진율"'
+      + ' aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(totalPercentRaw)) + '">'
+      + '<span class="' + totalBarClass + '" style="width:' + totalBarWidth + '%"></span></div>';
+  }
   grid.innerHTML = '<table class="tts-usage-table"><thead><tr>'
     + '<th>모델명</th><th class="num">한도</th><th class="num">사용</th>'
     + '<th>소진율</th><th>초과시 비용</th></tr></thead><tbody>'
@@ -7263,13 +7470,17 @@ async function loadInitialVoices() {
   await loadVoicesForLanguage(currentTtsLanguage(), 'ko-KR-Neural2-B');
 }
 
-async function loadCourses(keepId) {
+async function loadCourses(keepId, options) {
+  const background = Boolean(options && options.background);
+  const seq = ++loadCoursesSeq;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch('api/courses', { signal: controller.signal });
+    const res = await fetch('api/courses', { signal: controller.signal, cache: 'no-store' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '코스 목록 조회 실패 (' + res.status + ')');
+    // 늦게 도착한 옛 응답이 최신 DB 상태를 덮지 않게 한다.
+    if (seq !== loadCoursesSeq) return;
     coursesData = Array.isArray(data) ? data : [];
 
     courseSelect.innerHTML = '';
@@ -7295,9 +7506,15 @@ async function loadCourses(keepId) {
       populateManageSelect(targetId);
     }
     renderStatusDashboard();
-    appendLog('[코스 로드 완료] 총 ' + coursesData.length + '개 코스');
+    if (!background) appendLog('[코스 로드 완료] 총 ' + coursesData.length + '개 코스');
   } catch (e) {
+    if (seq !== loadCoursesSeq) return;
     const msg = e.name === 'AbortError' ? '서버 응답 시간 초과 (12초)' : e.message;
+    if (background && coursesData.length) {
+      // 배경 새로고침 실패 시 기존 조회 화면은 그대로 둔다.
+      appendLog('! 코스 새로고침 오류: ' + msg);
+      return;
+    }
     courseSelect.innerHTML = '<option value="">코스 로드 실패</option>';
     spotsContainer.innerHTML = '<div class="error-box">코스 불러오기 오류: ' + msg + '</div>';
     appendLog('! 코스 로드 오류: ' + msg);
