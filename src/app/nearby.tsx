@@ -256,7 +256,9 @@ export default function NearbyHeritageScreen() {
           stamps={stamps}
           notifyRadiusMeters={notifyRadiusMeters}
           isSimMode={locationMode === 'sim'}
-          followUserLocation={locationMode === 'gps' && gpsStatus === 'active'}
+          // '지금 여기'로 들어오면 GPS 수신 전이라도 현재 위치를
+          // 지도 중앙에 두고, 실제 좌표가 들어오면 그 위치로 따라간다.
+          followUserLocation={locationMode === 'gps'}
           fullScreen
           userHeading={gpsHeading}
           courseMarkers={courseMarkers}

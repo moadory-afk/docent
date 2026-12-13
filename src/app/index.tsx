@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
+import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
@@ -451,7 +452,12 @@ export default function MainHomeScreen() {
                   pressed && styles.pressed,
                 ]}
               >
-                <Ionicons name="navigate-outline" size={24} color={THEME.onPrimary} />
+                <DocentIcon
+                  name="here"
+                  size={30}
+                  color={THEME.onPrimary}
+                  accentColor={THEME.accentSoft}
+                />
                 <Text style={styles.nearbyTileLabel}>{t('지금 여기')}</Text>
               </Pressable>
 

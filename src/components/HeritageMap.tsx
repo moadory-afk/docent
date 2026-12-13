@@ -99,6 +99,10 @@ export function HeritageMap({
   const t = useT();
   const mapRef = useRef<MapView | null>(null);
   const [followUser, setFollowUser] = useState(true);
+  // 웹과 동일: '지금 여기' 버튼을 누른 시점의 fitAllMarkers 값을
+  // 기억해 코스 전체 보기 중에도 중앙 이동이 유지되게 한다.
+  const [centerOverride, setCenterOverride] = useState<boolean | null>(null);
+  const centerOnUser = centerOverride !== null && centerOverride === fitAllMarkers;
   const hasCenteredOnUserRef = useRef(false);
   const wasFollowingGpsRef = useRef(false);
   // 사용자가 맞춰 둔 줌을 따라가기 중에도 유지한다.
@@ -120,12 +124,12 @@ export function HeritageMap({
   const initialTarget = isNearCourse ? currentCoords : trailheadCoords;
 
   useEffect(() => {
-    if (!mapRef.current || !fitAllMarkers || items.length === 0) return;
+    if (!mapRef.current || !fitAllMarkers || centerOnUser || items.length === 0) return;
     mapRef.current.fitToCoordinates(
       [trailheadCoords, ...items.map((item) => item.coords)],
       { edgePadding: { top: 42, right: 42, bottom: 42, left: 42 }, animated: false }
     );
-  }, [fitAllMarkers, items, trailheadCoords]);
+  }, [fitAllMarkers, centerOnUser, items, trailheadCoords]);
 
   // GPS 위치를 처음 받거나 GPS 모드로 돌아오면 따라가기를 다시 켠다.
   useEffect(() => {
@@ -137,9 +141,10 @@ export function HeritageMap({
   }, [followUserLocation]);
 
   useEffect(() => {
-    if (!mapRef.current || fitAllMarkers) return;
+    if (!mapRef.current) return;
+    if (fitAllMarkers && !centerOnUser) return;
 
-    if (followUserLocation) {
+    if (followUserLocation || centerOnUser) {
       // 실제 GPS 위치가 있으면 코스와 멀리 떨어져 있어도 내 위치를
       // 지도 중앙에 둔다. 드래그로 둘러보는 중(followUser=false)에는
       // 강제로 끌어오지 않는다.
@@ -189,13 +194,16 @@ export function HeritageMap({
     trailheadCoords.latitude,
     trailheadCoords.longitude,
     fitAllMarkers,
+    centerOnUser,
     followUser,
     followUserLocation,
   ]);
 
   const handleCenterOnUser = () => {
     setFollowUser(true);
+    setCenterOverride(fitAllMarkers);
     hasCenteredOnUserRef.current = true;
+    regionDeltaRef.current = { latitudeDelta: 0.0038, longitudeDelta: 0.0038 };
     mapRef.current?.animateToRegion(
       {
         latitude: currentCoords.latitude,
@@ -220,7 +228,10 @@ export function HeritageMap({
         }}
         showsUserLocation={showUserLocation && !isSimMode}
         showsMyLocationButton={false}
-        onPanDrag={() => setFollowUser(false)}
+        onPanDrag={() => {
+          setFollowUser(false);
+          setCenterOverride(null);
+        }}
         onRegionChangeComplete={(region) => {
           regionDeltaRef.current = {
             latitudeDelta: region.latitudeDelta,
@@ -436,8 +447,8 @@ export function HeritageMap({
           accessibilityState={{ selected: followUser }}
         >
           <DocentIcon
-            name="gps"
-            size={22}
+            name="here"
+            size={24}
             filled={followUser}
             color={followUser ? THEME.onPrimary : THEME.primary}
             accentColor={followUser ? THEME.accentSoft : THEME.accent}

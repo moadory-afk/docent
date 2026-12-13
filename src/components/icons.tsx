@@ -30,6 +30,7 @@ export type IconName =
   | 'settings'
   | 'search'
   | 'gps'
+  | 'here'
   | 'compass'
   | 'play'
   | 'pause'
@@ -135,6 +136,12 @@ const ICON_PATHS: Record<IconName, IconElement[]> = {
     { t: 'circle', cx: 12, cy: 12, r: 6.2, fill: 'soft' },
     { t: 'circle', cx: 12, cy: 12, r: 1.9, fill: 'accent' },
     { t: 'path', d: 'M12 2.8 V5.4 M12 18.6 V21.2 M2.8 12 H5.4 M18.6 12 H21.2' },
+  ],
+  // 지금 여기: 점선 링 안에 핀 — 내 위치로 중앙 이동
+  here: [
+    { t: 'path', d: 'M12 3.4 a8.6 8.6 0 1 1 -0.01 0', dash: '0.1 3.3', width: 2.2 },
+    { t: 'path', d: 'M12 18.2 S7.6 14.1 7.6 10.7 a4.4 4.4 0 0 1 8.8 0 C16.4 14.1 12 18.2 12 18.2 Z', fill: 'soft' },
+    { t: 'circle', cx: 12, cy: 10.7, r: 1.7, fill: 'accent' },
   ],
   compass: [
     { t: 'circle', cx: 12, cy: 12, r: 8.6, fill: 'soft' },
@@ -266,6 +273,7 @@ const NATIVE_FALLBACK: Record<IconName, [string, string]> = {
   settings: ['options-outline', 'options'],
   search: ['search-outline', 'search'],
   gps: ['locate-outline', 'locate'],
+  here: ['location-outline', 'location'],
   compass: ['compass-outline', 'compass'],
   play: ['play', 'play'],
   pause: ['pause', 'pause'],

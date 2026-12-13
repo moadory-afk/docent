@@ -425,6 +425,11 @@ export function HeritageMap({
   // 정수 줌 단계에서만 상태가 바뀌고 마커가 다시 그려진다.
   const [sealZoom, setSealZoom] = useState(16);
   const [followUser, setFollowUser] = useState(true);
+  // '지금 여기' 버튼을 누른 시점의 fitAllMarkers 값을 기억한다.
+  // 코스 전체 보기(가상 모드) 중에도 내 위치 중앙 이동이 되돌아가지
+  // 않고, 모드가 바뀌면(fitAllMarkers 변화) 자동으로 해제된다.
+  const [centerOverride, setCenterOverride] = useState<boolean | null>(null);
+  const centerOnUser = centerOverride !== null && centerOverride === fitAllMarkers;
   const hasCenteredOnUserRef = useRef(false);
   const wasFollowingGpsRef = useRef(false);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
@@ -757,6 +762,7 @@ export function HeritageMap({
         // 따라가기를 해제해 버리는 문제도 있었다.)
         map.on('dragstart', () => {
           setFollowUser(false);
+          setCenterOverride(null);
         });
 
         // 확대하면 스탬프 마커도 커지게(최대 크기 제한) 줌을 추적한다.
@@ -1016,7 +1022,7 @@ export function HeritageMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!mapReady || !fitAllMarkers || !map || items.length === 0) return;
+    if (!mapReady || !fitAllMarkers || centerOnUser || !map || items.length === 0) return;
     const coords = [
       trailheadCoords,
       ...items.map((item) => item.coords),
@@ -1032,7 +1038,7 @@ export function HeritageMap({
       (Math.min(...lats) + Math.max(...lats)) / 2,
       (Math.min(...lngs) + Math.max(...lngs)) / 2,
     ], zoom, { animate: false });
-  }, [fitAllMarkers, items, routePoints, mapReady, trailheadCoords]);
+  }, [fitAllMarkers, centerOnUser, items, routePoints, mapReady, trailheadCoords]);
 
   // Update real-time user location marker (반경 음영 원은 그리지 않는다)
   useEffect(() => {
@@ -1104,10 +1110,14 @@ export function HeritageMap({
   // 이벤트마다 지도를 다시 움직이지 않게 한다.
   useEffect(() => {
     const map = mapRef.current;
-    if (!mapReady || !map || fitAllMarkers || !followUser) return;
+    if (!mapReady || !map || !followUser) return;
+    // 코스 전체 보기 중에는 따라가지 않되, '지금 여기' 버튼을 누른
+    // 뒤에는 내 위치를 지도 중앙에 유지한다.
+    if (fitAllMarkers && !centerOnUser) return;
     // GPS 모드에서는 실제 위치를 받은 뒤에만, 가상 모드에서는 기존처럼
-    // 가상 위치를 따라간다.
-    if (!isSimMode && !followUserLocation) return;
+    // 가상 위치를 따라간다. 버튼을 누른 뒤에는 수신 전이라도 현재
+    // 좌표로 중앙 이동하고, 실제 좌표가 오면 그 위치로 다시 맞춘다.
+    if (!isSimMode && !followUserLocation && !centerOnUser) return;
 
     const isFirstCenter = followUserLocation && !hasCenteredOnUserRef.current;
     map.setView(
@@ -1125,6 +1135,7 @@ export function HeritageMap({
     followUser,
     followUserLocation,
     fitAllMarkers,
+    centerOnUser,
     isSimMode,
   ]);
 
@@ -1355,7 +1366,10 @@ export function HeritageMap({
       Math.abs(event.clientX - drag.startX) > 4 ||
       Math.abs(event.clientY - drag.startY) > 4
     ) {
-      if (!drag.moved) setFollowUser(false);
+      if (!drag.moved) {
+        setFollowUser(false);
+        setCenterOverride(null);
+      }
       drag.moved = true;
     }
     if (screenDx === 0 && screenDy === 0) return;
@@ -1392,6 +1406,7 @@ export function HeritageMap({
   const handleCenterOnUser = () => {
     flushPinchSnap();
     setFollowUser(true);
+    setCenterOverride(fitAllMarkers);
     mapRef.current?.setView(
       [currentCoords.latitude, currentCoords.longitude],
       16,
@@ -1489,8 +1504,8 @@ export function HeritageMap({
           accessibilityState={{ selected: followUser }}
         >
           <DocentIcon
-            name="gps"
-            size={22}
+            name="here"
+            size={24}
             filled={followUser}
             color={followUser ? THEME.onPrimary : THEME.primary}
             accentColor={followUser ? THEME.accentSoft : THEME.accent}
