@@ -51,7 +51,7 @@ if (env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.GOOGLE_APPLICATION_CREDEN
 
 const supabaseUrl = (env.EXPO_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || '').trim();
 const secretKey = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const geminiApiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '').trim();
+const geminiApiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.EXPO_PUBLIC_GEMINI_API_KEY || '').trim();
 const naverMapClientId = (env.EXPO_PUBLIC_NAVER_MAP_CLIENT_ID || '').trim();
 const naverImageClientId = (env.NAVER_IMAGE_CLIENT_ID || '').trim();
 const naverImageClientSecret = (env.NAVER_IMAGE_CLIENT_SECRET || '').trim();
@@ -263,6 +263,18 @@ const FREE_GEMINI_MODELS = new Set([
 ]);
 
 // 3. 공통 유틸리티
+// 외부 API 호출이 무한정 매달리지 않게 개별 타임아웃을 건다.
+// (타임아웃 없이 순차 조회하면 사진 검색·컨셉 생성이 전체 제한을 넘겨 실패했다.)
+async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function toSafeStorageSegment(value, fallback = 'item') {
   const str = String(value || '').trim();
   const cleaned = str.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -508,7 +520,7 @@ async function fetchNaverImageCandidates(query, excludeSet) {
 
   for (const ep of endpoints) {
     try {
-      const res = await fetch(ep.url, { headers: ep.headers });
+      const res = await fetchWithTimeout(ep.url, { headers: ep.headers }, 4000);
       if (!res.ok) continue;
       const data = await res.json();
       const items = Array.isArray(data.items) ? data.items : [];
@@ -551,12 +563,15 @@ async function fetchWikimediaFallbackCandidates(query, excludeSet) {
       gsrlimit: '20',
       prop: 'imageinfo',
       iiprop: 'url|mime|size',
+      iiurlwidth: '400',
       format: 'json',
       origin: '*',
     });
-    const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
-      headers: { 'User-Agent': 'DocentStudioBot/1.0 (local-tool)' },
-    });
+    const resp = await fetchWithTimeout(
+      `https://commons.wikimedia.org/w/api.php?${params.toString()}`,
+      { headers: { 'User-Agent': 'DocentStudioBot/1.0 (local-tool)' } },
+      5000
+    );
     if (!resp.ok) return [];
     const json = await resp.json().catch(() => null);
     const pages = json?.query?.pages ? Object.values(json.query.pages) : [];
@@ -580,7 +595,7 @@ async function fetchWikimediaFallbackCandidates(query, excludeSet) {
       ) {
         results.push({
           url,
-          thumbUrl: url,
+          thumbUrl: String(info?.thumburl || url).trim() || url,
           title: String(p?.title || query).replace(/^File:/i, ''),
           source: 'Wikimedia',
         });
@@ -635,8 +650,11 @@ async function fetchRealSpotPhotoCandidates({
       return false;
     };
 
-    for (const q of queries) {
-      if (pushUnique(await fetchNaverImageCandidates(q, excludeSet))) break;
+    // 검색어를 하나씩 순차 조회하면 위키미디어 폴백만 최대 7회 x 수 초가 걸려
+    // 전체 타임아웃(15초)을 넘겼다. 병렬로 조회하고 검색어 순서대로 병합한다.
+    const naverLists = await Promise.all(queries.map((q) => fetchNaverImageCandidates(q, excludeSet)));
+    for (const list of naverLists) {
+      if (pushUnique(list)) break;
     }
 
     if (collected.length < 10) {
@@ -647,8 +665,11 @@ async function fetchRealSpotPhotoCandidates({
       ]
         .map((q) => q.trim())
         .filter((q, idx, arr) => q && arr.indexOf(q) === idx);
-      for (const q of fallbackQueries) {
-        if (pushUnique(await fetchWikimediaFallbackCandidates(q, excludeSet))) break;
+      const wikiLists = await Promise.all(
+        fallbackQueries.map((q) => fetchWikimediaFallbackCandidates(q, excludeSet))
+      );
+      for (const list of wikiLists) {
+        if (pushUnique(list)) break;
       }
     }
 
@@ -683,7 +704,7 @@ async function fetchRealSpotPhotoCandidates({
 }
 
 // 5. Gemini 호출 공통 헬퍼
-async function callGeminiJson({ model, systemInstruction, prompt, responseSchema, temperature = 0.7 }) {
+async function callGeminiJson({ model, systemInstruction, prompt, responseSchema, temperature = 0.7, timeoutMs = 40000 }) {
   if (!geminiApiKey) {
     throw new Error('.env.local에 GEMINI_API_KEY가 설정되어 있지 않습니다.');
   }
@@ -692,19 +713,32 @@ async function callGeminiJson({ model, systemInstruction, prompt, responseSchema
     chosenModel
   )}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature,
-        responseMimeType: 'application/json',
-        responseSchema,
+  let res;
+  try {
+    res = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature,
+            maxOutputTokens: 4096,
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
       },
-    }),
-  });
+      timeoutMs
+    );
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Gemini 응답 시간 초과 (${Math.round(timeoutMs / 1000)}초, ${chosenModel}). 모델을 바꾸거나 다시 시도해 주세요.`);
+    }
+    throw err;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -799,27 +833,35 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
   }));
   ensureDistinctCoords(spots, baseLat, baseLng);
 
-  const usedPhotos = [];
-  await runWithConcurrency(spots, 3, async (sp, idx) => {
-    const found = await fetchRealSpotPhotoCandidates({
-      name: sp.name,
+  // 스팟 사진과 대표 사진을 한꺼번에 병렬 조회한다. 순차/제한 병렬로 돌리면
+  // 사진 검색만으로 수십 초가 걸려 컨셉 생성 전체 타임아웃을 넘겼다.
+  const [coverFound] = await Promise.all([
+    fetchRealSpotPhotoCandidates({
+      query: `${regionName} ${titleStr}`.trim(),
+      name: titleStr,
       region: regionName,
-      era: sp.era,
-      summary: sp.summary,
-      approachCue: sp.approachCue,
-      excludeUrls: usedPhotos,
-      fallbackIndex: idx,
-    });
-    sp.imageUrl = found.imageUrl;
-    usedPhotos.push(found.imageUrl);
-  });
-
-  const coverFound = await fetchRealSpotPhotoCandidates({
-    query: `${regionName} ${titleStr}`.trim(),
-    name: titleStr,
-    region: regionName,
-    summary: String(parsed.subtitle || ''),
-    fallbackIndex: 0,
+      summary: String(parsed.subtitle || ''),
+      fallbackIndex: 0,
+    }),
+    ...spots.map(async (sp, idx) => {
+      const found = await fetchRealSpotPhotoCandidates({
+        name: sp.name,
+        region: regionName,
+        era: sp.era,
+        summary: sp.summary,
+        approachCue: sp.approachCue,
+        fallbackIndex: idx,
+      });
+      sp.imageUrl = found.imageUrl;
+    }),
+  ]);
+  // 병렬 조회라 같은 사진이 겹칠 수 있어, 겹친 스팟은 기본 사진으로 바꾼다.
+  const usedPhotos = new Set();
+  spots.forEach((sp, idx) => {
+    if (!sp.imageUrl || usedPhotos.has(sp.imageUrl)) {
+      sp.imageUrl = getDefaultSpotPhoto(idx, sp.name);
+    }
+    usedPhotos.add(sp.imageUrl);
   });
 
   return {
@@ -4938,7 +4980,7 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'POST' && urlPath === '/api/photo/search') {
-      const found = await withTimeout(fetchRealSpotPhotoCandidates(await readJsonBody(req)), 15000, '실사 사진 검색');
+      const found = await withTimeout(fetchRealSpotPhotoCandidates(await readJsonBody(req)), 25000, '실사 사진 검색');
       return sendJson(res, 200, found);
     }
 
@@ -4967,7 +5009,7 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'POST' && urlPath === '/api/course/outline') {
-      const outline = await withTimeout(generateCourseOutlineWithGemini(await readJsonBody(req)), 45000, '컨셉 코스 생성');
+      const outline = await withTimeout(generateCourseOutlineWithGemini(await readJsonBody(req)), 55000, '컨셉 코스 생성');
       return sendJson(res, 200, { outline });
     }
 
