@@ -4,6 +4,7 @@ import {
   Dimensions,
   Easing,
   Image,
+  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -100,6 +101,9 @@ function LiveDocentScreenInner() {
     notes,
     saveNote,
     ensureCourseDetail,
+    allCourses,
+    coursePlans,
+    selectCourse,
   } = useDocent();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
@@ -145,6 +149,7 @@ function LiveDocentScreenInner() {
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallDraft, setWallDraft] = useState('');
   const [wallSaved, setWallSaved] = useState(false);
 
@@ -515,6 +520,20 @@ function LiveDocentScreenInner() {
     ? Math.min(1, stampedCount / activeStops.length)
     : 0;
 
+  // 코스명 클릭 시 고를 수 있는 저장한 코스(내 코스에 담은 코스).
+  // 현재 코스가 저장 목록에 없으면 맨 앞에 넣어 지금 코스를 확인할 수 있게 한다.
+  const savedCourses = useMemo(() => {
+    const saved = allCourses.filter(
+      (b) => coursePlans[b.course.id] === 'planned' || coursePlans[b.course.id] === 'completed'
+    );
+    return saved.some((b) => b.course.id === activeCourse.id)
+      ? saved
+      : [activeBundle, ...saved];
+  }, [allCourses, coursePlans, activeBundle, activeCourse.id]);
+  const hasSavedCourses = savedCourses.some(
+    (b) => coursePlans[b.course.id] === 'planned' || coursePlans[b.course.id] === 'completed'
+  );
+
   const insets = useSafeAreaInsets();
   const headerHeight = insets.top + HEADER_HEIGHT;
   const menuOpen = showPersonaMenu || showSpeedMenu;
@@ -538,19 +557,25 @@ function LiveDocentScreenInner() {
         ]}
       >
         {hasCourse ? (
-          <View
-            style={styles.headerCourse}
-            accessibilityLabel={t('{title}, 스탬프 {stamped}/{total}', {
+          <Pressable
+            onPress={() => setShowCoursePicker(true)}
+            style={({ pressed }) => [styles.headerCourse, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('{title}, 스탬프 {stamped}/{total}, 눌러서 저장한 코스 선택', {
               title: activeCourse.title,
               stamped: stampedCount,
               total: activeStops.length,
             })}
+            accessibilityState={{ expanded: showCoursePicker }}
           >
             <TitleIcon name="tour" size={24} />
             <View style={styles.headerCourseText}>
-              <Text style={styles.headerCourseTitle} numberOfLines={1}>
-                {activeCourse.title}
-              </Text>
+              <View style={styles.headerCourseTitleRow}>
+                <Text style={[styles.headerCourseTitle, styles.headerCourseTitleText]} numberOfLines={1}>
+                  {activeCourse.title}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
+              </View>
               <View style={styles.headerStampRow}>
                 <Text style={styles.headerStampText}>
                   {t('스탬프 {stamped}/{total}', {
@@ -568,9 +593,18 @@ function LiveDocentScreenInner() {
                 </View>
               </View>
             </View>
-          </View>
+          </Pressable>
         ) : (
-          <PageTitle title={t('투어 플레이')} icon="tour" />
+          <Pressable
+            onPress={() => setShowCoursePicker(true)}
+            style={({ pressed }) => [styles.headerCourse, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('투어 플레이, 눌러서 저장한 코스 선택')}
+            accessibilityState={{ expanded: showCoursePicker }}
+          >
+            <PageTitle title={t('투어 플레이')} icon="tour" />
+            <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
+          </Pressable>
         )}
         <Pressable
           onPress={() =>
@@ -1235,6 +1269,95 @@ function LiveDocentScreenInner() {
         </ScrollView>
       </Animated.View>
       ) : null}
+
+      {/* 저장한 코스 선택: 좌측 상단 코스명을 누르면 열린다 */}
+      <Modal
+        visible={showCoursePicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCoursePicker(false)}
+      >
+        <View style={styles.coursePickerWrap}>
+          <Pressable
+            style={styles.coursePickerBackdrop}
+            onPress={() => setShowCoursePicker(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t('메뉴 닫기')}
+          />
+          <View style={styles.coursePickerSheet}>
+            <View style={styles.coursePickerHandle} />
+            <View style={styles.coursePickerHeader}>
+              <Text style={styles.coursePickerTitle}>{t('저장한 코스')}</Text>
+              <Pressable
+                onPress={() => setShowCoursePicker(false)}
+                style={({ pressed }) => [styles.coursePickerClose, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={t('메뉴 닫기')}
+              >
+                <Ionicons name="close" size={20} color={THEME.ink} />
+              </Pressable>
+            </View>
+            {!hasSavedCourses ? (
+              <Text style={styles.coursePickerEmpty}>
+                {t('아직 저장한 코스가 없어요. 전체 코스에서 골라 보세요.')}
+              </Text>
+            ) : null}
+            <ScrollView
+              style={styles.coursePickerList}
+              showsVerticalScrollIndicator={false}
+            >
+              {(hasSavedCourses ? savedCourses : allCourses).map((bundle) => {
+                const selected = bundle.course.id === activeCourse.id;
+                const total = bundle.stops.length;
+                const stamped = bundle.stops.filter((stop) => stamps[stop.id]).length;
+                return (
+                  <Pressable
+                    key={bundle.course.id}
+                    onPress={() => {
+                      setShowCoursePicker(false);
+                      if (!selected) selectCourse(bundle.course.id);
+                    }}
+                    style={({ pressed }) => [
+                      styles.coursePickerRow,
+                      selected && styles.coursePickerRowActive,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('{title} 코스 선택', { title: bundle.course.title })}
+                    accessibilityState={{ selected }}
+                  >
+                    <View style={styles.coursePickerThumb}>
+                      {bundle.course.coverImageUrl ? (
+                        <CoverImage
+                          width={160}
+                          source={{ uri: bundle.course.coverImageUrl }}
+                        />
+                      ) : (
+                        <TitleIcon name="tour" size={22} />
+                      )}
+                    </View>
+                    <View style={styles.coursePickerText}>
+                      <Text style={styles.coursePickerName} numberOfLines={1}>
+                        {bundle.course.title}
+                      </Text>
+                      <Text style={styles.coursePickerMeta} numberOfLines={1}>
+                        {[bundle.course.region, t('스팟 {stamped}/{total}', { stamped, total })]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </View>
+                    {selected ? (
+                      <Ionicons name="checkmark-circle" size={22} color={THEME.accent} />
+                    ) : (
+                      <Ionicons name="chevron-forward" size={18} color={THEME.inkLight} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1341,6 +1464,93 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
+  headerCourseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  headerCourseTitleText: { flexShrink: 1, minWidth: 0 },
+  coursePickerWrap: { flex: 1, justifyContent: 'flex-end' },
+  coursePickerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(31, 36, 33, 0.45)',
+  },
+  coursePickerSheet: {
+    maxHeight: '72%',
+    backgroundColor: THEME.card,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
+    borderTopWidth: 1,
+    borderColor: THEME.border,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+    paddingBottom: SPACE.xl,
+  },
+  coursePickerHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.border,
+    marginBottom: SPACE.md,
+  },
+  coursePickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACE.sm,
+  },
+  coursePickerTitle: {
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
+    color: THEME.ink,
+  },
+  coursePickerClose: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coursePickerEmpty: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    marginBottom: SPACE.sm,
+  },
+  coursePickerList: { flexGrow: 0 },
+  coursePickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.sm,
+    borderRadius: RADIUS.md,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+  },
+  coursePickerRowActive: { backgroundColor: THEME.bg },
+  coursePickerThumb: {
+    position: 'relative',
+    width: 52,
+    height: 52,
+    borderRadius: RADIUS.md,
+    overflow: 'hidden',
+    backgroundColor: THEME.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coursePickerText: { flex: 1, minWidth: 0, gap: 2 },
+  coursePickerName: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  coursePickerMeta: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
   headerCourseTitle: {
     fontSize: 18,
     lineHeight: 22,

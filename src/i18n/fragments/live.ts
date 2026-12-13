@@ -513,6 +513,42 @@ const dict: TranslationDict = {
     zh: '没有与搜索词匹配的文化遗产。',
     fr: 'Aucun site patrimonial ne correspond à votre recherche.',
   },
+  '{title}, 스탬프 {stamped}/{total}, 눌러서 저장한 코스 선택': {
+    en: '{title}, stamps {stamped}/{total}, tap to choose a saved course',
+    ja: '{title}、スタンプ {stamped}/{total}、タップして保存済みコースを選択',
+    zh: '{title}，印章 {stamped}/{total}，点击选择已保存路线',
+    fr: '{title}, tampons {stamped}/{total}, touchez pour choisir un parcours enregistré',
+  },
+  '투어 플레이, 눌러서 저장한 코스 선택': {
+    en: 'Tour Player, tap to choose a saved course',
+    ja: 'ツアープレイヤー、タップして保存済みコースを選択',
+    zh: '导览播放，点击选择已保存路线',
+    fr: 'Lecteur de visite, touchez pour choisir un parcours enregistré',
+  },
+  '저장한 코스': {
+    en: 'Saved courses',
+    ja: '保存済みコース',
+    zh: '已保存路线',
+    fr: 'Parcours enregistrés',
+  },
+  '아직 저장한 코스가 없어요. 전체 코스에서 골라 보세요.': {
+    en: 'No saved courses yet. Choose from all courses.',
+    ja: '保存済みコースはまだありません。全コースから選んでみてください。',
+    zh: '尚未保存路线。请从全部路线中选择。',
+    fr: 'Aucun parcours enregistré pour le moment. Choisissez parmi tous les parcours.',
+  },
+  '{title} 코스 선택': {
+    en: 'Choose the {title} course',
+    ja: '「{title}」コースを選択',
+    zh: '选择{title}路线',
+    fr: 'Choisir le parcours {title}',
+  },
+  '스팟 {stamped}/{total}': {
+    en: 'Spots {stamped}/{total}',
+    ja: 'スポット {stamped}/{total}',
+    zh: '景点 {stamped}/{total}',
+    fr: 'Arrêts {stamped}/{total}',
+  },
 };
 
 export default dict;
