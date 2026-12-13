@@ -1663,6 +1663,35 @@ const HTML_UI = `<!doctype html>
     <div id="log">초기화 중...</div>
   </div>
 
+  <script>
+    // app.js 로딩이 실패해도 탭 전환만은 동작하도록 하는 최소 폴백.
+    // app.js가 정상 로드되면 그쪽 핸들러가 지도·데이터 갱신까지 이어서 처리한다.
+    (function () {
+      var tabs = [
+        ['tabCreateBtn', 'courseCreateView'],
+        ['tabManageBtn', 'courseManageView'],
+        ['tabTtsBtn', 'ttsStudioView'],
+      ];
+      tabs.forEach(function (pair) {
+        var btn = document.getElementById(pair[0]);
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          tabs.forEach(function (p) {
+            var b = document.getElementById(p[0]);
+            var v = document.getElementById(p[1]);
+            if (b) b.classList.toggle('active', p[0] === pair[0]);
+            if (v) v.classList.toggle('hidden', p[1] !== pair[1]);
+          });
+        });
+      });
+      window.addEventListener('error', function (e) {
+        var log = document.getElementById('log');
+        if (log && log.textContent.indexOf('초기화 중') === 0) {
+          log.textContent = '! 화면 스크립트 오류: ' + e.message;
+        }
+      });
+    })();
+  </script>
   <script src="app.js"></script>
 </body>
 </html>`;
@@ -4125,14 +4154,20 @@ export async function handleStudioRequest(req, res) {
   if (!checkStudioAuth(req, res)) return;
   try {
     const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
-    // /studio 접두사(웹 배포)와 /api/studio 접두사(Vercel 함수 경로)를 벗겨 내부 경로로 정규화
+    // 웹 배포에서는 vercel.json 리라이트가 /studio/* 를 단일 함수
+    // /api/studio?__studio_path=* 로 보내므로 그 값을 내부 경로로 쓴다.
+    // (api/studio/[...path].js catch-all 함수는 Vercel 라우팅에 걸리지 않아
+    //  app.js·API 요청이 SPA HTML로 떨어지며 탭이 동작하지 않았다.)
+    // 로컬 직접 실행에서는 /studio 접두사를 벗겨 같은 내부 경로로 정규화한다.
     let urlPath = fullUrl.pathname;
-    if (urlPath === '/studio' || urlPath === '/api/studio') {
+    const studioPathParam = fullUrl.searchParams.get('__studio_path');
+    if (studioPathParam !== null) {
+      urlPath = '/' + studioPathParam.replace(/^\/+/, '');
+    } else if (urlPath === '/studio' || urlPath === '/api/studio') {
       res.writeHead(308, { Location: '/studio/' });
       res.end();
       return;
-    }
-    if (urlPath.startsWith('/studio/')) urlPath = urlPath.slice('/studio'.length);
+    } else if (urlPath.startsWith('/studio/')) urlPath = urlPath.slice('/studio'.length);
     else if (urlPath.startsWith('/api/studio/')) urlPath = urlPath.slice('/api/studio'.length);
 
     if (req.method === 'GET' && urlPath === '/') {
