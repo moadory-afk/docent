@@ -1421,11 +1421,6 @@ const HTML_UI = `<!doctype html>
     .voice-detail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; }
     .voice-detail dt { font-weight: 700; color: #64748b; white-space: nowrap; }
     .voice-detail dd { margin: 0; }
-    .status-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .status-card { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 12px; padding: 12px 14px; text-align: center; }
-    .status-card.primary { border-color: #99f6e4; background: #f0fdfa; }
-    .status-card .num { font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1.15; font-variant-numeric: tabular-nums; }
-    .status-card .cap { font-size: 0.78rem; font-weight: 700; color: #64748b; margin-top: 2px; }
     .status-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
     .status-controls .grow { flex: 1; min-width: 200px; }
     .status-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; }
@@ -1434,9 +1429,14 @@ const HTML_UI = `<!doctype html>
     table.status-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; white-space: nowrap; }
     tr.status-course-row { cursor: pointer; }
     tr.status-course-row:hover { background: #f8fbff; }
-    tr.status-spot-row { cursor: pointer; }
-    tr.status-spot-row:hover { background: #fffbeb; }
     tr.status-spot-row.selected { background: #fef3c7; }
+    button.status-spot-name { background: none; color: #0f172a; padding: 0; font: inherit; font-weight: 800; text-align: left; white-space: normal; }
+    button.status-spot-name:hover { color: #2563eb; text-decoration: underline; }
+    .status-popup-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
+    .status-popup-overlay .status-detail-panel { margin-top: 0; width: min(960px, 100%); max-height: 88vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); }
+    .status-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    button.status-popup-close { background: none; color: #64748b; padding: 2px 6px; font-size: 1.05rem; line-height: 1; }
+    button.status-popup-close:hover { color: #0f172a; }
     .status-course-title { font-weight: 800; color: #0f172a; }
     .status-sub { font-size: 0.74rem; color: #64748b; margin-top: 1px; }
     .st-badges { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1816,7 +1816,6 @@ const HTML_UI = `<!doctype html>
         <span class="section-title" style="margin-bottom:0;">코스 현황판</span>
         <span id="statusNote" class="meta">DB 저장 기준</span>
       </div>
-      <div id="statusSummary" class="status-summary"></div>
       <div class="status-controls">
         <div class="grow">
           <label for="statusSearchInput">검색 (코스·지역·테마·스팟)</label>
@@ -1836,7 +1835,7 @@ const HTML_UI = `<!doctype html>
         <div class="status-empty">코스를 불러오는 중...</div>
       </div>
       <div id="statusDetail"></div>
-      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 스팟별 표의 1은 완료, 0은 미완료입니다. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 스팟 행을 누르면 유형별 세부 항목이 아래에 표시돼요.</div>
+      <div class="voice-note">숫자는 완료 건수이며 인트로가 포함돼요. 스팟별 표의 1은 완료, 0은 미완료입니다. 코스 행을 누르면 스팟별 현황이 펼쳐지고, 한 번 더 누르면 접혀요. 스팟명을 누르면 유형별 세부현황이 팝업으로 표시돼요.</div>
     </div>
   </div>
 
@@ -2267,7 +2266,6 @@ const courseCreateView = document.getElementById('courseCreateView');
 const courseManageView = document.getElementById('courseManageView');
 const courseStatusView = document.getElementById('courseStatusView');
 const ttsStudioView = document.getElementById('ttsStudioView');
-const statusSummary = document.getElementById('statusSummary');
 const statusTableWrap = document.getElementById('statusTableWrap');
 const statusDetail = document.getElementById('statusDetail');
 const statusNote = document.getElementById('statusNote');
@@ -3224,32 +3222,7 @@ function computeCourseStatus(bundle) {
   };
 }
 
-function renderStatusSummary(statuses) {
-  statusSummary.innerHTML = '';
-  const spotTotal = statuses.reduce((sum, x) => sum + x.spotCount, 0);
-  const personaTotals = STATUS_PERSONAS.map((persona) => ({
-    label: persona.label,
-    scriptDone: statuses.reduce((sum, x) => sum
-      + (x.byPersona.find((y) => y.key === persona.key)?.scriptDone || 0), 0),
-    audioDone: statuses.reduce((sum, x) => sum
-      + (x.byPersona.find((y) => y.key === persona.key)?.audioDone || 0), 0),
-    total: statuses.reduce((sum, x) => sum
-      + (x.byPersona.find((y) => y.key === persona.key)?.total || 0), 0),
-  }));
-  const walkScriptDone = statuses.reduce((sum, x) => sum + x.walkNeeded, 0);
-  const cards = [
-    [String(statuses.length), '코스 수', true],
-    [String(spotTotal), '스팟 수', true],
-    ...personaTotals.map((x) => [String(x.scriptDone), '시나리오 · ' + x.label, false]),
-    [String(walkScriptDone), '시나리오 · 이동', false],
-    ...personaTotals.map((x) => [String(x.audioDone), 'TTS · ' + x.label, false]),
-  ];
-  for (const [num, cap, primary] of cards) {
-    const card = stEl('div', 'status-card' + (primary ? ' primary' : ''));
-    card.appendChild(stEl('div', 'num', num));
-    card.appendChild(stEl('div', 'cap', cap));
-    statusSummary.appendChild(card);
-  }
+function updateStatusNote() {
   if (statusNote) {
     statusNote.textContent = scenarioDirty
       ? 'DB 저장 기준 · 저장 안 된 시나리오 수정은 반영되지 않아요'
@@ -3293,7 +3266,15 @@ function renderStatusSpotTable(status) {
         && selectedStatusPoint.pointId === pointStatus.id ? ' selected' : ''));
     row.appendChild(stEl('td', 'status-number', pointStatus.isIntro ? '인트로' : String(pointStatus.idx + 1)));
     const nameCell = stEl('td');
-    nameCell.appendChild(stEl('div', 'status-course-title', pointStatus.name));
+    const nameBtn = stEl('button', 'status-spot-name', pointStatus.name);
+    nameBtn.type = 'button';
+    nameBtn.title = '세부현황 보기';
+    nameBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      selectedStatusPoint = { courseId: status.course.id, pointId: pointStatus.id };
+      renderStatusDashboard();
+    });
+    nameCell.appendChild(nameBtn);
     if (pointStatus.coordsLabel) {
       nameCell.appendChild(stEl('div', 'status-sub', pointStatus.coordsLabel));
     }
@@ -3310,11 +3291,6 @@ function renderStatusSpotTable(status) {
     row.appendChild(pointStatus.walkNeeded
       ? statusBinaryCell(pointStatus.walkAudioDone)
       : stEl('td', 'status-number', '0'));
-    row.addEventListener('click', () => {
-      selectedStatusPoint = { courseId: status.course.id, pointId: pointStatus.id };
-      renderStatusDashboard();
-      statusDetail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
@@ -3328,8 +3304,28 @@ function renderStatusDetail(statuses) {
   const status = statuses.find((x) => x.course.id === selectedStatusPoint.courseId);
   const pointStatus = status?.points.find((x) => x.id === selectedStatusPoint.pointId);
   if (!status || !pointStatus) return;
+  const overlay = stEl('div', 'status-popup-overlay');
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) {
+      selectedStatusPoint = null;
+      renderStatusDashboard();
+    }
+  });
   const panel = stEl('div', 'status-detail-panel');
-  panel.appendChild(stEl('h3', '', (pointStatus.isIntro ? '인트로 · ' : (pointStatus.idx + 1) + '번 스팟 · ') + pointStatus.name));
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  const popupHead = stEl('div', 'status-popup-head');
+  popupHead.appendChild(stEl('h3', '', (pointStatus.isIntro ? '인트로 · ' : (pointStatus.idx + 1) + '번 스팟 · ') + pointStatus.name));
+  const popupCloseBtn = stEl('button', 'status-popup-close', '✕');
+  popupCloseBtn.type = 'button';
+  popupCloseBtn.title = '닫기';
+  popupCloseBtn.setAttribute('aria-label', '세부현황 팝업 닫기');
+  popupCloseBtn.addEventListener('click', () => {
+    selectedStatusPoint = null;
+    renderStatusDashboard();
+  });
+  popupHead.appendChild(popupCloseBtn);
+  panel.appendChild(popupHead);
   panel.appendChild(stEl('div', 'status-sub',
     (status.course.title || status.course.id) + ' · 사진 ' + (pointStatus.hasPhoto ? '있음' : '없음')
     + ' · 좌표 ' + (pointStatus.coordsLabel || '없음')));
@@ -3359,6 +3355,7 @@ function renderStatusDetail(statuses) {
     openBtn.type = 'button';
     openBtn.style.marginTop = '8px';
     openBtn.addEventListener('click', () => {
+      selectedStatusPoint = null;
       switchMainTab('scenario', status.course.id);
       personaSelect.value = persona.key;
       personaSelect.dispatchEvent(new Event('change'));
@@ -3369,6 +3366,7 @@ function renderStatusDetail(statuses) {
     openTtsBtn.style.marginTop = '8px';
     openTtsBtn.style.marginLeft = '6px';
     openTtsBtn.addEventListener('click', () => {
+      selectedStatusPoint = null;
       switchMainTab('tts', status.course.id);
       personaSelect.value = persona.key;
       personaSelect.dispatchEvent(new Event('change'));
@@ -3398,7 +3396,10 @@ function renderStatusDetail(statuses) {
   const toolbar = stEl('div', 'toolbar');
   const manageBtn = stEl('button', 'secondary', '코스 관리에서 열기');
   manageBtn.type = 'button';
-  manageBtn.addEventListener('click', () => switchMainTab('manage', status.course.id));
+  manageBtn.addEventListener('click', () => {
+    selectedStatusPoint = null;
+    switchMainTab('manage', status.course.id);
+  });
   toolbar.appendChild(manageBtn);
   const closeBtn = stEl('button', 'secondary', '세부 항목 닫기');
   closeBtn.type = 'button';
@@ -3408,13 +3409,14 @@ function renderStatusDetail(statuses) {
   });
   toolbar.appendChild(closeBtn);
   panel.appendChild(toolbar);
-  statusDetail.appendChild(panel);
+  overlay.appendChild(panel);
+  statusDetail.appendChild(overlay);
 }
 
 function renderStatusDashboard() {
   if (!statusTableWrap) return;
   const statuses = (coursesData || []).map(computeCourseStatus);
-  renderStatusSummary(statuses);
+  updateStatusNote();
   const query = (statusSearchInput?.value || '').trim().toLowerCase();
   const filter = statusFilterSelect?.value || 'all';
   const visible = statuses.filter((status) => {
@@ -3487,8 +3489,14 @@ function renderStatusDashboard() {
     });
     row.appendChild(statusNumberCell(status.walkDone, status.walkNeeded));
     row.addEventListener('click', () => {
-      if (expandedStatusCourses.has(status.course.id)) expandedStatusCourses.delete(status.course.id);
-      else expandedStatusCourses.add(status.course.id);
+      if (expandedStatusCourses.has(status.course.id)) {
+        expandedStatusCourses.delete(status.course.id);
+        if (selectedStatusPoint && selectedStatusPoint.courseId === status.course.id) {
+          selectedStatusPoint = null;
+        }
+      } else {
+        expandedStatusCourses.add(status.course.id);
+      }
       renderStatusDashboard();
     });
     tbody.appendChild(row);
@@ -3506,6 +3514,12 @@ function renderStatusDashboard() {
   renderStatusDetail(statuses);
 }
 
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && selectedStatusPoint) {
+    selectedStatusPoint = null;
+    renderStatusDashboard();
+  }
+});
 if (statusSearchInput) statusSearchInput.addEventListener('input', renderStatusDashboard);
 if (statusFilterSelect) statusFilterSelect.addEventListener('change', renderStatusDashboard);
 if (statusRefreshBtn) {
