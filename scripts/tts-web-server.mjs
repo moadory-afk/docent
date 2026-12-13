@@ -220,8 +220,26 @@ const VOICE_FAMILY_INFO = {
     recommended: '감정·현장감을 살리는 이야기 해설',
     controls: '속도·피치 조절 제한적',
   },
+  Premier: {
+    quality: '프리미어 프리미엄',
+    freeQuota: '월 100만자 무료',
+    paidRate: '한도 초과 시 단가 확인 필요',
+    trait: '프리미엄 내레이션 음성',
+    detail: '계정에 제공되는 프리미어(Premium) 보이스입니다. 미리듣기로 톤을 확인해 주세요.',
+    recommended: '장문 내레이션',
+    controls: '속도·피치·SSML 조절 가능',
+  },
+  Polyglot: {
+    quality: '다국어 프리미엄',
+    freeQuota: '월 100만자 무료',
+    paidRate: '한도 초과 시 $16 / 100만자',
+    trait: '여러 언어를 읽는 다국어 음성',
+    detail: '한국어와 외국어 고유명사가 섞인 해설에 쓰기 좋습니다.',
+    recommended: '외국어 표기가 많은 해설',
+    controls: '속도·피치·SSML 조절 가능',
+  },
   Studio: {
-    quality: '프리미엄 내레이션',
+    quality: '프리미어 프리미엄 내레이션',
     freeQuota: '월 100만자 무료',
     paidRate: '한도 초과 시 $160 / 100만자',
     trait: '장문 내레이션용 프리미엄 음성',
@@ -277,6 +295,8 @@ function voiceFamilyOf(voiceName) {
   if (voiceName.includes('-Neural2-')) return 'Neural2';
   if (voiceName.includes('-Wavenet-')) return 'WaveNet';
   if (voiceName.includes('-Standard-')) return 'Standard';
+  if (voiceName.includes('-Premier-') || voiceName.includes('-Premium-')) return 'Premier';
+  if (voiceName.includes('-Polyglot-')) return 'Polyglot';
   if (voiceName.includes('-Studio-')) return 'Studio';
   return '기타';
 }
@@ -1196,6 +1216,8 @@ const TTS_QUOTA_GROUPS = [
   { key: 'Neural2', families: ['Neural2'], quota: 1000000 },
   { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000 },
   { key: 'Studio', families: ['Studio'], quota: 1000000 },
+  { key: 'Premier', families: ['Premier'], quota: 1000000 },
+  { key: 'Polyglot', families: ['Polyglot'], quota: 1000000 },
 ];
 const TTS_USAGE_PATH = 'studio/tts-usage.json';
 
@@ -2181,8 +2203,10 @@ const HTML_UI = `<!doctype html>
                           <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
                           <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
                           <option value="WaveNet">WaveNet (자연형)</option>
-                          <option value="Standard">Standard (기본형)</option>
-                          <option value="Studio">Studio (프리미엄)</option>
+                          <option value="Standard">Standard 스탠다드 (기본형)</option>
+                          <option value="Studio">Studio 프리미어 (프리미엄)</option>
+                          <option value="Premier">Premier 프리미어 (프리미엄)</option>
+                          <option value="Polyglot">Polyglot (다국어)</option>
                           <option value="기타">기타</option>
                         </select>
                       </td>
@@ -3454,8 +3478,10 @@ function ttsModelLabel(voiceName, audioUrl) {
     if (name.includes('-Chirp3-HD-')) return 'Chirp 3: HD · ' + name.replace(/^ko-KR-/, '');
     if (name.includes('-Neural2-')) return 'Neural2 · ' + name.replace(/^ko-KR-/, '');
     if (name.includes('-Wavenet-')) return 'WaveNet · ' + name.replace(/^ko-KR-/, '');
-    if (name.includes('-Standard-')) return 'Standard · ' + name.replace(/^ko-KR-/, '');
-    if (name.includes('-Studio-')) return 'Studio · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Standard-')) return 'Standard 스탠다드 · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Studio-')) return 'Studio 프리미어 · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Premier-') || name.includes('-Premium-')) return 'Premier 프리미어 · ' + name.replace(/^ko-KR-/, '');
+    if (name.includes('-Polyglot-')) return 'Polyglot · ' + name.replace(/^ko-KR-/, '');
     return name;
   }
   // 앱에서 생성한 음성은 파일명에 보이스명이 들어 있다 (docent_tts_v1_..._Charon.wav)
@@ -4784,7 +4810,7 @@ function renderVoiceDetail() {
   if (!voiceDetailBox) return;
   const v = allVoices.find((item) => item.name === voiceSelect.value);
   if (!v) {
-    voiceDetailBox.textContent = '선택된 보이스가 없습니다.';
+    voiceDetailBox.textContent = '선택한 모델 구분에 한국어 보이스가 없습니다. GCP 보이스 동기화를 눌러 계정 보이스를 불러오거나 다른 모델을 선택해 주세요.';
     return;
   }
   const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
@@ -4874,7 +4900,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   }
   const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
   const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
-  const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', '기타'];
+  const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', 'Premier', 'Polyglot', '기타'];
   const billingLabel = billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)';
   voiceSelect.innerHTML = '';
   // 구분자: 요금(무료/유료) · 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별
@@ -5612,6 +5638,21 @@ async function loadInitialVoices() {
     populateVoiceSelect('ko-KR-Neural2-B');
   } catch (e) {
     appendLog('! 초기 보이스 로드 오류: ' + e.message);
+    return;
+  }
+  // Standard·Studio(프리미어)·Premier·Polyglot처럼 프리셋에 없는 모델도
+  // 계정에 있으면 바로 보이도록 실제 보이스 목록을 한 번 자동 동기화한다.
+  try {
+    const liveRes = await fetch('api/voices?live=1');
+    const liveData = await liveRes.json();
+    if (liveRes.ok && Array.isArray(liveData.voices) && liveData.voices.length) {
+      const keep = voiceSelect.value;
+      allVoices = liveData.voices;
+      populateVoiceSelect(keep || 'ko-KR-Neural2-B');
+      appendLog('[보이스 자동 동기화 완료] 총 ' + allVoices.length + '개');
+    }
+  } catch {
+    // 인증키가 없으면 프리셋 목록으로 계속 사용한다.
   }
 }
 
