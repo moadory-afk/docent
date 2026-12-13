@@ -748,6 +748,16 @@ function LiveDocentScreenInner() {
                       >
                         {page.name}
                       </Text>
+                      {stamps[page.id] ? (
+                        <View
+                          style={styles.pocketDoneBadge}
+                          accessibilityLabel={t('완료')}
+                        >
+                          <Text style={styles.pocketDoneBadgeText}>
+                            {`✓ ${t('완료')}`}
+                          </Text>
+                        </View>
+                      ) : null}
                       {pageIdx === 1 ? (
                         <PlayButton
                           size={36}
@@ -1734,6 +1744,22 @@ const styles = StyleSheet.create({
   spotTitleText: {
     flexShrink: 1,
     minWidth: 0,
+  },
+  // 포켓 모드 완료 뱃지: 스팟명 오른쪽에 딥그린 알약으로 표시한다.
+  pocketDoneBadge: {
+    flexShrink: 0,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primary,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.65)',
+  },
+  pocketDoneBadgeText: {
+    ...TYPE.caption,
+    fontWeight: '700',
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
   },
   // 지도 모드 스팟 표시: 배경은 거의 투명하게 해 지도가 잘 보이게 하고
   // 글자 그림자로만 가독성을 유지한다

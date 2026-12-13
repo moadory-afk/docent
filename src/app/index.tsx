@@ -497,12 +497,12 @@ export default function MainHomeScreen() {
             </View>
             {hasActiveCourse ? (
               <Pressable
-                onPress={() => router.push('/live')}
+                onPress={() => handleOpenCourse(activeBundle.course.id)}
                 accessibilityRole="button"
                 accessibilityLabel={t(
                   courseCompleted
-                    ? '완주한 코스 {title}, 스팟 {done}/{total}, 이어하기'
-                    : '진행 중인 코스 {title}, 스팟 {done}/{total}, 이어하기',
+                    ? '완주한 코스 {title}, 스팟 {done}/{total}, 코스 시작 화면 열기'
+                    : '진행 중인 코스 {title}, 스팟 {done}/{total}, 코스 시작 화면 열기',
                   {
                     title: activeBundle.course.title,
                     done: activeStampedCount,

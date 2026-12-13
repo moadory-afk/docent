@@ -969,7 +969,13 @@ export function HeritageMap({
       const badgeSize = Math.min(60, Math.max(16, Math.round(spotSize * 0.3)));
       const badgeFont = Math.round(badgeSize * 0.6);
       const badgeOffset = Math.max(7, Math.round(badgeSize * 0.23));
-      const orderBadge = `<div style="position:absolute;right:-${badgeOffset}px;bottom:-${badgeOffset}px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${isActive ? THEME.primary : THEME.ink};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
+      // 숫자 배지 색: 완료한 스팟은 딥그린, 현재 스팟은 테라코타, 그 외 먹색.
+      const orderBadgeBg = isStamped
+        ? THEME.primary
+        : isActive
+          ? THEME.accent
+          : THEME.ink;
+      const orderBadge = `<div style="position:absolute;right:-${badgeOffset}px;bottom:-${badgeOffset}px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${orderBadgeBg};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
       const stampedBadge = isStamped
         ? `<div style="position:absolute;left:-${badgeOffset}px;top:-${badgeOffset}px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
         : '';

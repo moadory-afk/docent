@@ -411,6 +411,7 @@ export function HeritageMap({
                     style={[
                       styles.orderBadge,
                       isActive && styles.orderBadgeActive,
+                      isStamped && styles.orderBadgeStamped,
                       {
                         minWidth: badgeSize,
                         height: badgeSize,
@@ -558,7 +559,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // 숫자 배지 색: 현재 스팟은 테라코타, 완료한 스팟은 딥그린(완료 우선).
   orderBadgeActive: {
+    backgroundColor: THEME.accent,
+  },
+  orderBadgeStamped: {
     backgroundColor: THEME.primary,
   },
   stampedBadge: {

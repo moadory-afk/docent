@@ -219,17 +219,17 @@ const dict: TranslationDict = {
     zh: '我的探访进度',
     fr: "L'avancement de ma visite",
   },
-  '완주한 코스 {title}, 스팟 {done}/{total}, 이어하기': {
-    en: 'Completed course {title}, {done}/{total} spots, continue',
-    ja: '完走したコース{title}、スポット{done}/{total}、続きから',
-    zh: '已完成的路线{title}，景点{done}/{total}，继续',
-    fr: 'Parcours terminé {title}, {done}/{total} lieux, continuer',
+  '완주한 코스 {title}, 스팟 {done}/{total}, 코스 시작 화면 열기': {
+    en: 'Completed course {title}, {done}/{total} spots, open course start',
+    ja: '完走したコース{title}、スポット{done}/{total}、コース開始画面を開く',
+    zh: '已完成的路线{title}，景点{done}/{total}，打开路线开始页面',
+    fr: 'Parcours terminé {title}, {done}/{total} lieux, ouvrir le départ du parcours',
   },
-  '진행 중인 코스 {title}, 스팟 {done}/{total}, 이어하기': {
-    en: 'Course in progress {title}, {done}/{total} spots, continue',
-    ja: '進行中のコース{title}、スポット{done}/{total}、続きから',
-    zh: '进行中的路线{title}，景点{done}/{total}，继续',
-    fr: 'Parcours en cours {title}, {done}/{total} lieux, continuer',
+  '진행 중인 코스 {title}, 스팟 {done}/{total}, 코스 시작 화면 열기': {
+    en: 'Course in progress {title}, {done}/{total} spots, open course start',
+    ja: '進行中のコース{title}、スポット{done}/{total}、コース開始画面を開く',
+    zh: '进行中的路线{title}，景点{done}/{total}，打开路线开始页面',
+    fr: 'Parcours en cours {title}, {done}/{total} lieux, ouvrir le départ du parcours',
   },
   '완주한 코스': {
     en: 'Completed course',

@@ -52,6 +52,7 @@ export default function CourseStartScreen() {
     notifyRadiusMeters,
     setNotifyRadiusMeters,
     coursePlans,
+    stamps,
     speakingId,
     speakHeritage,
     selectCourse,
@@ -70,7 +71,7 @@ export default function CourseStartScreen() {
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
-  const routeNames = activeBundle.stops.map((stop) => stop.name);
+  const routeStops = activeBundle.stops;
   const availablePersonas = getAvailablePersonas(activeBundle);
   // 코스 진입 시 대본 상세를 불러온다(해설 종류 활성화용).
   useEffect(() => {
@@ -175,21 +176,45 @@ export default function CourseStartScreen() {
           </View>
 
           <View style={styles.timelineGrid}>
-            {routeNames.map((name, index) => (
-              <View key={name + index} style={styles.timelineItem}>
-                <View style={styles.timelineStop}>
-                  <View style={styles.timelineDot}>
-                    <Text style={styles.timelineNumber}>{index + 1}</Text>
+            {routeStops.map((stop, index) => {
+              const done = Boolean(stamps[stop.id]);
+              return (
+                <View
+                  key={stop.id}
+                  style={styles.timelineItem}
+                  accessible
+                  accessibilityLabel={
+                    done
+                      ? `${index + 1}. ${stop.name}, ${t('완료')}`
+                      : `${index + 1}. ${stop.name}`
+                  }
+                >
+                  <View style={styles.timelineStop}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        done && styles.timelineDotDone,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.timelineNumber,
+                          done && styles.timelineNumberDone,
+                        ]}
+                      >
+                        {index + 1}
+                      </Text>
+                    </View>
+                    <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>
+                      {stop.name}
+                    </Text>
                   </View>
-                  <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>
-                    {name}
-                  </Text>
+                  {index < routeStops.length - 1 ? (
+                    <Ionicons name="arrow-forward" size={13} color={THEME.inkLight} />
+                  ) : null}
                 </View>
-                {index < routeNames.length - 1 ? (
-                  <Ionicons name="arrow-forward" size={13} color={THEME.inkLight} />
-                ) : null}
-              </View>
-            ))}
+              );
+            })}
           </View>
         </Card>
       </ScrollView>
@@ -466,6 +491,14 @@ const styles = StyleSheet.create({
     ...TYPE.record,
     fontFamily: FONT.sans,
     color: THEME.primary,
+  },
+  // 완료한 스팟: 번호 원을 딥그린으로 채우고 숫자는 흰색으로 바꿔 구분한다.
+  timelineDotDone: {
+    backgroundColor: THEME.primary,
+    borderColor: THEME.primary,
+  },
+  timelineNumberDone: {
+    color: THEME.onPrimary,
   },
   timelineText: {
     ...TYPE.body,
