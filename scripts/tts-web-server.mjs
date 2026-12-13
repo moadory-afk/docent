@@ -648,6 +648,21 @@ function normalizePhotoUrl(url) {
 
 // 후보 URL이 실제로 이미지로 열리는지 서버에서 확인한다.
 // 원본 링크는 죽었거나 핫링크 차단된 경우가 많아, 확인 없이 보여주면 깨진 이미지가 많다.
+// 상태 코드·content-type만 보면 200으로 내려오는 오류 HTML, 1px 투명 이미지,
+// 브라우저가 못 여는 형식이 통과해 선택 후 빈칸으로 보였다. 실제 파일 앞부분
+// (매직 바이트)과 전체 크기를 확인해 진짜 사진만 통과시킨다.
+function sniffImageBytes(bytes) {
+  if (!bytes || bytes.length < 12) return false;
+  const ascii = (start, end) => String.fromCharCode(...bytes.slice(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true; // JPEG
+  if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return true; // PNG
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return true; // WebP
+  if (ascii(0, 3) === 'GIF') return true; // GIF
+  if (ascii(4, 8) === 'ftyp' && /avif|avis/.test(ascii(8, 12))) return true; // AVIF
+  if (ascii(0, 2) === 'BM') return true; // BMP
+  return false;
+}
+
 async function isLoadableImageUrl(url) {
   if (!url || !url.startsWith('http')) return false;
   try {
@@ -658,25 +673,56 @@ async function isLoadableImageUrl(url) {
         Range: 'bytes=0-2047',
       },
       redirect: 'follow',
-    }, 1800);
-    const contentType = String(res.headers.get('content-type') || '').toLowerCase();
-    try { await res.body?.cancel(); } catch { /* 본문 취소 실패 무시 */ }
-    if (!res.ok) return false;
-    return contentType.startsWith('image/') || contentType.includes('octet-stream');
+    }, 2500);
+    if (!res.ok || !res.body) {
+      try { await res.body?.cancel(); } catch { /* 본문 취소 실패 무시 */ }
+      return false;
+    }
+    // 전체 크기: Range 응답은 content-range의 총합, 일반 응답은 content-length.
+    const rangeTotal = Number(String(res.headers.get('content-range') || '').split('/')[1]);
+    const contentLength = Number(res.headers.get('content-length'));
+    const totalBytes = Number.isFinite(rangeTotal) && rangeTotal > 0
+      ? rangeTotal
+      : (res.status === 200 && Number.isFinite(contentLength) ? contentLength : 0);
+    // 2KB 미만은 1px 추적 이미지·빈 플레이스홀더일 가능성이 커서 사진으로 보지 않는다.
+    if (totalBytes > 0 && totalBytes < 2048) {
+      try { await res.body.cancel(); } catch { /* 본문 취소 실패 무시 */ }
+      return false;
+    }
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    try {
+      while (received < 64) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) { chunks.push(value); received += value.length; }
+      }
+    } finally {
+      try { await reader.cancel(); } catch { /* 본문 취소 실패 무시 */ }
+    }
+    const head = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) { head.set(chunk.subarray(0, received - offset), offset); offset += chunk.length; }
+    return sniffImageBytes(head);
   } catch {
     return false;
   }
 }
 
-// url이 열리면 그대로, 안 열리면 썸네일이 열리는 후보만 썸네일 URL로 살리고, 둘 다 안 되면 버린다.
+// 원본·썸네일을 모두 검증한다. 원본이 열려도 썸네일이 죽어 있으면 후보 그리드가
+// 빈칸이 되므로, 죽은 썸네일은 원본으로 교체한다. 원본이 안 열리면 썸네일을
+// 저장 URL로 승격하고, 둘 다 안 되면 버린다.
 async function validatePhotoCandidates(candidates) {
   const checked = await Promise.all(candidates.map(async (cand) => {
     const url = normalizePhotoUrl(cand.url);
     const thumbUrl = normalizePhotoUrl(cand.thumbUrl || cand.url);
-    if (await isLoadableImageUrl(url)) return { ...cand, url, thumbUrl };
-    if (thumbUrl !== url && await isLoadableImageUrl(thumbUrl)) {
-      return { ...cand, url: thumbUrl, thumbUrl };
-    }
+    const [urlOk, thumbOk] = await Promise.all([
+      isLoadableImageUrl(url),
+      thumbUrl === url ? Promise.resolve(true) : isLoadableImageUrl(thumbUrl),
+    ]);
+    if (urlOk) return { ...cand, url, thumbUrl: thumbOk ? thumbUrl : url };
+    if (thumbOk && thumbUrl !== url) return { ...cand, url: thumbUrl, thumbUrl };
     return null;
   }));
   return checked.filter(Boolean);
@@ -2872,15 +2918,39 @@ function updatePreviewImage(imgEl, url, fallbackUrl) {
     return;
   }
   imgEl.referrerPolicy = 'no-referrer';
-  imgEl.onerror = () => {
+  // 오류가 나거나 1px짜리 빈 이미지가 로드되면 기본 사진으로 바꾼다.
+  // (빈 이미지는 onerror 없이 "성공"으로 로드돼 빈칸으로 보였다.)
+  let fallbackTried = false;
+  const useFallback = () => {
     const fallback = String(fallbackUrl || '').trim();
-    if (fallback && imgEl.src !== fallback) {
+    if (!fallbackTried && fallback && fallback !== trimmed) {
+      fallbackTried = true;
       imgEl.title = '이미지를 불러오지 못해 기본 사진으로 표시 중입니다: ' + trimmed;
       imgEl.src = fallback;
     }
   };
+  imgEl.onerror = useFallback;
+  imgEl.onload = () => {
+    if (imgEl.naturalWidth <= 2 || imgEl.naturalHeight <= 2) useFallback();
+  };
   imgEl.src = trimmed;
   imgEl.classList.remove('hidden');
+}
+
+// 브라우저에서 실제로 열리는지(빈 이미지 포함) 미리 확인한다.
+// 서버 검증을 통과해도 핫링크 정책 등으로 브라우저에서만 막히는 원본이 있다.
+function probeBrowserImage(url) {
+  return new Promise((resolve) => {
+    if (!url) { resolve(false); return; }
+    const probe = new Image();
+    let settled = false;
+    const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+    probe.referrerPolicy = 'no-referrer';
+    probe.onload = () => finish(probe.naturalWidth > 10 && probe.naturalHeight > 10);
+    probe.onerror = () => finish(false);
+    setTimeout(() => finish(false), 6000);
+    probe.src = url;
+  });
 }
 
 // ================= 국내(네이버) / 해외(Leaflet) 지도 엔진 판별 및 실제 도보 경로 =================
@@ -3480,24 +3550,51 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
     const img = document.createElement('img');
     img.referrerPolicy = 'no-referrer';
     img.loading = 'lazy';
-    img.src = cand.thumbUrl || cand.url;
     img.alt = cand.title || ('후보 ' + (idx + 1));
-    img.onerror = () => {
-      if (cand.url && img.src !== cand.url) { img.src = cand.url; return; }
-      card.disabled = true;
-      card.style.opacity = '0.45';
-      cap.textContent = (idx + 1) + '. 불러오기 실패';
-    };
 
     const cap = document.createElement('div');
     cap.className = 'photo-candidate-cap';
     cap.title = cand.title || '';
     cap.textContent = (idx + 1) + '. ' + (cand.title || '사진 후보');
 
+    // 썸네일이 안 열리거나 빈 이미지면 원본으로 바꿔 보고, 둘 다 안 되면
+    // 빈칸 카드를 남기지 않고 후보에서 제거한다.
+    const sources = [cand.thumbUrl, cand.url].filter((u, i, arr) => u && arr.indexOf(u) === i);
+    let sourceIdx = 0;
+    const tryNextSource = () => {
+      sourceIdx += 1;
+      if (sourceIdx < sources.length) { img.src = sources[sourceIdx]; return; }
+      const at = candidates.indexOf(cand);
+      if (at >= 0) candidates.splice(at, 1);
+      card.remove();
+    };
+    img.onerror = tryNextSource;
+    img.onload = () => {
+      if (img.naturalWidth <= 2 || img.naturalHeight <= 2) tryNextSource();
+    };
+    img.src = sources[0] || '';
+
     card.append(img, cap);
-    card.addEventListener('click', () => {
-      onSelectUrl(cand.url);
-      renderCandidatePicker(containerEl, candidates, cand.url, onSelectUrl, meta);
+    card.addEventListener('click', async () => {
+      // 그리드에서 본 썸네일과 달리 원본은 브라우저에서 막혀 빈칸이 될 수 있다.
+      // 원본이 실제로 열리는지 확인하고, 안 열리면 본 썸네일을 저장한다.
+      card.disabled = true;
+      cap.textContent = '확인 중…';
+      let chosen = '';
+      if (await probeBrowserImage(cand.url)) chosen = cand.url;
+      else if (cand.thumbUrl && cand.thumbUrl !== cand.url && await probeBrowserImage(cand.thumbUrl)) {
+        chosen = cand.thumbUrl;
+        cand.url = cand.thumbUrl;
+      }
+      if (!chosen) {
+        appendLog('! 선택한 사진을 불러오지 못해 후보에서 제외했습니다.');
+        const at = candidates.indexOf(cand);
+        if (at >= 0) candidates.splice(at, 1);
+        renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta);
+        return;
+      }
+      onSelectUrl(chosen);
+      renderCandidatePicker(containerEl, candidates, chosen, onSelectUrl, meta);
     });
     grid.appendChild(card);
   });
