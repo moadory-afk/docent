@@ -2338,12 +2338,154 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
   };
 }
 
+// 코스 삭제 시 DB 행만 지우면 Storage의 TTS 음성 파일이 고아 파일로 남는다.
+// 삭제 전에 인트로·스팟·이동, 전 페르소나·전 언어 음성 파일 목록을 수집한다.
+// 스튜디오 생성분은 audio/<안전한 코스ID>/, 앱 생성분은 audio/<원본 코스ID>/ 아래에 모인다.
+function storageAudioPathFromValue(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('audio/')) return raw.split(/[?#]/)[0];
+
+  let pathname = raw;
+  try {
+    pathname = new URL(raw).pathname;
+  } catch {
+    pathname = raw.split(/[?#]/)[0];
+  }
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // 디코딩할 수 없는 값은 원본 경로 그대로 검사한다.
+  }
+
+  const markers = [
+    `/storage/v1/object/public/${STORAGE_BUCKET}/`,
+    `/storage/v1/object/sign/${STORAGE_BUCKET}/`,
+    `/storage/v1/object/authenticated/${STORAGE_BUCKET}/`,
+    `/${STORAGE_BUCKET}/`,
+  ];
+  for (const marker of markers) {
+    const index = pathname.indexOf(marker);
+    if (index !== -1) {
+      const storagePath = pathname.slice(index + marker.length).replace(/^\/+/, '');
+      return storagePath.startsWith('audio/') ? storagePath : '';
+    }
+  }
+  return '';
+}
+
+function collectReferencedAudioPaths(audioUrls, out) {
+  if (!audioUrls || typeof audioUrls !== 'object') return;
+  for (const value of Object.values(audioUrls)) {
+    // *_voice, *_rate 같은 메타데이터 문자열은 경로 추출 단계에서 제외된다.
+    const storagePath = storageAudioPathFromValue(value);
+    if (storagePath) out.add(storagePath);
+  }
+}
+
+async function listStorageAudioFilesRecursive(folder, out) {
+  const limit = 1000;
+  let offset = 0;
+  while (true) {
+    const { data, error } = await getSupabase().storage.from(STORAGE_BUCKET).list(folder, {
+      limit,
+      offset,
+      sortBy: { column: 'name', order: 'asc' },
+    });
+    if (error) throw new Error(`Storage 음성 파일 목록 조회 실패 (${folder}): ${error.message}`);
+
+    const entries = data || [];
+    for (const entry of entries) {
+      if (!entry?.name || entry.name === '.emptyFolderPlaceholder') continue;
+      const entryPath = `${folder}/${entry.name}`;
+      // Supabase Storage 목록에서 폴더는 id와 metadata가 비어 있다.
+      if (!entry.id && !entry.metadata) {
+        await listStorageAudioFilesRecursive(entryPath, out);
+      } else {
+        out.add(entryPath);
+      }
+    }
+    if (entries.length < limit) break;
+    offset += entries.length;
+  }
+}
+
+async function collectCourseAudioFilePaths(courseId, courseRow, spotRows) {
+  const paths = new Set();
+
+  // DB에 기록된 음성 URL도 수집해 폴더 규칙이 달랐던 기존 파일까지 포함한다.
+  collectReferencedAudioPaths(courseRow?.intro_json?.audioUrls, paths);
+  for (const spot of spotRows || []) {
+    collectReferencedAudioPaths(spot?.audio_urls_json, paths);
+  }
+
+  const folders = new Set([`audio/${toSafeStorageSegment(courseId, 'course')}`]);
+  const rawCourseId = String(courseId || '').trim();
+  // 앱에서 직접 올린 음성은 원본 코스 ID 폴더를 쓴다. 경로 구분자가 있는 값은
+  // 다른 코스 폴더까지 지울 위험이 있어 폴더 목록 조회 대상에서 제외한다.
+  if (rawCourseId && rawCourseId !== '.' && rawCourseId !== '..' && !/[\\/]/.test(rawCourseId)) {
+    folders.add(`audio/${rawCourseId}`);
+  }
+  for (const folder of folders) {
+    await listStorageAudioFilesRecursive(folder, paths);
+  }
+  return [...paths].sort();
+}
+
 async function deleteCourseFromDb(courseId) {
-  const { error: spErr } = await getSupabase().from('heritage_spots').delete().eq('course_id', courseId);
+  const supabase = getSupabase();
+
+  // 삭제 전에 코스·스팟 정보와 음성 파일 목록을 먼저 수집한다.
+  // 목록 조회가 실패하면 DB를 지우지 않아 다시 시도할 수 있게 한다.
+  const [
+    { data: courseRows, error: courseQueryErr },
+    { data: spotRows, error: spotQueryErr },
+  ] = await Promise.all([
+    supabase.from('courses').select('id, title, intro_json').eq('id', courseId),
+    supabase.from('heritage_spots').select('id, audio_urls_json').eq('course_id', courseId),
+  ]);
+  if (courseQueryErr) throw new Error(`courses 조회 실패: ${courseQueryErr.message}`);
+  if (spotQueryErr) throw new Error(`heritage_spots 조회 실패: ${spotQueryErr.message}`);
+
+  const courseRow = (courseRows || [])[0] || null;
+  const audioFilePaths = await collectCourseAudioFilePaths(courseId, courseRow, spotRows || []);
+  console.log(
+    `[코스 삭제] ${courseId} · 스팟 ${(spotRows || []).length}개 · `
+    + `TTS 음성 파일 ${audioFilePaths.length}개 삭제 대상 수집`,
+  );
+
+  // 시나리오·번역은 courses/heritage_spots 행 안에 있으므로 행 삭제에 함께 포함된다.
+  const { error: spErr } = await supabase.from('heritage_spots').delete().eq('course_id', courseId);
   if (spErr) throw new Error(`heritage_spots 삭제 실패: ${spErr.message}`);
 
-  const { error: cErr } = await getSupabase().from('courses').delete().eq('id', courseId);
+  const { error: cErr } = await supabase.from('courses').delete().eq('id', courseId);
   if (cErr) throw new Error(`courses 삭제 실패: ${cErr.message}`);
+
+  let deletedAudioFileCount = 0;
+  for (let index = 0; index < audioFilePaths.length; index += 100) {
+    const chunk = audioFilePaths.slice(index, index + 100);
+    const { data, error } = await supabase.storage.from(STORAGE_BUCKET).remove(chunk);
+    if (error) {
+      throw new Error(
+        `코스 DB는 삭제됐으나 Storage TTS 음성 파일 삭제 실패: ${error.message} `
+        + '(같은 코스로 삭제를 다시 실행하면 남은 음성 파일을 정리합니다.)',
+      );
+    }
+    deletedAudioFileCount += Array.isArray(data) ? data.length : chunk.length;
+  }
+
+  const result = {
+    deletedCourseId: courseId,
+    deletedCourseTitle: courseRow?.title || '',
+    deletedSpotCount: (spotRows || []).length,
+    collectedAudioFileCount: audioFilePaths.length,
+    deletedAudioFileCount,
+  };
+  console.log(
+    `[코스 삭제 완료] ${courseId} · 스팟 ${result.deletedSpotCount}개 · `
+    + `TTS 음성 파일 ${deletedAudioFileCount}/${audioFilePaths.length}개 삭제`,
+  );
+  return result;
 }
 
 // 8. HTTP 유틸리티
@@ -6784,15 +6926,31 @@ document.getElementById('deleteCourseDbBtn').addEventListener('click', async () 
   if (!editingBundle?.course?.id) return;
   const targetId = editingBundle.course.id;
   const targetTitle = editingBundle.course.title || targetId;
-  appendLog('[DB 삭제] "' + targetTitle + '" 삭제 요청 중...');
+  if (!window.confirm(
+    '"' + targetTitle + '" 코스를 삭제할까요?\\n'
+    + '코스·스팟 정보와 시나리오·번역은 물론, 인트로·스팟·이동 멘트의 '
+    + '전 페르소나·전 언어 TTS 음성 파일까지 모두 삭제됩니다.\\n'
+    + '삭제한 내용은 되돌릴 수 없습니다.'
+  )) {
+    appendLog('[DB 삭제] 취소했습니다.');
+    return;
+  }
+  const btn = document.getElementById('deleteCourseDbBtn');
+  btn.disabled = true;
+  appendLog('[DB 삭제] "' + targetTitle + '" 코스 정보·시나리오·번역·TTS 음성 파일 삭제 요청 중...');
   try {
-    await postJson('api/courses/delete', { courseId: targetId });
-    appendLog('[DB 삭제 완료] "' + targetTitle + '" 삭제됨.');
+    const result = await postJson('api/courses/delete', { courseId: targetId });
+    appendLog('[DB 삭제 완료] "' + targetTitle + '" 삭제됨 · 스팟 '
+      + (result.deletedSpotCount ?? 0) + '개 · TTS 음성 파일 '
+      + (result.deletedAudioFileCount ?? 0) + '/'
+      + (result.collectedAudioFileCount ?? result.deletedAudioFileCount ?? 0) + '개 삭제');
     editingBundle = null;
     await loadCourses();
     populateManageSelect('');
   } catch (e) {
     appendLog('! DB 삭제 오류: ' + e.message);
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -9627,8 +9785,8 @@ export async function handleStudioRequest(req, res) {
     if (req.method === 'POST' && urlPath === '/api/courses/delete') {
       const { courseId } = await readJsonBody(req);
       if (!courseId) return sendJson(res, 400, { error: '삭제할 courseId가 필요합니다.' });
-      await deleteCourseFromDb(courseId);
-      return sendJson(res, 200, { ok: true, deletedCourseId: courseId });
+      const result = await deleteCourseFromDb(courseId);
+      return sendJson(res, 200, { ok: true, ...result });
     }
 
     if (req.method === 'POST' && urlPath === '/api/courses/translate') {
