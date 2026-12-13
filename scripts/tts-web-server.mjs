@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -238,6 +239,15 @@ const VOICE_FAMILY_INFO = {
     recommended: '외국어 표기가 많은 해설',
     controls: '속도·피치·SSML 조절 가능',
   },
+  'Gemini TTS': {
+    quality: '생성형 고급 (일일 한도)',
+    freeQuota: '무료 티어 일일 요청 한도 내 무료 (계정별 상이, AI Studio에서 확인)',
+    paidRate: '유료 티어 입력 $0.50 · 음성 출력 $10 / 100만 토큰 (약 $0.015/분)',
+    trait: '연출 지시에 따라 호흡·감정을 살리는 생성형 음성',
+    detail: 'gemini-2.5-flash-preview-tts 모델입니다. 앱에서 DB 음성이 없을 때 생성해 재생하는 바로 그 모델로, 무료 티어는 하루 요청 수 한도가 작아 대량 일괄 생성에는 한도에 걸릴 수 있습니다.',
+    recommended: '대표 코스·핵심 스팟의 고급 해설',
+    controls: '연출 지시문으로 톤 조절 · 속도 수치 조절은 제한적',
+  },
   Studio: {
     quality: '프리미어 프리미엄 내레이션',
     freeQuota: '월 100만자 무료',
@@ -288,9 +298,14 @@ const VOICE_PERSONA_DEFAULTS = {
   'ko-KR-Neural2-A': 'KIDS 기본값',
   'ko-KR-Neural2-B': '이야기 기본값',
   'ko-KR-Neural2-C': '심층·답사기 기본값',
+  'Gemini-Kore': '이야기 기본값',
+  'Gemini-Puck': 'KIDS 기본값',
+  'Gemini-Orus': '심층 기본값',
+  'Gemini-Charon': '답사기 기본값',
 };
 
 function voiceFamilyOf(voiceName) {
+  if (voiceName.startsWith('Gemini-')) return 'Gemini TTS';
   if (voiceName.includes('-Chirp3-HD-')) return 'Chirp 3: HD';
   if (voiceName.includes('-Neural2-')) return 'Neural2';
   if (voiceName.includes('-Wavenet-')) return 'WaveNet';
@@ -322,7 +337,14 @@ function describeVoice(voiceName, ssmlGender) {
   };
   let gender = '성별 정보 없음';
   let trait = info.trait;
-  if (family === 'Chirp 3: HD') {
+  if (family === 'Gemini TTS') {
+    const speaker = voiceName.replace(/^Gemini-/, '');
+    const geminiInfo = CHIRP3_VOICE_INFO[speaker];
+    if (geminiInfo) {
+      gender = geminiInfo[0];
+      trait = geminiInfo[1] + ' 음성';
+    }
+  } else if (family === 'Chirp 3: HD') {
     const speaker = voiceName.split('-Chirp3-HD-')[1] || '';
     const chirpInfo = CHIRP3_VOICE_INFO[speaker];
     if (chirpInfo) {
@@ -358,6 +380,7 @@ const PRESET_VOICE_NAMES = [
   'ko-KR-Wavenet-A', 'ko-KR-Wavenet-B', 'ko-KR-Wavenet-C', 'ko-KR-Wavenet-D',
   'ko-KR-Neural2-A', 'ko-KR-Neural2-B', 'ko-KR-Neural2-C',
   ...Object.keys(CHIRP3_VOICE_INFO).map((speaker) => 'ko-KR-Chirp3-HD-' + speaker),
+  ...Object.keys(CHIRP3_VOICE_INFO).map((speaker) => 'Gemini-' + speaker),
 ];
 
 const PRESET_VOICES = PRESET_VOICE_NAMES.map((name) => describeVoice(name));
@@ -1173,16 +1196,129 @@ async function generateScenarioWithGemini({
   };
 }
 
-// 6. Google Cloud TTS 합성
-async function synthesizeMp3({ text, voiceName, speakingRate = 1.0, pitch = 0.0 }) {
+// 6. TTS 합성 (Google Cloud TTS + Gemini TTS)
+// Gemini TTS는 앱에서 DB 음성이 없을 때 생성해 재생하는 고급 생성형 모델이다.
+// 무료 티어는 하루 요청 수 한도가 작아(계정별 상이) 대량 일괄 생성 시
+// 429 한도 초과가 날 수 있고, 유료 티어는 토큰 단위로 과금된다.
+const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const GEMINI_PERSONA_STYLES = {
+  story: '현장에서 여행자에게 곁에서 들려주는 다정한 한국어 오디오 도슨트처럼 자연스럽고 편안하게 낭독하세요.',
+  kids: '아이에게 옛날 이야기를 들려주는 다정하고 생동감 있는 선생님처럼 따뜻하게 낭독하세요.',
+  architecture: '박물관 전문 큐레이터처럼 또렷하고 신뢰감 있으며 차분한 톤으로 낭독하세요.',
+  travelogue: '차분하고 깊이 있는 한국 문화다큐멘터리 해설가처럼, 산사를 거닐며 말하듯 자연스러운 호흡과 감정을 담아 낭독하세요.',
+};
+
+function wrapPcmWithWavHeader(pcmBuffer, sampleRate) {
+  const channels = 1;
+  const bitDepth = 16;
+  const blockAlign = channels * (bitDepth / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * blockAlign, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitDepth, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, persona = 'story' }) {
+  if (!geminiApiKey) {
+    const err = new Error('Gemini API 키가 없습니다. Vercel 환경변수 GEMINI_API_KEY(또는 EXPO_PUBLIC_GEMINI_API_KEY)를 설정해 주세요.');
+    err.code = 'GEMINI_API_KEY_MISSING';
+    err.statusCode = 503;
+    throw err;
+  }
+  const speaker = voiceName.replace(/^Gemini-/, '').trim();
+  const style = GEMINI_PERSONA_STYLES[persona] || GEMINI_PERSONA_STYLES.story;
+  const rate = Number(speakingRate) || 1.0;
+  const paceHint = rate <= 0.92 ? '평소보다 조금 천천히 읽어 주세요.\n'
+    : rate >= 1.08 ? '평소보다 조금 빠르게 읽어 주세요.\n' : '';
+  const promptText = style + '\n' + paceHint
+    + '지시문은 읽지 말고 아래 원고만 자연스럽게 읽어 주세요.\n\n' + text.trim();
+
+  let res;
+  try {
+    res = await fetchWithTimeout(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_TTS_MODEL
+        + ':generateContent?key=' + encodeURIComponent(geminiApiKey),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: speaker } },
+            },
+          },
+        }),
+      },
+      55000
+    );
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Gemini TTS 응답 시간 초과 (55초). 원고 길이를 줄이거나 다시 시도해 주세요.');
+    }
+    throw err;
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    let apiMessage = '';
+    try { apiMessage = JSON.parse(errText)?.error?.message || ''; } catch { /* JSON 아님 */ }
+    if (res.status === 429) {
+      const err = new Error('Gemini TTS 무료 티어 일일/분당 한도를 초과했습니다. 내일 다시 시도하거나 유료 티어로 전환해 주세요.'
+        + (apiMessage ? ' (' + apiMessage.slice(0, 160) + ')' : ''));
+      err.code = 'GEMINI_TTS_QUOTA_EXCEEDED';
+      err.statusCode = 429;
+      throw err;
+    }
+    if (res.status === 401 || res.status === 403) {
+      const err = new Error('Gemini API 키 인증에 실패했습니다. GEMINI_API_KEY 값을 확인해 주세요.');
+      err.code = 'GEMINI_API_KEY_INVALID';
+      err.statusCode = 503;
+      throw err;
+    }
+    throw new Error('Gemini TTS 오류 (' + res.status + '): ' + (apiMessage || errText.slice(0, 160)));
+  }
+
+  const data = await res.json().catch(() => null);
+  const inline = data?.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
+  if (!inline?.data) {
+    throw new Error('Gemini TTS 응답에 오디오 데이터가 없습니다.');
+  }
+  const rawBuffer = Buffer.from(inline.data, 'base64');
+  const mime = String(inline.mimeType || '').toLowerCase();
+  if (mime.includes('wav')) return rawBuffer;
+  const rateMatch = mime.match(/rate=(\d+)/);
+  return wrapPcmWithWavHeader(rawBuffer, rateMatch ? Number(rateMatch[1]) : 24000);
+}
+
+async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.0, persona = 'story' }) {
   if (!text || !text.trim()) throw new Error('합성할 텍스트가 비어 있습니다.');
   if (!voiceName || !voiceName.trim()) throw new Error('보이스 이름을 지정해 주세요.');
+  const name = voiceName.trim();
+
+  if (name.startsWith('Gemini-')) {
+    const wavBuffer = await synthesizeGeminiWav({ text, voiceName: name, speakingRate, persona });
+    await recordTtsUsage(name, text.trim().length);
+    return { buffer: wavBuffer, ext: 'wav', contentType: 'audio/wav' };
+  }
 
   let response;
   try {
     [response] = await getTtsClient().synthesizeSpeech({
       input: { text: text.trim() },
-      voice: { languageCode: 'ko-KR', name: voiceName.trim() },
+      voice: { languageCode: 'ko-KR', name },
       audioConfig: {
         audioEncoding: 'MP3',
         speakingRate: Number(speakingRate) || 1.0,
@@ -1205,8 +1341,8 @@ async function synthesizeMp3({ text, voiceName, speakingRate = 1.0, pitch = 0.0 
   if (!response?.audioContent) {
     throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
   }
-  await recordTtsUsage(voiceName.trim(), text.trim().length);
-  return Buffer.from(response.audioContent);
+  await recordTtsUsage(name, text.trim().length);
+  return { buffer: Buffer.from(response.audioContent), ext: 'mp3', contentType: 'audio/mpeg' };
 }
 
 // TTS 월 무료 한도 사용량 추적. GCP가 실시간 사용량을 API로 주지 않아,
@@ -1218,6 +1354,7 @@ const TTS_QUOTA_GROUPS = [
   { key: 'Studio', families: ['Studio'], quota: 1000000 },
   { key: 'Premier', families: ['Premier'], quota: 1000000 },
   { key: 'Polyglot', families: ['Polyglot'], quota: 1000000 },
+  { key: 'Gemini TTS', families: ['Gemini TTS'], quota: 0 },
 ];
 const TTS_USAGE_PATH = 'studio/tts-usage.json';
 
@@ -1273,7 +1410,7 @@ async function getTtsUsageSummary() {
         families: g.families,
         usedChars: used,
         quotaChars: g.quota,
-        percent: Math.min(100, Math.round((used / g.quota) * 1000) / 10),
+        percent: g.quota > 0 ? Math.min(100, Math.round((used / g.quota) * 1000) / 10) : 0,
       };
     }),
     note: '스튜디오에서 합성한 글자 수 기준 누적입니다. GCP 콘솔 실제 청구 사용량과 다를 수 있습니다.',
@@ -1811,6 +1948,8 @@ const HTML_UI = `<!doctype html>
     .badge { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 600; }
     .badge.done { background: #dcfce7; color: #166534; }
     .badge.dirty { background: #fef3c7; color: #92400e; }
+    .badge.quota-warning { background: #fee2e2; color: #991b1b; font-weight: 800; }
+    td.quota-warning { background: #fef2f2; color: #991b1b; font-weight: 800; }
     .badge.naver { background: #dbeafe; color: #1e40af; }
     .badge.leaflet { background: #d1fae5; color: #065f46; }
     .spot-item { border-top: 1px solid #e2e8f0; padding: 16px 0; }
@@ -2202,6 +2341,7 @@ const HTML_UI = `<!doctype html>
                         <select id="voiceModelFilter">
                           <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
                           <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
+                          <option value="Gemini TTS">Gemini TTS (생성형 고급 · 일일 한도)</option>
                           <option value="WaveNet">WaveNet (자연형)</option>
                           <option value="Standard">Standard 스탠다드 (기본형)</option>
                           <option value="Studio">Studio 프리미어 (프리미엄)</option>
@@ -2225,7 +2365,7 @@ const HTML_UI = `<!doctype html>
                   <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
                 </div>
                 <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
-                <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
+                <div class="voice-note">Google Cloud 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. Gemini TTS는 앱에서 DB 음성이 없을 때 생성해 재생하는 고급 생성형 모델로, 무료 티어는 하루 요청 수 한도가 작아 대량 일괄 생성에는 한도에 걸릴 수 있습니다.</div>
               </td>
             </tr>
             <tr id="rateField">
@@ -3475,6 +3615,7 @@ function statusBinaryCell(done, extraClass) {
 function ttsModelLabel(voiceName, audioUrl) {
   const name = String(voiceName || '').trim();
   if (name) {
+    if (name.startsWith('Gemini-')) return 'Gemini TTS · ' + name.replace(/^Gemini-/, '');
     if (name.includes('-Chirp3-HD-')) return 'Chirp 3: HD · ' + name.replace(/^ko-KR-/, '');
     if (name.includes('-Neural2-')) return 'Neural2 · ' + name.replace(/^ko-KR-/, '');
     if (name.includes('-Wavenet-')) return 'WaveNet · ' + name.replace(/^ko-KR-/, '');
@@ -4815,10 +4956,13 @@ function renderVoiceDetail() {
   }
   const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
   const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
-  const usageText = usageGroup
+  const usageText = usageGroup && usageGroup.quotaChars > 0
     ? usageGroup.usedChars.toLocaleString() + '자 / ' + usageGroup.quotaChars.toLocaleString()
       + '자 (' + usageGroup.percent + '%, ' + window.__ttsUsage.month + ' 스튜디오 누적)'
-    : '확인 중...';
+    : usageGroup
+      ? usageGroup.usedChars.toLocaleString() + '자 누적 (' + window.__ttsUsage.month
+        + ' 스튜디오 합성 기준 · 일일 한도는 AI Studio에서 확인)'
+      : '확인 중...';
 
   voiceDetailBox.innerHTML = '';
   const table = document.createElement('table');
@@ -4868,18 +5012,21 @@ function renderVoiceDetail() {
   chipCell.appendChild(chipWrap);
   row.appendChild(chipCell);
 
-  for (const text of [
+  const quotaWarning = Boolean(usageGroup && usageGroup.quotaChars > 0 && usageGroup.percent >= 90);
+  const detailCells = [
     v.trait + ' — ' + v.detail,
     v.recommended,
-    usageText,
+    quotaWarning ? '⚠ 한도 90% 이상 · ' + usageText : usageText,
     v.freeQuota,
     v.paidRate,
     v.controls,
-  ]) {
+  ];
+  detailCells.forEach((text, idx) => {
     const td = document.createElement('td');
     td.textContent = text;
+    if (idx === 2 && quotaWarning) td.className = 'quota-warning';
     row.appendChild(td);
-  }
+  });
   tbody.appendChild(row);
   table.appendChild(tbody);
   voiceDetailBox.appendChild(table);
@@ -4900,8 +5047,10 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   }
   const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
   const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
-  const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', 'Premier', 'Polyglot', '기타'];
-  const billingLabel = billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)';
+  const familyOrder = ['Neural2', 'Chirp 3: HD', 'Gemini TTS', 'WaveNet', 'Standard', 'Studio', 'Premier', 'Polyglot', '기타'];
+  const billingLabel = modelFilter === 'Gemini TTS'
+    ? (billing === 'paid' ? '유료 티어 (토큰 과금)' : '무료 티어 (일일 한도 내)')
+    : (billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)');
   voiceSelect.innerHTML = '';
   // 구분자: 요금(무료/유료) · 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별
   for (const gender of ['여성', '남성', '성별 정보 없음']) {
@@ -4943,7 +5092,12 @@ voiceSelect.addEventListener('change', renderVoiceDetail);
 
 personaSelect.addEventListener('change', () => {
   const p = personaSelect.value;
-  if (p === 'architecture' || p === 'travelogue') {
+  // Gemini TTS를 고른 상태에서는 페르소나를 바꿔도 Gemini 기본 보이스로 맞춘다.
+  const geminiDefaults = { story: 'Gemini-Kore', kids: 'Gemini-Puck', architecture: 'Gemini-Orus', travelogue: 'Gemini-Charon' };
+  if (voiceModelFilter && voiceModelFilter.value === 'Gemini TTS') {
+    populateVoiceSelect(geminiDefaults[p] || 'Gemini-Kore', true);
+    rateInput.value = p === 'kids' ? '0.95' : '1.0';
+  } else if (p === 'architecture' || p === 'travelogue') {
     populateVoiceSelect('ko-KR-Neural2-C', true);
     rateInput.value = '1.0';
   } else if (p === 'kids') {
@@ -5409,7 +5563,7 @@ async function requestVoicePreview(text, voiceName, label) {
     res = await fetch('api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voiceName, speakingRate: rateInput.value }),
+      body: JSON.stringify({ text, voiceName, speakingRate: rateInput.value, persona: personaSelect.value }),
     });
   } catch (networkError) {
     const message = '미리듣기 서버에 연결하지 못했습니다: ' + networkError.message;
@@ -5491,6 +5645,12 @@ const PERSONA_DEFAULT_VOICES = {
   architecture: 'ko-KR-Neural2-C',
   travelogue: 'ko-KR-Neural2-C',
 };
+const GEMINI_PERSONA_DEFAULT_VOICES = {
+  story: 'Gemini-Kore',
+  kids: 'Gemini-Puck',
+  architecture: 'Gemini-Orus',
+  travelogue: 'Gemini-Charon',
+};
 
 async function generateTtsForPersona(persona, voiceName, pointIds, overwriteOverride) {
   const data = await postJson('api/generate', {
@@ -5557,7 +5717,9 @@ document.getElementById('batchUploadBtn').addEventListener('click', async () => 
     // 선택한 모델 구분 안에서 페르소나 기본 보이스를 쓰고, 없으면 현재 선택 보이스를 쓴다.
     const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
     for (const persona of ALL_PERSONAS) {
-      const defaultVoice = PERSONA_DEFAULT_VOICES[persona];
+      const defaultVoice = modelFilter === 'Gemini TTS'
+        ? GEMINI_PERSONA_DEFAULT_VOICES[persona]
+        : PERSONA_DEFAULT_VOICES[persona];
       const voiceName = allVoices.some((v) => v.name === defaultVoice && v.family === modelFilter)
         ? defaultVoice
         : voiceSelect.value;
@@ -5619,8 +5781,14 @@ async function refreshTtsUsage() {
     window.__ttsUsage = data;
     const badge = document.getElementById('ttsUsageBadge');
     if (badge) {
-      badge.textContent = '한도 사용율 ' + data.month + ' · '
-        + data.groups.map((g) => g.key + ' ' + g.percent + '%').join(' · ');
+      const quotaGroups = data.groups.filter((g) => g.quotaChars > 0);
+      const warningGroups = quotaGroups.filter((g) => g.percent >= 90);
+      badge.textContent = (warningGroups.length
+          ? '⚠ 한도 90% 이상: ' + warningGroups.map((g) => g.key + ' ' + g.percent + '%').join(' · ') + ' · '
+          : '')
+        + '한도 사용율 ' + data.month + ' · '
+        + quotaGroups.map((g) => (g.percent >= 90 ? '⚠ ' : '') + g.key + ' ' + g.percent + '%').join(' · ');
+      badge.classList.toggle('quota-warning', warningGroups.length > 0);
       badge.title = data.note || '';
     }
     renderVoiceDetail();
@@ -5885,9 +6053,9 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'POST' && urlPath === '/api/preview') {
-      const mp3Buffer = await withTimeout(synthesizeMp3(await readJsonBody(req)), 20000, 'TTS 미리듣기');
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
-      res.end(mp3Buffer);
+      const preview = await withTimeout(synthesizeAudio(await readJsonBody(req)), 58000, 'TTS 미리듣기');
+      res.writeHead(200, { 'Content-Type': preview.contentType });
+      res.end(preview.buffer);
       return;
     }
 
@@ -5949,12 +6117,13 @@ export async function handleStudioRequest(req, res) {
           return;
         }
 
-        const mp3Buffer = await synthesizeMp3({ text: job.text, voiceName, speakingRate });
+        const audio = await synthesizeAudio({ text: job.text, voiceName, speakingRate, persona });
         const safeCacheId = toSafeStorageSegment(job.cacheId, 'point');
-        const storagePath = `audio/${safeCourseId}/gcp_tts_v1_${safeCacheId}_${safePersona}.mp3`;
+        const prefix = audio.ext === 'wav' ? 'gemini_tts_v1' : 'gcp_tts_v1';
+        const storagePath = `audio/${safeCourseId}/${prefix}_${safeCacheId}_${safePersona}.${audio.ext}`;
 
-        const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, mp3Buffer, {
-          contentType: 'audio/mpeg',
+        const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, audio.buffer, {
+          contentType: audio.contentType,
           upsert: true,
         });
         if (upErr) throw new Error(`Storage 업로드 실패 (${storagePath}): ${upErr.message}`);
