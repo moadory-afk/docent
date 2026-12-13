@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
-import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript, normalizeBundle } from '@/data/courses';
+import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript, getPersonaWalk, normalizeBundle } from '@/data/courses';
 import {
   downloadCourseNarration,
   GeminiTtsError,
@@ -46,6 +46,7 @@ import {
   Coordinates,
   DocentPersona,
   HeritageCourseBundle,
+  AudioUrlKey,
   HeritagePoint,
 } from '@/types/heritage';
 import { getDistanceMeters } from '@/utils/geo';
@@ -1278,14 +1279,17 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const speakWalkingInterlude = useCallback(
     (heritage: HeritagePoint) => {
       const play = (point: HeritagePoint) => {
-        if (!point.walkingInterlude) return;
+        const walk = getPersonaWalk(point, persona);
+        if (!walk) return;
         void playGuidedSpeech({
-          speechId: `${point.id}:walk`,
-          cacheId: `${point.id}_walk`,
-          title: point.walkingInterlude.title,
-          body: point.walkingInterlude.body,
+          speechId: `${point.id}:walk:${persona}`,
+          cacheId: `${point.id}_walk_${persona}`,
+          title: walk.title,
+          body: walk.body,
           persona,
-          remoteAudioUrl: point.audioUrls?.walk,
+          remoteAudioUrl:
+            point.audioUrls?.[`walk_${persona}`] ??
+            (persona === 'story' ? point.audioUrls?.walk : undefined),
         });
       };
       if (heritage.walkingInterlude) {
@@ -1550,7 +1554,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     const allPoints = [activeBundle.intro, ...activeBundle.stops];
     for (const p of allPoints) {
       if (p.audioUrls?.[persona]) cloudCount += 1;
-      if (p.walkingInterlude && p.audioUrls?.walk) cloudCount += 1;
+      if (getPersonaWalk(p, persona) && (p.audioUrls?.[`walk_${persona}`] || (persona === 'story' && p.audioUrls?.walk))) cloudCount += 1;
     }
     return { ...local, cloudCount };
   }, [activeBundle, persona, cacheVersion]);
@@ -1671,7 +1675,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     interface CloudTask {
       pointId: string;
       isIntro: boolean;
-      kind: DocentPersona | 'walk';
+      kind: AudioUrlKey;
       cacheId: string;
       title: string;
       body: string;
@@ -1691,15 +1695,18 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         body: script.body,
         existingUrl: point.audioUrls?.[targetPersona],
       });
-      if (point.walkingInterlude) {
+      const walk = getPersonaWalk(point, targetPersona);
+      if (walk) {
         tasks.push({
           pointId: point.id,
           isIntro,
-          kind: 'walk',
-          cacheId: `${point.id}_walk`,
-          title: point.walkingInterlude.title,
-          body: point.walkingInterlude.body,
-          existingUrl: point.audioUrls?.walk,
+          kind: `walk_${targetPersona}`,
+          cacheId: `${point.id}_walk_${targetPersona}`,
+          title: walk.title,
+          body: walk.body,
+          existingUrl:
+            point.audioUrls?.[`walk_${targetPersona}`] ??
+            (targetPersona === 'story' ? point.audioUrls?.walk : undefined),
         });
       }
     }
@@ -1771,7 +1778,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           };
           await saveRemoteCourse(workingBundle, userProfile.id);
         } else {
-          let updatedUrls: Partial<Record<DocentPersona | 'walk', string>> = {};
+          let updatedUrls: Partial<Record<AudioUrlKey, string>> = {};
           workingBundle = {
             ...workingBundle,
             stops: workingBundle.stops.map((s) => {

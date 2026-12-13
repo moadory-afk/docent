@@ -17,7 +17,7 @@ import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { Button, Card, EmptyState, PageTitle, SectionTitle } from '@/components/ui';
 import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript } from '@/data/courses';
+import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript, getPersonaWalk } from '@/data/courses';
 import { askHeritageDocent } from '@/services/geminiDocent';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
 import { formatDistance } from '@/utils/geo';
@@ -381,15 +381,15 @@ function HeritageDetailContent({
         </View>
 
         {/* Walking Interlude */}
-        {heritage.walkingInterlude ? (
+        {getPersonaWalk(heritage, persona) ? (
           <Card style={styles.cardGap}>
             <SectionTitle title={t('다음 장소로 걸어가며 듣는 이야기')} icon="stroll" />
             <View style={styles.scriptBlock}>
               <Text style={styles.walkInterludeTitle}>
-                {heritage.walkingInterlude.title}
+                {getPersonaWalk(heritage, persona)?.title}
               </Text>
               <Text style={styles.scriptBody}>
-                {heritage.walkingInterlude.body}
+                {getPersonaWalk(heritage, persona)?.body}
               </Text>
             </View>
             <Button
@@ -398,7 +398,7 @@ function HeritageDetailContent({
                   ? t('이동 이야기 준비 중')
                   : isWalkSpeaking
                     ? t('이동 이야기 멈추기')
-                    : heritage.walkingInterlude.durationLabel
+                    : heritage.walkingInterlude?.durationLabel
                       ? t('걸어가며 듣기 ({duration})', {
                           duration: heritage.walkingInterlude.durationLabel,
                         })

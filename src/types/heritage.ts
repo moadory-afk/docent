@@ -26,7 +26,11 @@ export interface WalkingInterlude {
   title: string;
   durationLabel: string;
   body: string;
+  /** 페르소나별 이동 멘트. 최상위 title/body는 이야기형 미러(하위호환). */
+  personas?: Partial<Record<DocentPersona, { title: string; body: string }>>;
 }
+
+export type AudioUrlKey = DocentPersona | 'walk' | `walk_${DocentPersona}`;
 
 export interface HeritageRoutePoint {
   id: string;
@@ -52,7 +56,7 @@ export interface HeritagePoint {
   imageCaption: string;
   aliases: string[];
   scripts: Record<DocentPersona, DocentScript>;
-  audioUrls?: Partial<Record<DocentPersona | 'walk', string>>;
+  audioUrls?: Partial<Record<AudioUrlKey, string>>;
   walkingInterlude?: WalkingInterlude;
   checklist: ChecklistItem[];
   faqs: FaqItem[];

@@ -5,7 +5,7 @@ import {
   HeritageCourseBundle,
   HeritagePoint,
 } from '@/types/heritage';
-import { getPersonaScript } from '@/data/courses';
+import { getPersonaScript, getPersonaWalk } from '@/data/courses';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
 
@@ -179,11 +179,12 @@ export function getCourseAudioTasks(
       title: `${point.name}. ${script.title}`,
       body: script.body,
     });
-    if (point.walkingInterlude) {
+    const walk = getPersonaWalk(point, persona);
+    if (walk) {
       walkTasks.push({
-        cacheId: `${point.id}_walk`,
-        title: point.walkingInterlude.title,
-        body: point.walkingInterlude.body,
+        cacheId: `${point.id}_walk_${persona}`,
+        title: walk.title,
+        body: walk.body,
       });
     }
   }

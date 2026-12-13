@@ -1,9 +1,9 @@
 import { getSupabase } from '@/services/supabaseClient';
 import {
+  AudioUrlKey,
   CourseRegionCategory,
   CourseStamp,
   CourseTheme,
-  DocentPersona,
   HeritageCourseBundle,
   HeritagePoint,
   HeritageRoutePoint,
@@ -67,7 +67,7 @@ export interface CourseDetail {
     id: string;
     scripts: HeritagePoint['scripts'];
     walkingInterlude?: HeritagePoint['walkingInterlude'];
-    audioUrls?: Partial<Record<DocentPersona | 'walk', string>>;
+    audioUrls?: Partial<Record<AudioUrlKey, string>>;
     checklist: HeritagePoint['checklist'];
     faqs: HeritagePoint['faqs'];
   }[];
@@ -323,7 +323,7 @@ export async function fetchCourseDetail(
         undefined,
       audioUrls:
         (r.audio_urls_json as Partial<
-          Record<DocentPersona | 'walk', string>
+          Record<AudioUrlKey, string>
         >) ?? undefined,
       checklist: Array.isArray(r.checklist_json)
         ? (r.checklist_json as HeritagePoint['checklist'])
@@ -540,7 +540,7 @@ export async function uploadNarrationAudioToStorage(params: {
 
 export async function updateSpotAudioUrls(params: {
   spotId: string;
-  audioUrls: Partial<Record<DocentPersona | 'walk', string>>;
+  audioUrls: Partial<Record<AudioUrlKey, string>>;
 }): Promise<{ ok: boolean; error?: string }> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };

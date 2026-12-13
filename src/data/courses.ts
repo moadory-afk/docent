@@ -129,6 +129,21 @@ export function getPersonaScript(
   return { title: '해설 준비 중', durationLabel: '', body: '이 장소의 해설은 아직 준비 중입니다.' };
 }
 
+/**
+ * 페르소나별 이동 멘트 조회. 해당 페르소나 멘트가 없으면 이야기형(최상위)으로 폴백한다.
+ */
+export function getPersonaWalk(
+  point: HeritagePoint,
+  persona: DocentPersona
+): { title: string; body: string } | undefined {
+  const walk = point.walkingInterlude;
+  if (!walk) return undefined;
+  const personaWalk = walk.personas?.[persona];
+  if (personaWalk?.body?.trim()) return personaWalk;
+  if (walk.body?.trim()) return { title: walk.title, body: walk.body };
+  return personaWalk;
+}
+
 export function findHeritageInBundle(
   bundle: HeritageCourseBundle,
   id: string

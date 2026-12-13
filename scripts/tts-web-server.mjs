@@ -1989,6 +1989,7 @@ const HTML_UI = `<!doctype html>
       <div class="toolbar">
         <span id="scenarioDirtyBadge" class="badge">DB 동기화됨</span>
         <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
+        <button id="batchGenerateAllPersonasBtn" class="emerald" type="button">⚡ 전 페르소나 일괄생성</button>
         <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
         <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
       </div>
@@ -3214,7 +3215,25 @@ function computePointStatus(point, isIntro, idx) {
     };
   });
   const walk = !isIntro && point.walkingInterlude ? point.walkingInterlude : null;
-  const walkText = walk ? (String(walk.title || '') + ' ' + String(walk.body || '')).trim() : '';
+  const walkPersonas = STATUS_PERSONAS.map((persona) => {
+    const w = !isIntro
+      ? (point.walkingInterlude?.personas?.[persona.key]
+        || (persona.key === 'story' ? point.walkingInterlude : null))
+      : null;
+    const body = String(w?.body || '').trim();
+    const audioUrl = audio['walk_' + persona.key] || (persona.key === 'story' ? (audio.walk || '') : '');
+    const voiceName = audio['walk_' + persona.key + '_voice'] || (persona.key === 'story' ? (audio.walk_voice || '') : '');
+    return {
+      key: persona.key,
+      label: persona.label,
+      title: String(w?.title || '').trim(),
+      body,
+      scriptDone: body.length > 0,
+      audioUrl,
+      audioDone: Boolean(audioUrl),
+      ttsModel: ttsModelLabel(voiceName, audioUrl),
+    };
+  });
   const imageUrl = point.imageUrl || '';
   const lat = Number(point.coords?.latitude);
   const lng = Number(point.coords?.longitude);
@@ -3227,7 +3246,10 @@ function computePointStatus(point, isIntro, idx) {
     personas,
     scriptDoneCount: personas.filter((x) => x.scriptDone).length,
     audioDoneCount: personas.filter((x) => x.audioDone).length,
-    walkNeeded: walkText.length > 0,
+    walkNeeded: !isIntro,
+    walkPersonas,
+    walkScriptDoneCount: walkPersonas.filter((x) => x.scriptDone).length,
+    walkAudioDoneCount: walkPersonas.filter((x) => x.audioDone).length,
     walkTitle: walk ? String(walk.title || '').trim() : '',
     walkBody: walk ? String(walk.body || '').trim() : '',
     walkAudioUrl: audio.walk || '',
@@ -3248,8 +3270,9 @@ function computeCourseStatus(bundle) {
   ];
   const personaTotal = points.length * STATUS_PERSONAS.length;
   const scriptDone = points.reduce((sum, x) => sum + x.scriptDoneCount, 0);
-  const walkNeeded = points.filter((x) => x.walkNeeded).length;
-  const walkDone = points.filter((x) => x.walkNeeded && x.walkAudioDone).length;
+  const walkNeeded = points.filter((x) => x.walkNeeded).length * STATUS_PERSONAS.length;
+  const walkScriptDone = points.reduce((sum, x) => sum + x.walkScriptDoneCount, 0);
+  const walkDone = points.reduce((sum, x) => sum + x.walkAudioDoneCount, 0);
   const audioDone = points.reduce((sum, x) => sum + x.audioDoneCount, 0) + walkDone;
   const audioTotal = personaTotal + walkNeeded;
   const byPersona = STATUS_PERSONAS.map((persona) => ({
@@ -3269,6 +3292,7 @@ function computeCourseStatus(bundle) {
     audioDone,
     audioTotal,
     walkNeeded,
+    walkScriptDone,
     walkDone,
     byPersona,
     complete: scriptDone === personaTotal && audioDone === audioTotal,
@@ -3337,12 +3361,14 @@ function renderStatusSpotTable(status) {
     for (const persona of pointStatus.personas) {
       row.appendChild(statusBinaryCell(persona.scriptDone));
     }
-    row.appendChild(statusBinaryCell(pointStatus.walkNeeded));
+    row.appendChild(pointStatus.walkNeeded
+      ? statusNumberCell(pointStatus.walkScriptDoneCount, STATUS_PERSONAS.length)
+      : stEl('td', 'status-number', '0'));
     pointStatus.personas.forEach((persona, personaIdx) => {
       row.appendChild(statusBinaryCell(persona.audioDone, personaIdx === 0 ? 'status-divider' : ''));
     });
     row.appendChild(pointStatus.walkNeeded
-      ? statusBinaryCell(pointStatus.walkAudioDone)
+      ? statusNumberCell(pointStatus.walkAudioDoneCount, STATUS_PERSONAS.length)
       : stEl('td', 'status-number', '0'));
     tbody.appendChild(row);
   }
@@ -3426,25 +3452,29 @@ function renderStatusDetail(statuses) {
     grid.appendChild(card);
   }
   if (pointStatus.walkNeeded) {
-    const card = stEl('div', 'status-persona-card');
-    const head = stEl('div', 'st-badges');
-    head.appendChild(stBadge('이동 멘트', ''));
-    head.appendChild(stBadge(pointStatus.walkAudioDone ? 'TTS ✓' : 'TTS 없음',
-      pointStatus.walkAudioDone ? 'done' : 'miss'));
-    head.appendChild(stBadge('TTS 모델 · ' + (pointStatus.walkAudioDone
-      ? (pointStatus.walkTtsModel || '정보 없음 (기존 생성분)')
-      : '미생성'), ''));
-    card.appendChild(head);
-    if (pointStatus.walkTitle) card.appendChild(stEl('div', '', pointStatus.walkTitle));
-    card.appendChild(stEl('div', 'excerpt', pointStatus.walkBody || '이동 멘트 본문이 없습니다.'));
-    if (pointStatus.walkAudioDone) {
-      const audio = document.createElement('audio');
-      audio.controls = true;
-      audio.preload = 'none';
-      audio.src = pointStatus.walkAudioUrl;
-      card.appendChild(audio);
+    for (const walkPersona of pointStatus.walkPersonas) {
+      const card = stEl('div', 'status-persona-card');
+      const head = stEl('div', 'st-badges');
+      head.appendChild(stBadge('이동 멘트 · ' + walkPersona.label, ''));
+      head.appendChild(stBadge(walkPersona.scriptDone ? '시나리오 ✓' : '시나리오 없음',
+        walkPersona.scriptDone ? 'done' : 'miss'));
+      head.appendChild(stBadge(walkPersona.audioDone ? 'TTS ✓' : 'TTS 없음',
+        walkPersona.audioDone ? 'done' : 'miss'));
+      head.appendChild(stBadge('TTS 모델 · ' + (walkPersona.audioDone
+        ? (walkPersona.ttsModel || '정보 없음 (기존 생성분)')
+        : '미생성'), ''));
+      card.appendChild(head);
+      if (walkPersona.title) card.appendChild(stEl('div', '', walkPersona.title));
+      card.appendChild(stEl('div', 'excerpt', walkPersona.body || '이동 멘트 본문이 없습니다.'));
+      if (walkPersona.audioDone) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = walkPersona.audioUrl;
+        card.appendChild(audio);
+      }
+      grid.appendChild(card);
     }
-    grid.appendChild(card);
   }
   panel.appendChild(grid);
   const toolbar = stEl('div', 'toolbar');
@@ -3536,7 +3566,7 @@ function renderStatusDashboard() {
     for (const persona of status.byPersona) {
       row.appendChild(statusNumberCell(persona.scriptDone, persona.total));
     }
-    row.appendChild(statusNumberCell(status.walkNeeded, status.spotCount));
+    row.appendChild(statusNumberCell(status.walkScriptDone, status.walkNeeded));
     status.byPersona.forEach((persona, personaIdx) => {
       row.appendChild(statusNumberCell(persona.audioDone, persona.total,
         personaIdx === 0 ? 'status-divider' : ''));
@@ -4598,26 +4628,58 @@ document.getElementById('fetchVoicesBtn').addEventListener('click', async () => 
 document.getElementById('reloadCoursesBtn').addEventListener('click', () => loadCourses(courseSelect.value));
 courseSelect.addEventListener('change', () => selectActiveCourseForTts(courseSelect.value));
 
+const PERSONA_LABELS = { story: '이야기', kids: 'KIDS', architecture: '심층', travelogue: '답사기' };
+const ALL_PERSONAS = ['story', 'kids', 'architecture', 'travelogue'];
+
 function ensurePointPersonaScript(pointObj, persona) {
   if (!pointObj.scripts) pointObj.scripts = {};
   if (!pointObj.scripts[persona]) {
-    const fallback = pointObj.scripts.story || { title: '', body: '' };
-    pointObj.scripts[persona] = { title: fallback.title || '', body: fallback.body || '' };
+    // 다른 페르소나 해설을 복사해 채우지 않는다. 페르소나별로 따로 생성·관리한다.
+    pointObj.scripts[persona] = { title: '', body: '' };
   }
   return pointObj.scripts[persona];
+}
+
+// 이동 멘트는 페르소나별로 따로 관리한다. 기존 단일 이동 멘트는 이야기형으로 취급하고,
+// 최상위 title/body는 앱 하위호환을 위해 이야기형과 동기화한다.
+function ensureWalkPersona(pointObj, persona) {
+  if (!pointObj.walkingInterlude) pointObj.walkingInterlude = { title: '', body: '', personas: {} };
+  const walk = pointObj.walkingInterlude;
+  if (!walk.personas) walk.personas = {};
+  if (!walk.personas[persona]) {
+    walk.personas[persona] = persona === 'story'
+      ? { title: walk.title || '', body: walk.body || '' }
+      : { title: '', body: '' };
+  }
+  return walk.personas[persona];
+}
+
+function getWalkPersona(pointObj, persona) {
+  if (!pointObj.walkingInterlude) return null;
+  return pointObj.walkingInterlude.personas?.[persona]
+    || (persona === 'story' ? pointObj.walkingInterlude : null);
+}
+
+function syncWalkMirror(pointObj) {
+  const storyWalk = pointObj.walkingInterlude?.personas?.story;
+  if (storyWalk) {
+    pointObj.walkingInterlude.title = storyWalk.title || '';
+    pointObj.walkingInterlude.body = storyWalk.body || '';
+  }
 }
 
 function getTtsPointSummary(pointObj, persona, isIntro, idx) {
   const sc = ensurePointPersonaScript(pointObj, persona);
   const mainText = (pointObj.name || '') + '. ' + (sc.title || '') + '. ' + (sc.body || '');
-  const walkObj = !isIntro && pointObj.walkingInterlude ? pointObj.walkingInterlude : null;
+  const walkObj = !isIntro ? getWalkPersona(pointObj, persona) : null;
   const walkText = walkObj && (walkObj.title || walkObj.body)
     ? ((walkObj.title || '') + '. ' + (walkObj.body || '')).trim()
     : '';
   const lat = pointObj.coords?.latitude ?? '';
   const lng = pointObj.coords?.longitude ?? '';
   const audioMap = pointObj.dbAudioUrls || pointObj.audioUrls || {};
-  const isDone = Boolean(audioMap && audioMap[persona]) && (!walkText || Boolean(audioMap && audioMap.walk));
+  const walkAudioDone = Boolean(audioMap && (audioMap['walk_' + persona] || (persona === 'story' && audioMap.walk)));
+  const isDone = Boolean(audioMap && audioMap[persona]) && (!walkText || walkAudioDone);
   const chars = mainText.length + walkText.length;
 
   return {
@@ -4656,7 +4718,7 @@ async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, sh
   if (!activeCourseBundle) return;
   if (btnEl) btnEl.disabled = true;
   const label = isIntro ? '인트로' : (pointObj.name || ('스팟 ' + (idx + 1)));
-  appendLog('[시나리오 생성] ' + label + ' (' + persona + ')');
+  appendLog('[시나리오 생성] ' + label + ' (' + (PERSONA_LABELS[persona] || persona) + (isIntro ? ' 인트로' : ' 해설+이동 멘트') + ')');
   try {
     const sc = ensurePointPersonaScript(pointObj, persona);
     const data = await postJson('api/scenario/generate', {
@@ -4677,17 +4739,18 @@ async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, sh
       currentDraft: {
         title: sc.title || '',
         body: sc.body || '',
-        walkTitle: pointObj.walkingInterlude?.title || '',
-        walkBody: pointObj.walkingInterlude?.body || '',
+        walkTitle: getWalkPersona(pointObj, persona)?.title || '',
+        walkBody: getWalkPersona(pointObj, persona)?.body || '',
       },
     });
 
     sc.title = data.scenario.title || '';
     sc.body = data.scenario.body || '';
     if (!isIntro) {
-      if (!pointObj.walkingInterlude) pointObj.walkingInterlude = { title: '', body: '' };
-      pointObj.walkingInterlude.title = data.scenario.walkTitle || '';
-      pointObj.walkingInterlude.body = data.scenario.walkBody || '';
+      const walkPersona = ensureWalkPersona(pointObj, persona);
+      walkPersona.title = data.scenario.walkTitle || '';
+      walkPersona.body = data.scenario.walkBody || '';
+      syncWalkMirror(pointObj);
     }
     setScenarioDirty(true);
     if (shouldRender) renderTtsAndScenarios();
@@ -4707,7 +4770,7 @@ async function batchGenerateAllScenarios() {
     ...activeCourseBundle.stops.map((sp, idx) => ({ obj: sp, isIntro: false, idx })),
   ];
 
-  appendLog('[시나리오 일괄생성] 인트로 포함 총 ' + targets.length + '개 항목 생성 시작...');
+  appendLog('[시나리오 일괄생성] ' + (PERSONA_LABELS[persona] || persona) + ' 인트로·해설·이동 멘트 총 ' + targets.length + '개 항목 생성 시작...');
   try {
     for (const item of targets) {
       await generateSingleScenario(item.obj, item.isIntro, item.idx, persona, null, false);
@@ -4744,7 +4807,24 @@ async function saveScenariosToDb() {
   }
 }
 
+async function batchGenerateAllPersonas() {
+  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+  const originalPersona = personaSelect.value;
+  appendLog('[전 페르소나 일괄생성] 이야기·KIDS·심층·답사기 인트로·해설·이동 멘트를 차례로 생성합니다...');
+  try {
+    for (const persona of ALL_PERSONAS) {
+      personaSelect.value = persona;
+      await batchGenerateAllScenarios();
+    }
+    appendLog('[전 페르소나 일괄생성 완료] 페르소나를 바꿔가며 확인한 뒤 [시나리오 DB 저장]을 눌러 반영하세요.');
+  } finally {
+    personaSelect.value = originalPersona;
+    renderTtsAndScenarios();
+  }
+}
+
 batchGenerateTopBtn.addEventListener('click', batchGenerateAllScenarios);
+document.getElementById('batchGenerateAllPersonasBtn').addEventListener('click', batchGenerateAllPersonas);
 saveScenarioDbTopBtn.addEventListener('click', saveScenariosToDb);
 
 
@@ -4797,14 +4877,14 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
 
   const titleInp = document.createElement('input');
   titleInp.type = 'text';
-  titleInp.placeholder = '해설 제목 (' + persona + ')';
+  titleInp.placeholder = (isIntro ? '인트로' : '해설') + ' 제목 · ' + (PERSONA_LABELS[persona] || persona);
   titleInp.value = sum.sc.title || '';
   titleInp.style.marginTop = '10px';
   titleInp.style.marginBottom = '6px';
 
   const bodyArea = document.createElement('textarea');
   bodyArea.rows = 4;
-  bodyArea.placeholder = '해설 본문 (' + persona + ')';
+  bodyArea.placeholder = (isIntro ? '인트로' : '해설') + ' 본문 · ' + (PERSONA_LABELS[persona] || persona);
   bodyArea.value = sum.sc.body || '';
 
   const refreshCharMeta = () => {
@@ -4828,29 +4908,31 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
   row.append(header, thumb, titleInp, bodyArea);
 
   if (!isIntro) {
-    if (!pointObj.walkingInterlude) pointObj.walkingInterlude = { title: '', body: '' };
+    const walkPersona = ensureWalkPersona(pointObj, persona);
     const walkBox = document.createElement('div');
     walkBox.className = 'walk-box';
     const walkLbl = document.createElement('label');
-    walkLbl.textContent = '이동 멘트 (walkingInterlude)';
+    walkLbl.textContent = '이동 멘트 · ' + (PERSONA_LABELS[persona] || persona);
 
     const walkTitleInp = document.createElement('input');
     walkTitleInp.type = 'text';
-    walkTitleInp.placeholder = '이동 멘트 제목';
-    walkTitleInp.value = pointObj.walkingInterlude.title || '';
+    walkTitleInp.placeholder = '이동 멘트 제목 · ' + (PERSONA_LABELS[persona] || persona);
+    walkTitleInp.value = walkPersona.title || '';
     walkTitleInp.style.marginBottom = '6px';
     walkTitleInp.addEventListener('input', (e) => {
-      pointObj.walkingInterlude.title = e.target.value;
+      walkPersona.title = e.target.value;
+      syncWalkMirror(pointObj);
       setScenarioDirty(true);
       refreshCharMeta();
     });
 
     const walkBodyArea = document.createElement('textarea');
     walkBodyArea.rows = 2;
-    walkBodyArea.placeholder = '이동 멘트 본문';
-    walkBodyArea.value = pointObj.walkingInterlude.body || '';
+    walkBodyArea.placeholder = '이동 멘트 본문 · ' + (PERSONA_LABELS[persona] || persona);
+    walkBodyArea.value = walkPersona.body || '';
     walkBodyArea.addEventListener('input', (e) => {
-      pointObj.walkingInterlude.body = e.target.value;
+      walkPersona.body = e.target.value;
+      syncWalkMirror(pointObj);
       setScenarioDirty(true);
       refreshCharMeta();
     });
@@ -5232,14 +5314,16 @@ export async function handleStudioRequest(req, res) {
           text: `${point.name}. ${scriptObj.title}. ${scriptObj.body}`,
         });
 
-        if (point.walkingInterlude && (point.walkingInterlude.title || point.walkingInterlude.body)) {
+        const walkPersona = point.walkingInterlude?.personas?.[persona]
+          || (persona === 'story' ? point.walkingInterlude : null);
+        if (!isIntro && walkPersona && (walkPersona.title || walkPersona.body)) {
           jobs.push({
             point,
             isIntro,
             currentAudio,
-            kind: 'walk',
-            cacheId: `${point.id}_walk`,
-            text: `${point.walkingInterlude.title || ''}. ${point.walkingInterlude.body || ''}`,
+            kind: `walk_${persona}`,
+            cacheId: `${point.id}_walk_${persona}`,
+            text: `${walkPersona.title || ''}. ${walkPersona.body || ''}`,
           });
         }
       }
@@ -5266,6 +5350,11 @@ export async function handleStudioRequest(req, res) {
         const { data: pub } = getSupabase().storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
         job.currentAudio[job.kind] = pub.publicUrl;
         job.currentAudio[job.kind + '_voice'] = voiceName;
+        // 이야기형 이동 멘트는 앱 하위호환 키(walk)에도 함께 반영한다.
+        if (job.kind === 'walk_story') {
+          job.currentAudio.walk = pub.publicUrl;
+          job.currentAudio.walk_voice = voiceName;
+        }
         uploadedCount += 1;
         logs.push(`  + [업로드 완료] ${job.point.name} (${job.kind})`);
 
