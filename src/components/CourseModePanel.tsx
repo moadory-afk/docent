@@ -218,22 +218,7 @@ export function CourseModePanel({
               <Text style={styles.stopSummary}>{item.summary}</Text>
 
               <View style={styles.stopFooter}>
-                {item.walkMinutesFromPrev > 0 ? (
-                  <View style={styles.walkHintRow}>
-                    <Ionicons
-                      name="footsteps-outline"
-                      size={14}
-                      color={THEME.inkMuted}
-                    />
-                    <Text style={styles.walkHint}>
-                      {t('이전 지점 도보 약 {minutes}분', {
-                        minutes: item.walkMinutesFromPrev,
-                      })}
-                    </Text>
-                  </View>
-                ) : (
-                  <View />
-                )}
+                <View />
 
                 <View style={styles.footerActions}>
                   {locationMode === 'sim' && stopIdx >= 0 && (

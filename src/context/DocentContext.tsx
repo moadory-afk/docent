@@ -140,6 +140,7 @@ interface DocentContextValue {
   simStopIndex: number; // -1 = trailhead, 0..N-1 = heritage stop
   setSimStopIndex: (index: number) => void;
   setCustomSimCoords: (coords: Coordinates) => void;
+  hasCustomSimCoords: boolean;
   moveToNextSimStop: () => void;
   currentCoords: Coordinates;
   distancesById: Record<string, number>;
@@ -1949,6 +1950,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
+    hasCustomSimCoords: customSimCoords !== null,
     moveToNextSimStop,
     currentCoords,
     distancesById,

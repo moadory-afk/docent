@@ -85,6 +85,7 @@ function LiveDocentScreenInner() {
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
+    hasCustomSimCoords,
     currentCoords,
     nearestHeritage,
     activeZoneHeritage,
@@ -212,8 +213,11 @@ function LiveDocentScreenInner() {
     [activeIntro.id, activeCourse.coverImageUrl]
   );
 
+  // 출발점(-1)으로 명시 이동한 경우, 출발점이 1번 스팟 반경 안에 있어도
+  // 포커스가 1번으로 되돌아가지 않는다. 지도에서 가상 위치를 직접 옮긴
+  // 경우(hasCustomSimCoords)만 반경 포커스를 따른다.
   const isAtTrailhead =
-    locationMode === 'sim' && simStopIndex === -1 && !activeZoneHeritage;
+    locationMode === 'sim' && simStopIndex === -1 && !hasCustomSimCoords;
   const focusHeritage = isAtTrailhead
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
