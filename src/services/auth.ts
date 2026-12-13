@@ -113,8 +113,8 @@ function mapAuthError(message: string, identifierKind: 'id' | 'email' = 'email')
 }
 
 // identifier는 아이디 또는 이메일. 아이디면 내부 이메일로 매핑해 가입한다.
+// 이름은 받지 않는다 — 표시는 아이디/이메일, 구글 등 외부 계정은 제공자 이름을 쓴다.
 export async function signUpWithIdentifier(
-  name: string,
   identifier: string,
   password: string,
 ): Promise<AuthResult> {
@@ -126,7 +126,7 @@ export async function signUpWithIdentifier(
     email: identifierToEmail(identifier),
     password,
     options: {
-      data: { display_name: name.trim(), ...(username ? { username } : {}) },
+      data: { ...(username ? { username } : {}) },
     },
   });
   if (error) {

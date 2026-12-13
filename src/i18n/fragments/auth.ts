@@ -66,13 +66,6 @@ const dict: TranslationDict = {
     zh: '欢迎回来，旅伴',
     fr: 'Bon retour, compagnon de route',
   },
-  '이름': { en: 'Name', ja: '名前', zh: '姓名', fr: 'Nom' },
-  '길동무 이름': {
-    en: 'Your name',
-    ja: 'お名前',
-    zh: '您的姓名',
-    fr: 'Votre nom',
-  },
   '이메일': { en: 'Email', ja: 'メールアドレス', zh: '邮箱', fr: 'E-mail' },
   '비밀번호': { en: 'Password', ja: 'パスワード', zh: '密码', fr: 'Mot de passe' },
   '6자 이상': {
@@ -98,12 +91,6 @@ const dict: TranslationDict = {
     ja: 'アカウントをお持ちでないですか？',
     zh: '还没有账号？',
     fr: "Vous n'avez pas de compte ?",
-  },
-  '이름을 입력해 주세요.': {
-    en: 'Please enter your name.',
-    ja: '名前を入力してください。',
-    zh: '请输入姓名。',
-    fr: 'Veuillez saisir votre nom.',
   },
   '이메일 형식을 확인해 주세요.': {
     en: 'Please check the email format.',

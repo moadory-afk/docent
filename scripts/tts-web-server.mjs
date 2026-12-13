@@ -1282,6 +1282,55 @@ async function generateScenarioWithGemini({
   };
 }
 
+// 외국어 시나리오는 새로 쓰지 않고 한국어 원문을 번역한다.
+async function translateScenarioWithGemini({
+  model = 'gemini-3.1-flash-lite',
+  language = 'en',
+  persona = 'story',
+  pointName = '',
+  body = '',
+  walkBody = '',
+  includeWalk = true,
+}) {
+  const langGuide = SCENARIO_LANGUAGE_GUIDES[language];
+  if (!langGuide || language === 'ko') throw new Error('번역 언어를 확인해 주세요.');
+  if (!String(body || '').trim()) throw new Error('한국어 원문이 없습니다. 먼저 한글 시나리오를 생성해 주세요.');
+  const parsed = await callGeminiJson({
+    model,
+    temperature: 0.3,
+    timeoutMs: 50000,
+    systemInstruction: [
+      `You are a professional translator for a Korean cultural-heritage walking-tour audio docent. Translate the Korean narration script into ${langGuide.output}.`,
+      'Translate faithfully and in full: do not add, omit, summarize, or rewrite facts, and preserve paragraph breaks, tone, and persona character.',
+      'Korean place and heritage names: use the established translation or romanization for the target language so a foreign visitor can recognize the location.',
+      'No markdown symbols, emoji, or parenthetical notes. Respond with JSON only, matching the requested schema.',
+    ].join('\n'),
+    prompt: [
+      pointName ? `지점명(한국어): ${pointName}` : '',
+      `페르소나(${persona}): ${PERSONA_GUIDES[persona] || PERSONA_GUIDES.story}`,
+      '한국어 원문 JSON:',
+      JSON.stringify({
+        body: String(body || ''),
+        ...(includeWalk ? { walkBody: String(walkBody || '') } : {}),
+      }),
+    ].filter(Boolean).join('\n'),
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        body: { type: 'STRING' },
+        ...(includeWalk ? { walkBody: { type: 'STRING' } } : {}),
+      },
+      required: includeWalk ? ['body', 'walkBody'] : ['body'],
+    },
+  });
+  return {
+    title: '',
+    body: String(parsed.body || '').trim(),
+    walkTitle: '',
+    walkBody: includeWalk ? String(parsed.walkBody || '').trim() : '',
+  };
+}
+
 // 6. TTS 합성 (Google Cloud TTS + Gemini TTS)
 // Gemini TTS는 앱에서 DB 음성이 없을 때 생성해 재생하는 고급 생성형 모델이다.
 // 무료 티어는 하루 요청 수 한도가 작아(계정별 상이) 대량 일괄 생성 시
@@ -2451,7 +2500,7 @@ const HTML_UI = `<!doctype html>
       font: inherit; font-weight: inherit; color: inherit; cursor: pointer; white-space: nowrap;
     }
     button.query-value-btn:focus-visible { outline: 2px solid #2e4739; outline-offset: -2px; }
-    table.scenario-query-table td.query-setting { white-space: nowrap; color: #334155; }
+    table.scenario-query-table td.query-setting { white-space: nowrap; color: #334155; padding: 9px 10px; text-align: center; }
     table.scenario-query-table th.query-group { text-align: center; color: #334155; }
     table.scenario-query-table th.query-ox-current, table.scenario-query-table td.query-ox-current { background: #eef4f0; color: #2e4739; }
     table.scenario-query-table th.query-group-start, table.scenario-query-table td.query-group-start { border-left: 1px solid #e2e8f0; }
@@ -3018,8 +3067,8 @@ const HTML_UI = `<!doctype html>
         <div class="setting-line">
           <span class="setting-label">코스</span>
           <select id="courseSelect" class="grow"><option value="">코스를 불러오는 중...</option></select>
-          <span class="setting-label">언어</span>
-          <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="조회 언어 구분">
+          <span class="setting-label tts-only hidden">언어</span>
+          <div class="toggle-group tts-only hidden" data-toggle-for="ttsLangSelect" role="group" aria-label="조회 언어 구분">
             <button type="button" data-value="ko" class="active">한국어</button>
             <button type="button" data-value="en">영어</button>
             <button type="button" data-value="ja">일본어</button>
@@ -3041,7 +3090,8 @@ const HTML_UI = `<!doctype html>
           </select>
           <button id="scenarioQueryBtn" class="secondary scenario-only" type="button">조회</button>
           <button id="scenarioSettingsOpenBtn" class="secondary scenario-only" type="button" title="생성 모델·길이·톤·추가 지시사항을 설정합니다">설정</button>
-          <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="선정한 페르소나 항목을 조회 언어로 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
+          <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="선정한 페르소나 항목의 한글 버전만 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
+          <button id="scenarioTranslateBtn" class="secondary scenario-only" type="button" title="선정한 외국어 항목을 한국어 원문 번역으로 생성하고 DB에 자동 저장합니다">번역생성</button>
           <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
           <button id="ttsQueryBtn" class="secondary tts-only hidden" type="button">조회</button>
           <button id="ttsSettingsOpenBtn" class="secondary tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">설정</button>
@@ -3098,7 +3148,7 @@ const HTML_UI = `<!doctype html>
           <textarea id="scenarioExtraPromptInput" rows="3" placeholder="추가 지시사항 (선택) — 예: 아이 눈높이 비유를 넣고, 마지막은 다음 장소로 자연스럽게 이어 주세요" aria-label="추가 지시사항"></textarea>
         </div>
       </div>
-      <div class="voice-note">선정한 항목은 조회 언어와 각 페르소나로 생성됩니다. [설정완료]하면 설정 내용이 붉은색으로 표시되고, [일괄생성] 후 완료되면 파란색, 다음 조회부터는 검정색으로 표시됩니다.</div>
+      <div class="voice-note">시나리오는 한국어로만 생성합니다. [설정완료]하면 모델명·길이·분위기가 붉은색으로 표시되고, [일괄생성]하면 한글 버전만 생성되어 파란색, 다음 조회부터는 검정색으로 표시됩니다. 외국어는 한국어 원문을 선정한 뒤 [번역생성]으로 번역합니다.</div>
       <div class="voice-popup-foot">
         <span class="spacer"></span>
         <button id="scenarioPopupCancelBtn" class="secondary" type="button">닫기</button>
@@ -5052,7 +5102,7 @@ function renderStatusDetail(statuses) {
           ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
           : '표시 문구 번역이 DB에 저장돼 있어요.'));
     } else {
-      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 코스만들기·코스관리 저장 시 번역 언어를 지정하거나, 시나리오 생성에서 해당 언어로 만들 수 있어요.'));
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 코스만들기·코스관리 저장 시 번역 언어를 지정하거나, 시나리오 생성에서 [번역생성]으로 만들 수 있어요.'));
     }
     langGrid.appendChild(card);
   }
@@ -6847,8 +6897,13 @@ function oxPoints() {
   ];
 }
 
-// 조회 언어 기준 전 페르소나 키 (행·머리 체크박스 일괄 선정 범위)
-function oxAllKeys(pointId) {
+// 행·머리 체크박스 일괄 선정 범위.
+// 시나리오는 전 페르소나 × 한·영·일·중·프, TTS는 조회 언어 전 페르소나다.
+function oxAllKeys(pointId, mode) {
+  const targetMode = mode || currentOxMode();
+  if (targetMode === 'scenario') {
+    return ALL_PERSONAS.flatMap((persona) => OX_LANGS.map((lang) => oxKey(pointId, persona, lang.key)));
+  }
   const lang = currentTtsLanguage();
   return ALL_PERSONAS.map((persona) => oxKey(pointId, persona, lang));
 }
@@ -6914,10 +6969,12 @@ function updateOxSelectionSummary() {
           ? ' · <span class="ox-selection-warning">' + existingLabel + ' ' + existingCount
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
           : '')
-        + ' · [일괄생성]을 누르면 조회 언어로 생성 후 DB에 자동 저장합니다.'
+        + (mode === 'scenario'
+          ? ' · 한글(한) 선정은 [일괄생성], 외국어 선정은 [번역생성]으로 DB에 자동 저장합니다.'
+          : ' · [일괄생성]을 누르면 조회 언어로 생성 후 DB에 자동 저장합니다.')
       : (mode === 'tts'
         ? '값 칸을 클릭해 생성 대상을 선정하세요. (- 시나리오 없음 · △ 시나리오만 있음) 페르소나 제목을 클릭하면 일괄 선택됩니다. 설정완료 붉은색 · 생성 완료 파란색 · 다음 조회 검정색'
-        : '값 칸을 클릭해 생성 대상을 선정하세요. 페르소나 제목을 클릭하면 일괄 선택됩니다. 설정완료 붉은색 · 생성 완료 파란색 · 다음 조회 검정색');
+        : 'O/X 칸을 클릭해 선정하세요. 페르소나 제목은 전 언어, 한·영·일·중·프 제목은 그 언어만 일괄 선택됩니다. 한글은 [일괄생성], 외국어는 한국어 원문 번역인 [번역생성]을 누르세요.');
   }
   if (clearBtn) clearBtn.disabled = targets.length === 0;
   return targets;
@@ -6934,7 +6991,8 @@ function syncOxCheckboxes() {
   });
   const header = document.getElementById('selectAllCheck');
   if (header) {
-    const total = oxPoints().length * ALL_PERSONAS.length;
+    const total = oxPoints().length * ALL_PERSONAS.length
+      * (currentOxMode() === 'scenario' ? OX_LANGS.length : 1);
     header.checked = total > 0 && selection.size >= total;
     header.indeterminate = selection.size > 0 && selection.size < total;
   }
@@ -6957,7 +7015,14 @@ function syncOxSelectionUi() {
   const lang = currentTtsLanguage();
   document.querySelectorAll('th[data-ox-scope]').forEach((th) => {
     const persona = th.dataset.oxPersona;
-    const keys = points.map((item) => oxKey(item.obj.id, persona, lang));
+    const scopeLang = th.dataset.oxLang || '';
+    const keys = points.flatMap((item) => {
+      if (scopeLang) return [oxKey(item.obj.id, persona, scopeLang)];
+      if (currentOxMode() === 'scenario') {
+        return OX_LANGS.map((l) => oxKey(item.obj.id, persona, l.key));
+      }
+      return [oxKey(item.obj.id, persona, lang)];
+    });
     const selectedCount = keys.filter((key) => selection.has(key)).length;
     th.classList.toggle('ox-head-selected', keys.length > 0 && selectedCount === keys.length);
     th.classList.toggle('ox-head-partial', selectedCount > 0 && selectedCount < keys.length);
@@ -6979,13 +7044,18 @@ function setCurrentPersonaLang(persona, lang) {
   }
 }
 
-// 페르소나 제목 범위를 조회 언어 기준으로 일괄 선택/해제한다.
-function toggleOxBulk(persona) {
+// 페르소나 제목은 전 언어(시나리오)/조회 언어(TTS), 언어 제목은 그 언어만 일괄 선택/해제한다.
+function toggleOxBulk(persona, scopeLang = '') {
   pruneOxSelection();
   const mode = currentOxMode();
   const selection = oxSelectionSet(mode);
-  const lang = currentTtsLanguage();
-  const keys = oxPoints().map((item) => oxKey(item.obj.id, persona, lang));
+  const lang = scopeLang || currentTtsLanguage();
+  const keys = oxPoints().flatMap((item) => {
+    if (mode === 'scenario' && !scopeLang) {
+      return OX_LANGS.map((l) => oxKey(item.obj.id, persona, l.key));
+    }
+    return [oxKey(item.obj.id, persona, lang)];
+  });
   const allSelected = keys.length > 0 && keys.every((key) => selection.has(key));
   keys.forEach((key) => {
     if (allSelected) selection.delete(key);
@@ -7063,6 +7133,8 @@ function applyConfiguredForKeys(mode, keys) {
     const persona = parts[1];
     const lang = parts[2];
     if (!settingsAppliedFor(mode, lang)) return;
+    // 시나리오 설정(모델·길이·분위기)은 한글 생성에만 적용된다.
+    if (mode === 'scenario' && lang !== 'ko') return;
     const pending = pendingCellStates[mode].get(key);
     if (pending && pending.state === 'completed') return;
     pendingCellStates[mode].set(key, {
@@ -7179,6 +7251,96 @@ function personaValueCells(pointObj, isIntro, persona, langKey, isGroupStart) {
   });
 }
 
+// 시나리오 표 앞부분의 공통 모델명·길이·분위기 3칸.
+// 설정은 전 페르소나·전 스팟에 동일하게 적용되므로 행마다 한 번만 표시한다.
+// 설정완료+한글 선정이면 붉은색, 한글 생성 완료면 파란색, 그 외에는 DB 생성 정보 검정색('-' 포함).
+function scenarioSettingCells(pointObj, isIntro) {
+  const koKeys = ALL_PERSONAS.map((persona) => oxKey(pointObj.id, persona, 'ko'));
+  const pendingList = koKeys
+    .map((key) => pendingCellStates.scenario.get(key))
+    .filter(Boolean);
+  const completed = pendingList.find((pending) => pending.state === 'completed');
+  const configured = pendingList.find((pending) => pending.state === 'configured');
+  const anyKoSelected = koKeys.some((key) => oxSelectionSet('scenario').has(key));
+  let values;
+  let stateClass = '';
+  if (completed) {
+    values = completed.values;
+    stateClass = 'state-completed';
+  } else if (configured || (scenarioSettingsApplied && anyKoSelected)) {
+    values = configured ? configured.values : scenarioConfiguredValues();
+    stateClass = 'state-configured';
+  } else {
+    const labels = ALL_PERSONAS
+      .map((persona) => scenarioGenerationLabels(pointObj, persona, 'ko'))
+      .find((item) => item.generated);
+    values = labels
+      ? [labels.modelLabel, labels.lengthLabel, labels.toneLabel]
+      : ['-', '-', '-'];
+    if (!labels) stateClass = 'state-miss';
+  }
+  return values.map((value) => {
+    const td = document.createElement('td');
+    td.className = 'query-value query-setting ' + stateClass;
+    td.textContent = value;
+    return td;
+  });
+}
+
+// 시나리오 표의 페르소나별 한·영·일·중·프 O/X 칸.
+// O는 해당 언어 본문이 있다는 뜻이고, 칸을 클릭하면 선정/해제된다.
+function scenarioOxCells(pointObj, isIntro, persona, isGroupStart) {
+  return OX_LANGS.map((lang, i) => {
+    const key = oxKey(pointObj.id, persona, lang.key);
+    const exists = scenarioBodyExists(pointObj, persona, isIntro, lang.key);
+    const pending = pendingCellStates.scenario.get(key);
+    const value = exists || (pending && pending.state === 'completed') ? 'O' : 'X';
+    const stateClass = pending
+      ? 'state-' + pending.state
+      : (exists ? '' : 'state-miss');
+    const stateLabel = pending
+      ? (pending.state === 'configured' ? '설정완료 · 한글 생성 전' : '생성 완료')
+      : (exists ? '시나리오 있음' : '시나리오 없음');
+    const selected = oxSelectionSet('scenario').has(key);
+    const td = document.createElement('td');
+    td.className = 'query-value ' + stateClass
+      + (i === 0 && isGroupStart ? ' query-group-start' : '')
+      + (selected ? ' cell-selected' : '');
+    const label = (PERSONA_LABELS[persona] || persona) + ' · ' + lang.label;
+    td.dataset.oxKey = key;
+    td.dataset.oxLabel = label;
+    td.dataset.oxState = stateLabel + ' · ' + value;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'query-value-btn';
+    btn.textContent = value;
+    btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    btn.setAttribute('aria-label', label + ' ' + value + ' · ' + stateLabel + ' · 선정');
+    btn.title = label + ' ' + stateLabel + ' · ' + value
+      + (selected
+        ? ' · 선정됨 (다시 클릭하면 해제)'
+        : (lang.key === 'ko'
+          ? ' · 클릭해 한글 생성 대상으로 선정'
+          : ' · 클릭해 번역 대상으로 선정'));
+    btn.addEventListener('click', () => {
+      pruneOxSelection();
+      const selection = oxSelectionSet('scenario');
+      if (selection.has(key)) {
+        selection.delete(key);
+        clearConfiguredForKeys('scenario', [key]);
+        renderTtsAndScenarios();
+      } else {
+        selection.add(key);
+        applyConfiguredForKeys('scenario', [key]);
+        setCurrentPersonaLang(persona, lang.key);
+        renderTtsAndScenarios();
+      }
+    });
+    td.appendChild(btn);
+    return td;
+  });
+}
+
 function recordScenarioGeneration(pointObj, persona, lang, settings) {
   const meta = { ...settings, language: lang, generatedAt: new Date().toISOString() };
   if (lang === 'ko') {
@@ -7282,11 +7444,15 @@ function updateTotalCharsBadge() {
 async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, shouldRender = true, langOverride = '') {
   if (!activeCourseBundle) return false;
   if (btnEl) btnEl.disabled = true;
-  // 선정한 대상은 그 언어로, 그 외에는 조회 언어로 생성한다.
-  const lang = langOverride || currentTtsLanguage();
-  const tr = lang === 'ko' ? null : (pointObj.translations?.[lang] || {});
-  const courseTr = lang === 'ko' ? null : (activeCourseBundle.course.translations?.[lang] || {});
-  const displayName = String(tr?.name || '').trim() || pointObj.name || ('스팟 ' + (idx + 1));
+  // 시나리오 생성은 한국어로만 한다. 외국어는 한국어 원문 번역([번역생성])으로 만든다.
+  if (langOverride && langOverride !== 'ko') {
+    appendLog('! 외국어 시나리오는 직접 생성하지 않습니다. 한국어 원문을 만든 뒤 [번역생성]을 눌러 주세요.');
+    return false;
+  }
+  const lang = 'ko';
+  const tr = null;
+  const courseTr = null;
+  const displayName = pointObj.name || ('스팟 ' + (idx + 1));
   const label = isIntro ? '인트로' : displayName;
   const settings = currentScenarioGenerationSettings();
   appendLog('[시나리오 생성] ' + label + ' (' + scenarioLanguageLabel(lang) + ' · '
@@ -7347,7 +7513,7 @@ function scenarioTargetsByIds(ids) {
 
 function setScenarioGeneratingUi() {
   ['scenarioQueryBtn', 'scenarioSettingsOpenBtn', 'scenarioBulkGenerateBtn',
-    'scenarioSettingsDoneBtn'].forEach((id) => {
+    'scenarioTranslateBtn', 'scenarioSettingsDoneBtn'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.disabled = scenarioGenerating;
   });
@@ -7379,7 +7545,7 @@ async function generateSelectedScenarios(ids, personas, oxTargets) {
   setScenarioGeneratingUi();
   appendLog(useOxTargets
     ? '[시나리오 일괄생성] 선정 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...'
-    : '[시나리오 일괄생성] ' + scenarioLanguageLabel(currentTtsLanguage()) + ' · '
+    : '[시나리오 일괄생성] 한국어 · '
       + personaList.map((persona) => PERSONA_LABELS[persona] || persona).join('·')
       + ' · 선택 ' + targets.length + '개 항목 · ' + settings.model + ' 생성 시작...');
   let success = 0;
@@ -7413,6 +7579,81 @@ async function generateSelectedScenarios(ids, personas, oxTargets) {
     // 일괄생성이 끝나면 따로 저장 버튼을 누르지 않아도 DB에 자동 저장한다.
     if (success > 0) {
       appendLog('[자동 저장] 생성된 시나리오를 DB에 저장합니다...');
+      const saved = await saveScenariosToDb();
+      if (!saved) {
+        appendLog('! 자동 저장에 실패했습니다. 수정 내용이 화면에 남아 있으니 다시 시도해 주세요.');
+      }
+    }
+  } finally {
+    scenarioGenerating = false;
+    setScenarioGeneratingUi();
+  }
+}
+
+// 외국어 시나리오는 한국어 원문을 번역해 만든다.
+async function translateSingleScenario(item) {
+  const korean = getScenarioExactBodies(item.obj, item.persona, item.isIntro, 'ko');
+  const label = item.isIntro ? '인트로' : (item.obj.name || ('스팟 ' + (item.idx + 1)));
+  if (!korean.body.trim()) {
+    appendLog('! [번역 건너뜀] ' + label + ' · ' + (PERSONA_LABELS[item.persona] || item.persona)
+      + ' 한국어 원문이 없습니다. 먼저 한글(한)을 선정해 [일괄생성]해 주세요.');
+    return false;
+  }
+  const settings = currentScenarioGenerationSettings();
+  appendLog('[시나리오 번역생성] ' + label + ' (' + scenarioLanguageLabel(item.lang) + ' · '
+    + (PERSONA_LABELS[item.persona] || item.persona) + ' · 한국어 원문 번역 · ' + settings.model + ')');
+  try {
+    const data = await postJson('api/scenario/translate', {
+      model: settings.model,
+      language: item.lang,
+      persona: item.persona,
+      pointName: item.obj.name || '',
+      includeWalk: !item.isIntro,
+      body: korean.body,
+      walkBody: korean.walkBody || '',
+    });
+    setScenarioExactBodies(
+      item.obj, item.persona, item.isIntro, item.lang,
+      data.scenario.body || '', data.scenario.walkBody || ''
+    );
+    recordScenarioGeneration(item.obj, item.persona, item.lang, settings);
+    setScenarioDirty(true);
+    appendLog('[시나리오 번역생성 완료] ' + label + ' · ' + scenarioLanguageLabel(item.lang));
+    return true;
+  } catch (e) {
+    appendLog('! 시나리오 번역생성 오류: ' + e.message);
+    return false;
+  }
+}
+
+async function translateSelectedScenarios(targets) {
+  if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+  if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
+  const foreign = (targets || []).filter((target) => target.lang !== 'ko');
+  if (!foreign.length) {
+    return appendLog('! 번역 대상이 없습니다. 조회 결과에서 영·일·중·프 칸을 클릭해 선정하세요.');
+  }
+  scenarioGenerating = true;
+  setScenarioGeneratingUi();
+  appendLog('[시나리오 번역생성] 선정 ' + foreign.length + '개 항목 · 한국어 원문 번역 시작...');
+  let success = 0;
+  let failed = 0;
+  try {
+    for (const item of foreign) {
+      const ok = await translateSingleScenario(item);
+      if (ok) {
+        success += 1;
+        markCellCompleted('scenario', item.key, scenarioConfiguredValues());
+        oxSelections.scenario.delete(item.key);
+      } else {
+        failed += 1;
+      }
+    }
+    renderTtsAndScenarios();
+    appendLog('[시나리오 번역생성 완료] 성공 ' + success + '개'
+      + (failed ? ' · 실패/건너뜀 ' + failed + '개' : ''));
+    if (success > 0) {
+      appendLog('[자동 저장] 번역된 시나리오를 DB에 저장합니다...');
       const saved = await saveScenariosToDb();
       if (!saved) {
         appendLog('! 자동 저장에 실패했습니다. 수정 내용이 화면에 남아 있으니 다시 시도해 주세요.');
@@ -7530,8 +7771,10 @@ function openScenarioEditorPopup(pointObj, isIntro, idx, persona, displayName) {
   const genBtn = document.createElement('button');
   genBtn.type = 'button';
   genBtn.className = 'emerald';
-  genBtn.textContent = '시나리오 생성';
-  genBtn.title = '현재 페르소나·언어로 생성하고 DB에 자동 저장합니다';
+  genBtn.textContent = lang === 'ko' ? '시나리오 생성' : '번역 생성';
+  genBtn.title = lang === 'ko'
+    ? '한국어로 생성하고 DB에 자동 저장합니다'
+    : '한국어 원문을 번역해 생성하고 DB에 자동 저장합니다';
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.className = 'secondary';
@@ -7572,7 +7815,11 @@ function openScenarioEditorPopup(pointObj, isIntro, idx, persona, displayName) {
     genBtn.disabled = true;
     saveBtn.disabled = true;
     try {
-      await generateSelectedScenarios([], [persona], [target]);
+      if (lang === 'ko') {
+        await generateSelectedScenarios([], [persona], [target]);
+      } else {
+        await translateSelectedScenarios([target]);
+      }
     } finally {
       // 생성·자동 저장 후에는 코스가 다시 불러와져 팝업의 옛 참조를 쓰면 안 되므로 닫는다.
       closePopup();
@@ -7610,8 +7857,8 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   const rowSelectedCount = rowKeys.filter((key) => oxSelectionSet().has(key)).length;
   cb.checked = rowSelectedCount === rowKeys.length;
   cb.indeterminate = rowSelectedCount > 0 && rowSelectedCount < rowKeys.length;
-  cb.setAttribute('aria-label', sum.displayName + ' 전체 페르소나 일괄선택');
-  cb.title = sum.displayName + ' 전 페르소나 일괄 선택/해제 (조회 언어)';
+  cb.setAttribute('aria-label', sum.displayName + (isScenarioMode ? ' 전 페르소나·전 언어 일괄선택' : ' 전체 페르소나 일괄선택'));
+  cb.title = sum.displayName + (isScenarioMode ? ' 전 페르소나·전 언어 일괄 선택/해제' : ' 전 페르소나 일괄 선택/해제 (조회 언어)');
   cb.addEventListener('change', () => {
     pruneOxSelection();
     const mode = currentOxMode();
@@ -7643,11 +7890,14 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   // 조회 결과에서는 스팟명 아래 글자 수·시나리오 상태·좌표 줄을 표시하지 않는다.
   nameTd.append(nameBtn);
 
-  // 조회 결과 구성:
-  // 체크박스 · 스팟번호 · 스팟명(클릭 시 수정 팝업)
-  // · 페르소나(이야기/KIDS/심층/답사기)별 값 3칸
-  //   시나리오: 생성모델·길이·분위기 / TTS: 성별·모델·속도
-  // 값 칸을 클릭하면 그 조합이 생성 대상으로 선정된다.
+  if (isScenarioMode) {
+    // 체크박스 · 번호 · 스팟명 · 모델명 · 길이 · 분위기
+    // · 이야기/KIDS/심층/답사기 각각 한·영·일·중·프 O/X
+    const oxCells = ALL_PERSONAS.flatMap((p, i) => scenarioOxCells(pointObj, isIntro, p, i > 0));
+    tr.append(checkTd, numTd, nameTd, ...scenarioSettingCells(pointObj, isIntro), ...oxCells);
+    return [tr];
+  }
+  // TTS: 체크박스 · 스팟번호 · 스팟명 · 페르소나별 성별·모델·속도
   const queryLang = currentTtsLanguage();
   const personaCells = ALL_PERSONAS.flatMap((p, i) => personaValueCells(
     pointObj, isIntro, p, queryLang, i > 0
@@ -7683,6 +7933,7 @@ function renderTtsAndScenarios() {
   wrap.className = 'scenario-query-wrap';
   const table = document.createElement('table');
   table.className = 'scenario-query-table mode-matrix';
+  if (isScenarioMode) table.style.minWidth = '1680px';
   const thead = document.createElement('thead');
   const headTr = document.createElement('tr');
   const checkTh = document.createElement('th');
@@ -7692,7 +7943,9 @@ function renderTtsAndScenarios() {
   selectAllCheck.type = 'checkbox';
   selectAllCheck.id = 'selectAllCheck';
   selectAllCheck.setAttribute('aria-label', '전체 일괄선택');
-  selectAllCheck.title = '전 스팟 · 전 페르소나 일괄 선택/해제 (조회 언어)';
+  selectAllCheck.title = isScenarioMode
+    ? '전 스팟 · 전 페르소나 · 전 언어 일괄 선택/해제'
+    : '전 스팟 · 전 페르소나 일괄 선택/해제 (조회 언어)';
   selectAllCheck.addEventListener('change', () => {
     pruneOxSelection();
     const mode = currentOxMode();
@@ -7715,23 +7968,26 @@ function renderTtsAndScenarios() {
     return th;
   };
   // 두 줄 헤더: 앞 열은 세로 병합하고, 페르소나 그룹 아래에 값 이름 열을 둔다.
-  const frontCols = [['스팟번호', 'query-num'], ['스팟명', '']];
+  // 시나리오: 번호·스팟명·모델명·길이·분위기 + 페르소나별 한·영·일·중·프
+  // TTS: 스팟번호·스팟명 + 페르소나별 성별·모델·속도
+  const frontCols = isScenarioMode
+    ? [['번호', 'query-num'], ['스팟명', ''], ['모델명', ''], ['길이', ''], ['분위기', '']]
+    : [['스팟번호', 'query-num'], ['스팟명', '']];
   frontCols.forEach(([label, cls]) => {
     const th = makeTh(label, cls);
     th.rowSpan = 2;
+    if (isScenarioMode && label !== '스팟명') th.style.textAlign = 'center';
     headTr.appendChild(th);
   });
-  const fieldLabels = isScenarioMode
-    ? ['생성모델', '길이', '분위기']
-    : ['성별', '모델', '속도'];
-  // 페르소나 제목을 클릭하면 그 페르소나의 전 스팟(조회 언어)이 일괄 선택/해제된다.
+  const fieldLabels = ['성별', '모델', '속도'];
+  // 페르소나 제목 클릭: 시나리오는 전 언어, TTS는 조회 언어 일괄 선택/해제.
   ALL_PERSONAS.forEach((p, i) => {
     const personaGroupTh = makeTh(
       '',
       'query-group' + (i > 0 ? ' query-group-start' : '')
         + (p === persona ? ' query-ox-current' : '')
     );
-    personaGroupTh.colSpan = fieldLabels.length;
+    personaGroupTh.colSpan = isScenarioMode ? OX_LANGS.length : fieldLabels.length;
     personaGroupTh.dataset.oxScope = 'persona';
     personaGroupTh.dataset.oxPersona = p;
     const personaHeadBtn = document.createElement('button');
@@ -7739,7 +7995,9 @@ function renderTtsAndScenarios() {
     personaHeadBtn.className = 'query-ox-head-btn';
     personaHeadBtn.textContent = PERSONA_LABELS[p] || p;
     personaHeadBtn.title = (PERSONA_LABELS[p] || p)
-      + ' 전체 일괄 선택/해제 (전 스팟 · 조회 언어)';
+      + (isScenarioMode
+        ? ' 전체 일괄 선택/해제 (전 스팟 · 한·영·일·중·프)'
+        : ' 전체 일괄 선택/해제 (전 스팟 · 조회 언어)');
     personaHeadBtn.setAttribute('aria-label', personaHeadBtn.title);
     personaHeadBtn.addEventListener('click', () => toggleOxBulk(p));
     personaGroupTh.appendChild(personaHeadBtn);
@@ -7748,6 +8006,29 @@ function renderTtsAndScenarios() {
 
   const subHeadTr = document.createElement('tr');
   ALL_PERSONAS.forEach((p, pi) => {
+    if (isScenarioMode) {
+      // 한·영·일·중·프 제목을 클릭하면 그 페르소나·언어 전 스팟이 일괄 선택/해제된다.
+      OX_LANGS.forEach((lang, i) => {
+        const th = makeTh('',
+          'query-value-head' + (p === persona ? ' query-ox-current' : '')
+          + (i === 0 && pi > 0 ? ' query-group-start' : ''));
+        th.dataset.oxScope = 'lang';
+        th.dataset.oxPersona = p;
+        th.dataset.oxLang = lang.key;
+        th.style.textAlign = 'center';
+        const langHeadBtn = document.createElement('button');
+        langHeadBtn.type = 'button';
+        langHeadBtn.className = 'query-ox-head-btn';
+        langHeadBtn.textContent = lang.shortLabel;
+        langHeadBtn.title = (PERSONA_LABELS[p] || p) + ' · ' + lang.label
+          + ' 전체 일괄 선택/해제 (전 스팟)';
+        langHeadBtn.setAttribute('aria-label', langHeadBtn.title);
+        langHeadBtn.addEventListener('click', () => toggleOxBulk(p, lang.key));
+        th.appendChild(langHeadBtn);
+        subHeadTr.appendChild(th);
+      });
+      return;
+    }
     fieldLabels.forEach((label, i) => {
       const th = makeTh(label,
         'query-value-head' + (p === persona ? ' query-ox-current' : '')
@@ -7950,17 +8231,20 @@ function refreshScenarioPopupSummary() {
   const existingCount = targets.filter((target) => target.exists).length;
   const summary = document.getElementById('scenarioPopupSummary');
   if (summary) {
+    const koCount = targets.filter((target) => target.lang === 'ko').length;
+    const foreignCount = targets.length - koCount;
     summary.textContent = targets.length > 0
-      ? '선정 ' + targets.length + '개 · 조회 언어 · 각 페르소나로 생성'
+      ? '선정 ' + targets.length + '개 · 한글 ' + koCount + '개([일괄생성]) · 외국어 '
+        + foreignCount + '개([번역생성])'
         + (activeCourseBundle ? ' · ' + (activeCourseBundle.course.title || '') : '')
-      : '선정 없음 · 조회 결과에서 값 칸을 클릭해 선정하세요';
+      : '선정 없음 · 조회 결과에서 O/X 칸을 클릭해 선정하세요';
   }
   const warning = document.getElementById('scenarioPopupWarning');
   if (warning) {
     warning.classList.toggle('hidden', existingCount === 0);
     warning.textContent = existingCount > 0
       ? '⚠ 이미 생성된 시나리오 ' + existingCount
-        + '개가 포함되어 있습니다. [일괄생성]을 누르면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.'
+        + '개가 포함되어 있습니다. [일괄생성]/[번역생성]을 누르면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.'
       : '';
   }
   return targets;
@@ -8004,7 +8288,7 @@ if (scenarioSettingsDoneBtn) {
     scenarioSettingsApplied = true;
     // 선정한 항목은 설정 내용이 붉은색으로 표시된다.
     const targets = oxSelectedTargets('scenario')
-      .filter((target) => target.lang === currentTtsLanguage());
+      .filter((target) => target.lang === 'ko');
     targets.forEach((target) => {
       pendingCellStates.scenario.set(target.key, {
         state: 'configured',
@@ -8028,13 +8312,39 @@ if (scenarioBulkGenerateBtn) {
     if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
     if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
     const targets = oxSelectedTargets('scenario');
-    if (!targets.length) {
-      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 값 칸을 클릭해 선정하세요.');
+    const koTargets = targets.filter((target) => target.lang === 'ko');
+    if (!koTargets.length) {
+      return appendLog(targets.length
+        ? '! 한글(한) 선정이 없습니다. [일괄생성]은 한글 버전만 만들며, 외국어 선정은 [번역생성]을 눌러 주세요.'
+        : '! 생성 대상이 없습니다. 조회 결과에서 한 칸을 클릭해 선정하세요.');
     }
-    if (!confirmOxOverwrite(targets, '시나리오')) {
+    if (targets.length > koTargets.length) {
+      appendLog('[안내] 외국어 선정 ' + (targets.length - koTargets.length)
+        + '개는 [일괄생성]에서 제외됩니다. 한글 생성 후 [번역생성]을 눌러 주세요.');
+    }
+    if (!confirmOxOverwrite(koTargets, '시나리오')) {
       return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
     }
-    await generateSelectedScenarios([], [personaSelect.value], targets);
+    await generateSelectedScenarios([], [personaSelect.value], koTargets);
+  });
+}
+// [번역생성]은 선정한 외국어 항목을 한국어 원문 번역으로 만들고 DB에 자동 저장한다.
+const scenarioTranslateBtn = document.getElementById('scenarioTranslateBtn');
+if (scenarioTranslateBtn) {
+  scenarioTranslateBtn.addEventListener('click', async () => {
+    if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
+    if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
+    const targets = oxSelectedTargets('scenario');
+    const foreign = targets.filter((target) => target.lang !== 'ko');
+    if (!foreign.length) {
+      return appendLog(targets.length
+        ? '! 외국어 선정이 없습니다. 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
+        : '! 번역 대상이 없습니다. 조회 결과에서 영·일·중·프 칸을 클릭해 선정하세요.');
+    }
+    if (!confirmOxOverwrite(foreign, '번역 시나리오')) {
+      return appendLog('[안내] 기존 번역 업데이트를 취소했습니다.');
+    }
+    await translateSelectedScenarios(foreign);
   });
 }
 // 팝업에서 고른 모델·길이·분위기는 조회 결과 열에도 바로 반영된다.
@@ -8717,6 +9027,19 @@ export async function handleStudioRequest(req, res) {
       return sendJson(res, 200, { scenario });
     }
 
+    if (req.method === 'POST' && urlPath === '/api/scenario/translate') {
+      const body = await readJsonBody(req);
+      const scenario = await withTimeout(
+        translateScenarioWithGemini({
+          ...body,
+          includeWalk: Boolean(body.includeWalk),
+        }),
+        55000,
+        '시나리오 번역생성'
+      );
+      return sendJson(res, 200, { scenario });
+    }
+
     if (req.method === 'POST' && urlPath === '/api/preview') {
       const preview = await withTimeout(synthesizeAudio(await readJsonBody(req)), 58000, 'TTS 미리듣기');
       res.writeHead(200, { 'Content-Type': preview.contentType });
@@ -8789,7 +9112,7 @@ export async function handleStudioRequest(req, res) {
 
       await runWithConcurrency(jobs, 3, async (job) => {
         if (!job.text) {
-          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '시나리오 생성에서 해당 언어로 생성'}해 주세요`);
+          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '시나리오 생성에서 [번역생성]'}해 주세요`);
           return;
         }
         if (job.currentAudio[job.kind] && !overwrite) {

@@ -39,7 +39,6 @@ export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>(
     params.mode === 'login' ? 'login' : 'signup',
   );
-  const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,10 +73,6 @@ export default function AuthScreen() {
   const submit = async () => {
     if (busy) return;
     setMessage(null);
-    if (isSignup && !name.trim()) {
-      setMessage({ kind: 'error', text: t('이름을 입력해 주세요.') });
-      return;
-    }
     if (isEmailIdentifier(identifier)) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
         setMessage({ kind: 'error', text: t('이메일 형식을 확인해 주세요.') });
@@ -97,7 +92,7 @@ export default function AuthScreen() {
     setBusy(true);
     try {
       const result = isSignup
-        ? await signUpWithIdentifier(name, identifier, password)
+        ? await signUpWithIdentifier(identifier, password)
         : await signInWithIdentifier(identifier, password);
       if (!result.ok) {
         setMessage({ kind: 'error', text: t(result.messageKey) });
@@ -201,20 +196,6 @@ export default function AuthScreen() {
                 <Text style={styles.notice}>
                   {t('아직 로그인 서버가 연결되지 않았어요. 게스트로 먼저 둘러보실 수 있어요.')}
                 </Text>
-              )}
-
-              {isSignup && (
-                <>
-                  <Text style={styles.label}>{t('이름')}</Text>
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder={t('길동무 이름')}
-                    placeholderTextColor={THEME.inkLight}
-                    autoComplete="name"
-                    style={styles.input}
-                  />
-                </>
               )}
 
               <Text style={styles.label}>{t('아이디 또는 이메일')}</Text>
