@@ -243,7 +243,7 @@ function describeVoice(voiceName, ssmlGender) {
     controls: info.controls,
     personaDefault,
     label: voiceName + ' (' + gender + ' · ' + trait + ')',
-    group: '무료 · ' + gender,
+    group: '무료 · ' + family + ' · ' + gender,
   };
 }
 
@@ -1379,7 +1379,7 @@ const HTML_UI = `<!doctype html>
     textarea { resize: vertical; line-height: 1.5; }
     .voice-row { display: flex; gap: 8px; align-items: center; }
     .voice-row select { flex: 1; min-width: 0; }
-    .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
     .voice-filter-row label { margin-bottom: 3px; font-size: 0.74rem; color: #64748b; }
     .voice-note { margin-top: 6px; font-size: 0.74rem; line-height: 1.45; color: #64748b; }
     .voice-detail {
@@ -1501,7 +1501,8 @@ const HTML_UI = `<!doctype html>
     <button id="tabCreateBtn" class="tab-btn active" type="button">코스 만들기</button>
     <button id="tabManageBtn" class="tab-btn" type="button">코스 관리</button>
     <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
-    <button id="tabTtsBtn" class="tab-btn" type="button">해설·TTS</button>
+    <button id="tabScenarioBtn" class="tab-btn" type="button">시나리오 생성</button>
+    <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
   </div>
 
   <!-- 탭 1: 코스 생성 -->
@@ -1654,7 +1655,7 @@ const HTML_UI = `<!doctype html>
         <button id="createWizardPrevBtn" class="secondary" type="button">← 이전</button>
         <div class="wizard-nav-links">
           <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
-          <button id="goTtsFromCreateBtn" class="secondary" type="button">해설·TTS로 이동</button>
+          <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
         </div>
         <button id="createWizardNextBtn" class="emerald" type="button">다음 단계 →</button>
       </div>
@@ -1673,7 +1674,7 @@ const HTML_UI = `<!doctype html>
         <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">
           <button id="reloadManageBtn" class="secondary" type="button">목록 새로고침</button>
           <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
-          <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오·TTS로 →</button>
+          <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오 생성으로 →</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
       </div>
@@ -1806,10 +1807,10 @@ const HTML_UI = `<!doctype html>
     </div>
   </div>
 
-  <!-- 탭 3: 시나리오 설정/수정/일괄생성/DB저장 + TTS 설정 및 생성 -->
+  <!-- 탭: 시나리오 생성 / TTS 생성 (공통 선택 공유, 섹션만 전환) -->
   <div id="ttsStudioView" class="hidden">
     <div class="card">
-      <div class="section-title">1) 시나리오·TTS 공통 선택 및 음성 설정</div>
+      <div class="section-title" id="commonSectionTitle">1) 코스·페르소나 선택</div>
       <div class="grid">
         <div>
           <label for="courseSelect">코스 선택</label>
@@ -1824,14 +1825,26 @@ const HTML_UI = `<!doctype html>
             <option value="travelogue">travelogue (기행문)</option>
           </select>
         </div>
-        <div>
-          <label for="voiceSelect">한국어 보이스 (무료/유료 · 남녀)</label>
+        <div id="voiceField">
+          <label for="voiceSelect">한국어 보이스 (무료/유료 · 모델 · 남녀)</label>
           <div class="voice-filter-row">
             <div>
               <label for="voiceBillingFilter">요금 구분</label>
               <select id="voiceBillingFilter">
                 <option value="free" selected>무료 · 월 무료 한도 내</option>
                 <option value="paid">유료 · 한도 초과 단가</option>
+              </select>
+            </div>
+            <div>
+              <label for="voiceModelFilter">보이스 모델 구분</label>
+              <select id="voiceModelFilter">
+                <option value="all" selected>전체 모델</option>
+                <option value="Neural2">Neural2 (고품질 신경망)</option>
+                <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
+                <option value="WaveNet">WaveNet (자연형)</option>
+                <option value="Standard">Standard (기본형)</option>
+                <option value="Studio">Studio (프리미엄)</option>
+                <option value="기타">기타</option>
               </select>
             </div>
             <div>
@@ -1850,13 +1863,14 @@ const HTML_UI = `<!doctype html>
           <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
           <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
         </div>
-        <div>
+        <div id="rateField">
           <label for="rateInput">말하기 속도 (0.7 ~ 1.3)</label>
           <input id="rateInput" type="number" step="0.05" min="0.7" max="1.3" value="1.0" />
         </div>
       </div>
       <div id="voicePlayerBox"></div>
 
+      <div id="scenarioSection">
       <div class="section-title" style="margin-top:16px;">2) AI 시나리오 생성 옵션</div>
       <div class="grid">
         <div>
@@ -1896,22 +1910,23 @@ const HTML_UI = `<!doctype html>
         <button id="batchGenerateTopBtn" class="emerald" type="button">⚡ 시나리오 일괄생성</button>
         <button id="saveScenarioDbTopBtn" class="emerald" type="button">💾 시나리오 DB 저장</button>
         <button id="reloadCoursesBtn" class="secondary" type="button">코스 새로고침</button>
-        <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 보이스 동기화</button>
+      </div>
       </div>
 
-      <div class="toolbar">
+      <div class="toolbar" id="ttsToolbar">
         <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
           <input type="checkbox" id="overwriteCheck" /> 기존 업로드 음성 덮어쓰기
         </label>
         <span id="charSummary" class="badge">총 0자</span>
         <button id="selectAllBtn" class="secondary" type="button">전체 선택/해제</button>
+        <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 보이스 동기화</button>
         <button id="uploadBtn" type="button">선택 항목 TTS 생성 및 Supabase 업로드</button>
       </div>
     </div>
 
     <div class="card">
       <div class="section-head-row" style="margin-top:0;">
-        <span class="section-title" style="margin-bottom:0;">지점별 시나리오 수정 및 TTS 대상 목록</span>
+        <span class="section-title" id="spotsSectionTitle" style="margin-bottom:0;">지점별 시나리오 수정</span>
       </div>
       <div id="spotsContainer">코스를 불러오는 중...</div>
     </div>
@@ -1930,6 +1945,7 @@ const HTML_UI = `<!doctype html>
         ['tabCreateBtn', 'courseCreateView'],
         ['tabManageBtn', 'courseManageView'],
         ['tabStatusBtn', 'courseStatusView'],
+        ['tabScenarioBtn', 'ttsStudioView'],
         ['tabTtsBtn', 'ttsStudioView'],
       ];
       tabs.forEach(function (pair) {
@@ -2212,6 +2228,7 @@ const logEl = document.getElementById('log');
 const tabCreateBtn = document.getElementById('tabCreateBtn');
 const tabManageBtn = document.getElementById('tabManageBtn');
 const tabStatusBtn = document.getElementById('tabStatusBtn');
+const tabScenarioBtn = document.getElementById('tabScenarioBtn');
 const tabTtsBtn = document.getElementById('tabTtsBtn');
 const courseCreateView = document.getElementById('courseCreateView');
 const courseManageView = document.getElementById('courseManageView');
@@ -2320,6 +2337,7 @@ const personaSelect = document.getElementById('personaSelect');
 const voiceSelect = document.getElementById('voiceSelect');
 const voiceBillingFilter = document.getElementById('voiceBillingFilter');
 const voiceGenderFilter = document.getElementById('voiceGenderFilter');
+const voiceModelFilter = document.getElementById('voiceModelFilter');
 const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
@@ -3008,14 +3026,32 @@ async function uploadImageFileToServer(file, folderPrefix) {
 }
 
 function switchMainTab(tab, preferredCourseId = '') {
+  // 시나리오 생성 / TTS 생성은 같은 뷰에서 섹션만 나눠 보여준다.
+  // 코스·페르소나 선택과 지점 목록은 두 탭이 공유한다.
+  const isScenario = tab === 'scenario';
+  const isTts = tab === 'tts';
   tabCreateBtn.classList.toggle('active', tab === 'create');
   tabManageBtn.classList.toggle('active', tab === 'manage');
   tabStatusBtn.classList.toggle('active', tab === 'status');
-  tabTtsBtn.classList.toggle('active', tab === 'tts');
+  tabScenarioBtn.classList.toggle('active', isScenario);
+  tabTtsBtn.classList.toggle('active', isTts);
   courseCreateView.classList.toggle('hidden', tab !== 'create');
   courseManageView.classList.toggle('hidden', tab !== 'manage');
   courseStatusView.classList.toggle('hidden', tab !== 'status');
-  ttsStudioView.classList.toggle('hidden', tab !== 'tts');
+  ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
+  if (isScenario || isTts) {
+    document.getElementById('scenarioSection').classList.toggle('hidden', !isScenario);
+    document.getElementById('ttsToolbar').classList.toggle('hidden', !isTts);
+    document.getElementById('voiceField').classList.toggle('hidden', !isTts);
+    document.getElementById('rateField').classList.toggle('hidden', !isTts);
+    voicePlayerBox.classList.toggle('hidden', !isTts);
+    document.getElementById('commonSectionTitle').textContent = isScenario
+      ? '1) 코스·페르소나 선택'
+      : '1) 코스·페르소나 선택 및 음성 설정';
+    document.getElementById('spotsSectionTitle').textContent = isScenario
+      ? '지점별 시나리오 수정'
+      : '지점별 TTS 대상 목록 (시나리오 확인·수정 가능)';
+  }
 
   const targetId = preferredCourseId || activeCourseBundle?.course?.id || editingBundle?.course?.id || courseSelect.value || '';
   if (tab === 'create') {
@@ -3028,7 +3064,7 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (tab === 'status') {
     renderStatusDashboard();
   }
-  if (tab === 'tts' && targetId && coursesData.some((b) => b.course.id === targetId)) {
+  if ((tab === 'scenario' || tab === 'tts') && targetId && coursesData.some((b) => b.course.id === targetId)) {
     if (courseSelect.value !== targetId) {
       courseSelect.value = targetId;
       selectActiveCourseForTts(targetId);
@@ -3041,6 +3077,7 @@ function switchMainTab(tab, preferredCourseId = '') {
 tabCreateBtn.addEventListener('click', () => switchMainTab('create'));
 tabManageBtn.addEventListener('click', () => switchMainTab('manage'));
 tabStatusBtn.addEventListener('click', () => switchMainTab('status'));
+tabScenarioBtn.addEventListener('click', () => switchMainTab('scenario'));
 tabTtsBtn.addEventListener('click', () => switchMainTab('tts'));
 
 // ================= 탭: 코스 현황판 =================
@@ -3306,15 +3343,25 @@ function renderStatusDetail(statuses) {
       audio.src = persona.audioUrl;
       card.appendChild(audio);
     }
-    const openBtn = stEl('button', 'secondary', '해설·TTS에서 열기');
+    const openBtn = stEl('button', 'secondary', '시나리오에서 열기');
     openBtn.type = 'button';
     openBtn.style.marginTop = '8px';
     openBtn.addEventListener('click', () => {
-      switchMainTab('tts', status.course.id);
+      switchMainTab('scenario', status.course.id);
       personaSelect.value = persona.key;
       personaSelect.dispatchEvent(new Event('change'));
     });
     card.appendChild(openBtn);
+    const openTtsBtn = stEl('button', 'secondary', 'TTS에서 열기');
+    openTtsBtn.type = 'button';
+    openTtsBtn.style.marginTop = '8px';
+    openTtsBtn.style.marginLeft = '6px';
+    openTtsBtn.addEventListener('click', () => {
+      switchMainTab('tts', status.course.id);
+      personaSelect.value = persona.key;
+      personaSelect.dispatchEvent(new Event('change'));
+    });
+    card.appendChild(openTtsBtn);
     grid.appendChild(card);
   }
   if (pointStatus.walkNeeded) {
@@ -3818,9 +3865,9 @@ document.getElementById('goManageFromCreateBtn').addEventListener('click', async
 document.getElementById('goTtsFromCreateBtn').addEventListener('click', async () => {
   syncCreateFromInputs();
   if (createState.title && !coursesData.some((b) => b.course.id === createState.id)) {
-    await saveNewCourse('tts');
+    await saveNewCourse('scenario');
   } else {
-    switchMainTab('tts', createState.id);
+    switchMainTab('scenario', createState.id);
   }
 });
 
@@ -4198,7 +4245,7 @@ document.getElementById('reloadManageBtn').addEventListener('click', async () =>
   populateManageSelect(manageCourseSelect.value);
 });
 document.getElementById('goTtsFromManageBtn').addEventListener('click', () => {
-  switchMainTab('tts', manageCourseSelect.value);
+  switchMainTab('scenario', manageCourseSelect.value);
 });
 
 function renderManageSpots() {
@@ -4384,30 +4431,35 @@ function populateVoiceSelect(preferredName, forcePreferred) {
       && voiceGenderFilter.value !== preferredVoice.gender) {
     voiceGenderFilter.value = 'all';
   }
+  if (forcePreferred && preferredVoice && voiceModelFilter
+      && voiceModelFilter.value !== 'all'
+      && voiceModelFilter.value !== preferredVoice.family) {
+    voiceModelFilter.value = 'all';
+  }
   const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
+  const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'all';
   const familyOrder = ['Neural2', 'Chirp 3: HD', 'WaveNet', 'Standard', 'Studio', '기타'];
   const billingLabel = billing === 'paid' ? '유료 (한도 초과 시)' : '무료 (월 한도 내)';
   voiceSelect.innerHTML = '';
+  // 구분자: 요금(무료/유료) · 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별
   for (const gender of ['여성', '남성', '성별 정보 없음']) {
     if (genderFilter !== 'all' && genderFilter !== gender) continue;
-    const list = allVoices
-      .filter((v) => v.gender === gender)
-      .sort((a, b) => {
-        const fa = familyOrder.indexOf(a.family);
-        const fb = familyOrder.indexOf(b.family);
-        if (fa !== fb) return fa - fb;
-        return a.name.localeCompare(b.name);
-      });
-    if (!list.length) continue;
-    const optgroup = document.createElement('optgroup');
-    optgroup.label = billingLabel + ' · ' + gender + ' (' + list.length + '개)';
-    for (const item of list) {
-      const opt = document.createElement('option');
-      opt.value = item.name;
-      opt.textContent = voiceOptionLabel(item, billing);
-      optgroup.appendChild(opt);
+    for (const family of familyOrder) {
+      if (modelFilter !== 'all' && modelFilter !== family) continue;
+      const list = allVoices
+        .filter((v) => v.gender === gender && v.family === family)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (!list.length) continue;
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = billingLabel + ' · ' + family + ' · ' + gender + ' (' + list.length + '개)';
+      for (const item of list) {
+        const opt = document.createElement('option');
+        opt.value = item.name;
+        opt.textContent = voiceOptionLabel(item, billing);
+        optgroup.appendChild(opt);
+      }
+      voiceSelect.appendChild(optgroup);
     }
-    voiceSelect.appendChild(optgroup);
   }
   const target = preferredName || 'ko-KR-Neural2-B';
   voiceSelect.value = [...voiceSelect.options].some((o) => o.value === target)
@@ -4421,6 +4473,9 @@ if (voiceBillingFilter) {
 }
 if (voiceGenderFilter) {
   voiceGenderFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
+}
+if (voiceModelFilter) {
+  voiceModelFilter.addEventListener('change', () => populateVoiceSelect(voiceSelect.value));
 }
 voiceSelect.addEventListener('change', renderVoiceDetail);
 
