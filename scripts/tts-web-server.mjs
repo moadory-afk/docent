@@ -80,14 +80,22 @@ function getTtsClient() {
       try {
         credentials = JSON.parse(googleCredentialsJson);
       } catch {
-        throw new Error('GOOGLE_CREDENTIALS_JSON 환경변수가 올바른 JSON이 아닙니다.');
+        const err = new Error('GOOGLE_CREDENTIALS_JSON 환경변수가 올바른 JSON이 아닙니다. 서비스 계정 키 파일 내용 전체를 다시 넣어 주세요.');
+        err.code = 'GOOGLE_TTS_CREDENTIALS_INVALID';
+        err.statusCode = 503;
+        throw err;
       }
       ttsClient = new textToSpeech.TextToSpeechClient({
         credentials,
         projectId: credentials.project_id,
       });
+    } else if (!env.GOOGLE_APPLICATION_CREDENTIALS && env.VERCEL) {
+      const err = new Error('Google TTS 인증키가 없습니다. Vercel 환경변수 GOOGLE_CREDENTIALS_JSON에 서비스 계정 키 파일 내용 전체를 넣어 주세요.');
+      err.code = 'GOOGLE_TTS_CREDENTIALS_MISSING';
+      err.statusCode = 503;
+      throw err;
     } else {
-      // 로컬: GOOGLE_APPLICATION_CREDENTIALS 파일 경로 방식
+      // 로컬: GOOGLE_APPLICATION_CREDENTIALS 파일 경로 방식 또는 ADC
       ttsClient = new textToSpeech.TextToSpeechClient();
     }
   }
@@ -1070,15 +1078,26 @@ async function synthesizeMp3({ text, voiceName, speakingRate = 1.0, pitch = 0.0 
   if (!text || !text.trim()) throw new Error('합성할 텍스트가 비어 있습니다.');
   if (!voiceName || !voiceName.trim()) throw new Error('보이스 이름을 지정해 주세요.');
 
-  const [response] = await getTtsClient().synthesizeSpeech({
-    input: { text: text.trim() },
-    voice: { languageCode: 'ko-KR', name: voiceName.trim() },
-    audioConfig: {
-      audioEncoding: 'MP3',
-      speakingRate: Number(speakingRate) || 1.0,
-      pitch: Number(pitch) || 0.0,
-    },
-  });
+  let response;
+  try {
+    [response] = await getTtsClient().synthesizeSpeech({
+      input: { text: text.trim() },
+      voice: { languageCode: 'ko-KR', name: voiceName.trim() },
+      audioConfig: {
+        audioEncoding: 'MP3',
+        speakingRate: Number(speakingRate) || 1.0,
+        pitch: Number(pitch) || 0.0,
+      },
+    });
+  } catch (err) {
+    if (/Could not load the default credentials|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CREDENTIALS_JSON/i.test(String(err?.message || err))) {
+      const wrapped = new Error('Google TTS 인증키가 없습니다. Vercel 환경변수 GOOGLE_CREDENTIALS_JSON에 서비스 계정 키 파일 내용 전체를 넣어 주세요.');
+      wrapped.code = 'GOOGLE_TTS_CREDENTIALS_MISSING';
+      wrapped.statusCode = 503;
+      throw wrapped;
+    }
+    throw err;
+  }
 
   if (!response?.audioContent) {
     throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
@@ -1420,9 +1439,9 @@ const HTML_UI = `<!doctype html>
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
-      max-width: 1180px;
+      width: min(1680px, calc(100vw - 32px));
       margin: 24px auto;
-      padding: 0 16px 56px;
+      padding: 0 0 56px;
       color: #0f172a;
       background: #f8fafc;
     }
@@ -1541,10 +1560,39 @@ const HTML_UI = `<!doctype html>
     .voice-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
     .voice-filter-row label { margin-bottom: 3px; font-size: 0.74rem; color: #64748b; }
     .voice-note { margin-top: 6px; font-size: 0.74rem; line-height: 1.45; color: #64748b; }
+    .settings-table-wrap { overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 12px; }
+    table.settings-table { width: 100%; min-width: 1080px; border-collapse: collapse; table-layout: fixed; font-size: 0.88rem; }
+    table.settings-table th, table.settings-table td {
+      padding: 10px 12px; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;
+      text-align: left; vertical-align: middle;
+    }
+    table.settings-table th { background: #f1f5f9; color: #334155; font-size: 0.8rem; }
+    table.settings-table tr:last-child > th, table.settings-table tr:last-child > td { border-bottom: none; }
+    table.settings-table th:last-child, table.settings-table td:last-child { border-right: none; }
+    table.settings-table label { margin-bottom: 0; }
+    table.voice-filter-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 10px; }
+    table.voice-filter-table th, table.voice-filter-table td { padding: 7px 9px; border: 1px solid #e2e8f0; text-align: left; }
+    table.voice-filter-table th { background: #f8fafc; color: #475569; font-size: 0.76rem; }
     .voice-detail {
-      margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+      margin-top: 10px; overflow-x: auto; border-radius: 10px;
       border: 1px solid #dbeafe; background: #f8fbff; font-size: 0.82rem; line-height: 1.55; color: #334155;
     }
+    table.voice-detail-table { width: 100%; min-width: 1320px; border-collapse: collapse; table-layout: fixed; }
+    table.voice-detail-table th, table.voice-detail-table td {
+      padding: 9px 10px; border-right: 1px solid #dbeafe; border-bottom: 1px solid #dbeafe;
+      text-align: left; vertical-align: top; word-break: keep-all;
+    }
+    table.voice-detail-table th { background: #eff6ff; color: #475569; font-size: 0.76rem; white-space: nowrap; }
+    table.voice-detail-table tr:last-child td { border-bottom: none; }
+    table.voice-detail-table th:last-child, table.voice-detail-table td:last-child { border-right: none; }
+    .voice-detail-name { color: #0f172a; font-weight: 800; overflow-wrap: anywhere; }
+    .voice-detail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .voice-player-status { margin-bottom: 6px; font-size: 0.8rem; line-height: 1.45; color: #475569; }
+    .voice-player-status.error { color: #991b1b; font-weight: 700; }
+    .voice-player-status.warning { color: #92400e; font-weight: 700; }
+    .voice-player-status.success { color: #166534; font-weight: 700; }
+    #voicePlayerBox audio { margin-top: 0; }
+    @media (max-width: 760px) { body { width: calc(100vw - 16px); margin-top: 12px; } }
     .voice-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 5px; }
     .voice-detail-head strong { color: #0f172a; font-size: 0.9rem; }
     .voice-chip {
@@ -1962,64 +2010,83 @@ const HTML_UI = `<!doctype html>
   <div id="ttsStudioView" class="hidden">
     <div class="card">
       <div class="section-title" id="commonSectionTitle">1) 코스·페르소나 선택</div>
-      <div class="grid">
-        <div>
-          <label for="courseSelect">코스 선택</label>
-          <select id="courseSelect"><option value="">코스를 불러오는 중...</option></select>
-        </div>
-        <div>
-          <label for="personaSelect">페르소나</label>
-          <select id="personaSelect">
-            <option value="story">story (스토리텔링)</option>
-            <option value="kids">kids (KIDS)</option>
-            <option value="architecture">architecture (건축/해설)</option>
-            <option value="travelogue">travelogue (기행문)</option>
-          </select>
-        </div>
-        <div id="voiceField">
-          <label for="voiceSelect">한국어 보이스 (무료/유료 · 모델 · 남녀)</label>
-          <div class="voice-filter-row">
-            <div>
-              <label for="voiceBillingFilter">요금 구분</label>
-              <select id="voiceBillingFilter">
-                <option value="free" selected>무료 · 월 무료 한도 내</option>
-                <option value="paid">유료 · 한도 초과 단가</option>
-              </select>
-            </div>
-            <div>
-              <label for="voiceModelFilter">보이스 모델 구분</label>
-              <select id="voiceModelFilter">
-                <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
-                <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
-                <option value="WaveNet">WaveNet (자연형)</option>
-                <option value="Standard">Standard (기본형)</option>
-                <option value="Studio">Studio (프리미엄)</option>
-                <option value="기타">기타</option>
-              </select>
-            </div>
-            <div>
-              <label for="voiceGenderFilter">성별 구분</label>
-              <select id="voiceGenderFilter">
-                <option value="all" selected>여성 + 남성</option>
-                <option value="여성">여성만</option>
-                <option value="남성">남성만</option>
-              </select>
-            </div>
-          </div>
-          <div class="voice-row">
-            <select id="voiceSelect"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
-            <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
-            <button id="demoPreviewBtn" class="emerald" type="button">▶ 30초 데모</button>
-          </div>
-          <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
-          <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
-        </div>
-        <div id="rateField">
-          <label for="rateInput">말하기 속도 (0.7 ~ 1.3)</label>
-          <input id="rateInput" type="number" step="0.05" min="0.7" max="1.3" value="1.0" />
-        </div>
+      <div class="settings-table-wrap">
+        <table class="settings-table" aria-label="코스·페르소나·음성 설정">
+          <colgroup>
+            <col style="width:150px;" /><col /><col style="width:150px;" />
+            <col /><col style="width:170px;" /><col style="width:220px;" />
+          </colgroup>
+          <tbody>
+            <tr>
+              <th scope="row"><label for="courseSelect">코스 선택</label></th>
+              <td colspan="2"><select id="courseSelect"><option value="">코스를 불러오는 중...</option></select></td>
+              <th scope="row"><label for="personaSelect">페르소나</label></th>
+              <td colspan="2">
+                <select id="personaSelect">
+                  <option value="story">story (스토리텔링)</option>
+                  <option value="kids">kids (KIDS)</option>
+                  <option value="architecture">architecture (건축/해설)</option>
+                  <option value="travelogue">travelogue (기행문)</option>
+                </select>
+              </td>
+            </tr>
+            <tr id="voiceField">
+              <th scope="row"><label for="voiceSelect">한국어 보이스</label><div class="meta">무료/유료 · 모델 · 남녀</div></th>
+              <td colspan="5">
+                <table class="voice-filter-table" aria-label="보이스 구분 선택">
+                  <thead>
+                    <tr>
+                      <th scope="col"><label for="voiceBillingFilter">요금 구분</label></th>
+                      <th scope="col"><label for="voiceModelFilter">보이스 모델 구분</label></th>
+                      <th scope="col"><label for="voiceGenderFilter">성별 구분</label></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        <select id="voiceBillingFilter">
+                          <option value="free" selected>무료 · 월 무료 한도 내</option>
+                          <option value="paid">유료 · 한도 초과 단가</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select id="voiceModelFilter">
+                          <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
+                          <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
+                          <option value="WaveNet">WaveNet (자연형)</option>
+                          <option value="Standard">Standard (기본형)</option>
+                          <option value="Studio">Studio (프리미엄)</option>
+                          <option value="기타">기타</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select id="voiceGenderFilter">
+                          <option value="all" selected>여성 + 남성</option>
+                          <option value="여성">여성만</option>
+                          <option value="남성">남성만</option>
+                        </select>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="voice-row">
+                  <select id="voiceSelect"><option value="ko-KR-Neural2-B">ko-KR-Neural2-B</option></select>
+                  <button id="previewVoiceBtn" class="secondary" type="button">▶ 미리듣기</button>
+                  <button id="demoPreviewBtn" class="emerald" type="button">▶ 30초 데모</button>
+                </div>
+                <div id="voiceDetailBox" class="voice-detail">보이스를 불러오는 중...</div>
+                <div class="voice-note">모든 한국어 보이스는 월 무료 한도가 있고, 한도를 넘긴 분량부터 패밀리별 유료 단가가 적용돼요. 유료로 바꾸면 같은 보이스의 초과 단가를 확인할 수 있습니다.</div>
+              </td>
+            </tr>
+            <tr id="rateField">
+              <th scope="row"><label for="rateInput">말하기 속도</label><div class="meta">0.7 ~ 1.3</div></th>
+              <td><input id="rateInput" type="number" step="0.05" min="0.7" max="1.3" value="1.0" /></td>
+              <th scope="row">미리듣기 재생</th>
+              <td colspan="3"><div id="voicePlayerBox"><div class="voice-player-status">미리듣기 또는 30초 데모를 누르면 이곳에서 재생됩니다.</div></div></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div id="voicePlayerBox"></div>
 
       <div id="scenarioSection">
       <div class="section-title" style="margin-top:16px;">2) AI 시나리오 생성 옵션</div>
@@ -2073,7 +2140,8 @@ const HTML_UI = `<!doctype html>
         <button id="selectAllBtn" class="secondary" type="button">전체 선택/해제</button>
         <button id="fetchVoicesBtn" class="secondary" type="button">GCP ko-KR 보이스 동기화</button>
         <button id="uploadBtn" type="button">선택 항목 TTS 생성 및 Supabase 업로드</button>
-        <button id="batchUploadBtn" class="emerald" type="button">⚡ TTS 일괄 생성 (전 페르소나·전 지점)</button>
+        <button id="personaBatchUploadBtn" class="emerald" type="button">⚡ 현재 페르소나 전 스팟 일괄 생성</button>
+        <button id="batchUploadBtn" class="emerald" type="button">⚡ 전 페르소나 각각 전 스팟 일괄 생성</button>
         <span id="ttsUsageBadge" class="badge">한도 사용율 확인 중...</span>
       </div>
     </div>
@@ -3173,6 +3241,10 @@ function switchMainTab(tab, preferredCourseId = '') {
   // 코스·페르소나 선택과 지점 목록은 두 탭이 공유한다.
   const isScenario = tab === 'scenario';
   const isTts = tab === 'tts';
+  if (!isTts) {
+    stopBrowserPreview();
+    voicePlayerBox.querySelectorAll('audio').forEach((audio) => audio.pause());
+  }
   tabCreateBtn.classList.toggle('active', tab === 'create');
   tabManageBtn.classList.toggle('active', tab === 'manage');
   tabStatusBtn.classList.toggle('active', tab === 'status');
@@ -4590,12 +4662,45 @@ function renderVoiceDetail() {
     return;
   }
   const billing = voiceBillingFilter ? voiceBillingFilter.value : 'free';
+  const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
+  const usageText = usageGroup
+    ? usageGroup.usedChars.toLocaleString() + '자 / ' + usageGroup.quotaChars.toLocaleString()
+      + '자 (' + usageGroup.percent + '%, ' + window.__ttsUsage.month + ' 스튜디오 누적)'
+    : '확인 중...';
+
   voiceDetailBox.innerHTML = '';
-  const head = document.createElement('div');
-  head.className = 'voice-detail-head';
-  const title = document.createElement('strong');
-  title.textContent = v.name;
-  head.appendChild(title);
+  const table = document.createElement('table');
+  table.className = 'voice-detail-table';
+  table.setAttribute('aria-label', '선택한 보이스 상세 정보');
+  const colgroup = document.createElement('colgroup');
+  for (const width of ['150px', '150px', '250px', '150px', '190px', '190px', '120px', '120px']) {
+    const col = document.createElement('col');
+    col.style.width = width;
+    colgroup.appendChild(col);
+  }
+  table.appendChild(colgroup);
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const label of ['보이스', '구분', '특성', '추천 용도', '현재 한도 사용율', '무료 한도', '유료 단가', '조절']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  const row = document.createElement('tr');
+  const nameCell = document.createElement('td');
+  nameCell.className = 'voice-detail-name';
+  nameCell.textContent = v.name;
+  row.appendChild(nameCell);
+
+  const chipCell = document.createElement('td');
+  const chipWrap = document.createElement('div');
+  chipWrap.className = 'voice-detail-chips';
   const chips = [
     [billing === 'paid' ? '유료 · 한도 초과' : '무료 · 한도 내', billing === 'paid' ? 'voice-chip paid' : 'voice-chip'],
     [v.gender, 'voice-chip gender'],
@@ -4606,33 +4711,26 @@ function renderVoiceDetail() {
     const chip = document.createElement('span');
     chip.className = cls;
     chip.textContent = text;
-    head.appendChild(chip);
+    chipWrap.appendChild(chip);
   }
-  voiceDetailBox.appendChild(head);
-  const traitLine = document.createElement('div');
-  traitLine.textContent = v.trait + ' — ' + v.detail;
-  voiceDetailBox.appendChild(traitLine);
-  const dl = document.createElement('dl');
-  const usageGroup = (window.__ttsUsage?.groups || []).find((g) => g.families.includes(v.family));
-  const rows = [
-    ['추천 용도', v.recommended],
-    ['현재 한도 사용율', usageGroup
-      ? usageGroup.usedChars.toLocaleString() + '자 / ' + usageGroup.quotaChars.toLocaleString()
-        + '자 (' + usageGroup.percent + '%, ' + window.__ttsUsage.month + ' 스튜디오 누적)'
-      : '확인 중...'],
-    ['무료 한도', v.freeQuota],
-    ['유료 단가', v.paidRate],
-    ['조절', v.controls],
-  ];
-  for (const [term, desc] of rows) {
-    const dt = document.createElement('dt');
-    dt.textContent = term;
-    const dd = document.createElement('dd');
-    dd.textContent = desc;
-    dl.appendChild(dt);
-    dl.appendChild(dd);
+  chipCell.appendChild(chipWrap);
+  row.appendChild(chipCell);
+
+  for (const text of [
+    v.trait + ' — ' + v.detail,
+    v.recommended,
+    usageText,
+    v.freeQuota,
+    v.paidRate,
+    v.controls,
+  ]) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    row.appendChild(td);
   }
-  voiceDetailBox.appendChild(dl);
+  tbody.appendChild(row);
+  table.appendChild(tbody);
+  voiceDetailBox.appendChild(table);
 }
 
 function populateVoiceSelect(preferredName, forcePreferred) {
@@ -4878,7 +4976,10 @@ async function batchGenerateAllScenarios() {
 
 
 async function saveScenariosToDb() {
-  if (!activeCourseBundle) return appendLog('! 저장할 코스가 없습니다.');
+  if (!activeCourseBundle) {
+    appendLog('! 저장할 코스가 없습니다.');
+    return false;
+  }
   const payload = buildCourseSavePayload({
     ...activeCourseBundle.course,
     spots: activeCourseBundle.stops.map((sp) => ({
@@ -4896,9 +4997,10 @@ async function saveScenariosToDb() {
     setScenarioDirty(false);
     appendLog('[시나리오 DB 저장 완료] 최신 시나리오가 DB에 반영되었습니다.');
     await loadCourses(payload.course.id);
+    return true;
   } catch (e) {
     appendLog('! 시나리오 DB 저장 오류: ' + e.message);
-  } finally {
+    return false;
   }
 }
 
@@ -4956,13 +5058,59 @@ function buildPointEditorCard(pointObj, isIntro, idx, persona, checkedMap) {
   metaSpan.className = 'meta';
   metaSpan.textContent = sum.chars.toLocaleString() + '자' + sum.coordsLabel;
 
-  const genOneBtn = document.createElement('button');
-  genOneBtn.type = 'button';
-  genOneBtn.className = 'emerald';
-  genOneBtn.textContent = '✨ 시나리오 생성';
-  genOneBtn.addEventListener('click', () => generateSingleScenario(pointObj, isIntro, idx, persona, genOneBtn, true));
+  const editSaveBtn = document.createElement('button');
+  editSaveBtn.type = 'button';
+  editSaveBtn.className = 'secondary';
+  editSaveBtn.textContent = '시나리오 수정/저장';
+  editSaveBtn.addEventListener('click', async () => {
+    if (!scenarioDirty) {
+      bodyArea.focus();
+      bodyArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      appendLog('[시나리오 수정] ' + sum.name + ' 내용을 수정한 뒤 다시 [시나리오 수정/저장]을 눌러 주세요.');
+      return;
+    }
+    editSaveBtn.disabled = true;
+    editSaveBtn.textContent = '저장 중...';
+    try {
+      await saveScenariosToDb();
+    } finally {
+      editSaveBtn.disabled = false;
+      editSaveBtn.textContent = '시나리오 수정/저장';
+    }
+  });
 
-  right.append(metaSpan, genOneBtn);
+  const ttsOneBtn = document.createElement('button');
+  ttsOneBtn.type = 'button';
+  ttsOneBtn.className = 'emerald';
+  ttsOneBtn.textContent = 'TTS 생성';
+  ttsOneBtn.addEventListener('click', async () => {
+    const voiceName = voiceSelect.value;
+    if (!voiceName) return appendLog('! 보이스를 선택하세요.');
+    editSaveBtn.disabled = true;
+    ttsOneBtn.disabled = true;
+    ttsOneBtn.textContent = 'TTS 생성 중...';
+    try {
+      if (scenarioDirty) {
+        appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
+        const saved = await saveScenariosToDb();
+        if (!saved) throw new Error('시나리오 저장에 실패해 TTS 생성을 중단했습니다.');
+      }
+      appendLog('[TTS 생성] ' + sum.name + ' · ' + (PERSONA_LABELS[persona] || persona)
+        + (isIntro ? ' 인트로' : ' 해설·이동 멘트') + ' (' + voiceName + ')');
+      await generateTtsForPersona(persona, voiceName, [sum.id], true);
+      appendLog('[TTS 생성 완료] ' + sum.name);
+      await loadCourses(activeCourseBundle.course.id);
+    } catch (e) {
+      appendLog('! TTS 생성 실패: ' + e.message);
+    } finally {
+      editSaveBtn.disabled = false;
+      ttsOneBtn.disabled = false;
+      ttsOneBtn.textContent = 'TTS 생성';
+      refreshTtsUsage();
+    }
+  });
+
+  right.append(metaSpan, editSaveBtn, ttsOneBtn);
   header.append(left, right);
 
   const thumb = document.createElement('img');
@@ -5064,32 +5212,140 @@ function renderTtsAndScenarios() {
   updateTotalCharsBadge();
 }
 
+let browserPreviewUtterance = null;
+let voicePreviewObjectUrl = '';
+
+function setVoicePlayerStatus(message, type) {
+  voicePlayerBox.innerHTML = '';
+  const status = document.createElement('div');
+  status.className = 'voice-player-status' + (type ? ' ' + type : '');
+  status.textContent = message;
+  voicePlayerBox.appendChild(status);
+  return status;
+}
+
+function stopBrowserPreview() {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  browserPreviewUtterance = null;
+}
+
+function speakBrowserPreview(text, label, reason) {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    setVoicePlayerStatus(reason + ' 이 브라우저는 임시 음성 재생도 지원하지 않습니다.', 'error');
+    return false;
+  }
+  stopBrowserPreview();
+  const status = setVoicePlayerStatus(
+    label + ' · ' + reason + ' 브라우저 기본 음성으로 임시 재생합니다. 선택한 Google 모델 음성은 아닙니다.',
+    'warning'
+  );
+  const stopBtn = document.createElement('button');
+  stopBtn.type = 'button';
+  stopBtn.className = 'secondary';
+  stopBtn.textContent = '■ 임시 음성 멈춤';
+  stopBtn.addEventListener('click', () => {
+    stopBrowserPreview();
+    setVoicePlayerStatus('임시 음성 재생을 멈췄습니다. Google 모델 음성은 GOOGLE_CREDENTIALS_JSON 설정 후 들을 수 있습니다.', 'warning');
+  });
+  voicePlayerBox.appendChild(stopBtn);
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ko-KR';
+  utterance.rate = Math.min(1.3, Math.max(0.7, Number(rateInput.value) || 1));
+  const koreanVoices = window.speechSynthesis.getVoices().filter((voice) => /^ko(-|_)/i.test(voice.lang || ''));
+  const selectedGender = voiceGenderFilter ? voiceGenderFilter.value : 'all';
+  const genderHint = selectedGender === '여성' ? /female|woman|여성|여자/i
+    : selectedGender === '남성' ? /male|man|남성|남자/i : null;
+  utterance.voice = (genderHint && koreanVoices.find((voice) => genderHint.test(voice.name || '')))
+    || koreanVoices[0]
+    || null;
+  utterance.onend = () => {
+    if (browserPreviewUtterance === utterance) browserPreviewUtterance = null;
+    status.textContent = label + ' · 브라우저 기본 음성 재생이 끝났습니다. 선택한 Google 모델 음성은 GOOGLE_CREDENTIALS_JSON 설정 후 확인할 수 있습니다.';
+  };
+  utterance.onerror = (event) => {
+    if (event.error === 'canceled' || event.error === 'interrupted') return;
+    status.className = 'voice-player-status error';
+    status.textContent = '브라우저 기본 음성 재생에 실패했습니다: ' + (event.error || '알 수 없는 오류');
+  };
+  browserPreviewUtterance = utterance;
+  window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+async function requestVoicePreview(text, voiceName, label) {
+  stopBrowserPreview();
+  setVoicePlayerStatus(label + ' 음성을 생성하는 중입니다...');
+  let res;
+  try {
+    res = await fetch('api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voiceName, speakingRate: rateInput.value }),
+    });
+  } catch (networkError) {
+    const message = '미리듣기 서버에 연결하지 못했습니다: ' + networkError.message;
+    appendLog('! ' + label + ' 오류: ' + message);
+    speakBrowserPreview(text, label, message);
+    return;
+  }
+
+  if (!res.ok) {
+    let data = {};
+    try { data = await res.json(); } catch { /* JSON이 아닌 오류 응답 */ }
+    const message = data.error || ('미리듣기 실패 (' + res.status + ')');
+    appendLog('! ' + label + ' 오류: ' + message);
+    if (data.code === 'GOOGLE_TTS_CREDENTIALS_MISSING' || data.code === 'GOOGLE_TTS_CREDENTIALS_INVALID') {
+      speakBrowserPreview(text, label, message);
+    } else {
+      setVoicePlayerStatus(message, 'error');
+    }
+    return;
+  }
+
+  const blob = await res.blob();
+  if (!blob.size) {
+    setVoicePlayerStatus('서버에서 빈 음성 파일을 받았습니다. 다시 시도해 주세요.', 'error');
+    return;
+  }
+  if (voicePreviewObjectUrl) URL.revokeObjectURL(voicePreviewObjectUrl);
+  voicePreviewObjectUrl = URL.createObjectURL(blob);
+  const status = setVoicePlayerStatus(label + ' · ' + voiceName, 'success');
+  const audio = document.createElement('audio');
+  audio.controls = true;
+  audio.preload = 'auto';
+  audio.src = voicePreviewObjectUrl;
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration)) {
+      status.textContent = label + ' · ' + voiceName + ' · 실제 길이 ' + Math.round(audio.duration) + '초';
+    }
+  });
+  audio.addEventListener('error', () => {
+    status.className = 'voice-player-status error';
+    status.textContent = '받은 음성 파일을 브라우저가 재생하지 못했습니다.';
+  });
+  voicePlayerBox.appendChild(audio);
+  try {
+    await audio.play();
+  } catch {
+    status.className = 'voice-player-status warning';
+    status.textContent = label + ' 음성이 준비됐습니다. 브라우저 자동재생이 막혀 있으니 재생 버튼을 눌러 주세요.';
+  }
+}
+
 previewVoiceBtn.addEventListener('click', async () => {
   const voiceName = voiceSelect.value;
   if (!voiceName) return appendLog('! 보이스를 선택하세요.');
   const persona = personaSelect.value;
-  const sampleText = activeCourseBundle
-    ? getTtsPointSummary(activeCourseBundle.intro, persona, true, -1).mainText.slice(0, 140)
-    : '도슨트 음성 미리듣기 샘플입니다.';
+  const introText = activeCourseBundle
+    ? getTtsPointSummary(activeCourseBundle.intro, persona, true, -1).mainText.trim()
+    : '';
+  const sampleText = (introText || '안녕하세요. 나길동 도슨트 음성 미리듣기입니다. 선택한 보이스의 발음과 호흡을 확인해 보세요.').slice(0, 140);
 
   previewVoiceBtn.disabled = true;
   appendLog('[보이스 미리듣기] ' + voiceName + ' (속도: ' + rateInput.value + ')');
   try {
-    const res = await fetch('api/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: sampleText, voiceName, speakingRate: rateInput.value }),
-    });
-    if (!res.ok) throw new Error('미리듣기 실패 (' + res.status + ')');
-    const url = URL.createObjectURL(await res.blob());
-    voicePlayerBox.innerHTML = '';
-    const audio = document.createElement('audio');
-    audio.controls = true;
-    audio.autoplay = true;
-    audio.src = url;
-    voicePlayerBox.appendChild(audio);
-  } catch (e) {
-    appendLog('! 보이스 미리듣기 오류: ' + e.message);
+    await requestVoicePreview(sampleText, voiceName, '미리듣기');
   } finally {
     previewVoiceBtn.disabled = false;
   }
@@ -5112,29 +5368,7 @@ document.getElementById('demoPreviewBtn').addEventListener('click', async () => 
   demoBtn.textContent = '30초 데모 생성 중...';
   appendLog('[30초 데모 미리듣기] ' + model + ' · ' + voiceName + ' (속도: ' + rateInput.value + ')');
   try {
-    const res = await fetch('api/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: TTS_DEMO_SCENARIO, voiceName, speakingRate: rateInput.value }),
-    });
-    if (!res.ok) throw new Error('데모 미리듣기 실패 (' + res.status + ')');
-    const url = URL.createObjectURL(await res.blob());
-    voicePlayerBox.innerHTML = '';
-    const label = document.createElement('div');
-    label.className = 'voice-note';
-    label.textContent = '30초 데모 · ' + model + ' · ' + voiceName;
-    const audio = document.createElement('audio');
-    audio.controls = true;
-    audio.autoplay = true;
-    audio.src = url;
-    audio.addEventListener('loadedmetadata', () => {
-      if (Number.isFinite(audio.duration)) {
-        label.textContent += ' · 실제 길이 ' + Math.round(audio.duration) + '초';
-      }
-    });
-    voicePlayerBox.append(label, audio);
-  } catch (e) {
-    appendLog('! 30초 데모 오류: ' + e.message);
+    await requestVoicePreview(TTS_DEMO_SCENARIO, voiceName, '30초 데모 · ' + model);
   } finally {
     demoBtn.disabled = false;
     demoBtn.textContent = '▶ 30초 데모';
@@ -5155,31 +5389,68 @@ const PERSONA_DEFAULT_VOICES = {
   travelogue: 'ko-KR-Neural2-C',
 };
 
-async function generateTtsForPersona(persona, voiceName, pointIds) {
+async function generateTtsForPersona(persona, voiceName, pointIds, overwriteOverride) {
   const data = await postJson('api/generate', {
     courseId: activeCourseBundle.course.id,
     persona,
     voiceName,
     speakingRate: rateInput.value,
-    overwrite: overwriteCheck.checked,
+    overwrite: overwriteOverride === undefined ? overwriteCheck.checked : Boolean(overwriteOverride),
     pointIds,
   });
   (data.logs || []).forEach(appendLog);
   return data;
 }
 
+document.getElementById('personaBatchUploadBtn').addEventListener('click', async () => {
+  if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
+  const voiceName = voiceSelect.value;
+  if (!voiceName) return appendLog('! 보이스를 선택하세요.');
+  const persona = personaSelect.value;
+  const personaBtn = document.getElementById('personaBatchUploadBtn');
+  const batchBtn = document.getElementById('batchUploadBtn');
+  const pointIds = [activeCourseBundle.intro.id, ...activeCourseBundle.stops.map((sp) => sp.id)];
+
+  personaBtn.disabled = true;
+  batchBtn.disabled = true;
+  uploadBtn.disabled = true;
+  logEl.textContent = '현재 페르소나 전 스팟 TTS 일괄 생성을 시작합니다...';
+  try {
+    if (scenarioDirty) {
+      appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
+      const saved = await saveScenariosToDb();
+      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄 생성을 중단했습니다.');
+    }
+    appendLog('[TTS 일괄 생성] ' + (PERSONA_LABELS[persona] || persona)
+      + ' 인트로·전 스팟 ' + activeCourseBundle.stops.length + '곳·이동 멘트 (' + voiceName + ')');
+    await generateTtsForPersona(persona, voiceName, pointIds);
+    appendLog('[TTS 일괄 생성 완료] ' + (PERSONA_LABELS[persona] || persona) + ' 전 스팟 생성이 끝났습니다.');
+    await loadCourses(activeCourseBundle.course.id);
+  } catch (e) {
+    appendLog('! 현재 페르소나 전 스팟 TTS 일괄 생성 실패: ' + e.message);
+  } finally {
+    personaBtn.disabled = false;
+    batchBtn.disabled = false;
+    uploadBtn.disabled = false;
+    refreshTtsUsage();
+  }
+});
+
 document.getElementById('batchUploadBtn').addEventListener('click', async () => {
   if (!activeCourseBundle) return appendLog('! 코스를 선택하세요.');
   const batchBtn = document.getElementById('batchUploadBtn');
   const pointIds = [activeCourseBundle.intro.id, ...activeCourseBundle.stops.map((sp) => sp.id)];
-  if (scenarioDirty) {
-    appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-    await saveScenariosToDb();
-  }
+  const personaBtn = document.getElementById('personaBatchUploadBtn');
   batchBtn.disabled = true;
+  personaBtn.disabled = true;
   uploadBtn.disabled = true;
-  logEl.textContent = 'TTS 일괄 생성을 시작합니다...';
+  logEl.textContent = '전 페르소나 각각 전 스팟 TTS 일괄 생성을 시작합니다...';
   try {
+    if (scenarioDirty) {
+      appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
+      const saved = await saveScenariosToDb();
+      if (!saved) throw new Error('시나리오 저장에 실패해 TTS 일괄 생성을 중단했습니다.');
+    }
     // 선택한 모델 구분 안에서 페르소나 기본 보이스를 쓰고, 없으면 현재 선택 보이스를 쓴다.
     const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
     for (const persona of ALL_PERSONAS) {
@@ -5197,6 +5468,7 @@ document.getElementById('batchUploadBtn').addEventListener('click', async () => 
     appendLog('! TTS 일괄 생성 실패: ' + e.message);
   } finally {
     batchBtn.disabled = false;
+    personaBtn.disabled = false;
     uploadBtn.disabled = false;
     refreshTtsUsage();
   }
@@ -5211,7 +5483,8 @@ uploadBtn.addEventListener('click', async () => {
 
   if (scenarioDirty) {
     appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
-    await saveScenariosToDb();
+    const saved = await saveScenariosToDb();
+    if (!saved) throw new Error('시나리오 저장에 실패해 TTS 생성을 중단했습니다.');
   }
 
   uploadBtn.disabled = true;
@@ -5600,7 +5873,10 @@ export async function handleStudioRequest(req, res) {
     res.end('Not Found');
   } catch (err) {
     console.error('서버 오류:', err);
-    sendJson(res, 500, { error: err.message || '알 수 없는 서버 오류' });
+    sendJson(res, err.statusCode || 500, {
+      error: err.message || '알 수 없는 서버 오류',
+      ...(err.code ? { code: err.code } : {}),
+    });
   }
 }
 
