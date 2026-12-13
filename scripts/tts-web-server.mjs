@@ -881,7 +881,8 @@ async function fetchRealSpotPhotoCandidates({
         if (!item?.url || seenUrls.has(item.url)) continue;
         seenUrls.add(item.url);
         collected.push(item);
-        if (collected.length >= 40) return true;
+        // 스크롤 추가 검색으로 10장씩 계속 꺼내 쓰므로 후보 풀을 넉넉히 모은다.
+        if (collected.length >= 120) return true;
       }
       return false;
     };
@@ -1866,6 +1867,10 @@ const HTML_UI = `<!doctype html>
     }
     .photo-picker-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px;
+      max-height: 264px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px;
+    }
+    .photo-picker-more {
+      margin-top: 8px; text-align: center; font-size: 0.78rem; color: #64748b;
     }
     .photo-candidate {
       border: 2px solid #cbd5e1; border-radius: 8px; background: #ffffff;
@@ -3515,7 +3520,21 @@ function renderRoutePointsEditor(listEl, routePointsArray, spotsArray, onChangeC
   });
 }
 
-function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta) {
+// 추가 검색: 이미 보여준 사진을 제외하고 다음 10장을 후보 뒤에 이어 붙인다.
+async function fetchMorePhotoCandidates(body, candidates, shownUrls) {
+  const found = await postJson('api/photo/search', { ...body, excludeUrls: shownUrls || [] });
+  const fresh = (found.candidates || []).filter(
+    (c) => c && c.url && !candidates.some((x) => x.url === c.url)
+  );
+  candidates.push(...fresh);
+  const shown = [...new Set([
+    ...(shownUrls || []),
+    ...fresh.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
+  ])];
+  return { added: fresh.length, exhausted: Boolean(found.exhausted) || fresh.length === 0, shown, found };
+}
+
+function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore) {
   if (!Array.isArray(candidates) || candidates.length === 0) {
     containerEl.classList.add('hidden');
     containerEl.innerHTML = '';
@@ -3590,15 +3609,54 @@ function renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl
         appendLog('! 선택한 사진을 불러오지 못해 후보에서 제외했습니다.');
         const at = candidates.indexOf(cand);
         if (at >= 0) candidates.splice(at, 1);
-        renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta);
+        renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore);
         return;
       }
       onSelectUrl(chosen);
-      renderCandidatePicker(containerEl, candidates, chosen, onSelectUrl, meta);
+      renderCandidatePicker(containerEl, candidates, chosen, onSelectUrl, meta, onLoadMore);
     });
     grid.appendChild(card);
   });
   containerEl.appendChild(grid);
+
+  // 10장씩 보여주고, 그리드를 끝까지 스크롤하면 다음 10장을 계속 추가 검색한다.
+  if (typeof onLoadMore === 'function') {
+    const footer = document.createElement('div');
+    footer.className = 'photo-picker-more';
+    const loadMore = async () => {
+      if (candidates._loadingMore || candidates._exhausted) return;
+      candidates._loadingMore = true;
+      footer.textContent = '추가 사진 10장 검색 중…';
+      const scrollTop = grid.scrollTop;
+      try {
+        const result = await onLoadMore();
+        if (result && result.exhausted) candidates._exhausted = true;
+      } catch (err) {
+        appendLog('! 추가 사진 검색 오류: ' + err.message);
+        candidates._exhausted = true;
+      } finally {
+        candidates._loadingMore = false;
+      }
+      renderCandidatePicker(containerEl, candidates, selectedUrl, onSelectUrl, meta, onLoadMore);
+      const nextGrid = containerEl.querySelector('.photo-picker-grid');
+      if (nextGrid) nextGrid.scrollTop = scrollTop;
+    };
+    if (candidates._exhausted) {
+      footer.textContent = '더 이상 새로운 후보 사진이 없습니다.';
+    } else {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'secondary';
+      moreBtn.style.cssText = 'padding:5px 10px;font-size:0.76rem;';
+      moreBtn.textContent = '추가 사진 10장 더 보기 (스크롤해도 불러옵니다)';
+      moreBtn.addEventListener('click', loadMore);
+      footer.appendChild(moreBtn);
+      grid.addEventListener('scroll', () => {
+        if (grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 90) loadMore();
+      });
+    }
+    containerEl.appendChild(footer);
+  }
 }
 
 async function uploadImageFileToServer(file, folderPrefix) {
@@ -4247,6 +4305,23 @@ function syncCreateFromInputs() {
   createState.stamp = { ...(createState.stamp || {}), imageUrl: createState.stamp?.imageUrl || createState.coverImageUrl };
 }
 
+function selectCreateCoverUrl(url) {
+  createState.coverImageUrl = url;
+  updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
+}
+
+async function loadMoreCreateCoverCandidates() {
+  syncCreateFromInputs();
+  const q = ((createState.region ? createState.region + ' ' : '') + (createState.title || '문화유산')).trim();
+  const result = await fetchMorePhotoCandidates(
+    { query: q, name: createState.title, region: createState.region, summary: createState.subtitle },
+    createState.coverCandidates,
+    createState.shownCoverUrls || []
+  );
+  createState.shownCoverUrls = result.shown;
+  return result;
+}
+
 function applyCreateStateToInputs() {
   createTitleInput.value = createState.title || '';
   createIdInput.value = createState.id || '';
@@ -4256,10 +4331,7 @@ function applyCreateStateToInputs() {
   createWalkMinutesInput.value = String(createState.totalWalkMinutes || 60);
   updatePreviewImage(createCoverPreview, createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
   updatePreviewImage(createStampPreview, createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
-  renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, (url) => {
-    createState.coverImageUrl = url;
-    updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
-  });
+  renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, null, loadMoreCreateCoverCandidates);
   renderCreateSpots();
   refreshCreateMap(true, true);
 }
@@ -4292,6 +4364,14 @@ createSearchCoverBtn.addEventListener('click', async () => {
   createSearchCoverBtn.disabled = true;
   appendLog('[코스 실사 검색] "' + q + '" 후보 사진 조회 중...');
   try {
+    // 이미 후보가 있으면 교체하지 않고 다음 10장을 이어 붙인다.
+    if (createState.coverCandidates && createState.coverCandidates.length > 0) {
+      const result = await loadMoreCreateCoverCandidates();
+      if (result.exhausted) createState.coverCandidates._exhausted = true;
+      renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, result.found, loadMoreCreateCoverCandidates);
+      appendLog('[대표 사진 검색] 후보 ' + createState.coverCandidates.length + '장');
+      return;
+    }
     const found = await postJson('api/photo/search', {
       query: q,
       name: createState.title,
@@ -4310,10 +4390,7 @@ createSearchCoverBtn.addEventListener('click', async () => {
       createState.coverImageUrl = found.imageUrl;
       updatePreviewImage(createCoverPreview, found.imageUrl, DEFAULT_COURSE_COVER);
     }
-    renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, (url) => {
-      createState.coverImageUrl = url;
-      updatePreviewImage(createCoverPreview, url, DEFAULT_COURSE_COVER);
-    }, found);
+    renderCandidatePicker(createCoverPickerWrap, createState.coverCandidates, createState.coverImageUrl, selectCreateCoverUrl, found, loadMoreCreateCoverCandidates);
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {
@@ -4614,6 +4691,23 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
   }
 
+  async function loadMoreSpotCandidates() {
+    const spotLabel = (sp.name || ('스팟 ' + (idx + 1))).trim();
+    const result = await fetchMorePhotoCandidates(
+      {
+        name: spotLabel,
+        region: regionContext || '',
+        era: sp.era || '',
+        summary: sp.summary || '',
+        approachCue: sp.approachCue || '',
+      },
+      sp.photoCandidates,
+      sp.shownPhotoUrls || []
+    );
+    sp.shownPhotoUrls = result.shown;
+    return result;
+  }
+
   const searchBtn = document.createElement('button');
   searchBtn.type = 'button';
   searchBtn.className = 'emerald';
@@ -4625,6 +4719,13 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     searchBtn.disabled = true;
     appendLog('[썸네일 검색] "' + spotLabel + '" 후보 사진 조회 중...');
     try {
+      if (sp.photoCandidates && sp.photoCandidates.length > 0) {
+        const result = await loadMoreSpotCandidates();
+        if (result.exhausted) sp.photoCandidates._exhausted = true;
+        renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, result.found, loadMoreSpotCandidates);
+        appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
+        return;
+      }
       const found = await postJson('api/photo/search', {
         name: spotLabel,
         region: regionContext || '',
@@ -4641,7 +4742,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       searchBtn.textContent = '🌐 추가 검색';
       if (found.exhausted) appendLog('[썸네일 검색] 더 이상 새로운 후보 사진이 없습니다.');
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
-      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found);
+      renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found, loadMoreSpotCandidates);
       appendLog('[썸네일 검색 완료] "' + spotLabel + '" 후보 ' + sp.photoCandidates.length + '장');
     } catch (err) {
       appendLog('! 스팟 사진 조회 오류: ' + err.message);
@@ -4699,7 +4800,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     box.append(top, g, photoRow, photoOverlay, pickerWrap);
   }
   if (sp.photoCandidates.length > 0) {
-    renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl);
+    renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, null, loadMoreSpotCandidates);
   }
   return box;
 }
@@ -4859,6 +4960,26 @@ function loadCourseIntoManageEditor(courseId) {
   refreshManageMap(true, true);
 }
 
+function selectEditCoverUrl(url) {
+  if (!editingBundle) return;
+  editingBundle.course.coverImageUrl = url;
+  updatePreviewImage(manageCourseCoverSummary, url, DEFAULT_COURSE_COVER);
+}
+
+async function loadMoreEditCoverCandidates() {
+  const regionVal = editCourseRegionInput.value.trim();
+  const titleVal = editCourseTitleInput.value.trim();
+  const q = ((regionVal ? regionVal + ' ' : '') + (titleVal || '문화유산')).trim();
+  if (!Array.isArray(editingBundle.course.coverCandidates)) editingBundle.course.coverCandidates = [];
+  const result = await fetchMorePhotoCandidates(
+    { query: q, name: titleVal, region: regionVal, summary: editCourseSubtitleInput.value.trim() },
+    editingBundle.course.coverCandidates,
+    editingBundle.course.shownCoverUrls || []
+  );
+  editingBundle.course.shownCoverUrls = result.shown;
+  return result;
+}
+
 editSearchCoverBtn.addEventListener('click', async () => {
   if (!editingBundle) return;
   const regionVal = editCourseRegionInput.value.trim();
@@ -4866,6 +4987,12 @@ editSearchCoverBtn.addEventListener('click', async () => {
   const q = ((regionVal ? regionVal + ' ' : '') + (titleVal || '문화유산')).trim();
   editSearchCoverBtn.disabled = true;
   try {
+    if (editingBundle.course.coverCandidates && editingBundle.course.coverCandidates.length > 0) {
+      const result = await loadMoreEditCoverCandidates();
+      if (result.exhausted) editingBundle.course.coverCandidates._exhausted = true;
+      renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, result.found, loadMoreEditCoverCandidates);
+      return;
+    }
     const found = await postJson('api/photo/search', {
       query: q,
       name: titleVal,
@@ -4880,10 +5007,7 @@ editSearchCoverBtn.addEventListener('click', async () => {
     ])];
     editSearchCoverBtn.textContent = '🌐 추가 검색';
     if (found.exhausted) appendLog('[대표 사진 검색] 더 이상 새로운 후보 사진이 없습니다.');
-    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, (url) => {
-      editingBundle.course.coverImageUrl = url;
-      updatePreviewImage(manageCourseCoverSummary, url, DEFAULT_COURSE_COVER);
-    }, found);
+    renderCandidatePicker(editCourseCoverPickerWrap, editingBundle.course.coverCandidates, editingBundle.course.coverImageUrl, selectEditCoverUrl, found, loadMoreEditCoverCandidates);
   } catch (err) {
     appendLog('! 대표 사진 조회 오류: ' + err.message);
   } finally {

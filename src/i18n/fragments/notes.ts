@@ -94,11 +94,11 @@ const dict: TranslationDict = {
     zh: '还没有可翻开的课程',
     fr: 'Aucun parcours à ouvrir pour le moment',
   },
-  '등록된 코스가 생기면 이곳에 스탬프북으로 모입니다.': {
-    en: 'When courses are added, they will be collected here as a stamp book.',
-    ja: '登録されたコースができると、ここにスタンプ帳として集まります。',
-    zh: '有课程上线后，会在这里汇集成集章册。',
-    fr: 'Lorsque des parcours seront ajoutés, ils seront rassemblés ici en carnet de tampons.',
+  '내 코스에 담은 코스가 이곳에 스탬프북으로 모입니다.': {
+    en: 'Courses you save to My Courses will be collected here as a stamp book.',
+    ja: 'マイコースに保存したコースが、ここにスタンプ帳として集まります。',
+    zh: '保存到“我的课程”的课程会汇集在这里，成为集章册。',
+    fr: 'Les parcours enregistrés dans Mes parcours seront rassemblés ici en carnet de tampons.',
   },
   '코스 기록': {
     en: 'Course Record',

@@ -120,7 +120,9 @@ export default function NotesAndSettingsScreen() {
   );
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
+  // 스탬프북은 내 코스에 저장한(예정·완료) 코스만 대상으로 한다.
   const courseStatuses = allCourses
+    .filter((bundle) => coursePlans[bundle.course.id] === 'planned' || coursePlans[bundle.course.id] === 'completed')
     .map((bundle, order) => {
       const total = bundle.stops.length;
       const done = bundle.stops.filter((stop) => stamps[stop.id]).length;
@@ -514,7 +516,7 @@ export default function NotesAndSettingsScreen() {
             <EmptyState
               icon="book-outline"
               title={t('아직 펼칠 코스가 없어요')}
-              message={t('등록된 코스가 생기면 이곳에 스탬프북으로 모입니다.')}
+              message={t('내 코스에 담은 코스가 이곳에 스탬프북으로 모입니다.')}
             />
           )}
         </>
