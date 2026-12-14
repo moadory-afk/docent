@@ -1697,6 +1697,68 @@ async function translateScenarioWithGemini({
   };
 }
 
+// 시나리오 번역은 스팟마다 호출하면 무료 한도(요청 건수)를 빨리 먹는다.
+// 같은 언어·페르소나 항목을 묶어 한 번에 번역한다.
+async function translateScenariosBatchWithGemini({
+  model = 'gemini-3.1-flash-lite',
+  language = 'en',
+  persona = 'story',
+  items = [],
+}) {
+  const langGuide = SCENARIO_LANGUAGE_GUIDES[language];
+  if (!langGuide || language === 'ko') throw new Error('번역 언어를 확인해 주세요.');
+  const valid = (items || []).filter((item) => String(item?.body || '').trim());
+  if (!valid.length) throw new Error('한국어 원문이 없습니다. 먼저 한글 시나리오를 생성해 주세요.');
+  const parsed = await callGeminiJson({
+    model,
+    temperature: 0.3,
+    timeoutMs: 40000,
+    paceMs: 4100,
+    maxAttempts: 2,
+    systemInstruction: [
+      `You are a professional translator for a Korean cultural-heritage walking-tour audio docent. Translate each Korean narration script into ${langGuide.output}.`,
+      'Translate faithfully and in full: do not add, omit, summarize, or rewrite facts, and preserve paragraph breaks, tone, and persona character.',
+      'Korean place and heritage names: use the established translation or romanization for the target language so a foreign visitor can recognize the location.',
+      'Return one item per input item with the exact same key. No markdown symbols, emoji, or parenthetical notes. Respond with JSON only, matching the requested schema.',
+    ].join('\n'),
+    prompt: [
+      `페르소나(${persona}): ${PERSONA_GUIDES[persona] || PERSONA_GUIDES.story}`,
+      '한국어 원문 JSON:',
+      JSON.stringify({
+        items: valid.map((item) => ({
+          key: item.key,
+          pointName: item.pointName || '',
+          body: String(item.body || ''),
+          walkBody: item.includeWalk ? String(item.walkBody || '') : '',
+        })),
+      }),
+    ].join('\n'),
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              key: { type: 'STRING' },
+              body: { type: 'STRING' },
+              walkBody: { type: 'STRING' },
+            },
+            required: ['key', 'body', 'walkBody'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  });
+  return (parsed.items || []).map((item) => ({
+    key: item.key,
+    body: String(item.body || '').trim(),
+    walkBody: String(item.walkBody || '').trim(),
+  }));
+}
+
 // 6. TTS 합성 (Google Cloud TTS + Gemini TTS)
 // Gemini TTS는 앱에서 DB 음성이 없을 때 생성해 재생하는 고급 생성형 모델이다.
 // 무료 티어는 하루 요청 수 한도가 작아(계정별 상이) 대량 일괄 생성 시
@@ -2414,7 +2476,7 @@ async function fillMissingInfoTranslations(source, translated, lang, onChunk) {
   let chunkChars = 0;
   for (const item of missing) {
     const chars = item.text.length + item.path.length;
-    if (chunk.length && (chunkChars + chars > 3000 || chunk.length >= 35)) {
+    if (chunk.length && (chunkChars + chars > 4500 || chunk.length >= 50)) {
       chunks.push(chunk);
       chunk = [];
       chunkChars = 0;
@@ -9915,14 +9977,75 @@ async function translateSelectedScenarios(targets) {
   let success = 0;
   let failed = 0;
   try {
+    // 무료 한도는 요청 건수 기준이라 스팟마다 호출하지 않는다.
+    // 같은 언어·페르소나를 묶어 최대 6개·6000자씩 한 번에 번역한다.
+    const settings = currentScenarioGenerationSettings();
+    const groups = new Map();
     for (const item of foreign) {
-      const ok = await translateSingleScenario(item);
-      if (ok) {
-        success += 1;
-        markCellCompleted('scenario', item.key, scenarioConfiguredValues());
-        oxSelections.scenario.delete(item.key);
-      } else {
+      const korean = getScenarioExactBodies(item.obj, item.persona, item.isIntro, 'ko');
+      if (!korean.body.trim()) {
         failed += 1;
+        appendLog('! [번역 건너뜀] ' + (item.isIntro ? '인트로' : item.obj.name)
+          + ' 한국어 원문이 없습니다.');
+        continue;
+      }
+      const groupKey = item.lang + '|' + item.persona;
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push({ item, korean });
+    }
+    for (const entries of groups.values()) {
+      const chunks = [];
+      let chunk = [];
+      let chunkChars = 0;
+      for (const entry of entries) {
+        const chars = entry.korean.body.length + (entry.korean.walkBody || '').length;
+        if (chunk.length && (chunkChars + chars > 6000 || chunk.length >= 6)) {
+          chunks.push(chunk);
+          chunk = [];
+          chunkChars = 0;
+        }
+        chunk.push(entry);
+        chunkChars += chars;
+      }
+      if (chunk.length) chunks.push(chunk);
+      for (const part of chunks) {
+        const first = part[0].item;
+        appendLog('[시나리오 번역생성] ' + scenarioLanguageLabel(first.lang)
+          + ' · ' + (PERSONA_LABELS[first.persona] || first.persona)
+          + ' · ' + part.length + '개 항목 묶음 번역 중...');
+        try {
+          const data = await postJson('api/scenario/translate', {
+            model: settings.model,
+            language: first.lang,
+            persona: first.persona,
+            items: part.map(({ item, korean }) => ({
+              key: item.key,
+              pointName: item.obj.name || '',
+              includeWalk: !item.isIntro,
+              body: korean.body,
+              walkBody: korean.walkBody || '',
+            })),
+          });
+          const byKey = new Map((data.items || []).map((entry) => [entry.key, entry]));
+          for (const { item } of part) {
+            const translated = byKey.get(item.key);
+            if (!translated?.body) {
+              failed += 1;
+              continue;
+            }
+            setScenarioExactBodies(
+              item.obj, item.persona, item.isIntro, item.lang,
+              translated.body, item.isIntro ? '' : (translated.walkBody || ''));
+            recordScenarioGeneration(item.obj, item.persona, item.lang, settings);
+            setScenarioDirty(true);
+            success += 1;
+            markCellCompleted('scenario', item.key, scenarioConfiguredValues());
+            oxSelections.scenario.delete(item.key);
+          }
+        } catch (e) {
+          failed += part.length;
+          appendLog('! 시나리오 번역생성 오류: ' + e.message);
+        }
       }
     }
     renderTtsAndScenarios();
@@ -11535,6 +11658,14 @@ export async function handleStudioRequest(req, res) {
 
     if (req.method === 'POST' && urlPath === '/api/scenario/translate') {
       const body = await readJsonBody(req);
+      if (Array.isArray(body.items)) {
+        const items = await withTimeout(
+          translateScenariosBatchWithGemini(body),
+          55000,
+          '시나리오 번역생성'
+        );
+        return sendJson(res, 200, { items });
+      }
       const scenario = await withTimeout(
         translateScenarioWithGemini({
           ...body,
