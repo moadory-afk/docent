@@ -27,7 +27,7 @@ const FALLBACK_COURSE_IMAGE =
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 const CONTENT_WIDTH = Math.min(SCREEN_WIDTH, 640);
-const HERO_HEIGHT = Math.round(SCREEN_HEIGHT / 3);
+const HERO_HEIGHT = Math.round((CONTENT_WIDTH - SPACE.lg * 2) * 3 / 4); // 모바일 4:3
 const HERO_WIDTH = CONTENT_WIDTH - SPACE.lg * 2;
 const HERO_GAP = SPACE.md;
 const HERO_INTERVAL = HERO_WIDTH + HERO_GAP;
@@ -1086,7 +1086,7 @@ const styles = StyleSheet.create({
   photoSpotScroll: { paddingHorizontal: SPACE.lg, gap: PHOTO_GAP },
   photoSpotCard: {
     width: PHOTO_CARD_WIDTH,
-    height: 132,
+    height: Math.round(PHOTO_CARD_WIDTH * 9 / 16), // 모바일 16:9
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     backgroundColor: THEME.cardWarm,

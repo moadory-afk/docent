@@ -452,7 +452,8 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: 300,
+    aspectRatio: 4 / 3,
+    maxHeight: 360,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
     overflow: 'hidden',
