@@ -31,7 +31,6 @@ import type {
 } from '@/types/heritage';
 
 type CourseStatusFilter =
-  | 'all'
   | 'saved'
   | 'planned'
   | 'in_progress'
@@ -48,10 +47,9 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
 ];
 
 // '나의 코스' 필터는 담기(저장)된 코스만 대상으로 한다.
-// '전체'만 전체 코스 보기(필터 해제)이고, '담긴 코스'·예정·진행 중·완료는
-// 모두 담긴 코스 안에서만 거른다.
+// 구분은 담긴 코스·예정·진행 중·완료만 두고, 아무것도 고르지 않은
+// 상태(null)에서는 전체 코스를 보여준다.
 const STATUS_FILTERS: { value: CourseStatusFilter; label: string }[] = [
-  { value: 'all', label: '전체' },
   { value: 'saved', label: '담긴 코스' },
   { value: 'planned', label: '예정' },
   { value: 'in_progress', label: '진행 중' },
@@ -109,7 +107,7 @@ export default function ExploreCoursesScreen() {
   const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}`;
   const [lastParamKey, setLastParamKey] = useState('');
 
-  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter | null>(null);
   const [difficultyFilter, setDifficultyFilter] =
     useState<DifficultyFilter>('전체');
   const [regionFilter, setRegionFilter] = useState<
@@ -128,7 +126,7 @@ export default function ExploreCoursesScreen() {
     regionFilter !== '전체' ||
     themeFilter !== '전체' ||
     difficultyFilter !== '전체' ||
-    statusFilter !== 'all';
+    statusFilter !== null;
   const innerWidth = Math.min(windowWidth - SPACE.lg * 2, 640);
   const gridGap = SPACE.md;
   const gridCardWidth = (innerWidth - gridGap) / 2;
@@ -155,7 +153,7 @@ export default function ExploreCoursesScreen() {
           params.status === 'in_progress' ||
           params.status === 'completed'
           ? params.status
-          : 'all'
+          : null
       );
       setRegionFilter(normalizeRegionParam(params.region));
       setThemeFilter(normalizeThemeParam(params.theme));
@@ -194,7 +192,6 @@ export default function ExploreCoursesScreen() {
       else planned += 1;
     }
     return {
-      all: allCourses.length,
       saved,
       planned,
       in_progress: inProgress,
@@ -232,7 +229,7 @@ export default function ExploreCoursesScreen() {
     return allCourses.filter(({ course, stops }) => {
       const stampedCount = stops.filter((s) => stamps[s.id]).length;
       // 나의 코스(담긴 코스·예정·진행 중·완료)는 담긴 코스만 대상으로 한다.
-      if (statusFilter !== 'all') {
+      if (statusFilter) {
         const status = myCourseStatus(
           coursePlans[course.id],
           stampedCount,
@@ -286,7 +283,7 @@ export default function ExploreCoursesScreen() {
   };
 
   const resetFilters = () => {
-    setStatusFilter('all');
+    setStatusFilter(null);
     setDifficultyFilter('전체');
     setRegionFilter('전체');
     setThemeFilter('전체');
@@ -680,11 +677,13 @@ export default function ExploreCoursesScreen() {
             }
             accessibilityRole="button"
             accessibilityLabel={t('나의 코스 선택, 현재 {value}', {
-              value: labelWithCount(
-                STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
-                  '전체',
-                statusCounts[statusFilter]
-              ),
+              value: statusFilter
+                ? labelWithCount(
+                    STATUS_FILTERS.find((s) => s.value === statusFilter)
+                      ?.label ?? '담긴 코스',
+                    statusCounts[statusFilter]
+                  )
+                : t('선택 안 함'),
             })}
             accessibilityState={{ expanded: openFilter === 'status' }}
             style={({ pressed }) => [
@@ -698,15 +697,17 @@ export default function ExploreCoursesScreen() {
             <Text
               style={[
                 styles.dropdownValue,
-                statusFilter !== 'all' && styles.dropdownValueActive,
+                statusFilter !== null && styles.dropdownValueActive,
               ]}
               numberOfLines={1}
             >
-              {labelWithCount(
-                STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
-                  '전체',
-                statusCounts[statusFilter]
-              )}
+              {statusFilter
+                ? labelWithCount(
+                    STATUS_FILTERS.find((s) => s.value === statusFilter)
+                      ?.label ?? '담긴 코스',
+                    statusCounts[statusFilter]
+                  )
+                : t('선택 안 함')}
             </Text>
             <Ionicons
               name={openFilter === 'status' ? 'chevron-up' : 'chevron-down'}
@@ -781,7 +782,10 @@ export default function ExploreCoursesScreen() {
                   )}
                   selected={statusFilter === status.value}
                   onPress={() => {
-                    setStatusFilter(status.value);
+                    // 고른 구분을 다시 누르면 선택을 풀어 전체 코스를 본다.
+                    setStatusFilter(
+                      statusFilter === status.value ? null : status.value
+                    );
                     setOpenFilter(null);
                   }}
                 />
@@ -800,7 +804,7 @@ export default function ExploreCoursesScreen() {
       <View style={styles.inner}>
         {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
         {filtered.length === 0 ? (
-          statusFilter !== 'all' && statusCounts.saved === 0 ? (
+          statusFilter !== null && statusCounts.saved === 0 ? (
             <EmptyState
               icon="bookmark-outline"
               title={t('나의 코스에 담긴 코스가 없습니다')}

@@ -53,6 +53,7 @@ const dict: TranslationDict = {
   "나의 코스 선택, 현재 {value}": { en: "Choose my courses filter, currently {value}", ja: "マイコースを選択、現在は{value}", zh: "选择我的路线，当前为{value}", fr: "Choisir le filtre de mes parcours, actuellement {value}" },
   "나의 코스": { en: "My courses", ja: "マイコース", zh: "我的路线", fr: "Mes parcours" },
   "담긴 코스": { en: "Saved courses", ja: "追加済みコース", zh: "已加入的路线", fr: "Parcours enregistrés" },
+  "선택 안 함": { en: "Not selected", ja: "未選択", zh: "未选择", fr: "Non sélectionné" },
   "조건에 맞는 답사 코스가 없습니다": { en: "No tours match your filters", ja: "条件に合う探訪コースがありません", zh: "没有符合条件的探访路线", fr: "Aucun parcours ne correspond à ces critères" },
   "지역이나 테마를 바꿔 다시 살펴보세요.": { en: "Try a different region or theme.", ja: "地域やテーマを変えてもう一度お試しください。", zh: "请更换地区或主题再查看。", fr: "Essayez une autre région ou un autre thème." },
   "필터 초기화": { en: "Reset filters", ja: "フィルターをリセット", zh: "重置筛选", fr: "Réinitialiser les filtres" },

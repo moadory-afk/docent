@@ -2578,7 +2578,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         failedLanguages.push({
           code: lang.code,
           partial: true,
-          error: '코스정보 일부 필드 번역이 비어 있습니다. 다시 번역생성해 주세요.',
+          error: '코스정보 일부 필드 번역이 비어 있습니다. 다시 일괄생성해 주세요.',
         });
       }
       if (bodyErrors.length) {
@@ -3831,8 +3831,7 @@ const HTML_UI = `<!doctype html>
           </select>
           <button id="scenarioQueryBtn" class="secondary scenario-only" type="button">조회</button>
           <button id="scenarioSettingsOpenBtn" class="secondary scenario-only" type="button" title="생성 모델·길이·톤·추가 지시사항을 설정합니다">설정</button>
-          <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="선정한 페르소나 항목의 한글 버전만 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
-          <button id="scenarioTranslateBtn" class="secondary scenario-only" type="button" title="선정한 코스정보와 외국어 시나리오 항목을 번역해 DB에 자동 저장합니다">번역생성</button>
+          <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="선정한 항목을 생성합니다. 코스정보는 코스정보만 번역하고, 한글 시나리오는 생성, 외국어 시나리오는 한국어 원문 번역으로 DB에 자동 저장합니다">⚡ 일괄생성</button>
           <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
           <button id="ttsQueryBtn" class="secondary tts-only hidden" type="button">조회</button>
           <button id="ttsSettingsOpenBtn" class="secondary tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">설정</button>
@@ -3889,7 +3888,7 @@ const HTML_UI = `<!doctype html>
           <textarea id="scenarioExtraPromptInput" rows="3" placeholder="추가 지시사항 (선택) — 예: 아이 눈높이 비유를 넣고, 마지막은 다음 장소로 자연스럽게 이어 주세요" aria-label="추가 지시사항"></textarea>
         </div>
       </div>
-      <div class="voice-note">시나리오는 한국어로만 생성합니다. [설정완료]하면 모델명·길이·분위기가 붉은색으로 표시되고, [일괄생성]하면 한글 버전만 생성되어 파란색, 다음 조회부터는 검정색으로 표시됩니다. 외국어는 한국어 원문을 선정한 뒤 [번역생성]으로 번역합니다.</div>
+      <div class="voice-note">시나리오는 한국어로만 생성합니다. [설정완료]하면 모델명·길이·분위기가 붉은색으로 표시되고, [일괄생성]하면 한글 버전만 생성되어 파란색, 다음 조회부터는 검정색으로 표시됩니다. 외국어 시나리오와 코스정보는 선정한 뒤 [일괄생성]으로 번역합니다. 코스정보는 코스정보만 번역됩니다.</div>
       <div class="voice-popup-foot">
         <span class="spacer"></span>
         <button id="scenarioPopupCancelBtn" class="secondary" type="button">닫기</button>
@@ -6098,7 +6097,7 @@ function renderStatusDetail(statuses) {
           ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
           : '표시 문구 번역이 DB에 저장돼 있어요.'));
     } else {
-      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 시나리오 생성에서 코스정보 칸과 외국어 항목을 선정해 [번역생성]으로 만들 수 있어요.'));
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 시나리오 생성에서 코스정보 칸과 외국어 항목을 선정해 [일괄생성]으로 만들 수 있어요.'));
     }
     langGrid.appendChild(card);
   }
@@ -6230,7 +6229,7 @@ if (statusRefreshBtn) {
 }
 
 // 전 코스 일괄 번역: 코스 정보(표시 문구)만 번역한다. 해설 시나리오 본문은
-// 제외하며, 본문 번역은 시나리오 화면 [번역생성]으로 별도로 만든다.
+// 제외하며, 본문 번역은 시나리오 화면 [일괄생성]으로 별도로 만든다.
 // 코스·언어별로 기존 번역생성 API를 순차 호출하고, 한 번의 요청이 시간 제한에
 // 걸려도 완료된 코스·언어는 이미 DB에 저장돼 있어, [이미 번역된 언어 건너뛰기]를
 // 켠 채 다시 누르면 남은 것만 이어서 번역한다.
@@ -6400,7 +6399,7 @@ function toggleCourseInfoLanguage(code) {
   } else {
     courseInfoTranslationSelectedLanguages.add(code);
     appendLog('[코스정보 선정] ' + TRANSLATE_LANG_LABELS[code]
-      + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.');
+      + ' 코스정보 번역을 선정했습니다. [일괄생성]을 누르면 코스정보만 번역해 DB에 저장합니다.');
   }
   renderTtsAndScenarios();
 }
@@ -6473,7 +6472,7 @@ async function translateSelectedCourseInfo() {
         } else {
           failedCount += 1;
           appendTranslationResultLog(result, [code],
-            '코스정보 칸을 선정한 채 [번역생성]을 다시 눌러 이어서 진행해 주세요.');
+            '코스정보 칸을 선정한 채 [일괄생성]을 다시 눌러 이어서 진행해 주세요.');
         }
       } catch (e) {
         failedCount += 1;
@@ -6970,7 +6969,7 @@ async function saveNewCourse(goNextTab = '') {
   if (!createState.title) return appendLog('! 코스명을 입력해 주세요.');
   const payload = buildCourseSavePayload(createState);
   // 코스만들기 저장은 저장만 한다. 번역은 시나리오 생성에서 코스정보 칸을
-  // 선정해 [번역생성]으로 만든다.
+  // 선정해 [일괄생성]으로 만든다.
   appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
   try {
     await postJson('api/courses/save', payload);
@@ -8417,11 +8416,11 @@ function updateOxSelectionSummary() {
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
           : '')
         + (mode === 'scenario'
-          ? ' · 한글(한) 선정은 [일괄생성], 외국어 선정은 [번역생성]으로 DB에 자동 저장합니다.'
+          ? ' · [일괄생성]을 누르면 코스정보는 코스정보만 번역하고, 한글은 생성, 외국어는 번역해 DB에 자동 저장합니다.'
           : ' · [일괄생성]을 누르면 조회 언어로 생성 후 DB에 자동 저장합니다.')
       : (mode === 'tts'
         ? '값 칸을 클릭해 생성 대상을 선정하세요. (- 시나리오 없음 · △ 시나리오만 있음) 페르소나 제목을 클릭하면 일괄 선택됩니다. 설정완료 붉은색 · 생성 완료 파란색 · 다음 조회 검정색'
-        : '스팟명 다음 코스정보 영·일·중·프 칸을 클릭하면 코스정보 번역 대상이 선정됩니다. 한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 번역 영·일·중·프 O/X 칸을 클릭해 시나리오 번역 대상을 선정하세요. 한글은 [일괄생성], 코스정보·외국어는 [번역생성]을 누르세요.');
+        : '스팟명 다음 코스정보 영·일·중·프 칸을 클릭하면 코스정보 번역 대상이 선정됩니다. 한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 번역 영·일·중·프 O/X 칸을 클릭해 시나리오 번역 대상을 선정하세요. 선정한 뒤 [일괄생성]을 누르세요. 코스정보는 코스정보만 번역됩니다.');
   }
   if (clearBtn) clearBtn.disabled = targets.length === 0 && !courseInfoSelected;
   return targets;
@@ -8923,9 +8922,9 @@ function updateTotalCharsBadge() {
 async function generateSingleScenario(pointObj, isIntro, idx, persona, btnEl, shouldRender = true, langOverride = '') {
   if (!activeCourseBundle) return false;
   if (btnEl) btnEl.disabled = true;
-  // 시나리오 생성은 한국어로만 한다. 외국어는 한국어 원문 번역([번역생성])으로 만든다.
+  // 시나리오 생성은 한국어로만 한다. 외국어는 한국어 원문 번역([일괄생성])으로 만든다.
   if (langOverride && langOverride !== 'ko') {
-    appendLog('! 외국어 시나리오는 직접 생성하지 않습니다. 한국어 원문을 만든 뒤 [번역생성]을 눌러 주세요.');
+    appendLog('! 외국어 시나리오는 직접 생성하지 않습니다. 한국어 원문을 만든 뒤 외국어 칸을 선정해 [일괄생성]을 눌러 주세요.');
     return false;
   }
   const lang = 'ko';
@@ -8992,7 +8991,7 @@ function scenarioTargetsByIds(ids) {
 
 function setScenarioGeneratingUi() {
   ['scenarioQueryBtn', 'scenarioSettingsOpenBtn', 'scenarioBulkGenerateBtn',
-    'scenarioTranslateBtn', 'scenarioSettingsDoneBtn'].forEach((id) => {
+    'scenarioSettingsDoneBtn'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.disabled = scenarioGenerating || courseInfoTranslating;
   });
@@ -9501,7 +9500,7 @@ function renderTtsAndScenarios() {
           courseInfoTranslationSelectedCourseId = activeCourseBundle.course.id;
           courseInfoTranslationSelectedLanguages = new Set(missing);
           appendLog('[코스정보 선정] ' + translateLanguagesLabel(missing)
-            + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.');
+            + ' 코스정보 번역을 선정했습니다. [일괄생성]을 누르면 코스정보만 번역해 DB에 저장합니다.');
         }
         renderTtsAndScenarios();
       }));
@@ -9772,7 +9771,7 @@ previewVoiceBtn.addEventListener('click', async () => {
   }
 });
 
-// 시나리오 조회 상단은 코스·페르소나 토글과 조회·설정·일괄생성·번역생성 버튼을 둔다.
+// 시나리오 조회 상단은 코스·페르소나 토글과 조회·설정·일괄생성 버튼을 둔다.
 // 조회 결과는 한국어 모델명·길이·분위기와 번역 영·일·중·프 O/X를 표시하고,
 // 생성 설정(모델·길이·톤·추가 지시사항)은 [설정] 팝업으로만 입력한다.
 const scenarioPopupOverlay = document.getElementById('scenarioGeneratePopup');
@@ -9787,8 +9786,8 @@ function refreshScenarioPopupSummary() {
     const koCount = targets.filter((target) => target.lang === 'ko').length;
     const foreignCount = targets.length - koCount;
     summary.textContent = targets.length > 0
-      ? '선정 ' + targets.length + '개 · 한글 ' + koCount + '개([일괄생성]) · 외국어 '
-        + foreignCount + '개([번역생성])'
+      ? '선정 ' + targets.length + '개 · 한글 ' + koCount + '개 · 외국어 '
+        + foreignCount + '개 ([일괄생성])'
         + (activeCourseBundle ? ' · ' + (activeCourseBundle.course.title || '') : '')
       : '선정 없음 · 조회 결과에서 한국어 칸이나 영·일·중·프 O/X 칸을 클릭해 선정하세요';
   }
@@ -9797,7 +9796,7 @@ function refreshScenarioPopupSummary() {
     warning.classList.toggle('hidden', existingCount === 0);
     warning.textContent = existingCount > 0
       ? '⚠ 이미 생성된 시나리오 ' + existingCount
-        + '개가 포함되어 있습니다. [일괄생성]/[번역생성]을 누르면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.'
+        + '개가 포함되어 있습니다. [일괄생성]을 누르면 기존 내용이 새 내용으로 업데이트(덮어쓰기)됩니다.'
       : '';
   }
   return targets;
@@ -9859,46 +9858,30 @@ if (scenarioSettingsDoneBtn) {
         : ' · 선정 항목 없음 (선정하면 설정 내용이 붉은색으로 표시됩니다)'));
   });
 }
-// [일괄생성]은 선정한 대상을 바로 생성하고 DB에 자동 저장한다.
+// [일괄생성]은 선정 항목에 따라 나눠 처리하고 DB에 자동 저장한다.
+// 코스정보 선정 언어는 코스정보만 번역(includeBodies:false)하고,
+// 한글 시나리오는 생성, 외국어 시나리오는 한국어 원문 번역으로 만든다.
+// 외국어 번역이 방금 생성한 한글 원문을 쓸 수 있게 한글 → 외국어 →
+// 코스정보 순으로 처리한다(코스정보 번역은 코스를 다시 불러오므로 마지막).
 if (scenarioBulkGenerateBtn) {
   scenarioBulkGenerateBtn.addEventListener('click', async () => {
-    if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
-    if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
-    const targets = oxSelectedTargets('scenario');
-    const koTargets = targets.filter((target) => target.lang === 'ko');
-    if (!koTargets.length) {
-      return appendLog(targets.length
-        ? '! 한글(한) 선정이 없습니다. [일괄생성]은 한글 버전만 만들며, 외국어 선정은 [번역생성]을 눌러 주세요.'
-        : '! 생성 대상이 없습니다. 조회 결과에서 한국어 모델명·길이·분위기 칸을 클릭해 선정하세요.');
-    }
-    if (targets.length > koTargets.length) {
-      appendLog('[안내] 외국어 선정 ' + (targets.length - koTargets.length)
-        + '개는 [일괄생성]에서 제외됩니다. 한글 생성 후 [번역생성]을 눌러 주세요.');
-    }
-    if (!(await confirmOxOverwrite(koTargets, '시나리오'))) {
-      return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
-    }
-    await generateSelectedScenarios([], [personaSelect.value], koTargets);
-  });
-}
-// [번역생성]은 선정한 외국어 항목을 한국어 원문 번역으로 만들고 DB에 자동 저장한다.
-const scenarioTranslateBtn = document.getElementById('scenarioTranslateBtn');
-if (scenarioTranslateBtn) {
-  scenarioTranslateBtn.addEventListener('click', async () => {
     if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
     if (scenarioGenerating || courseInfoTranslating) {
       return appendLog('! 번역·생성이 이미 진행 중입니다.');
     }
     const targets = oxSelectedTargets('scenario');
+    const koTargets = targets.filter((target) => target.lang === 'ko');
     const foreign = targets.filter((target) => target.lang !== 'ko');
     const courseInfoSelected = isCourseInfoTranslationSelected();
-    if (!foreign.length && !courseInfoSelected) {
-      return appendLog(targets.length
-        ? '! 외국어 선정이 없습니다. 코스정보 칸이나 번역 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
-        : '! 번역 대상이 없습니다. 코스정보 칸이나 조회 결과의 번역 영·일·중·프 칸을 클릭해 선정하세요.');
+    if (!targets.length && !courseInfoSelected) {
+      return appendLog('! 생성 대상이 없습니다. 조회 결과에서 코스정보 칸, 한국어 모델명·길이·분위기 칸, '
+        + '번역 영·일·중·프 칸을 클릭해 선정하세요.');
     }
-    if (foreign.length && !(await confirmOxOverwrite(foreign, '번역 시나리오'))) {
-      return appendLog('[안내] 기존 번역 업데이트를 취소했습니다.');
+    if (targets.length && !(await confirmOxOverwrite(targets, '시나리오'))) {
+      return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
+    }
+    if (koTargets.length) {
+      await generateSelectedScenarios([], [personaSelect.value], koTargets);
     }
     if (foreign.length) await translateSelectedScenarios(foreign);
     if (courseInfoSelected) await translateSelectedCourseInfo();
@@ -10662,7 +10645,7 @@ export async function handleStudioRequest(req, res) {
         return sendJson(res, 400, { error: '코스 ID와 코스명이 필요합니다.' });
       }
       bundle.course.id = toSafeStorageSegment(bundle.course.id, 'course');
-      // 코스 저장은 저장만 한다. 번역은 시나리오 생성의 코스정보 [번역생성]이나
+      // 코스 저장은 저장만 한다. 번역은 시나리오 생성의 코스정보 [일괄생성]이나
       // 코스 현황의 [전 코스 번역생성]으로 따로 만든다.
       delete bundle.autoTranslate;
       delete bundle.translateLanguages;
@@ -10801,7 +10784,7 @@ export async function handleStudioRequest(req, res) {
 
       await runWithConcurrency(jobs, 3, async (job) => {
         if (!job.text) {
-          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '시나리오 생성에서 [번역생성]'}해 주세요`);
+          logs.push(`  - [건너뜀] ${job.point.name} (${job.kind}) ${ttsLanguage === 'ko' ? '시나리오' : '번역 본문'} 없음 — 먼저 ${ttsLanguage === 'ko' ? '시나리오를 생성' : '시나리오 생성에서 [일괄생성]'}해 주세요`);
           return;
         }
         if (job.currentAudio[job.kind] && !overwrite) {
