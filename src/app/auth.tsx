@@ -18,8 +18,6 @@ import { MorningMistBackground } from '@/components/MorningMist';
 import {
   type AuthResult,
   isEmailIdentifier,
-  isGoogleAuthEnabled,
-  isKakaoAuthEnabled,
   isSupabaseConfigured,
   isValidUsername,
   markWelcomeShown,
@@ -33,6 +31,42 @@ import { DocentIcon } from '@/components/icons';
 import { useT } from '@/i18n';
 
 type AuthMode = 'signup' | 'login';
+
+// 구글 G·카카오 말풍선 실제 브랜드 아이콘
+function GoogleIcon({ size = 20 }: { size?: number }) {
+  if (Platform.OS !== 'web') {
+    return <Text style={{ fontSize: size - 2, fontWeight: '700', color: '#4285F4' }}>G</Text>;
+  }
+  const paths: Array<[string, string]> = [
+    ['#4285F4', 'M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z'],
+    ['#34A853', 'M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z'],
+    ['#FBBC05', 'M5.27 14.29A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.57.38-2.29V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.09z'],
+    ['#EA4335', 'M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42A11.98 11.98 0 0 0 12 0 11.99 11.99 0 0 0 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z'],
+  ];
+  return React.createElement(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true, style: { display: 'block', flexShrink: 0 } },
+    ...paths.map(([fill, d], i) => React.createElement('path', { key: i, fill, d })),
+  );
+}
+
+function KakaoIcon({ size = 20 }: { size?: number }) {
+  if (Platform.OS !== 'web') {
+    return (
+      <DocentIcon name="chat" size={size} color="#191919" accentColor="#191919" filled />
+    );
+  }
+  return React.createElement(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true, style: { display: 'block', flexShrink: 0 } },
+    React.createElement('path', {
+      fill: '#191919',
+      d: 'M12 3C6.48 3 2 6.58 2 11c0 2.83 1.87 5.31 4.68 6.72-.2.74-.73 2.67-.83 3.08-.13.5.18.5.38.36.16-.11 2.6-1.77 3.02-2.05.87.13 1.79.2 2.75.2 5.52 0 10-3.58 10-8S17.52 3 12 3z',
+    }),
+  );
+}
+
+
 
 // 회원가입·로그인 화면 — Supabase Auth(이메일/비밀번호) 연동.
 // /auth?mode=signup | /auth?mode=login 으로 들어오고 화면 안에서 전환할 수 있다.
@@ -50,21 +84,6 @@ export default function AuthScreen() {
   );
 
   const configured = isSupabaseConfigured();
-  // 구글 provider가 대시보드에서 켜지기 전에는 「준비 중」 배지를 보인다.
-  const [googleReady, setGoogleReady] = useState(false);
-  const [kakaoReady, setKakaoReady] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    isGoogleAuthEnabled().then((enabled) => {
-      if (alive) setGoogleReady(enabled);
-    });
-    isKakaoAuthEnabled().then((enabled) => {
-      if (alive) setKakaoReady(enabled);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
   const isSignup = mode === 'signup';
 
   const switchMode = (next: AuthMode) => {
@@ -281,60 +300,34 @@ export default function AuthScreen() {
                 <View style={styles.dividerLine} />
               </View>
 
-              {/* 구글 OAuth — 대시보드에서 provider를 켜기 전에는 준비 중 배지 표시 */}
+              {/* 구글 OAuth */}
               <Pressable
                 onPress={() => continueWithSocial(signInWithGoogle)}
                 disabled={busy}
                 accessibilityRole="button"
-                accessibilityLabel={
-                  googleReady
-                    ? t('구글로 계속하기')
-                    : `${t('구글로 계속하기')} · ${t('준비 중')}`
-                }
+                accessibilityLabel={t('구글로 계속하기')}
                 style={({ pressed }) => [
                   styles.googleButton,
                   (pressed || busy) && styles.buttonDimmed,
                 ]}
               >
-                <View style={styles.googleMark}>
-                  <Text style={styles.googleMarkText}>G</Text>
-                </View>
+                <GoogleIcon size={20} />
                 <Text style={styles.googleButtonText}>{t('구글로 계속하기')}</Text>
-                {!googleReady && (
-                  <View style={styles.googleBadge}>
-                    <Text style={styles.googleBadgeText}>{t('준비 중')}</Text>
-                  </View>
-                )}
               </Pressable>
 
-              {/* 카카오 OAuth — 대시보드에서 provider를 켜기 전에는 준비 중 배지 표시 */}
+              {/* 카카오 OAuth */}
               <Pressable
                 onPress={() => continueWithSocial(signInWithKakao)}
                 disabled={busy}
                 accessibilityRole="button"
-                accessibilityLabel={
-                  kakaoReady
-                    ? t('카카오로 계속하기')
-                    : `${t('카카오로 계속하기')} · ${t('준비 중')}`
-                }
+                accessibilityLabel={t('카카오로 계속하기')}
                 style={({ pressed }) => [
                   styles.kakaoButton,
                   (pressed || busy) && styles.buttonDimmed,
                 ]}
               >
-                <DocentIcon
-                  name="chat"
-                  size={20}
-                  color="#191919"
-                  accentColor="#191919"
-                  filled
-                />
+                <KakaoIcon size={20} />
                 <Text style={styles.kakaoButtonText}>{t('카카오로 계속하기')}</Text>
-                {!kakaoReady && (
-                  <View style={styles.kakaoBadge}>
-                    <Text style={styles.kakaoBadgeText}>{t('준비 중')}</Text>
-                  </View>
-                )}
               </Pressable>
 
               <Pressable
