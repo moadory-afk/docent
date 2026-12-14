@@ -2962,16 +2962,23 @@ const HTML_UI = `<!doctype html>
       padding: 16px; border-radius: 14px; border: 1px solid #cbd5e1;
       background: linear-gradient(135deg, #f8fafc, #eef6ff);
     }
-    /* 기본정보는 제목+내용 한 줄씩: 코스명 / 부제 / 지역·지역구분 / 테마·강도 / 소요시간·스탬프 색상 */
+    /* 기본정보: 부제 / 지역·지역구분 / 테마 / 강도·소요시간·스탬프 색상 한 줄 (상단 프레임 스크롤 없이) */
     .manage-course-fields {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 12px;
+      gap: 8px 10px;
     }
+    .manage-course-fields .theme-check { padding: 3px 7px; font-size: 0.78rem; }
+    .manage-course-fields .theme-check-group { gap: 4px; }
+    /* 강도·소요시간·스탬프 색상은 한 줄로 */
+    .manage-course-fields > .manage-course-meta-row {
+      display: grid; grid-template-columns: 1.25fr 1fr 0.95fr; gap: 10px;
+    }
+    .manage-course-meta-row > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .manage-course-fields .field-wide { grid-column: 1 / -1; }
     .manage-course-fields > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .manage-course-fields label { margin: 0; white-space: nowrap; flex: 0 0 auto; }
     .manage-course-fields input, .manage-course-fields select {
-      flex: 1 1 auto; min-width: 0; width: auto; height: 38px;
+      flex: 1 1 auto; min-width: 0; width: auto; height: 34px;
     }
     .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
@@ -3101,8 +3108,8 @@ const HTML_UI = `<!doctype html>
     /* 오른쪽 프레임: 상단 코스 기본정보 40% / 하단 스팟 정보 60% 고정, 각 영역만 내부 스크롤 */
     .manage-right-frame { display: flex; flex-direction: column; overflow: hidden; }
     .manage-right-top {
-      flex: 4 1 0; min-height: 0; overflow-y: auto;
-      overscroll-behavior: contain; scrollbar-gutter: stable;
+      flex: 4 1 0; min-height: 0; overflow: hidden; position: relative;
+      display: flex; flex-direction: column;
     }
     .manage-right-bottom {
       flex: 6 1 0; min-height: 0; overflow-y: auto;
@@ -3110,9 +3117,12 @@ const HTML_UI = `<!doctype html>
       border-top: 1px solid #cbd5e1; margin-top: 12px; padding-top: 12px;
     }
     #manageEditorFields .manage-right-frame .manage-course-summary { margin-bottom: 0; }
-    #manageEditorFields .manage-right-top .photo-picker-wrap { margin: 12px 0 0; }
-    .manage-right-frame .manage-course-summary { gap: 14px; padding: 14px; align-items: center; }
-    .manage-right-frame .manage-cover-photo { width: 260px; height: 210px; }
+    #manageEditorFields .manage-right-top .photo-picker-wrap {
+      position: absolute; right: 10px; bottom: 8px; z-index: 3;
+      margin: 0; padding: 0; border: none; background: transparent;
+    }
+    .manage-right-frame .manage-course-summary { gap: 12px; padding: 12px; align-items: center; flex: 1; min-height: 0; }
+    .manage-right-frame .manage-cover-photo { width: 230px; height: 184px; }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
     .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
     @media (max-width: 1250px) {
@@ -3124,6 +3134,7 @@ const HTML_UI = `<!doctype html>
       .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 0; }
       .manage-settings-frame { overflow-y: auto; }
       .manage-right-frame { overflow: hidden; }
+      .manage-right-top { overflow-y: auto; }
     }
     .manage-course-summary { align-items: stretch; }
     .manage-course-summary-text { min-width: 0; flex: 1 1 auto; }
@@ -3633,8 +3644,8 @@ const HTML_UI = `<!doctype html>
           <select id="createRegionCategoryInput"><option value="서울·경기">서울·경기</option><option value="경상" selected>경상</option><option value="전라">전라</option><option value="충청">충청</option><option value="강원·제주">강원·제주</option><option value="해외">해외</option><option value="기타">기타</option></select>
         </div>
         <div class="theme-field">
-          <label>테마 (중복 선택 가능)</label>
-          <div class="theme-check-group" role="group" aria-label="테마 (중복 선택 가능)"><label class="theme-check"><input type="checkbox" name="createTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="createTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="createTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="createTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="createTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="createTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="createTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="createTheme" value="야경·전망" />야경·전망</label></div>
+          <label>테마</label>
+          <div class="theme-check-group" role="group" aria-label="테마"><label class="theme-check"><input type="checkbox" name="createTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="createTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="createTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="createTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="createTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="createTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="createTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="createTheme" value="야경·전망" />야경·전망</label></div>
         </div>
         <div>
           <label for="createDifficultyInput">강도</label>
@@ -3731,7 +3742,6 @@ const HTML_UI = `<!doctype html>
                 <option value="naver">강제: 네이버 지도 (국내)</option>
                 <option value="leaflet">강제: Leaflet (해외/OSM)</option>
               </select>
-              <button id="manageClickAddModeBtn" class="secondary" type="button" aria-pressed="false" title="켜면 지도를 클릭한 위치에 스팟이 추가됩니다">+ 스팟 추가</button>
               <button id="manageAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
               <button id="manageFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
             </div>
@@ -3759,10 +3769,6 @@ const HTML_UI = `<!doctype html>
           <div class="manage-course-summary-text">
             <div class="manage-course-fields">
               <div class="field-wide">
-                <label for="editCourseTitleInput">코스명</label>
-                <input id="editCourseTitleInput" type="text" />
-              </div>
-              <div class="field-wide">
                 <label for="editCourseSubtitleInput">부제</label>
                 <input id="editCourseSubtitleInput" type="text" />
               </div>
@@ -3775,20 +3781,22 @@ const HTML_UI = `<!doctype html>
                 <select id="editCourseRegionCategoryInput"><option value="서울·경기">서울·경기</option><option value="경상" selected>경상</option><option value="전라">전라</option><option value="충청">충청</option><option value="강원·제주">강원·제주</option><option value="해외">해외</option><option value="기타">기타</option></select>
               </div>
               <div class="field-wide">
-                <label>테마 (중복 선택 가능)</label>
-                <div class="theme-check-group" role="group" aria-label="테마 (중복 선택 가능)"><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="야경·전망" />야경·전망</label></div>
+                <label>테마</label>
+                <div class="theme-check-group" role="group" aria-label="테마"><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="야경·전망" />야경·전망</label></div>
               </div>
-              <div>
-                <label for="editCourseDifficultyInput">강도</label>
-                <select id="editCourseDifficultyInput"><option value="가벼운 산책">가벼운 산책</option><option value="보통 답사" selected>보통 답사</option><option value="심화 코스">심화 코스</option></select>
-              </div>
-              <div>
-                <label for="editCourseWalkMinInput">소요시간 (분)</label>
-                <input id="editCourseWalkMinInput" type="number" min="5" max="600" />
-              </div>
-              <div>
-                <label for="editCourseStampColorInput">스탬프 색상</label>
-                <input id="editCourseStampColorInput" type="color" value="#2563EB" />
+              <div class="field-wide manage-course-meta-row">
+                <div>
+                  <label for="editCourseDifficultyInput">강도</label>
+                  <select id="editCourseDifficultyInput"><option value="가벼운 산책">가벼운 산책</option><option value="보통 답사" selected>보통 답사</option><option value="심화 코스">심화 코스</option></select>
+                </div>
+                <div>
+                  <label for="editCourseWalkMinInput">소요시간 (분)</label>
+                  <input id="editCourseWalkMinInput" type="number" min="5" max="600" />
+                </div>
+                <div>
+                  <label for="editCourseStampColorInput">스탬프 색상</label>
+                  <input id="editCourseStampColorInput" type="color" value="#2563EB" />
+                </div>
               </div>
             </div>
           </div>
@@ -3803,9 +3811,6 @@ const HTML_UI = `<!doctype html>
             <div id="manageRoutePointsList"></div>
           </div>
 
-        <div id="manageSpotsHead" class="section-head-row">
-          <span id="manageSpotsTitle" class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
-        </div>
         <div id="manageSpotsList"></div>
         </div>
         </section>
@@ -4091,7 +4096,6 @@ let selectedStatusCourseId = null;
 let selectedStatusPoint = null;
 
 let createClickAddMode = false;
-let manageClickAddMode = false;
 // 코스관리 네비게이션 바에서 선택한 포인트(스팟 또는 경로 포인트).
 // 오른쪽 프레임에는 이 포인트만 표시한다.
 let manageSelectedPoint = { kind: 'spot', spotIdx: 0, routeIdx: -1 };
@@ -4546,7 +4550,6 @@ const createSpotsList = document.getElementById('createSpotsList');
 // 탭 2 DOM
 const manageCourseSelect = document.getElementById('manageCourseSelect');
 const manageEditorFields = document.getElementById('manageEditorFields');
-const editCourseTitleInput = document.getElementById('editCourseTitleInput');
 const editCourseSubtitleInput = document.getElementById('editCourseSubtitleInput');
 const editCourseRegionInput = document.getElementById('editCourseRegionInput');
 const editCourseRegionCategoryInput = document.getElementById('editCourseRegionCategoryInput');
@@ -4562,7 +4565,6 @@ const editCourseCoverPickerWrap = document.getElementById('editCourseCoverPicker
 const manageMapEngineBadge = document.getElementById('manageMapEngineBadge');
 const manageWalkStatsBadge = document.getElementById('manageWalkStatsBadge');
 const manageMapEngineOverride = document.getElementById('manageMapEngineOverride');
-const manageClickAddModeBtn = document.getElementById('manageClickAddModeBtn');
 const manageAddRoutePtBtn = document.getElementById('manageAddRoutePtBtn');
 const manageFitMapBtn = document.getElementById('manageFitMapBtn');
 const manageMapCanvas = document.getElementById('manageMapCanvas');
@@ -4570,8 +4572,6 @@ const manageMapNotice = document.getElementById('manageMapNotice');
 const managePointNavBar = document.getElementById('managePointNavBar');
 const manageRoutePointsBox = document.getElementById('manageRoutePointsBox');
 const manageRoutePointsTitle = document.getElementById('manageRoutePointsTitle');
-const manageSpotsHead = document.getElementById('manageSpotsHead');
-const manageSpotsTitle = document.getElementById('manageSpotsTitle');
 const manageRoutePointsList = document.getElementById('manageRoutePointsList');
 const manageSpotsList = document.getElementById('manageSpotsList');
 
@@ -7638,7 +7638,6 @@ function renderManageRouteSection(sel) {
   const selection = sel || resolveManageSelection(manageWaypoints());
   const isRoute = Boolean(selection && selection.waypoint.kind === 'route');
   if (manageRoutePointsBox) manageRoutePointsBox.classList.toggle('hidden', !isRoute);
-  if (manageSpotsHead) manageSpotsHead.classList.toggle('hidden', isRoute);
   if (manageSpotsList) manageSpotsList.classList.toggle('hidden', isRoute);
   if (!isRoute || !editingBundle) {
     if (manageRoutePointsList) manageRoutePointsList.innerHTML = '';
@@ -7685,7 +7684,7 @@ function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
     regionText: editCourseRegionInput.value,
     spots: editingBundle.stops,
     routePoints: editingBundle.routePoints,
-    isAddMode: manageClickAddMode,
+    isAddMode: false,
     fitTrigger,
     onAddRoutePointAt: (lat, lng) => {
       editingBundle.routePoints.push(makeRoutePoint(editingBundle.routePoints.length, lat, lng, editingBundle.stops));
@@ -7718,14 +7717,6 @@ editCourseRegionInput.addEventListener('input', () => {
   refreshManageMap(false, false);
 });
 manageFitMapBtn.addEventListener('click', () => refreshManageMap(true, false));
-
-manageClickAddModeBtn.addEventListener('click', () => {
-  manageClickAddMode = !manageClickAddMode;
-  manageClickAddModeBtn.className = manageClickAddMode ? 'active-toggle' : 'secondary';
-  manageClickAddModeBtn.setAttribute('aria-pressed', manageClickAddMode ? 'true' : 'false');
-  manageClickAddModeBtn.textContent = manageClickAddMode ? '📍 지도 클릭해 스팟 추가 중' : '+ 스팟 추가';
-  refreshManageMap(false, false);
-});
 
 manageAddRoutePtBtn.addEventListener('click', () => {
   if (!editingBundle) return;
@@ -7805,7 +7796,6 @@ function loadCourseIntoManageEditor(courseId) {
   };
 
   manageEditorFields.classList.remove('hidden');
-  editCourseTitleInput.value = editingBundle.course.title || '';
   editCourseSubtitleInput.value = editingBundle.course.subtitle || '';
   editCourseRegionInput.value = editingBundle.course.region || '';
   editingBundle.course.regionCategory = normalizeStudioRegionCategory(
@@ -7839,7 +7829,7 @@ function selectEditCoverUrl(url) {
 
 async function loadMoreEditCoverCandidates() {
   const regionVal = editCourseRegionInput.value.trim();
-  const titleVal = editCourseTitleInput.value.trim();
+  const titleVal = (editingBundle.course.title || '').trim();
   const q = ((regionVal ? regionVal + ' ' : '') + (titleVal || '문화유산')).trim();
   if (!Array.isArray(editingBundle.course.coverCandidates)) editingBundle.course.coverCandidates = [];
   const result = await fetchMorePhotoCandidates(
@@ -7854,7 +7844,7 @@ async function loadMoreEditCoverCandidates() {
 editSearchCoverBtn.addEventListener('click', async () => {
   if (!editingBundle) return;
   const regionVal = editCourseRegionInput.value.trim();
-  const titleVal = editCourseTitleInput.value.trim();
+  const titleVal = (editingBundle.course.title || '').trim();
   const q = ((regionVal ? regionVal + ' ' : '') + (titleVal || '문화유산')).trim();
   editSearchCoverBtn.disabled = true;
   try {
@@ -7980,8 +7970,8 @@ function renderManageSpots() {
 
 async function handleSaveEditedCourse() {
   if (!editingBundle) return;
-  const title = editCourseTitleInput.value.trim();
-  if (!title) return appendLog('! 코스명을 입력해 주세요.');
+  const title = (editingBundle.course.title || '').trim();
+  if (!title) return appendLog('! 코스명이 없습니다.');
 
   const payload = buildCourseSavePayload({
     ...editingBundle.course,
