@@ -3129,8 +3129,16 @@ const HTML_UI = `<!doctype html>
       position: absolute; right: 10px; bottom: 8px; z-index: 3;
       margin: 0; padding: 0; border: none; background: transparent;
     }
-    .manage-right-frame .manage-course-summary { gap: 12px; padding: 12px; align-items: center; flex: 1; min-height: 0; }
-    .manage-right-frame .manage-cover-photo { width: 230px; height: 184px; }
+    .manage-right-frame .manage-course-summary { gap: 12px; padding: 12px; align-items: stretch; flex: 1; min-height: 0; }
+    .manage-right-frame .manage-cover-photo { width: 230px; height: 100%; min-height: 184px; }
+    .manage-right-frame .manage-course-visuals { align-self: stretch; }
+    .manage-right-frame .manage-course-summary-text { display: flex; }
+    .manage-right-frame .manage-course-fields { flex: 1; align-content: space-between; }
+    @media (min-width: 1251px) {
+      /* 상단 코스 선택 행은 좌측 너비만 차지하므로, 우측 프레임은 그 옆 공백까지 위로 끌어올려 쓴다
+         (선택 행 높이 38px + 아래 여백 10px). 프레임이 그만큼 높아져 상단 내용이 위로 붙는다 */
+      .manage-right-frame { margin-top: -48px; }
+    }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
     .manage-settings-frame .route-pt-row { grid-template-columns: 48px 1.2fr 0.8fr 0.8fr 92px 92px auto; }
     @media (max-width: 1250px) {
@@ -3225,6 +3233,32 @@ const HTML_UI = `<!doctype html>
     .setting-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
     .setting-label { font-size: 0.78rem; font-weight: 800; color: #475569; white-space: nowrap; }
     .setting-line select.grow { flex: 1 1 220px; min-width: 160px; width: auto; }
+    /* 코스 선택 검색·자동완성: 직접 입력하면 일부 일치하는 코스명만 나열된다.
+       기존 select는 값 보관용으로 숨기고, 이 입력창+목록이 대신 보인다 */
+    .course-combobox { position: relative; flex: 1 1 auto; min-width: 0; }
+    .setting-line .course-combobox { flex: 1 1 220px; min-width: 160px; }
+    .course-combobox-input { width: 100%; height: 38px; padding: 6px 34px 6px 10px; }
+    .course-combobox-toggle {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      width: 28px; height: 28px; padding: 0; border: none; background: transparent;
+      color: #475569; font-size: 0.8rem; cursor: pointer;
+    }
+    .course-combobox-list {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 900;
+      max-height: 320px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+    }
+    .course-combobox-list.hidden { display: none; }
+    .course-combobox-item {
+      padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .course-combobox-item:hover, .course-combobox-item.active { background: #eef4ef; }
+    .course-combobox-item.selected { font-weight: 800; color: #2e4739; }
+    .course-combobox-item.empty { color: #94a3b8; cursor: default; }
+    .course-combobox-item.empty:hover { background: transparent; }
+    .course-combobox-item mark { background: #f3ddc8; color: inherit; padding: 0; }
     .setting-line select.model-select { flex: 0 1 240px; width: auto; }
     .setting-line input.rate-input { width: 72px; }
     .toggle-group { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 999px; overflow: hidden; background: #f1f5f9; }
@@ -3724,7 +3758,7 @@ const HTML_UI = `<!doctype html>
     <div class="card">
       <div class="manage-course-picker">
         <div class="manage-course-picker-field">
-          <label for="manageCourseSelect">코스 선택</label>
+          <label for="manageCourseSearchInput">코스 선택</label>
           <select id="manageCourseSelect"><option value="">코스를 불러오는 중...</option></select>
         </div>
         <div class="manage-course-picker-actions">
@@ -4656,6 +4690,183 @@ document.querySelectorAll('[data-toggle-for]').forEach((group) => {
 syncToggleGroups();
 // 코드에서 select 값을 직접 바꾸는 경우(일괄생성·필터 자동 해제 등)에도 토글 표시를 맞춘다.
 setInterval(syncToggleGroups, 500);
+
+// 코스 선택 검색·자동완성 (코스관리 / 시나리오·TTS 공용 코스 선택 모두).
+// 기존 select는 값 보관용으로 숨기고 입력창+목록으로 대체한다. 입력하면
+// 일부 일치하는 코스명만 나열되고, 클릭(또는 방향키+Enter)하면 기존 change
+// 흐름 그대로 선택된다. 선택하지 않고 벗어나면 원래 코스명으로 되돌아간다.
+const courseComboboxSyncers = [];
+function enhanceCourseSelect(select, searchInputId) {
+  if (!select || select.dataset.comboboxReady) return;
+  select.dataset.comboboxReady = '1';
+  const wrap = document.createElement('div');
+  wrap.className = 'course-combobox';
+  select.parentNode.insertBefore(wrap, select);
+  wrap.appendChild(select);
+  select.classList.add('hidden');
+  select.setAttribute('aria-hidden', 'true');
+  select.tabIndex = -1;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = searchInputId;
+  input.className = 'course-combobox-input';
+  input.placeholder = '코스명 입력해 검색';
+  input.autocomplete = 'off';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', searchInputId + 'List');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'course-combobox-toggle';
+  toggle.textContent = '▾';
+  toggle.tabIndex = -1;
+  toggle.setAttribute('aria-label', '코스 목록 열기');
+  const list = document.createElement('ul');
+  list.id = searchInputId + 'List';
+  list.className = 'course-combobox-list hidden';
+  list.setAttribute('role', 'listbox');
+  wrap.append(input, toggle, list);
+
+  let editing = false;
+  let activeIndex = -1;
+  let visibleItems = [];
+  const normalizeText = (value) => String(value || '').toLowerCase().replace(/\\s+/g, '');
+  const courseOptions = () => Array.from(select.options)
+    .filter((option) => option.value)
+    .map((option) => ({ value: option.value, label: option.textContent.trim() }));
+  const selectedLabel = () => {
+    const option = select.options[select.selectedIndex];
+    return option ? option.textContent.trim() : '';
+  };
+  const syncFromSelect = () => { if (!editing) input.value = selectedLabel(); };
+  const closeList = (revert) => {
+    list.classList.add('hidden');
+    input.setAttribute('aria-expanded', 'false');
+    activeIndex = -1;
+    if (revert !== false) {
+      editing = false;
+      input.value = selectedLabel();
+    }
+  };
+  const chooseItem = (item) => {
+    if (!item) return;
+    const changed = select.value !== item.value;
+    select.value = item.value;
+    editing = false;
+    closeList(false);
+    input.value = item.label;
+    if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const setActiveIndex = (index) => {
+    if (!visibleItems.length) return;
+    activeIndex = (index + visibleItems.length) % visibleItems.length;
+    Array.from(list.children).forEach((child, childIndex) => {
+      child.classList.toggle('active', childIndex === activeIndex);
+      if (childIndex === activeIndex) child.scrollIntoView({ block: 'nearest' });
+    });
+  };
+  const renderList = (query) => {
+    const normalizedQuery = normalizeText(query);
+    visibleItems = courseOptions().filter(
+      (item) => !normalizedQuery || normalizeText(item.label).includes(normalizedQuery));
+    list.innerHTML = '';
+    if (!visibleItems.length) {
+      const empty = document.createElement('li');
+      empty.className = 'course-combobox-item empty';
+      empty.textContent = courseOptions().length ? '일치하는 코스 없음' : '등록된 코스 없음';
+      list.appendChild(empty);
+      activeIndex = -1;
+    } else {
+      const rawQuery = String(query || '').trim().toLowerCase();
+      visibleItems.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'course-combobox-item' + (item.value === select.value ? ' selected' : '');
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', item.value === select.value ? 'true' : 'false');
+        const matchIndex = rawQuery ? item.label.toLowerCase().indexOf(rawQuery) : -1;
+        if (matchIndex >= 0) {
+          li.appendChild(document.createTextNode(item.label.slice(0, matchIndex)));
+          const mark = document.createElement('mark');
+          mark.textContent = item.label.slice(matchIndex, matchIndex + rawQuery.length);
+          li.appendChild(mark);
+          li.appendChild(document.createTextNode(item.label.slice(matchIndex + rawQuery.length)));
+        } else {
+          li.textContent = item.label;
+        }
+        li.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          chooseItem(item);
+        });
+        list.appendChild(li);
+      });
+      const selectedIndex = visibleItems.findIndex((item) => item.value === select.value);
+      setActiveIndex(normalizedQuery || selectedIndex < 0 ? 0 : selectedIndex);
+    }
+    list.classList.remove('hidden');
+    input.setAttribute('aria-expanded', 'true');
+  };
+
+  input.addEventListener('focus', () => {
+    editing = true;
+    input.select();
+    renderList('');
+  });
+  input.addEventListener('click', () => {
+    if (list.classList.contains('hidden')) {
+      editing = true;
+      renderList(input.value === selectedLabel() ? '' : input.value);
+    }
+  });
+  input.addEventListener('input', () => {
+    editing = true;
+    renderList(input.value);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.classList.contains('hidden')) {
+        editing = true;
+        renderList(input.value === selectedLabel() ? '' : input.value);
+      } else {
+        setActiveIndex(activeIndex + (event.key === 'ArrowDown' ? 1 : -1));
+      }
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      chooseItem(visibleItems[activeIndex]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeList(true);
+    }
+  });
+  input.addEventListener('blur', () => {
+    setTimeout(() => { if (!wrap.contains(document.activeElement)) closeList(true); }, 0);
+  });
+  toggle.addEventListener('mousedown', (event) => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    if (list.classList.contains('hidden')) {
+      input.focus();
+      editing = true;
+      renderList('');
+    } else {
+      closeList(true);
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (!wrap.contains(event.target) && !list.classList.contains('hidden')) closeList(true);
+  });
+  // 코스 목록이 다시 채워지면(조회·삭제·저장 후) 표시를 맞춘다.
+  new MutationObserver(() => {
+    if (list.classList.contains('hidden')) syncFromSelect();
+    else renderList(input.value === selectedLabel() ? '' : input.value);
+  }).observe(select, { childList: true });
+  courseComboboxSyncers.push(syncFromSelect);
+  syncFromSelect();
+}
+enhanceCourseSelect(manageCourseSelect, 'manageCourseSearchInput');
+enhanceCourseSelect(courseSelect, 'courseSearchInput');
+// 코드에서 select 값을 직접 바꾸는 경우(탭 이동으로 코스 지정 등)에도 표시를 맞춘다.
+setInterval(() => courseComboboxSyncers.forEach((sync) => sync()), 500);
 const scenarioModelSelect = document.getElementById('scenarioModelSelect');
 const scenarioLengthSelect = document.getElementById('scenarioLengthSelect');
 const scenarioToneSelect = document.getElementById('scenarioToneSelect');
