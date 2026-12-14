@@ -636,6 +636,21 @@ export function HeritageMap({
   const suppressMapClickUntilRef = useRef(0);
   const domesticMap = isDomesticMapCoords(trailheadCoords);
 
+  // 지도 라이브러리(국내/해외)가 바뀌면 지도를 다시 초기화하므로 준비
+  // 상태를 내린다. effect 대신 렌더 중 상태 조정으로 처리한다.
+  const [prevDomesticMap, setPrevDomesticMap] = useState(domesticMap);
+  if (prevDomesticMap !== domesticMap) {
+    setPrevDomesticMap(domesticMap);
+    setMapReady(false);
+  }
+
+  // 지도 초기화 시점의 중심 좌표만 필요하므로 ref로 최신 값을 읽는다.
+  // 좌표를 effect 의존성에 넣으면 이동할 때마다 지도가 재생성된다.
+  const currentCoordsRef = useRef(currentCoords);
+  useEffect(() => {
+    currentCoordsRef.current = currentCoords;
+  }, [currentCoords]);
+
   // 마커 썸네일을 지도 준비와 병렬로 미리 받아, 마커가 뜰 때
   // 아이콘 모티프에서 사진으로 바뀌는 깜빡임을 줄인다.
   useEffect(() => {
@@ -719,7 +734,6 @@ export function HeritageMap({
 
   // Initialize NAVER Maps for domestic courses and Leaflet for overseas courses.
   useEffect(() => {
-    setMapReady(false);
     mapLibraryRef.current = null;
     let cancelled = false;
     const pointerPositions = pointerPositionsRef.current;
@@ -731,7 +745,10 @@ export function HeritageMap({
 
         mapLibraryRef.current = L;
         const map = L.map(containerRef.current, {
-          center: [currentCoords.latitude, currentCoords.longitude],
+          center: [
+            currentCoordsRef.current.latitude,
+            currentCoordsRef.current.longitude,
+          ],
           zoom: 16,
           zoomControl: false,
           attributionControl: false,

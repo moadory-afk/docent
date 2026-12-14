@@ -3,11 +3,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { createClient } from '@supabase/supabase-js';
 import textToSpeech from '@google-cloud/text-to-speech';
 
-const require = createRequire(import.meta.url);
 const PORT = 4321;
 const STORAGE_BUCKET = 'docent-media';
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
@@ -2340,46 +2338,6 @@ function spotTranslationSource(point) {
     walkingTitle: point?.walkingInterlude?.title || '',
   };
 }
-
-const SPOT_TRANSLATION_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    name: { type: 'STRING' },
-    address: { type: 'STRING' },
-    designation: { type: 'STRING' },
-    era: { type: 'STRING' },
-    summary: { type: 'STRING' },
-    approachCue: { type: 'STRING' },
-    imageCaption: { type: 'STRING' },
-    aliases: { type: 'ARRAY', items: { type: 'STRING' } },
-    checklist: { type: 'ARRAY', items: { type: 'STRING' } },
-    faqs: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } },
-        required: ['question', 'answer'],
-      },
-    },
-    scriptTitles: {
-      type: 'OBJECT',
-      properties: {
-        story: { type: 'STRING' },
-        kids: { type: 'STRING' },
-        architecture: { type: 'STRING' },
-        travelogue: { type: 'STRING' },
-      },
-      required: ['story', 'kids', 'architecture', 'travelogue'],
-    },
-    walkingTitle: { type: 'STRING' },
-  },
-  // 필수로 지정하지 않으면 모델이 빈 배열(aliases·checklist·faqs 등)이나
-  // 빈 문자열 필드를 빼고 반환해, 저장돼도 O/X 판정이 X로 남는다.
-  required: [
-    'name', 'address', 'designation', 'era', 'summary', 'approachCue',
-    'imageCaption', 'aliases', 'checklist', 'faqs', 'scriptTitles', 'walkingTitle',
-  ],
-};
 
 // 번역 결과가 원문 구조를 빠짐없이 갖추도록 정규화한다. 모델이 빈 배열이나
 // 필드를 누락해도 저장 형태는 항상 같아지고, 기존 번역이 있으면 빈 칸을 채운다.

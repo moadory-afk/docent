@@ -242,10 +242,17 @@ function LiveDocentScreenInner() {
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
 
-  useEffect(() => {
+  // 포커스 스팟이나 저장된 메모가 바뀌면 담벼락 입력칸을 그 스팟 메모로
+  // 되돌린다. effect 대신 렌더 중 상태 조정으로 처리해 연쇄 렌더를 피한다.
+  const [wallSync, setWallSync] = useState<{
+    id: string | null;
+    notes: typeof notes;
+  }>({ id: null, notes });
+  if (wallSync.id !== focusHeritage.id || wallSync.notes !== notes) {
+    setWallSync({ id: focusHeritage.id, notes });
     setWallDraft(notes[focusHeritage.id] ?? '');
     setWallSaved(false);
-  }, [focusHeritage.id, notes]);
+  }
 
   // 가상 모드에서 해설 재생 중에 스팟을 옮기면, 기존 해설을 멈추고
   // 이동한 스팟 해설을 자동 재생한다. 재생 중이 아니었으면 자동

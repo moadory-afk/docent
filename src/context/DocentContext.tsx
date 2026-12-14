@@ -374,7 +374,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
-  const [remoteCoursesError, setRemoteCoursesError] = useState<string | null>(null);
+  const [remoteCoursesError, setRemoteCoursesError] = useState<string | null>(
+    () =>
+      supabaseEnabled
+        ? null
+        : translate(
+            language,
+            'Supabase가 연결되지 않았습니다. Vercel 빌드 환경변수를 확인해 주세요.'
+          )
+  );
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
 
@@ -534,12 +542,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const supabase = getSupabase();
-    if (!supabase) {
-      setRemoteCoursesError(
-        tr('Supabase가 연결되지 않았습니다. Vercel 빌드 환경변수를 확인해 주세요.')
-      );
-      return;
-    }
+    if (!supabase) return;
 
     // 지난번 코스 캐시를 먼저 보여줘 홈 히어로가 폴백 이미지에서
     // 실제 코스로 바뀌는 깜빡임을 없앤다. 최신 데이터가 오면 교체된다.
@@ -1597,7 +1600,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         void deleteRemoteCourse(courseId);
       }
     },
-    [userProfile]
+    [userProfile, allCourses]
   );
 
   const signInWithEmail = useCallback(

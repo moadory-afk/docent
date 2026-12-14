@@ -66,10 +66,14 @@ export default function CourseEditScreen() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // 코스가 바뀌면 편집 초안을 그 코스 스팟으로 되돌린다. effect 대신
+  // 렌더 중 상태 조정으로 처리해 연쇄 렌더를 피한다.
+  const [draftCourseId, setDraftCourseId] = useState<string | null>(null);
+  if (draftCourseId !== activeBundle.course.id) {
+    setDraftCourseId(activeBundle.course.id);
     setDraftStops(activeBundle.stops);
     setSelectedId(activeBundle.stops[0]?.id);
-  }, [activeBundle.course.id]);
+  }
 
   const orderIds = useMemo(() => draftStops.map((stop) => stop.id), [draftStops]);
 

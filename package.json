@@ -42,6 +42,7 @@
     "build:web": "node scripts/generate-icons.mjs && node scripts/generate-tiles.mjs && expo export --platform web && node scripts/inject-pwa.mjs",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify.mjs",
     "generate:tiles": "node scripts/generate-tiles.mjs"
   },
   "private": true
