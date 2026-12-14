@@ -3098,7 +3098,19 @@ const HTML_UI = `<!doctype html>
     .manage-settings-frame {
       overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: #ffffff;
     }
-    /* 오른쪽 프레임: 위 코스 기본정보, 아래 스팟 정보 */
+    /* 오른쪽 프레임: 상단 코스 기본정보 40% / 하단 스팟 정보 60% 고정, 각 영역만 내부 스크롤 */
+    .manage-right-frame { display: flex; flex-direction: column; overflow: hidden; }
+    .manage-right-top {
+      flex: 4 1 0; min-height: 0; overflow-y: auto;
+      overscroll-behavior: contain; scrollbar-gutter: stable;
+    }
+    .manage-right-bottom {
+      flex: 6 1 0; min-height: 0; overflow-y: auto;
+      overscroll-behavior: contain; scrollbar-gutter: stable;
+      border-top: 1px solid #cbd5e1; margin-top: 12px; padding-top: 12px;
+    }
+    #manageEditorFields .manage-right-frame .manage-course-summary { margin-bottom: 0; }
+    #manageEditorFields .manage-right-top .photo-picker-wrap { margin: 12px 0 0; }
     .manage-right-frame .manage-course-summary { gap: 14px; padding: 14px; align-items: center; }
     .manage-right-frame .manage-cover-photo { width: 260px; height: 210px; }
     .manage-settings-frame .route-pts-box { margin-top: 0; border-top: none; padding-top: 0; }
@@ -3111,6 +3123,7 @@ const HTML_UI = `<!doctype html>
       }
       .manage-map-frame .map-canvas { flex: 1; height: auto; min-height: 0; }
       .manage-settings-frame { overflow-y: auto; }
+      .manage-right-frame { overflow: hidden; }
     }
     .manage-course-summary { align-items: stretch; }
     .manage-course-summary-text { min-width: 0; flex: 1 1 auto; }
@@ -3696,7 +3709,7 @@ const HTML_UI = `<!doctype html>
           <select id="manageCourseSelect"><option value="">코스를 불러오는 중...</option></select>
         </div>
         <div class="manage-course-picker-actions">
-          <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
+          <button id="saveEditedCourseBtn" class="emerald" type="button">수정/저장</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
       </div>
@@ -3718,7 +3731,7 @@ const HTML_UI = `<!doctype html>
                 <option value="naver">강제: 네이버 지도 (국내)</option>
                 <option value="leaflet">강제: Leaflet (해외/OSM)</option>
               </select>
-              <button id="manageClickAddModeBtn" class="secondary" type="button">📍 지도 클릭으로 경로 포인트 추가: OFF</button>
+              <button id="manageClickAddModeBtn" class="secondary" type="button" aria-pressed="false" title="켜면 지도를 클릭한 위치에 스팟이 추가됩니다">+ 스팟 추가</button>
               <button id="manageAddRoutePtBtn" class="emerald" type="button">+ 경로 포인트 추가</button>
               <button id="manageFitMapBtn" class="secondary" type="button">전체 경로 맞추기</button>
             </div>
@@ -3730,6 +3743,7 @@ const HTML_UI = `<!doctype html>
         </section>
 
         <section class="manage-settings-frame manage-right-frame" aria-label="코스 기본정보와 스팟 정보">
+        <div class="manage-right-top">
         <div class="manage-course-summary">
           <div class="manage-course-visuals">
             <div class="photo-overlay-wrap manage-cover-photo">
@@ -3780,6 +3794,8 @@ const HTML_UI = `<!doctype html>
           </div>
         </div>
         <div id="editCourseCoverPickerWrap" class="photo-picker-wrap hidden"></div>
+        </div>
+        <div class="manage-right-bottom">
           <div id="manageRoutePointsBox" class="route-pts-box hidden">
             <div class="section-head-row" style="margin-top:0;margin-bottom:8px;">
               <span id="manageRoutePointsTitle" class="section-title" style="margin-bottom:0;">경로 포인트 설정</span>
@@ -3791,6 +3807,7 @@ const HTML_UI = `<!doctype html>
           <span id="manageSpotsTitle" class="section-title" style="margin-bottom:0;">스팟 좌표 및 실사 사진 설정</span>
         </div>
         <div id="manageSpotsList"></div>
+        </div>
         </section>
         </div>
 
@@ -4642,6 +4659,18 @@ const charSummary = document.getElementById('charSummary');
 function appendLog(msg) {
   logEl.textContent += '\\n' + msg;
   logEl.scrollTop = logEl.scrollHeight;
+}
+
+// 완료 시 버튼에 완료 문구를 잠시 표시했다가 원래 문구로 되돌린다.
+function flashButtonDone(btn, doneText, restoreText) {
+  if (!btn) return;
+  clearTimeout(btn._doneTimer);
+  btn.textContent = doneText;
+  btn.disabled = true;
+  btn._doneTimer = setTimeout(() => {
+    btn.textContent = restoreText;
+    btn.disabled = false;
+  }, 2000);
 }
 
 window.addEventListener('error', (e) => {
@@ -7371,7 +7400,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const searchBtn = document.createElement('button');
   searchBtn.type = 'button';
   searchBtn.className = 'emerald';
-  searchBtn.textContent = '🌐 썸네일 검색';
+  searchBtn.textContent = '검색';
   let searchAttempt = 0;
   searchBtn.addEventListener('click', async () => {
     const spotLabel = (sp.name || ('스팟 ' + (idx + 1))).trim();
@@ -7399,7 +7428,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         ...(sp.shownPhotoUrls || []),
         ...sp.photoCandidates.flatMap((c) => [c.url, c.thumbUrl]).filter(Boolean),
       ])];
-      searchBtn.textContent = '🌐 추가 검색';
+      searchBtn.textContent = '검색';
       if (found.exhausted) appendLog('[썸네일 검색] 더 이상 새로운 후보 사진이 없습니다.');
       if (!sp.imageUrl || sp.imageUrl.startsWith('data:image/svg+xml')) selectSpotPhotoUrl(found.imageUrl);
       renderCandidatePicker(pickerWrap, sp.photoCandidates, sp.imageUrl, selectSpotPhotoUrl, found, loadMoreSpotCandidates, { open: true });
@@ -7419,7 +7448,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const upBtn = document.createElement('button');
   upBtn.type = 'button';
   upBtn.className = 'secondary';
-  upBtn.textContent = '📷 사진 업로드';
+  upBtn.textContent = '업로드';
   upBtn.addEventListener('click', () => fileInp.click());
 
   fileInp.addEventListener('change', async (e) => {
@@ -7441,7 +7470,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const editBtn = document.createElement('button');
   editBtn.type = 'button';
   editBtn.className = 'secondary';
-  editBtn.textContent = '✂️ 편집';
+  editBtn.textContent = '편집';
   editBtn.addEventListener('click', () => {
     openPhotoEditor({
       url: sp.imageUrl,
@@ -7693,7 +7722,8 @@ manageFitMapBtn.addEventListener('click', () => refreshManageMap(true, false));
 manageClickAddModeBtn.addEventListener('click', () => {
   manageClickAddMode = !manageClickAddMode;
   manageClickAddModeBtn.className = manageClickAddMode ? 'active-toggle' : 'secondary';
-  manageClickAddModeBtn.textContent = '📍 지도 클릭으로 경로 포인트 추가: ' + (manageClickAddMode ? 'ON' : 'OFF');
+  manageClickAddModeBtn.setAttribute('aria-pressed', manageClickAddMode ? 'true' : 'false');
+  manageClickAddModeBtn.textContent = manageClickAddMode ? '📍 지도 클릭해 스팟 추가 중' : '+ 스팟 추가';
   refreshManageMap(false, false);
 });
 
@@ -7976,14 +8006,31 @@ async function handleSaveEditedCourse() {
     intro: editingBundle.intro,
   });
 
+  const saveBtn = document.getElementById('saveEditedCourseBtn');
+  if (saveBtn) {
+    clearTimeout(saveBtn._savedTimer);
+    saveBtn.disabled = true;
+    saveBtn.textContent = '수정/저장';
+  }
   appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영');
   try {
     await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
+    if (saveBtn) {
+      saveBtn.textContent = '저장완료';
+      saveBtn._savedTimer = setTimeout(() => {
+        saveBtn.textContent = '수정/저장';
+        saveBtn.disabled = false;
+      }, 2000);
+    }
   } catch (e) {
     appendLog('! DB 수정 저장 오류: ' + e.message);
+    if (saveBtn) {
+      saveBtn.textContent = '수정/저장';
+      saveBtn.disabled = false;
+    }
   }
 }
 
@@ -10151,11 +10198,16 @@ if (scenarioBulkGenerateBtn) {
     if (targets.length && !(await confirmOxOverwrite(targets, '시나리오'))) {
       return appendLog('[안내] 기존 시나리오 업데이트를 취소했습니다.');
     }
-    if (koTargets.length) {
-      await generateSelectedScenarios([], [personaSelect.value], koTargets);
+    try {
+      if (koTargets.length) {
+        await generateSelectedScenarios([], [personaSelect.value], koTargets);
+      }
+      if (foreign.length) await translateSelectedScenarios(foreign);
+      if (courseInfoSelected) await translateSelectedCourseInfo();
+      flashButtonDone(scenarioBulkGenerateBtn, '생성완료', '⚡ 일괄생성');
+    } catch (e) {
+      appendLog('! 일괄생성 실패: ' + e.message);
     }
-    if (foreign.length) await translateSelectedScenarios(foreign);
-    if (courseInfoSelected) await translateSelectedCourseInfo();
   });
 }
 // 팝업에서 고른 모델·길이·분위기는 조회 결과 열에도 바로 반영된다.
@@ -10367,6 +10419,7 @@ async function generateTtsOxTargets(targets, triggerBtn) {
   if (triggerBtn) triggerBtn.textContent = '생성 중...';
   let uploaded = 0;
   let failedGroups = 0;
+  let ttsBulkSucceeded = false;
   try {
     if (scenarioDirty) {
       appendLog('[안내] 수정된 시나리오가 있어 먼저 DB에 저장합니다...');
@@ -10409,6 +10462,7 @@ async function generateTtsOxTargets(targets, triggerBtn) {
     }
     appendLog('[TTS 일괄생성 완료] 새로 생성·DB 저장된 음성 ' + uploaded + '개'
       + (failedGroups ? ' · 실패한 조합 ' + failedGroups + '개 (선정 유지)' : ''));
+    ttsBulkSucceeded = failedGroups === 0;
     await loadCourses(activeCourseBundle.course.id);
   } catch (e) {
     appendLog('! TTS 일괄생성 실패: ' + e.message);
@@ -10416,6 +10470,9 @@ async function generateTtsOxTargets(targets, triggerBtn) {
     ttsGenerating = false;
     buttons.forEach((btn) => { btn.disabled = false; });
     if (triggerBtn) triggerBtn.textContent = triggerText;
+    if (ttsBulkSucceeded && triggerBtn === ttsBulkGenerateBtn) {
+      flashButtonDone(ttsBulkGenerateBtn, '생성완료', '⚡ 일괄생성');
+    }
     refreshTtsUsage();
   }
 }
