@@ -2951,7 +2951,7 @@ const HTML_UI = `<!doctype html>
     .photo-overlay-wrap > img { display: block; width: 100%; height: 100%; object-fit: cover; margin: 0; border: none; border-radius: 0; }
     .photo-overlay-actions {
       position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
     }
     .photo-overlay-actions button {
       min-width: 0; padding: 7px 8px; font-size: 0.78rem;
@@ -3006,8 +3006,6 @@ const HTML_UI = `<!doctype html>
     .create-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
     .create-actions .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
     .create-actions .toolbar button { flex: 1; }
-    .create-actions .wizard-nav { margin-top: 0; padding-top: 0; border-top: none; }
-    .create-actions .wizard-nav-links button { flex: 1; }
     @media (max-width: 1250px) {
       .create-layout { grid-template-columns: 320px minmax(0, 1fr); }
       .create-basic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -3106,6 +3104,29 @@ const HTML_UI = `<!doctype html>
       margin-top: 8px; text-align: center; font-size: 0.78rem; color: #64748b;
     }
     .photo-picker-reopen { padding: 5px 10px; font-size: 0.76rem; }
+    .photo-editor-overlay {
+      position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.6);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .photo-editor-overlay.hidden { display: none; }
+    .photo-editor-panel {
+      width: min(760px, 100%); background: #f8fafc; border: 1px solid #cbd5e1;
+      border-radius: 14px; padding: 16px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .photo-editor-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden;
+      border-radius: 10px; border: 1px solid #94a3b8; background: #0f172a;
+      cursor: grab; touch-action: none; user-select: none;
+    }
+    .photo-editor-stage:active { cursor: grabbing; }
+    .photo-editor-stage img {
+      position: absolute; left: 0; top: 0; max-width: none; pointer-events: none;
+    }
+    .photo-editor-controls {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px;
+    }
+    .photo-editor-controls input[type="range"] { flex: 1; min-width: 140px; }
+    .photo-editor-hint { font-size: 0.78rem; color: #64748b; margin-top: 8px; }
     .photo-picker-overlay {
       position: fixed; inset: 0; z-index: 1100; background: rgba(15, 23, 42, 0.55);
       display: flex; align-items: center; justify-content: center; padding: 18px;
@@ -3456,10 +3477,6 @@ const HTML_UI = `<!doctype html>
     .wizard-label:hover { background:#e2e8f0; }
     .wizard-label.active:hover { background:#bbf7d0; }
     .wizard-step { animation: wizardFade .18s ease-out; }
-    .wizard-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; }
-    .wizard-nav button { min-width:120px; }
-    .wizard-nav-links { display:flex; justify-content:center; gap:8px; flex:1; }
-    .wizard-nav-links button { min-width:150px; }
     @keyframes wizardFade { from { opacity:.5; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
     .hidden { display: none; }
     #log {
@@ -3503,6 +3520,7 @@ const HTML_UI = `<!doctype html>
             <div class="photo-overlay-actions">
               <button id="createSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
               <button id="createUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+              <button id="createEditCoverBtn" class="secondary" type="button">✂️ 편집</button>
             </div>
           </div>
           <div id="createCoverPickerWrap" class="photo-picker-wrap hidden"></div>
@@ -3591,12 +3609,6 @@ const HTML_UI = `<!doctype html>
           <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
           <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
         </div>
-        <div class="wizard-nav">
-          <div class="wizard-nav-links">
-            <button id="goManageFromCreateBtn" class="secondary" type="button">코스관리로 이동</button>
-            <button id="goTtsFromCreateBtn" class="secondary" type="button">시나리오 생성으로 이동</button>
-          </div>
-        </div>
       </div>
       </div>
       </div>
@@ -3655,7 +3667,6 @@ const HTML_UI = `<!doctype html>
         </div>
         <div class="manage-course-picker-actions">
           <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
-          <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오 생성으로 →</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
       </div>
@@ -3696,6 +3707,7 @@ const HTML_UI = `<!doctype html>
               <div class="photo-overlay-actions">
                 <button id="editSearchCoverBtn" class="emerald" type="button">🌐 썸네일 검색</button>
                 <button id="editUploadCoverBtn" class="secondary" type="button">📷 사진 업로드</button>
+                <button id="editEditCoverBtn" class="secondary" type="button">✂️ 편집</button>
               </div>
               <input id="editCoverFileInput" type="file" accept="image/*" style="display:none;" />
             </div>
@@ -4467,6 +4479,7 @@ const createDifficultyInput = document.getElementById('createDifficultyInput');
 const createWalkMinutesInput = document.getElementById('createWalkMinutesInput');
 const createCoverFileInput = document.getElementById('createCoverFileInput');
 const createSearchCoverBtn = document.getElementById('createSearchCoverBtn');
+const createEditCoverBtn = document.getElementById('createEditCoverBtn');
 const createUploadCoverBtn = document.getElementById('createUploadCoverBtn');
 const createCoverPreview = document.getElementById('createCoverPreview');
 const createCoverPickerWrap = document.getElementById('createCoverPickerWrap');
@@ -4494,6 +4507,7 @@ const editCourseDifficultyInput = document.getElementById('editCourseDifficultyI
 const editCourseWalkMinInput = document.getElementById('editCourseWalkMinInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
+const editEditCoverBtn = document.getElementById('editEditCoverBtn');
 const editUploadCoverBtn = document.getElementById('editUploadCoverBtn');
 const editCoverFileInput = document.getElementById('editCoverFileInput');
 const manageCourseCoverSummary = document.getElementById('manageCourseCoverSummary');
@@ -5519,6 +5533,219 @@ async function uploadImageFileToServer(file, folderPrefix) {
     reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
     reader.readAsDataURL(file);
   });
+}
+
+
+async function uploadDataUrlToServer(dataUrl, fileName, folderPrefix) {
+  const data = await postJson('api/image/upload', {
+    fileName: fileName || 'edited-photo.jpg',
+    mimeType: 'image/jpeg',
+    dataUrl,
+    folderPrefix: folderPrefix || 'images',
+  });
+  return data.publicUrl;
+}
+
+// 사진 편집 팝업: 드래그 이동 + 확대/축소로 크롭 위치를 조정하고,
+// 적용하면 크롭된 이미지를 새로 업로드해 그 URL로 교체한다.
+// 외부 사진은 CORS 때문에 캔버스에 직접 못 그릴 수 있어 서버가 받아온다.
+let photoEditorOverlay = null;
+let photoEditorState = null;
+
+function closePhotoEditor() {
+  if (photoEditorOverlay) photoEditorOverlay.classList.add('hidden');
+  photoEditorState = null;
+}
+
+function ensurePhotoEditor() {
+  if (photoEditorOverlay) return;
+  photoEditorOverlay = document.createElement('div');
+  photoEditorOverlay.className = 'photo-editor-overlay hidden';
+  photoEditorOverlay.innerHTML =
+    '<div class="photo-editor-panel" role="dialog" aria-modal="true" aria-label="사진 편집">'
+    + '<div class="section-title" id="photoEditorTitle" style="margin-bottom:10px;">사진 편집</div>'
+    + '<div class="photo-editor-stage" id="photoEditorStage"><img id="photoEditorImg" alt="편집 중인 사진" /></div>'
+    + '<div class="photo-editor-controls">'
+    + '<button type="button" class="secondary" id="photoEditorZoomOutBtn">－ 축소</button>'
+    + '<input type="range" id="photoEditorZoomRange" min="1" max="3" step="0.01" value="1" aria-label="확대 정도" />'
+    + '<button type="button" class="secondary" id="photoEditorZoomInBtn">＋ 확대</button>'
+    + '<button type="button" class="secondary" id="photoEditorResetBtn">초기화</button>'
+    + '</div>'
+    + '<div class="photo-editor-hint">사진을 끌어 이동하고, 슬라이더나 마우스 휠로 확대/축소하세요. 보이는 영역 그대로 저장됩니다.</div>'
+    + '<div class="photo-editor-controls" style="justify-content:flex-end;">'
+    + '<button type="button" class="secondary" id="photoEditorCancelBtn">취소</button>'
+    + '<button type="button" class="emerald" id="photoEditorApplyBtn">적용</button>'
+    + '</div></div>';
+  document.body.appendChild(photoEditorOverlay);
+  const stage = photoEditorOverlay.querySelector('#photoEditorStage');
+  const range = photoEditorOverlay.querySelector('#photoEditorZoomRange');
+  photoEditorOverlay.addEventListener('click', (event) => {
+    if (event.target === photoEditorOverlay) closePhotoEditor();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && photoEditorState) closePhotoEditor();
+  });
+  range.addEventListener('input', () => setPhotoEditorZoom(Number(range.value)));
+  photoEditorOverlay.querySelector('#photoEditorZoomInBtn').addEventListener('click', () => {
+    if (photoEditorState) setPhotoEditorZoom(photoEditorState.zoom * 1.2);
+  });
+  photoEditorOverlay.querySelector('#photoEditorZoomOutBtn').addEventListener('click', () => {
+    if (photoEditorState) setPhotoEditorZoom(photoEditorState.zoom / 1.2);
+  });
+  photoEditorOverlay.querySelector('#photoEditorResetBtn').addEventListener('click', () => {
+    if (!photoEditorState) return;
+    photoEditorState.zoom = 1;
+    centerPhotoEditorImage();
+    renderPhotoEditor();
+  });
+  photoEditorOverlay.querySelector('#photoEditorCancelBtn').addEventListener('click', closePhotoEditor);
+  photoEditorOverlay.querySelector('#photoEditorApplyBtn').addEventListener('click', applyPhotoEditor);
+  let drag = null;
+  stage.addEventListener('pointerdown', (event) => {
+    if (!photoEditorState) return;
+    drag = { x: event.clientX, y: event.clientY, ox: photoEditorState.offsetX, oy: photoEditorState.offsetY };
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (!drag || !photoEditorState) return;
+    photoEditorState.offsetX = drag.ox + (event.clientX - drag.x);
+    photoEditorState.offsetY = drag.oy + (event.clientY - drag.y);
+    clampPhotoEditorOffset();
+    renderPhotoEditor();
+  });
+  const endDrag = () => { drag = null; };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('wheel', (event) => {
+    if (!photoEditorState) return;
+    event.preventDefault();
+    setPhotoEditorZoom(photoEditorState.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+  }, { passive: false });
+}
+
+function photoEditorScale() {
+  const st = photoEditorState;
+  return Math.max(st.stageW / st.naturalW, st.stageH / st.naturalH) * st.zoom;
+}
+
+function clampPhotoEditorOffset() {
+  const st = photoEditorState;
+  const scale = photoEditorScale();
+  st.offsetX = Math.min(0, Math.max(st.stageW - st.naturalW * scale, st.offsetX));
+  st.offsetY = Math.min(0, Math.max(st.stageH - st.naturalH * scale, st.offsetY));
+}
+
+function centerPhotoEditorImage() {
+  const st = photoEditorState;
+  const scale = photoEditorScale();
+  st.offsetX = (st.stageW - st.naturalW * scale) / 2;
+  st.offsetY = (st.stageH - st.naturalH * scale) / 2;
+  clampPhotoEditorOffset();
+}
+
+function renderPhotoEditor() {
+  const st = photoEditorState;
+  if (!st) return;
+  const img = photoEditorOverlay.querySelector('#photoEditorImg');
+  const scale = photoEditorScale();
+  img.style.width = (st.naturalW * scale) + 'px';
+  img.style.height = (st.naturalH * scale) + 'px';
+  img.style.transform = 'translate(' + st.offsetX + 'px,' + st.offsetY + 'px)';
+  photoEditorOverlay.querySelector('#photoEditorZoomRange').value = String(st.zoom);
+}
+
+function setPhotoEditorZoom(zoom) {
+  const st = photoEditorState;
+  if (!st) return;
+  const prevScale = photoEditorScale();
+  const centerSrcX = (st.stageW / 2 - st.offsetX) / prevScale;
+  const centerSrcY = (st.stageH / 2 - st.offsetY) / prevScale;
+  st.zoom = Math.min(3, Math.max(1, zoom));
+  const scale = photoEditorScale();
+  st.offsetX = st.stageW / 2 - centerSrcX * scale;
+  st.offsetY = st.stageH / 2 - centerSrcY * scale;
+  clampPhotoEditorOffset();
+  renderPhotoEditor();
+}
+
+async function applyPhotoEditor() {
+  const st = photoEditorState;
+  if (!st) return;
+  const applyBtn = photoEditorOverlay.querySelector('#photoEditorApplyBtn');
+  applyBtn.disabled = true;
+  applyBtn.textContent = '저장 중…';
+  try {
+    const scale = photoEditorScale();
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 750;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(
+      st.image,
+      -st.offsetX / scale, -st.offsetY / scale,
+      st.stageW / scale, st.stageH / scale,
+      0, 0, canvas.width, canvas.height
+    );
+    const publicUrl = await uploadDataUrlToServer(
+      canvas.toDataURL('image/jpeg', 0.9), st.fileName, st.folderPrefix);
+    const onApply = st.onApply;
+    closePhotoEditor();
+    if (typeof onApply === 'function') onApply(publicUrl);
+    appendLog('[사진 편집 완료] 크롭한 사진이 반영됐습니다. 코스 저장을 눌러야 DB에 저장됩니다.');
+  } catch (err) {
+    appendLog('! 사진 편집 저장 오류: ' + err.message);
+  } finally {
+    applyBtn.disabled = false;
+    applyBtn.textContent = '적용';
+  }
+}
+
+async function openPhotoEditor(options) {
+  const url = String(options?.url || '').trim();
+  if (!url || url.startsWith('data:image/svg+xml')) {
+    appendLog('! 편집할 사진이 없습니다. 먼저 사진을 선택하거나 업로드하세요.');
+    return;
+  }
+  ensurePhotoEditor();
+  const titleEl = photoEditorOverlay.querySelector('#photoEditorTitle');
+  titleEl.textContent = '사진 편집' + (options.title ? ' · ' + options.title : '');
+  photoEditorOverlay.classList.remove('hidden');
+  const stage = photoEditorOverlay.querySelector('#photoEditorStage');
+  const imgEl = photoEditorOverlay.querySelector('#photoEditorImg');
+  imgEl.removeAttribute('src');
+  try {
+    let src = url;
+    if (!url.startsWith('data:')) {
+      // 외부 사진은 서버가 받아와 데이터로 넘겨줘야 캔버스 크롭이 가능하다.
+      const fetched = await postJson('api/image/fetch', { url });
+      src = fetched.dataUrl;
+    }
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('사진을 불러오지 못했습니다.'));
+      image.src = src;
+    });
+    imgEl.src = src;
+    photoEditorState = {
+      image,
+      naturalW: image.naturalWidth,
+      naturalH: image.naturalHeight,
+      stageW: stage.clientWidth,
+      stageH: stage.clientHeight,
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+      folderPrefix: options.folderPrefix || 'images',
+      fileName: options.fileName || 'edited-photo.jpg',
+      onApply: options.onApply,
+    };
+    centerPhotoEditorImage();
+    renderPhotoEditor();
+  } catch (err) {
+    closePhotoEditor();
+    appendLog('! 사진 편집 오류: ' + err.message);
+  }
 }
 
 function switchMainTab(tab, preferredCourseId = '') {
@@ -6773,6 +7000,15 @@ createSearchCoverBtn.addEventListener('click', async () => {
 });
 
 createUploadCoverBtn.addEventListener('click', () => createCoverFileInput.click());
+createEditCoverBtn.addEventListener('click', () => {
+  openPhotoEditor({
+    url: createState.coverImageUrl,
+    title: '코스 대표 사진',
+    folderPrefix: 'course-covers',
+    fileName: 'course-cover-edited.jpg',
+    onApply: selectCreateCoverUrl,
+  });
+});
 createCoverFileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -6982,22 +7218,6 @@ async function saveNewCourse(goNextTab = '') {
 }
 
 document.getElementById('saveNewCourseBtn').addEventListener('click', () => saveNewCourse(''));
-document.getElementById('goManageFromCreateBtn').addEventListener('click', async () => {
-  syncCreateFromInputs();
-  if (createState.title && !coursesData.some((b) => b.course.id === createState.id)) {
-    await saveNewCourse('manage');
-  } else {
-    switchMainTab('manage', createState.id);
-  }
-});
-document.getElementById('goTtsFromCreateBtn').addEventListener('click', async () => {
-  syncCreateFromInputs();
-  if (createState.title && !coursesData.some((b) => b.course.id === createState.id)) {
-    await saveNewCourse('scenario');
-  } else {
-    switchMainTab('scenario', createState.id);
-  }
-});
 
 // ================= 공통 스팟 좌표/실사 사진 편집 행 =================
 function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoordChange, onNameChange, onInsert, displayMode = 'default') {
@@ -7188,9 +7408,23 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     }
   });
 
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.className = 'secondary';
+  editBtn.textContent = '✂️ 편집';
+  editBtn.addEventListener('click', () => {
+    openPhotoEditor({
+      url: sp.imageUrl,
+      title: (sp.name || ('스팟 ' + (idx + 1))).trim(),
+      folderPrefix: 'spot-photos',
+      fileName: 'spot-' + (idx + 1) + '-edited.jpg',
+      onApply: selectSpotPhotoUrl,
+    });
+  });
+
   const photoActions = document.createElement('div');
   photoActions.className = 'photo-overlay-actions';
-  photoActions.append(searchBtn, upBtn);
+  photoActions.append(searchBtn, upBtn, editBtn);
   const photoOverlay = document.createElement('div');
   photoOverlay.className = displayMode === 'manage' ? 'photo-overlay-wrap' : 'photo-overlay-wrap spot-photo-overlay';
   photoOverlay.append(previewImg, photoActions);
@@ -7593,6 +7827,16 @@ editSearchCoverBtn.addEventListener('click', async () => {
 });
 
 editUploadCoverBtn.addEventListener('click', () => editCoverFileInput.click());
+editEditCoverBtn.addEventListener('click', () => {
+  if (!editingBundle) return;
+  openPhotoEditor({
+    url: editingBundle.course.coverImageUrl,
+    title: '코스 대표 사진',
+    folderPrefix: 'course-covers',
+    fileName: 'course-cover-edited.jpg',
+    onApply: selectEditCoverUrl,
+  });
+});
 editCoverFileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file || !editingBundle) return;
@@ -7611,9 +7855,6 @@ editCoverFileInput.addEventListener('change', async (e) => {
 });
 
 manageCourseSelect.addEventListener('change', () => loadCourseIntoManageEditor(manageCourseSelect.value));
-document.getElementById('goTtsFromManageBtn').addEventListener('click', () => {
-  switchMainTab('scenario', manageCourseSelect.value);
-});
 
 function renderManageSpots() {
   if (!editingBundle) return;
@@ -10608,6 +10849,34 @@ export async function handleStudioRequest(req, res) {
     if (req.method === 'POST' && urlPath === '/api/photo/search') {
       const found = await withTimeout(fetchRealSpotPhotoCandidates(await readJsonBody(req)), 25000, '실사 사진 검색');
       return sendJson(res, 200, found);
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/image/fetch') {
+      // 사진 편집용: 외부 사진을 서버가 받아 데이터로 넘긴다(CORS 우회).
+      const { url: imageUrl = '' } = await readJsonBody(req);
+      const target = normalizePhotoUrl(imageUrl);
+      if (!/^https?:\/\//.test(target)) {
+        return sendJson(res, 400, { error: '편집할 사진 주소가 올바르지 않습니다.' });
+      }
+      const fetched = await fetchWithTimeout(target, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8',
+        },
+        redirect: 'follow',
+      }, 15000);
+      if (!fetched.ok) return sendJson(res, 502, { error: '사진을 불러오지 못했습니다. (HTTP ' + fetched.status + ')' });
+      const buffer = Buffer.from(await fetched.arrayBuffer());
+      if (buffer.length > 10 * 1024 * 1024) {
+        return sendJson(res, 413, { error: '사진이 너무 커서 편집할 수 없습니다. (10MB 초과)' });
+      }
+      if (!sniffImageBytes(new Uint8Array(buffer.subarray(0, 64)))) {
+        return sendJson(res, 502, { error: '이미지 파일이 아닙니다.' });
+      }
+      const contentType = String(fetched.headers.get('content-type') || 'image/jpeg').split(';')[0];
+      return sendJson(res, 200, {
+        dataUrl: 'data:' + contentType + ';base64,' + buffer.toString('base64'),
+      });
     }
 
     if (req.method === 'POST' && urlPath === '/api/image/upload') {
