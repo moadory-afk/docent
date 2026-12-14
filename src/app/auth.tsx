@@ -16,13 +16,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
 import {
+  type AuthResult,
   isEmailIdentifier,
   isGoogleAuthEnabled,
+  isKakaoAuthEnabled,
   isSupabaseConfigured,
   isValidUsername,
   markWelcomeShown,
   resetPassword,
   signInWithGoogle,
+  signInWithKakao,
   signInWithIdentifier,
   signUpWithIdentifier,
 } from '@/services/auth';
@@ -49,10 +52,14 @@ export default function AuthScreen() {
   const configured = isSupabaseConfigured();
   // 구글 provider가 대시보드에서 켜지기 전에는 「준비 중」 배지를 보인다.
   const [googleReady, setGoogleReady] = useState(false);
+  const [kakaoReady, setKakaoReady] = useState(false);
   useEffect(() => {
     let alive = true;
     isGoogleAuthEnabled().then((enabled) => {
       if (alive) setGoogleReady(enabled);
+    });
+    isKakaoAuthEnabled().then((enabled) => {
+      if (alive) setKakaoReady(enabled);
     });
     return () => {
       alive = false;
@@ -114,17 +121,17 @@ export default function AuthScreen() {
     }
   };
 
-  const continueWithGoogle = async () => {
+  const continueWithSocial = async (signIn: () => Promise<AuthResult>) => {
     if (busy) return;
     setMessage(null);
     setBusy(true);
     try {
-      const result = await signInWithGoogle();
+      const result = await signIn();
       if (!result.ok) {
         setMessage({ kind: 'info', text: t(result.messageKey) });
         setBusy(false);
       }
-      // 성공 시 웹에서는 구글 로그인 페이지로 이동하므로 busy를 유지한다.
+      // 성공 시 웹에서는 소셜 로그인 페이지로 이동하므로 busy를 유지한다.
     } catch {
       setMessage({
         kind: 'error',
@@ -276,7 +283,7 @@ export default function AuthScreen() {
 
               {/* 구글 OAuth — 대시보드에서 provider를 켜기 전에는 준비 중 배지 표시 */}
               <Pressable
-                onPress={continueWithGoogle}
+                onPress={() => continueWithSocial(signInWithGoogle)}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -300,19 +307,19 @@ export default function AuthScreen() {
                 )}
               </Pressable>
 
-              {/* 카카오 OAuth는 대시보드 설정 후 연동 예정 — 지금은 외형만 */}
+              {/* 카카오 OAuth — 대시보드에서 provider를 켜기 전에는 준비 중 배지 표시 */}
               <Pressable
-                onPress={() =>
-                  setMessage({
-                    kind: 'info',
-                    text: t('카카오 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.'),
-                  })
-                }
+                onPress={() => continueWithSocial(signInWithKakao)}
+                disabled={busy}
                 accessibilityRole="button"
-                accessibilityLabel={`${t('카카오로 계속하기')} · ${t('준비 중')}`}
+                accessibilityLabel={
+                  kakaoReady
+                    ? t('카카오로 계속하기')
+                    : `${t('카카오로 계속하기')} · ${t('준비 중')}`
+                }
                 style={({ pressed }) => [
                   styles.kakaoButton,
-                  pressed && styles.buttonDimmed,
+                  (pressed || busy) && styles.buttonDimmed,
                 ]}
               >
                 <DocentIcon
@@ -323,9 +330,11 @@ export default function AuthScreen() {
                   filled
                 />
                 <Text style={styles.kakaoButtonText}>{t('카카오로 계속하기')}</Text>
-                <View style={styles.kakaoBadge}>
-                  <Text style={styles.kakaoBadgeText}>{t('준비 중')}</Text>
-                </View>
+                {!kakaoReady && (
+                  <View style={styles.kakaoBadge}>
+                    <Text style={styles.kakaoBadgeText}>{t('준비 중')}</Text>
+                  </View>
+                )}
               </Pressable>
 
               <Pressable

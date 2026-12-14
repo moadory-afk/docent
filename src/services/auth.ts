@@ -172,9 +172,16 @@ export async function signOutAccount(): Promise<AuthResult> {
   return { ok: true };
 }
 
-// 구글 OAuth: Supabase 대시보드에서 Google provider를 켜기 전에는 준비 중으로 안내한다.
-// /auth/v1/settings의 external.google 값으로 활성화 여부를 확인한다.
-export async function isGoogleAuthEnabled(): Promise<boolean> {
+// 소셜 OAuth(구글·카카오): Supabase 대시보드에서 provider를 켜기 전에는 준비 중으로 안내한다.
+// /auth/v1/settings의 external 값으로 활성화 여부를 확인한다.
+export type SocialProvider = 'google' | 'kakao';
+
+const SOCIAL_LABELS: Record<SocialProvider, string> = {
+  google: '구글',
+  kakao: '카카오',
+};
+
+export async function isSocialAuthEnabled(provider: SocialProvider): Promise<boolean> {
   const url = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
   const anonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
   if (!url || !anonKey) return false;
@@ -183,27 +190,30 @@ export async function isGoogleAuthEnabled(): Promise<boolean> {
       headers: { apikey: anonKey },
     });
     if (!res.ok) return false;
-    const settings = (await res.json()) as { external?: { google?: boolean } };
-    return settings.external?.google === true;
+    const settings = (await res.json()) as {
+      external?: Partial<Record<SocialProvider, boolean>>;
+    };
+    return settings.external?.[provider] === true;
   } catch {
     return false;
   }
 }
 
-export async function signInWithGoogle(): Promise<AuthResult> {
+export async function signInWithSocial(provider: SocialProvider): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
-  if (!(await isGoogleAuthEnabled())) {
+  const label = SOCIAL_LABELS[provider];
+  if (!(await isSocialAuthEnabled(provider))) {
     return {
       ok: false,
-      messageKey: '구글 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.',
+      messageKey: `${label} 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.`,
     };
   }
   if (Platform.OS !== 'web') {
     // 네이티브는 딥링크 세션 교환이 필요해 아직 준비 중으로 안내한다.
     return {
       ok: false,
-      messageKey: '구글 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.',
+      messageKey: `${label} 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.`,
     };
   }
   const redirectTo =
@@ -211,10 +221,15 @@ export async function signInWithGoogle(): Promise<AuthResult> {
       ? `${window.location.origin}/`
       : undefined;
   const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
+    provider,
     options: { redirectTo },
   });
   if (error) return { ok: false, messageKey: mapAuthError(error.message) };
-  // 웹에서는 구글 로그인 페이지로 이동하므로 여기 도달하면 리다이렉트 중이다.
+  // 웹에서는 소셜 로그인 페이지로 이동하므로 여기 도달하면 리다이렉트 중이다.
   return { ok: true };
 }
+
+export const isGoogleAuthEnabled = () => isSocialAuthEnabled('google');
+export const signInWithGoogle = () => signInWithSocial('google');
+export const isKakaoAuthEnabled = () => isSocialAuthEnabled('kakao');
+export const signInWithKakao = () => signInWithSocial('kakao');
