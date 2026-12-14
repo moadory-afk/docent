@@ -6333,7 +6333,8 @@ function statusPairCell(scriptDone, audioDone, total) {
   const state = total > 0 && scriptDone === total && audioDone === total
     ? 'done'
     : (scriptDone === 0 && audioDone === 0 ? 'miss' : 'partial');
-  const cell = stEl('td', 'status-number ' + state, scriptDone + '/' + audioDone);
+  const cell = stEl('td', 'status-number ' + state,
+    scriptDone === 0 && audioDone === 0 ? '-' : scriptDone + '/' + audioDone);
   cell.title = '시나리오 ' + scriptDone + '개 · TTS ' + audioDone + '개 (인트로 포함 전체 ' + total + '개)';
   return cell;
 }
