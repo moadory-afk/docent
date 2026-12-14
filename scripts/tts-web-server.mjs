@@ -1930,7 +1930,7 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
     let response;
     try {
       const buffers = [];
-      for (const chunk of splitTtsText(text)) {
+      for (const chunk of splitTtsText(text, language === 'zh' ? 40 : 80)) {
         const [part] = await ttsClient.synthesizeSpeech({
           input: { text: chunk },
           voice: { languageCode: (name.match(/^[a-z]{2,3}-[A-Z]{2}/) || ['ko-KR'])[0], name },
