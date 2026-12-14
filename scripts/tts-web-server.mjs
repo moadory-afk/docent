@@ -1876,6 +1876,37 @@ async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, person
   return wrapPcmWithWavHeader(rawBuffer, rateMatch ? Number(rateMatch[1]) : 24000);
 }
 
+
+// Chirp 3: HD 등은 긴 문장/긴 텍스트를 INVALID_ARGUMENT(sentences too long)로
+// 거부한다. 문장 단위로 잘라 400자 이하 묶음으로 나눠 합성한 뒤 MP3를 잇는다.
+function splitTtsText(text, maxLen = 400) {
+  const clean = String(text || '').trim();
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.match(/[^.!?。！？…]+[.!?。！？…]*\s*/g) || [clean];
+  const chunks = [];
+  let current = '';
+  const push = () => { if (current.trim()) chunks.push(current.trim()); current = ''; };
+  for (let sentence of sentences) {
+    while (sentence.length > maxLen) {
+      // 쉼표·공백 지점에서 자르고, 없으면 강제 절단
+      let cut = Math.max(
+        sentence.lastIndexOf(',', maxLen), sentence.lastIndexOf('、', maxLen),
+        sentence.lastIndexOf('，', maxLen), sentence.lastIndexOf(' ', maxLen),
+      );
+      if (cut < maxLen * 0.4) cut = maxLen;
+      else cut += 1;
+      if (current && current.length + cut > maxLen) push();
+      current += sentence.slice(0, cut);
+      push();
+      sentence = sentence.slice(cut);
+    }
+    if (current.length + sentence.length > maxLen) push();
+    current += sentence;
+  }
+  push();
+  return chunks.length ? chunks : [clean];
+}
+
 async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.0, persona = 'story', language = 'ko' }) {
   if (!text || !text.trim()) throw new Error('합성할 텍스트가 비어 있습니다.');
   if (!voiceName || !voiceName.trim()) throw new Error('보이스 이름을 지정해 주세요.');
@@ -1897,15 +1928,23 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
   try {
     let response;
     try {
-      [response] = await ttsClient.synthesizeSpeech({
-        input: { text: text.trim() },
-        voice: { languageCode: (name.match(/^[a-z]{2,3}-[A-Z]{2}/) || ['ko-KR'])[0], name },
-        audioConfig: {
-          audioEncoding: 'MP3',
-          speakingRate: Number(speakingRate) || 1.0,
-          pitch: Number(pitch) || 0.0,
-        },
-      });
+      const buffers = [];
+      for (const chunk of splitTtsText(text)) {
+        const [part] = await ttsClient.synthesizeSpeech({
+          input: { text: chunk },
+          voice: { languageCode: (name.match(/^[a-z]{2,3}-[A-Z]{2}/) || ['ko-KR'])[0], name },
+          audioConfig: {
+            audioEncoding: 'MP3',
+            speakingRate: Number(speakingRate) || 1.0,
+            pitch: Number(pitch) || 0.0,
+          },
+        });
+        if (!part?.audioContent) {
+          throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
+        }
+        buffers.push(Buffer.from(part.audioContent));
+      }
+      response = { audioContent: Buffer.concat(buffers) };
     } catch (err) {
       if (err?.code === 'GOOGLE_TTS_CREDENTIALS_INVALID' || err?.code === 'GOOGLE_TTS_CREDENTIALS_MISSING') {
         throw err; // 구체적인 원인을 "인증키 없음"으로 뭉개지 않는다
