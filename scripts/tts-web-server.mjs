@@ -2331,6 +2331,90 @@ function isInfoTranslationComplete(source, translated) {
   return true;
 }
 
+// 번역 결과가 비워 둔 항목만 골라 다시 번역한다. 전체를 다시 번역하면
+// 같은 항목을 또 비울 수 있고 시간도 오래 걸리므로, 비어 있는 항목만
+// 목록으로 보내 채운다. 그래도 비면 부분 실패로 보고된다.
+function collectMissingInfoPaths(source, translated, path, out) {
+  if (typeof source === 'string') {
+    if (source.trim() && !(typeof translated === 'string' && translated.trim())) {
+      out.push({ path, text: source });
+    }
+    return;
+  }
+  if (Array.isArray(source)) {
+    source.forEach((item, index) => {
+      collectMissingInfoPaths(
+        item, Array.isArray(translated) ? translated[index] : undefined,
+        path + '.' + index, out);
+    });
+    return;
+  }
+  if (source && typeof source === 'object') {
+    for (const key of Object.keys(source)) {
+      collectMissingInfoPaths(
+        source[key], translated?.[key], path ? path + '.' + key : key, out);
+    }
+  }
+}
+
+function setInfoTranslationByPath(target, path, value) {
+  const parts = path.split('.');
+  let node = target;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    const key = Array.isArray(node) ? Number(parts[i]) : parts[i];
+    if (node[key] === undefined || node[key] === null) {
+      node[key] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+    }
+    node = node[key];
+  }
+  const last = parts[parts.length - 1];
+  node[Array.isArray(node) ? Number(last) : last] = value;
+}
+
+async function fillMissingInfoTranslations(source, translated, lang) {
+  const missing = [];
+  collectMissingInfoPaths(source, translated, '', missing);
+  if (!missing.length) return 0;
+  const parsed = await callGeminiJson({
+    model: 'gemini-3.1-flash-lite',
+    temperature: 0.3,
+    timeoutMs: 30000,
+    paceMs: 4100,
+    systemInstruction: [
+      `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate each Korean text into ${lang.label}.`,
+      'Return one item per input item with the exact same path. Never return an empty translation.',
+      'Place names and addresses: translate or romanize them in the established way for the target language.',
+      'Respond with JSON only, matching the requested schema.',
+    ].join('\n'),
+    prompt: JSON.stringify({ items: missing }),
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              path: { type: 'STRING' },
+              translation: { type: 'STRING' },
+            },
+            required: ['path', 'translation'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  });
+  let filled = 0;
+  for (const item of parsed.items || []) {
+    if (!item?.path || typeof item.translation !== 'string' || !item.translation.trim()) continue;
+    if (!missing.some((entry) => entry.path === item.path)) continue;
+    setInfoTranslationByPath(translated, item.path, item.translation);
+    filled += 1;
+  }
+  return filled;
+}
+
 async function translateCourseBundleToDb(courseId, langCodes = null, options = {}) {
   // DB에 이미 저장된 한국어 코스 정보를 읽어서 번역한다.
   // SQL로 직접 넣은 코스도 이 경로로 번역할 수 있다.
@@ -2527,6 +2611,19 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         routeTranslations[i][lang.code] = normalizeInfoTranslation(
           parsed.routePoints?.[i], source.routePoints[i], routePoints[i]?.translations?.[lang.code]);
       });
+
+      // 모델이 비워 둔 항목만 골라 한 번 더 번역해 채운다. 이 보완이
+      // 실패해도 본 번역 저장은 계속하고, 남은 빈 항목은 부분 실패로 보고된다.
+      try {
+        await fillMissingInfoTranslations(source, {
+          course: courseTranslations[lang.code],
+          intro: introTranslations[lang.code],
+          stops: stopTranslations.map((t) => t[lang.code]),
+          routePoints: routeTranslations.map((t) => t[lang.code]),
+        }, lang);
+      } catch (err) {
+        console.warn(`[번역] ${lang.code} 빈 항목 보완 실패:`, err?.message || err);
+      }
 
       // 본문은 지점들을 묶어 호출 수를 줄인다(원문 크기 기준 청크).
       // 청크가 실패해도 성공한 청크와 표시 문구는 저장하고, 실패만 기록한다.
@@ -4126,6 +4223,9 @@ let scenarioGenerating = false;
 let courseInfoTranslationSelectedCourseId = '';
 let courseInfoTranslationSelectedLanguages = new Set();
 let courseInfoTranslating = false;
+// 실행 로그는 별도 탭에만 보여서, 코스정보 번역 진행·결과는 조회 결과
+// 선정 바에도 그대로 표시한다.
+let courseInfoStatusMessage = '';
 // 조회 결과 값 칸에서 클릭해 선정한 생성 대상 (스팟·페르소나·언어 조합).
 const oxSelections = { scenario: new Set(), tts: new Set() };
 const oxSelectionCourseIds = { scenario: '', tts: '' };
@@ -6990,9 +7090,13 @@ function toggleCourseInfoLanguage(code) {
     return appendLog('! 번역·생성이 이미 진행 중입니다.');
   }
   if (!courseInfoMissingLanguages(activeCourseBundle).includes(code)) {
+    courseInfoStatusMessage = TRANSLATE_LANG_LABELS[code]
+      + ' 코스정보는 전 항목 번역이 DB에 저장돼 있습니다.';
+    renderTtsAndScenarios();
     return appendLog('[코스정보 번역현황] ' + TRANSLATE_LANG_LABELS[code]
       + ' 코스정보 번역이 DB에 저장돼 있습니다.');
   }
+  courseInfoStatusMessage = '';
   const courseId = activeCourseBundle.course.id;
   if (courseInfoTranslationSelectedCourseId !== courseId) {
     courseInfoTranslationSelectedCourseId = courseId;
@@ -7065,6 +7169,9 @@ function courseInfoOxCells(pointObj, isIntro) {
 async function translateSelectedCourseInfo() {
   if (!isCourseInfoTranslationSelected()) return true;
   if (scenarioDirty) {
+    courseInfoStatusMessage = '수정 중인 시나리오가 있어 코스정보 번역을 시작하지 않았습니다. '
+      + '시나리오를 저장하거나 조회로 DB 내용을 불러온 뒤 다시 시도해 주세요.';
+    updateOxSelectionSummary();
     appendLog('! 수정 중인 시나리오가 있어 코스정보 번역을 시작하지 않았습니다. '
       + '시나리오를 저장하거나 조회로 DB 내용을 불러온 뒤 다시 시도해 주세요.');
     return false;
@@ -7073,6 +7180,9 @@ async function translateSelectedCourseInfo() {
   const title = activeCourseBundle.course.title || courseId;
   const missing = selectedCourseInfoLanguages();
   courseInfoTranslating = true;
+  courseInfoStatusMessage = translateLanguagesLabel(missing)
+    + ' 코스정보 번역 중... 잠시 기다려 주세요.';
+  updateOxSelectionSummary();
   renderCourseInfoTranslationStatus();
   setScenarioGeneratingUi();
   appendLog('[코스정보 번역생성] "' + title + '" ' + translateLanguagesLabel(missing)
@@ -7114,7 +7224,18 @@ async function translateSelectedCourseInfo() {
   appendLog('[코스정보 번역생성 종료] 완료 ' + savedCount + '개 언어'
     + (failedCount ? ' · 실패 ' + failedCount + '개 언어(다시 누르면 이어서 진행)' : ''));
   await loadCourses(courseId);
-  return failedCount === 0;
+  // 조회 화면에서 바로 결과를 알 수 있게 남은 빈 항목까지 표시한다.
+  const remaining = missing.flatMap((code) => courseInfoMissingFields(activeCourseBundle, code)
+    .map((field) => TRANSLATE_LANG_LABELS[code] + ' ' + field));
+  courseInfoStatusMessage = remaining.length
+    ? '코스정보 번역 ' + (failedCount ? '일부 실패' : '저장됨')
+      + ' · 아직 비어 있는 항목 ' + remaining.length + '개: '
+      + remaining.slice(0, 6).join(', ')
+      + (remaining.length > 6 ? ' 외 ' + (remaining.length - 6) + '개' : '')
+      + ' · 선정한 채 [일괄생성]을 다시 누르면 이어서 채웁니다.'
+    : translateLanguagesLabel(missing) + ' 코스정보 번역 완료 · 전 항목 O입니다.';
+  renderTtsAndScenarios();
+  return failedCount === 0 && !remaining.length;
 }
 
 const statusTranslateAllBtn = document.getElementById('statusTranslateAllBtn');
@@ -9068,11 +9189,14 @@ function updateOxSelectionSummary() {
   const existingCount = targets.filter((target) => target.exists).length;
   const existingLabel = mode === 'tts' ? '기존 음성' : '기존 시나리오';
   const courseInfoSelected = mode === 'scenario' && isCourseInfoTranslationSelected();
+  const courseInfoCount = courseInfoSelected ? selectedCourseInfoLanguages().length : 0;
   if (summary) {
-    summary.innerHTML = targets.length || courseInfoSelected
-      ? '<span class="ox-selection-count">선정 ' + targets.length + '개</span>'
+    summary.innerHTML = targets.length || courseInfoSelected || courseInfoStatusMessage
+      ? '<span class="ox-selection-count">선정 ' + (targets.length + courseInfoCount) + '개</span>'
         + (courseInfoSelected ? ' · <span class="ox-selection-count">코스정보 번역 선정 '
           + selectedCourseInfoLanguages().map((code) => TRANSLATE_LANG_LABELS[code]).join('·') + '</span>' : '')
+        + (courseInfoStatusMessage
+          ? ' · <span class="ox-selection-warning">' + courseInfoStatusMessage + '</span>' : '')
         + (existingCount
           ? ' · <span class="ox-selection-warning">' + existingLabel + ' ' + existingCount
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
@@ -10275,6 +10399,7 @@ function renderTtsAndScenarios() {
     if (mode === 'scenario') {
       courseInfoTranslationSelectedCourseId = '';
       courseInfoTranslationSelectedLanguages = new Set();
+      courseInfoStatusMessage = '';
       renderCourseInfoTranslationStatus();
     }
     renderTtsAndScenarios();
@@ -10538,6 +10663,9 @@ if (scenarioBulkGenerateBtn) {
     const foreign = targets.filter((target) => target.lang !== 'ko');
     const courseInfoSelected = isCourseInfoTranslationSelected();
     if (!targets.length && !courseInfoSelected) {
+      courseInfoStatusMessage = '생성 대상이 없습니다. 코스정보 △·X 칸이나 '
+        + '한국어·번역 칸을 클릭해 먼저 선정하세요.';
+      updateOxSelectionSummary();
       return appendLog('! 생성 대상이 없습니다. 조회 결과에서 코스정보 칸, 한국어 모델명·길이·분위기 칸, '
         + '번역 영·일·중·프 칸을 클릭해 선정하세요.');
     }
@@ -10549,8 +10677,11 @@ if (scenarioBulkGenerateBtn) {
         await generateSelectedScenarios([], [personaSelect.value], koTargets);
       }
       if (foreign.length) await translateSelectedScenarios(foreign);
-      if (courseInfoSelected) await translateSelectedCourseInfo();
-      flashButtonDone(scenarioBulkGenerateBtn, '생성완료', '⚡ 일괄생성');
+      const courseInfoDone = courseInfoSelected
+        ? await translateSelectedCourseInfo() : true;
+      if (courseInfoDone) {
+        flashButtonDone(scenarioBulkGenerateBtn, '생성완료', '⚡ 일괄생성');
+      }
     } catch (e) {
       appendLog('! 일괄생성 실패: ' + e.message);
     }
