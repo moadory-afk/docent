@@ -9978,7 +9978,9 @@ async function translateSelectedScenarios(targets) {
   let failed = 0;
   try {
     // 무료 한도는 요청 건수 기준이라 스팟마다 호출하지 않는다.
-    // 같은 언어·페르소나를 묶어 최대 6개·6000자씩 한 번에 번역한다.
+    // 같은 언어·페르소나는 인트로+스팟 11개까지 한 번에 번역한다.
+    // 묶음이 실패하면 절반으로 나눠 다시 시도해, 큰 묶음의 시간 초과·
+    // 응답 잘림이 전체 실패로 이어지지 않게 한다.
     const settings = currentScenarioGenerationSettings();
     const groups = new Map();
     for (const item of foreign) {
@@ -9993,13 +9995,63 @@ async function translateSelectedScenarios(targets) {
       if (!groups.has(groupKey)) groups.set(groupKey, []);
       groups.get(groupKey).push({ item, korean });
     }
+    const translatePart = async (part) => {
+      const first = part[0].item;
+      appendLog('[시나리오 번역생성] ' + scenarioLanguageLabel(first.lang)
+        + ' · ' + (PERSONA_LABELS[first.persona] || first.persona)
+        + ' · ' + part.length + '개 항목 묶음 번역 중...');
+      try {
+        const data = await postJson('api/scenario/translate', {
+          model: settings.model,
+          language: first.lang,
+          persona: first.persona,
+          items: part.map(({ item, korean }) => ({
+            key: item.key,
+            pointName: item.obj.name || '',
+            includeWalk: !item.isIntro,
+            body: korean.body,
+            walkBody: korean.walkBody || '',
+          })),
+        });
+        const byKey = new Map((data.items || []).map((entry) => [entry.key, entry]));
+        const missingPart = part.filter(({ item }) => !byKey.get(item.key)?.body);
+        for (const { item } of part) {
+          const translated = byKey.get(item.key);
+          if (!translated?.body) continue;
+          setScenarioExactBodies(
+            item.obj, item.persona, item.isIntro, item.lang,
+            translated.body, item.isIntro ? '' : (translated.walkBody || ''));
+          recordScenarioGeneration(item.obj, item.persona, item.lang, settings);
+          setScenarioDirty(true);
+          success += 1;
+          markCellCompleted('scenario', item.key, scenarioConfiguredValues());
+          oxSelections.scenario.delete(item.key);
+        }
+        if (missingPart.length && missingPart.length < part.length) {
+          await translatePart(missingPart);
+        } else if (missingPart.length) {
+          failed += missingPart.length;
+        }
+      } catch (e) {
+        if (part.length > 1) {
+          appendLog('! 시나리오 번역생성 오류: ' + e.message
+            + ' · 묶음을 나눠 다시 시도합니다.');
+          const half = Math.ceil(part.length / 2);
+          await translatePart(part.slice(0, half));
+          await translatePart(part.slice(half));
+        } else {
+          failed += 1;
+          appendLog('! 시나리오 번역생성 오류: ' + e.message);
+        }
+      }
+    };
     for (const entries of groups.values()) {
       const chunks = [];
       let chunk = [];
       let chunkChars = 0;
       for (const entry of entries) {
         const chars = entry.korean.body.length + (entry.korean.walkBody || '').length;
-        if (chunk.length && (chunkChars + chars > 6000 || chunk.length >= 6)) {
+        if (chunk.length && (chunkChars + chars > 10000 || chunk.length >= 11)) {
           chunks.push(chunk);
           chunk = [];
           chunkChars = 0;
@@ -10009,43 +10061,7 @@ async function translateSelectedScenarios(targets) {
       }
       if (chunk.length) chunks.push(chunk);
       for (const part of chunks) {
-        const first = part[0].item;
-        appendLog('[시나리오 번역생성] ' + scenarioLanguageLabel(first.lang)
-          + ' · ' + (PERSONA_LABELS[first.persona] || first.persona)
-          + ' · ' + part.length + '개 항목 묶음 번역 중...');
-        try {
-          const data = await postJson('api/scenario/translate', {
-            model: settings.model,
-            language: first.lang,
-            persona: first.persona,
-            items: part.map(({ item, korean }) => ({
-              key: item.key,
-              pointName: item.obj.name || '',
-              includeWalk: !item.isIntro,
-              body: korean.body,
-              walkBody: korean.walkBody || '',
-            })),
-          });
-          const byKey = new Map((data.items || []).map((entry) => [entry.key, entry]));
-          for (const { item } of part) {
-            const translated = byKey.get(item.key);
-            if (!translated?.body) {
-              failed += 1;
-              continue;
-            }
-            setScenarioExactBodies(
-              item.obj, item.persona, item.isIntro, item.lang,
-              translated.body, item.isIntro ? '' : (translated.walkBody || ''));
-            recordScenarioGeneration(item.obj, item.persona, item.lang, settings);
-            setScenarioDirty(true);
-            success += 1;
-            markCellCompleted('scenario', item.key, scenarioConfiguredValues());
-            oxSelections.scenario.delete(item.key);
-          }
-        } catch (e) {
-          failed += part.length;
-          appendLog('! 시나리오 번역생성 오류: ' + e.message);
-        }
+        await translatePart(part);
       }
     }
     renderTtsAndScenarios();
