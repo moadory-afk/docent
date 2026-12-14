@@ -3066,11 +3066,15 @@ const HTML_UI = `<!doctype html>
       display: flex; flex-direction: column;
       height: calc(100dvh - 150px); min-height: 640px;
     }
-    /* 코스 선택 부분: 라벨을 옆으로 붙인 한 줄로 높이를 기존(약 58px)의 2/3인 38px로 축소 */
+    /* 코스 선택 부분: 라벨을 옆으로 붙인 한 줄로 높이를 기존(약 58px)의 2/3인 38px로 축소.
+       아래 좌우 프레임(manage-split: 1fr 1fr, gap 16px)의 좌측 프레임 너비 안에만 둔다 */
     #courseManageView > .card > .manage-course-picker { flex: 0 0 auto; }
-    .manage-course-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .manage-course-picker {
+      display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+      width: calc(50% - 8px); min-width: 0;
+    }
     .manage-course-picker-field {
-      flex: 1 1 360px; min-width: 240px;
+      flex: 1 1 auto; min-width: 0;
       display: flex; align-items: center; gap: 8px;
     }
     .manage-course-picker-field label { margin: 0; white-space: nowrap; }
@@ -3078,9 +3082,13 @@ const HTML_UI = `<!doctype html>
       flex: 1; min-width: 0; width: auto; height: 38px; padding: 6px 10px;
     }
     .manage-course-picker-actions {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-left: auto; flex: 0 0 auto;
     }
-    .manage-course-picker-actions button { height: 38px; padding: 6px 12px; }
+    .manage-course-picker-actions button { height: 38px; padding: 6px 12px; white-space: nowrap; }
+    @media (max-width: 1250px) {
+      /* 좁은 화면은 좌우 프레임이 한 열이라 상단 행도 전체 너비 */
+      .manage-course-picker { width: 100%; flex-wrap: wrap; }
+    }
     #manageEditorFields:not(.hidden) {
       display: flex; flex-direction: column; flex: 1; min-height: 0;
     }
@@ -8576,11 +8584,25 @@ function scenarioOptionLabel(selectEl, value) {
 
 // 조회 결과의 모델·길이·분위기는 DB에 저장된 마지막 생성 설정만 보여준다.
 // 저장된 생성 정보가 없는 부분은 현재 팝업 설정으로 채우지 않고 '-'로 표시한다.
+// 단, SQL 등으로 본문만 먼저 넣은 시나리오는 생성 정보가 없어도 본문이 있으므로
+// 없는 것처럼 '-'만 보이지 않게 '기존'과 실제 글자 수로 표시한다.
 function scenarioGenerationLabels(pointObj, persona, lang) {
   const meta = lang === 'ko'
     ? ensurePointPersonaScript(pointObj, persona).generation
     : pointObj.translations?.[lang]?.scriptGeneration?.[persona];
   if (!meta || !meta.model) {
+    const body = lang === 'ko'
+      ? String(ensurePointPersonaScript(pointObj, persona).body || '')
+      : String(pointObj.translations?.[lang]?.scriptBodies?.[persona] || '');
+    if (body.trim()) {
+      return {
+        modelLabel: '기존',
+        lengthLabel: body.trim().length + '자',
+        toneLabel: '-',
+        generated: true,
+        existing: true,
+      };
+    }
     return { modelLabel: '-', lengthLabel: '-', toneLabel: '-', generated: false };
   }
   return {
@@ -9034,7 +9056,9 @@ function scenarioSettingCells(pointObj, isIntro, persona) {
     const labels = scenarioGenerationLabels(pointObj, persona, 'ko');
     values = [labels.modelLabel, labels.lengthLabel, labels.toneLabel];
     if (!labels.generated) stateClass = 'state-miss';
-    stateLabel = labels.generated ? '한국어 시나리오 생성 정보 있음' : '한국어 시나리오 생성 정보 없음';
+    stateLabel = labels.existing
+      ? '한국어 시나리오 본문 있음 · 생성 정보 없음'
+      : (labels.generated ? '한국어 시나리오 생성 정보 있음' : '한국어 시나리오 없음');
   }
   const fieldLabels = ['모델명', '길이', '분위기'];
   return values.map((value, i) => {
