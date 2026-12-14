@@ -14,16 +14,139 @@ export const REGION_FILTERS: ('전체' | CourseRegionCategory)[] = [
   '서울·경기',
   '충청',
   '강원·제주',
+  '해외',
   '기타',
 ];
 
 export const THEME_FILTERS: ('전체' | CourseTheme)[] = [
   '전체',
-  '산사·불교',
-  '고궁·왕실',
-  '서원·유교',
-  '성곽·마을',
+  '사찰·신앙',
+  '역사·유적',
+  '항구·바다',
+  '마을·골목',
+  '자연·산책',
+  '근대·도시',
+  '시장·먹거리',
+  '야경·전망',
 ];
+
+/**
+ * 옛 테마·자유 형식 테마 → 새 테마 매핑.
+ * DB 코스 theme에는 '산사·불교' 같은 옛 분류와 '마을·시장' 같은
+ * 자유 형식 값이 섞여 있어, 표시·필터 전에 새 분류로 맞춘다.
+ */
+const LEGACY_THEME_MAP: Record<string, CourseTheme> = {
+  // 옛 분류
+  '산사·불교': '사찰·신앙',
+  '고궁·왕실': '역사·유적',
+  '서원·유교': '역사·유적',
+  '성곽·마을': '마을·골목',
+  // 기존 코스의 자유 형식 값
+  '사찰·문화유산': '사찰·신앙',
+  '사찰·숲길·문화유산': '사찰·신앙',
+  '역사·문화유산': '역사·유적',
+  '역사·성곽·강변 산책': '역사·유적',
+  '읍성·온천': '역사·유적',
+  '바다·마을': '항구·바다',
+  '바다·노을·마을': '항구·바다',
+  '역사·항구·벽화마을': '마을·골목',
+  '역사·마을·바다': '마을·골목',
+  '근대·항구': '근대·도시',
+  '마을·시장': '시장·먹거리',
+  '운하·야경·해변': '야경·전망',
+};
+
+const THEME_KEYWORDS: [CourseTheme, string[]][] = [
+  ['사찰·신앙', ['사찰', '산사', '불교', '신앙', '암자', '성당', '교회']],
+  ['야경·전망', ['야경', '노을', '전망', '일몰', '일출']],
+  ['시장·먹거리', ['시장', '먹거리', '맛집', '음식']],
+  ['근대·도시', ['근대', '도시', '개항', '산업']],
+  ['항구·바다', ['항구', '바다', '해변', '해안', '포구', '해수욕장']],
+  ['마을·골목', ['마을', '골목', '벽화']],
+  [
+    '역사·유적',
+    ['역사', '유적', '고궁', '왕실', '서원', '유교', '성곽', '읍성', '산성', '문화유산', '고분', '왕릉'],
+  ],
+  ['자연·산책', ['자연', '산책', '숲길', '계곡', '강변', '공원', '온천']],
+];
+
+/**
+ * 테마 정규화. 새 분류면 그대로, 옛/자유 형식이면 매핑표,
+ * 그다음 테마 문자열에서 가장 먼저 나오는 키워드, 마지막으로 제목 키워드 순.
+ */
+export function normalizeCourseTheme(
+  rawTheme: string | undefined,
+  title?: string
+): CourseTheme {
+  const theme = (rawTheme ?? '').trim();
+  if ((THEME_FILTERS as string[]).includes(theme)) return theme as CourseTheme;
+  if (LEGACY_THEME_MAP[theme]) return LEGACY_THEME_MAP[theme];
+  for (const haystack of [theme, title ?? '']) {
+    if (!haystack) continue;
+    let best: { theme: CourseTheme; index: number } | null = null;
+    for (const [canonical, keywords] of THEME_KEYWORDS) {
+      for (const keyword of keywords) {
+        const index = haystack.indexOf(keyword);
+        if (index >= 0 && (!best || index < best.index)) {
+          best = { theme: canonical, index };
+        }
+      }
+    }
+    if (best) return best.theme;
+  }
+  return '역사·유적';
+}
+
+const REGION_ALIASES: [CourseRegionCategory, string[]][] = [
+  [
+    '해외',
+    [
+      '해외', '푸꾸옥', '베트남', 'phu quoc', 'phuquoc', 'vietnam',
+      '일본', '도쿄', '교토', '오사카', '대만', '타이베이',
+      '중국', '베이징', '상하이', '태국', '방콕',
+    ],
+  ],
+  [
+    '경상',
+    [
+      '경상', '부산', '경주', '대구', '울산', '경북', '경남', '신라',
+      '안동', '포항', '진주', '통영', '합천', '영주', '김해', '밀양',
+    ],
+  ],
+  ['서울·경기', ['서울', '경기', '인천', '수원', '강화', '파주', '남양주', '성남']],
+  [
+    '전라',
+    ['전라', '호남', '광주', '전남', '전북', '순천', '전주', '해남', '담양', '보성', '승주', '익산'],
+  ],
+  ['충청', ['충청', '대전', '세종', '충남', '충북', '공주', '부여', '청주', '보은']],
+  ['강원·제주', ['강원', '제주', '강릉', '속초', '춘천', '원주']],
+];
+
+/**
+ * 지역 분류 정규화.
+ * regionCategory에는 '부산·경상'·'경주·신라'·'호남' 같은 비표준 값이나
+ * '기타'가 들어 있어, 표준 분류가 아니면 region·제목의 지명으로 추정한다.
+ * 푸꾸옥 등 해외 코스는 '해외'로 잡힌다.
+ */
+export function normalizeRegionCategory(
+  rawCategory: string | undefined,
+  rawRegion?: string,
+  title?: string
+): CourseRegionCategory {
+  const category = (rawCategory ?? '').trim();
+  if (
+    category !== '기타' &&
+    (REGION_FILTERS as string[]).includes(category)
+  ) {
+    return category as CourseRegionCategory;
+  }
+  const haystack =
+    `${category} ${rawRegion ?? ''} ${title ?? ''}`.toLowerCase();
+  for (const [canonical, aliases] of REGION_ALIASES) {
+    if (aliases.some((alias) => haystack.includes(alias))) return canonical;
+  }
+  return '기타';
+}
 
 export const BUILTIN_COURSES: HeritageCourseBundle[] = [];
 
@@ -77,6 +200,16 @@ export function normalizeBundle(
   });
   return {
     ...bundle,
+    course: {
+      ...bundle.course,
+      // 옛 테마·비표준 지역 분류를 새 분류로 맞춰 표시·필터가 어긋나지 않게 한다.
+      theme: normalizeCourseTheme(bundle.course?.theme, bundle.course?.title),
+      regionCategory: normalizeRegionCategory(
+        bundle.course?.regionCategory,
+        bundle.course?.region,
+        bundle.course?.title
+      ),
+    },
     intro: normalizePoint(
       bundle.intro,
       `${bundle.course?.id ?? 'course'}-intro`,

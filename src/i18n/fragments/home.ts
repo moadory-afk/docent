@@ -97,23 +97,30 @@ const dict: TranslationDict = {
     zh: '查找路线',
     fr: 'Trouver un parcours',
   },
-  '지역별': {
-    en: 'By region',
-    ja: '地域別',
-    zh: '按地区',
-    fr: 'Par région',
+  '지역': {
+    en: 'Region',
+    ja: '地域',
+    zh: '地区',
+    fr: 'Région',
   },
-  '테마별': {
-    en: 'By theme',
-    ja: 'テーマ別',
-    zh: '按主题',
-    fr: 'Par thème',
+  '테마': {
+    en: 'Theme',
+    ja: 'テーマ',
+    zh: '主题',
+    fr: 'Thème',
   },
-  '지금 여기, 가까운 문화유산 찾기': {
-    en: 'Find nearby heritage, right here',
-    ja: '今ここで、近くの文化遺産を探す',
-    zh: '在此查找附近的文化遗产',
-    fr: 'Trouver le patrimoine à proximité, ici même',
+  // 토글 라벨 '전체'·'지역'·'테마' 번역은 common/explore 조각에 있다.
+  '나의 주변, 가까운 문화유산 찾기': {
+    en: 'Find heritage around me',
+    ja: '私の周辺の文化遺産を探す',
+    zh: '查找我周边的文化遗产',
+    fr: 'Trouver le patrimoine autour de moi',
+  },
+  '나의 주변': {
+    en: 'Around me',
+    ja: '私の周辺',
+    zh: '我的周边',
+    fr: 'Autour de moi',
   },
   '지금 여기': {
     en: 'Right here',
@@ -306,7 +313,7 @@ const dict: TranslationDict = {
     fr: 'Un lieu à photographier',
   },
 
-  // 주변(지금 당신 곁에)
+  // 주변(지금 나의 주변)
   '실시간 GPS 추적 중': {
     en: 'Tracking GPS in real time',
     ja: 'リアルタイムGPS追跡中',
@@ -331,11 +338,11 @@ const dict: TranslationDict = {
     zh: '返回',
     fr: 'Retour',
   },
-  '지금 당신 곁에 문화유산': {
-    en: 'Heritage right beside you',
-    ja: '今あなたのそばにある文化遺産',
-    zh: '就在您身边的文化遗产',
-    fr: 'Le patrimoine juste à côté de vous',
+  '지금 나의 주변': {
+    en: 'Around me now',
+    ja: '今の私の周辺',
+    zh: '现在我的周边',
+    fr: 'Autour de moi maintenant',
   },
   '가상 모드': {
     en: 'Virtual mode',
@@ -427,11 +434,11 @@ const dict: TranslationDict = {
     zh: '没有周边路线',
     fr: 'Aucun parcours à proximité',
   },
-  '아직 등록된 답사 코스가 없습니다.': {
-    en: 'No tour courses have been registered yet.',
-    ja: 'まだ登録された探訪コースがありません。',
-    zh: '尚未登记探访路线。',
-    fr: "Aucun parcours de visite n'est encore enregistré.",
+  '반경 10km 이내에 답사 코스가 없습니다.': {
+    en: 'There are no tour courses within 10 km.',
+    ja: '半径10km以内に探訪コースがありません。',
+    zh: '半径10公里内没有探访路线。',
+    fr: "Il n'y a aucun parcours de visite dans un rayon de 10 km.",
   },
   '{name}, {distance}, 해설 보기': {
     en: '{name}, {distance}, view the guide',
@@ -445,11 +452,11 @@ const dict: TranslationDict = {
     zh: '没有周边景点',
     fr: 'Aucun lieu à proximité',
   },
-  '아직 등록된 문화유산 스팟이 없습니다.': {
-    en: 'No heritage spots have been registered yet.',
-    ja: 'まだ登録された文化遺産スポットがありません。',
-    zh: '尚未登记文化遗产景点。',
-    fr: "Aucun lieu patrimonial n'est encore enregistré.",
+  '반경 10km 이내에 문화유산 스팟이 없습니다.': {
+    en: 'There are no heritage spots within 10 km.',
+    ja: '半径10km以内に文化遺産スポットがありません。',
+    zh: '半径10公里内没有文化遗产景点。',
+    fr: "Il n'y a aucun lieu patrimonial dans un rayon de 10 km.",
   },
 
   // 지도(HeritageMap.web / HeritageMap)

@@ -14,7 +14,8 @@ import { Button, Card, CoverImage, PhotoScrim, SegmentedControl, TitleIcon } fro
 import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas } from '@/data/courses';
-import { DocentPersona } from '@/types/heritage';
+import { Coordinates, DocentPersona } from '@/types/heritage';
+import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 
 const FALLBACK_IMAGE =
@@ -36,6 +37,24 @@ const AUTO_OPTIONS = [
   { label: '50m', radius: 50 },
 ];
 
+// GPS 모드는 코스 시작점(또는 첫 스팟) 500m 이내에서만 선택할 수 있다.
+const GPS_SELECT_RADIUS_METERS = 500;
+
+type GpsCheck = {
+  courseId: string;
+  status: 'checking' | 'eligible' | 'far' | 'unavailable';
+  distance: number | null;
+};
+
+function isUsableCoords(coords: Coordinates | undefined | null): coords is Coordinates {
+  return (
+    !!coords &&
+    Number.isFinite(coords.latitude) &&
+    Number.isFinite(coords.longitude) &&
+    !(coords.latitude === 0 && coords.longitude === 0)
+  );
+}
+
 export default function CourseStartScreen() {
   const t = useT();
   const { courseId } = useLocalSearchParams<{ courseId?: string }>();
@@ -43,6 +62,7 @@ export default function CourseStartScreen() {
     activeBundle,
     locationMode,
     setLocationMode,
+    refreshCurrentCoords,
     persona,
     setPersona,
     speechRate,
@@ -80,6 +100,56 @@ export default function CourseStartScreen() {
     }
   }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
   const insets = useSafeAreaInsets();
+
+  // 진행 방식 기본값은 가상. 설정을 열 때마다 가상으로 되돌리고 현재 위치를
+  // 확인해, 시작점 500m 이내일 때만 GPS를 선택할 수 있게 한다.
+  const [gpsCheck, setGpsCheck] = React.useState<GpsCheck | null>(null);
+  const currentGpsCheck = gpsCheck?.courseId === course.id ? gpsCheck : null;
+  const gpsEligible = currentGpsCheck?.status === 'eligible';
+
+  const openStartSettings = () => {
+    setLocationMode('sim');
+    setIsStartSettingsOpen(true);
+    const courseId = course.id;
+    const startPoints = [course.trailheadCoords, routeStops[0]?.coords].filter(
+      isUsableCoords
+    );
+    setGpsCheck({ courseId, status: 'checking', distance: null });
+    void refreshCurrentCoords().then((coords) => {
+      if (!coords || startPoints.length === 0) {
+        setGpsCheck({ courseId, status: 'unavailable', distance: null });
+        return;
+      }
+      const distance = Math.min(
+        ...startPoints.map((point) => getDistanceMeters(coords, point))
+      );
+      setGpsCheck({
+        courseId,
+        status: distance <= GPS_SELECT_RADIUS_METERS ? 'eligible' : 'far',
+        distance,
+      });
+    });
+  };
+
+  const gpsDisabledReason = gpsEligible
+    ? undefined
+    : currentGpsCheck?.status === 'far'
+      ? t('500m 밖')
+      : currentGpsCheck?.status === 'unavailable'
+        ? t('위치 권한 필요')
+        : t('위치 확인 중');
+
+  const gpsHint =
+    currentGpsCheck?.status === 'eligible'
+      ? t('코스 시작점 500m 이내예요. GPS 모드를 선택할 수 있어요.')
+      : currentGpsCheck?.status === 'far'
+        ? t(
+            '코스 시작점에서 {distance} 떨어져 있어요. GPS 모드는 시작점 500m 이내에서만 선택할 수 있어요.',
+            { distance: formatDistance(currentGpsCheck.distance ?? 0) }
+          )
+        : currentGpsCheck?.status === 'unavailable'
+          ? t('위치 권한이 없어 가상 모드로만 진행할 수 있어요.')
+          : t('현재 위치를 확인하고 있어요.');
 
   const goBack = () => {
     if (router.canGoBack()) {
@@ -243,12 +313,21 @@ export default function CourseStartScreen() {
               <Text style={styles.settingLabel}>{t('진행 방식')}</Text>
               <SegmentedControl
                 options={[
-                  { value: 'gps', label: t('GPS 실제') },
                   { value: 'sim', label: t('가상') },
+                  {
+                    value: 'gps',
+                    label: t('GPS 실제'),
+                    disabled: !gpsEligible,
+                    disabledReason: gpsDisabledReason,
+                  },
                 ]}
                 value={locationMode}
-                onChange={setLocationMode}
+                onChange={(mode) => {
+                  if (mode === 'gps' && !gpsEligible) return;
+                  setLocationMode(mode);
+                }}
               />
+              <Text style={styles.settingHint}>{gpsHint}</Text>
             </View>
 
             <View style={styles.settingGroup}>
@@ -360,7 +439,7 @@ export default function CourseStartScreen() {
             label={t('탐방 시작하기')}
             icon="play"
             variant="accent"
-            onPress={() => setIsStartSettingsOpen(true)}
+            onPress={openStartSettings}
           />
         </View>
       </View>
@@ -551,6 +630,11 @@ const styles = StyleSheet.create({
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
     color: THEME.ink,
+  },
+  settingHint: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
   },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   guideNumber: {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -15,9 +15,11 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
+import { normalizeCourseTheme, normalizeRegionCategory } from '@/data/courses';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
+import type { CourseInfo } from '@/types/heritage';
 
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -46,64 +48,147 @@ const RECOMMEND_BADGES = [
 
 const PHOTO_SPOT_LABELS = ['오늘의 문화유산', '눈여겨볼 풍경', '사진으로 남길 자리'];
 
-const REGION_TILES = [
+type BrowseTile = {
+  key: string;
+  label: string;
+  regionFilter?: '서울·경기' | '경상' | '전라' | '해외';
+  themeFilter?: CourseInfo['theme'];
+  // 실제 코스와의 일치도. 0이면 해당 지역·테마 코스가 아니다.
+  matchScore: (course: CourseInfo) => number;
+};
+
+function courseHaystack(course: CourseInfo) {
+  return `${course.id} ${course.title} ${course.region} ${course.regionCategory} ${course.theme}`.toLowerCase();
+}
+
+function includesAny(haystack: string, aliases: string[]) {
+  return aliases.some((alias) => haystack.includes(alias.toLowerCase()));
+}
+
+// 타일 사진은 정적 이미지를 쓰지 않는다. 불러온 실제 코스 중
+// 해당 지역·테마를 대표하는 코스의 coverImageUrl을 골라 쓴다.
+const REGION_TILES: BrowseTile[] = [
   {
     key: 'seoul',
     label: '서울·경기',
-    regionFilter: '서울·경기' as const,
-    image: require('../../assets/tiles/seoul.webp'),
+    regionFilter: '서울·경기',
+    matchScore: (course) => {
+      if (course.regionCategory === '서울·경기') return 100;
+      return includesAny(courseHaystack(course), [
+        '서울', '경기', '인천', '수원', '강화', '파주', 'seoul', 'gyeonggi', 'incheon', 'suwon',
+      ])
+        ? 80
+        : 0;
+    },
   },
   {
     key: 'busan',
     label: '부산·경상',
-    regionFilter: '경상' as const,
-    image: require('../../assets/tiles/busan.webp'),
+    regionFilter: '경상',
+    matchScore: (course) => {
+      const haystack = courseHaystack(course);
+      if (includesAny(haystack, ['부산', 'busan'])) return 120;
+      if (course.regionCategory === '경상') return 60;
+      return includesAny(haystack, ['경상', '경남', '경북', 'gyeongsang']) ? 50 : 0;
+    },
   },
   {
     key: 'gyeongju',
     label: '경주·신라',
     // 탐색 화면의 지역 분류는 '경상' 하나로 통일되어 있다.
-    regionFilter: '경상' as const,
-    image: require('../../assets/tiles/gyeongju.webp'),
+    regionFilter: '경상',
+    matchScore: (course) => {
+      const haystack = courseHaystack(course);
+      if (
+        includesAny(haystack, [
+          '경주', '신라', '불국사', 'gyeongju', 'silla', 'bulguksa',
+        ])
+      ) {
+        return 120;
+      }
+      return course.regionCategory === '경상' ? 50 : 0;
+    },
   },
   {
     key: 'jeolla',
     label: '전라·산사',
-    regionFilter: '전라' as const,
-    image: require('../../assets/tiles/jeolla.webp'),
+    regionFilter: '전라',
+    matchScore: (course) => {
+      if (course.regionCategory === '전라') return 100;
+      return includesAny(courseHaystack(course), [
+        '전라', '호남', '전남', '전북', '순천', '광주', '전주', 'jeolla', 'suncheon', 'gwangju', 'jeonju',
+      ])
+        ? 80
+        : 0;
+    },
+  },
+  {
+    key: 'overseas',
+    label: '해외',
+    regionFilter: '해외',
+    matchScore: (course) =>
+      normalizeRegionCategory(
+        course.regionCategory,
+        course.region,
+        course.title
+      ) === '해외'
+        ? 100
+        : 0,
   },
 ];
 
-const THEME_TILES = [
-  {
-    key: 'temple',
-    label: '산사·불교',
-    themeFilter: '산사·불교' as const,
-    image: require('../../assets/tiles/jeolla.webp'),
-  },
-  {
-    key: 'palace',
-    label: '고궁·왕실',
-    themeFilter: '고궁·왕실' as const,
-    image: require('../../assets/tiles/seoul.webp'),
-  },
-  {
-    key: 'seowon',
-    label: '서원·유교',
-    themeFilter: '서원·유교' as const,
-    image: require('../../assets/tiles/gyeongju.webp'),
-  },
-  {
-    key: 'fortress',
-    label: '성곽·마을',
-    themeFilter: '성곽·마을' as const,
-    image: require('../../assets/tiles/busan.webp'),
-  },
-];
+// 테마 타일은 새 테마 분류 8개. 옛 테마 코스는 정규화 매핑으로 잡힌다.
+const THEME_TILES: BrowseTile[] = (
+  [
+    '사찰·신앙',
+    '역사·유적',
+    '항구·바다',
+    '마을·골목',
+    '자연·산책',
+    '근대·도시',
+    '시장·먹거리',
+    '야경·전망',
+  ] as const
+).map((theme) => ({
+  key: theme,
+  label: theme,
+  themeFilter: theme,
+  matchScore: (course: CourseInfo) =>
+    normalizeCourseTheme(course.theme, course.title) === theme ? 100 : 0,
+}));
+
+/**
+ * 타일마다 대표 코스 이미지를 고른다.
+ * 가능하면 타일끼리 같은 코스 사진을 겹쳐 쓰지 않고,
+ * 맞는 실제 코스가 없으면 null을 반환해 엉뚱한 사진을 보여주지 않는다.
+ */
+function pickTileImages(
+  tiles: BrowseTile[],
+  courses: CourseInfo[]
+): Record<string, string | null> {
+  const usedCourseIds = new Set<string>();
+  const result: Record<string, string | null> = {};
+  for (const tile of tiles) {
+    const candidates = courses
+      .map((course, index) => ({ course, index, score: tile.matchScore(course) }))
+      .filter(({ course, score }) => score > 0 && !!course.coverImageUrl)
+      .sort((a, b) => b.score - a.score || a.index - b.index);
+    const picked =
+      candidates.find(({ course }) => !usedCourseIds.has(course.id)) ??
+      candidates[0];
+    if (picked) {
+      usedCourseIds.add(picked.course.id);
+      result[tile.key] = picked.course.coverImageUrl;
+    } else {
+      result[tile.key] = null;
+    }
+  }
+  return result;
+}
 
 export default function MainHomeScreen() {
   const t = useT();
-  const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
+  const [browseMode, setBrowseMode] = useState<'all' | 'region' | 'theme'>('all');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -219,7 +304,11 @@ export default function MainHomeScreen() {
     });
   };
 
-  const tiles = browseMode === 'region' ? REGION_TILES : THEME_TILES;
+  const tiles = browseMode === 'theme' ? THEME_TILES : REGION_TILES;
+  const tileImages = useMemo(
+    () => pickTileImages(tiles, allCourses.map((bundle) => bundle.course)),
+    [tiles, allCourses]
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -428,8 +517,9 @@ export default function MainHomeScreen() {
                   <SegmentedControl
                     compact
                     options={[
-                      { value: 'region', label: t('지역별') },
-                      { value: 'theme', label: t('테마별') },
+                      { value: 'all', label: t('전체') },
+                      { value: 'region', label: t('지역') },
+                      { value: 'theme', label: t('테마') },
                     ]}
                     value={browseMode}
                     onChange={setBrowseMode}
@@ -446,7 +536,7 @@ export default function MainHomeScreen() {
               <Pressable
                 onPress={() => router.push('/nearby')}
                 accessibilityRole="button"
-                accessibilityLabel={t('지금 여기, 가까운 문화유산 찾기')}
+                accessibilityLabel={t('나의 주변, 가까운 문화유산 찾기')}
                 style={({ pressed }) => [
                   styles.nearbyTile,
                   pressed && styles.pressed,
@@ -458,19 +548,49 @@ export default function MainHomeScreen() {
                   color={THEME.onPrimary}
                   accentColor={THEME.accentSoft}
                 />
-                <Text style={styles.nearbyTileLabel}>{t('지금 여기')}</Text>
+                <Text style={styles.nearbyTileLabel}>{t('나의 주변')}</Text>
               </Pressable>
 
-              {tiles.map((tile) => (
+              {browseMode === 'all'
+                ? allCourses.map((bundle) => (
+                    <Pressable
+                      key={bundle.course.id}
+                      onPress={() => handleOpenCourse(bundle.course.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('{label} 코스 보기', {
+                        label: bundle.course.title,
+                      })}
+                      style={({ pressed }) => [
+                        styles.regionTile,
+                        styles.allCourseTile,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {bundle.course.coverImageUrl ? (
+                        <>
+                          <CoverImage
+                            width={320}
+                            source={{ uri: bundle.course.coverImageUrl }}
+                          />
+                          <PhotoScrim height="58%" />
+                        </>
+                      ) : null}
+                      <View style={styles.regionLabelWrap}>
+                        <Text style={styles.regionLabel} numberOfLines={2}>
+                          {bundle.course.title}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))
+                : tiles.map((tile) => (
                 <Pressable
                   key={tile.key}
                   onPress={() =>
                     router.push({
                       pathname: '/explore',
-                      params:
-                        'regionFilter' in tile
-                          ? { region: tile.regionFilter }
-                          : { theme: tile.themeFilter },
+                      params: tile.regionFilter
+                        ? { region: tile.regionFilter }
+                        : { theme: tile.themeFilter },
                     })
                   }
                   accessibilityRole="button"
@@ -480,8 +600,15 @@ export default function MainHomeScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <CoverImage source={tile.image} />
-                  <PhotoScrim height="58%" />
+                  {tileImages[tile.key] ? (
+                    <>
+                      <CoverImage
+                        width={320}
+                        source={{ uri: tileImages[tile.key] as string }}
+                      />
+                      <PhotoScrim height="58%" />
+                    </>
+                  ) : null}
                   <View style={styles.regionLabelWrap}>
                     <Text style={styles.regionLabel}>{t(tile.label)}</Text>
                   </View>
@@ -888,9 +1015,12 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: THEME.cardWarm,
+    // 대표 코스가 없을 때는 사진 대신 딥그린 바탕만 보여준다.
+    backgroundColor: THEME.primary,
     ...SHADOW.card,
   },
+  // 전체 코스 타일은 코스명이 길어 지역·테마 타일보다 넓게 잡는다.
+  allCourseTile: { width: 132 },
   regionLabelWrap: {
     position: 'absolute',
     zIndex: 2,

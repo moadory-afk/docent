@@ -16,6 +16,59 @@ const DEFAULT_LNG = 129.0756;
 const BUILDER_DEFAULT_LAT = 35.2112;
 const BUILDER_DEFAULT_LNG = 129.0834;
 
+// 코스 테마 분류(앱과 동일). 옛 테마·자유 형식 값은 새 분류로 매핑한다.
+const COURSE_THEMES = [
+  '사찰·신앙', '역사·유적', '항구·바다', '마을·골목',
+  '자연·산책', '근대·도시', '시장·먹거리', '야경·전망',
+];
+const LEGACY_THEME_MAP = {
+  '산사·불교': '사찰·신앙',
+  '고궁·왕실': '역사·유적',
+  '서원·유교': '역사·유적',
+  '성곽·마을': '마을·골목',
+  '사찰·문화유산': '사찰·신앙',
+  '사찰·숲길·문화유산': '사찰·신앙',
+  '역사·문화유산': '역사·유적',
+  '역사·문화유산 도보': '역사·유적',
+  '역사·성곽·강변 산책': '역사·유적',
+  '읍성·온천': '역사·유적',
+  '바다·마을': '항구·바다',
+  '바다·노을·마을': '항구·바다',
+  '역사·항구·벽화마을': '마을·골목',
+  '역사·마을·바다': '마을·골목',
+  '근대·항구': '근대·도시',
+  '마을·시장': '시장·먹거리',
+  '운하·야경·해변': '야경·전망',
+  '도보 문화유산': '역사·유적',
+};
+const THEME_KEYWORDS = [
+  ['사찰·신앙', ['사찰', '산사', '불교', '신앙', '암자', '성당', '교회']],
+  ['야경·전망', ['야경', '노을', '전망', '일몰', '일출']],
+  ['시장·먹거리', ['시장', '먹거리', '맛집', '음식']],
+  ['근대·도시', ['근대', '도시', '개항', '산업']],
+  ['항구·바다', ['항구', '바다', '해변', '해안', '포구', '해수욕장']],
+  ['마을·골목', ['마을', '골목', '벽화']],
+  ['역사·유적', ['역사', '유적', '고궁', '왕실', '서원', '유교', '성곽', '읍성', '산성', '문화유산', '고분', '왕릉']],
+  ['자연·산책', ['자연', '산책', '숲길', '계곡', '강변', '공원', '온천']],
+];
+function normalizeThemeValue(rawTheme, title) {
+  const theme = String(rawTheme || '').trim();
+  if (COURSE_THEMES.includes(theme)) return theme;
+  if (LEGACY_THEME_MAP[theme]) return LEGACY_THEME_MAP[theme];
+  for (const haystack of [theme, String(title || '')]) {
+    if (!haystack) continue;
+    let best = null;
+    for (const [canonical, keywords] of THEME_KEYWORDS) {
+      for (const keyword of keywords) {
+        const index = haystack.indexOf(keyword);
+        if (index >= 0 && (!best || index < best.index)) best = { theme: canonical, index };
+      }
+    }
+    if (best) return best.theme;
+  }
+  return '역사·유적';
+}
+
 // 1. .env.local 환경변수 로더
 function loadEnvLocal() {
   const candidates = [
@@ -1151,11 +1204,27 @@ async function callGeminiJson(args) {
   throw lastErr;
 }
 
-async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite', concept, spotCount = 4 }) {
+async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite', concept, spotCount = 4, transportMode, allowTransport }) {
   if (!concept || !concept.trim()) {
     throw new Error('코스 컨셉 설명을 입력해 주세요.');
   }
   const count = Math.min(10, Math.max(2, Number(spotCount) || 4));
+  // 이동 방식 기본값은 도보만(교통수단 불허). 명시적으로 허용한 경우에만 교통수단을 쓴다.
+  const transportAllowed = transportMode === 'walk-transport' || allowTransport === true;
+  const resolvedTransportMode = transportAllowed ? 'walk-transport' : 'walk-only';
+  const transportRules = transportAllowed
+    ? [
+        '- 이동 방식: 도보 + 교통수단 허용. 기본은 도보이며, 가까운 스팟끼리는 도보로 묶어 구역(클러스터) 단위로 구성하세요.',
+        '- 교통수단은 도보 1.5km·20분을 넘는 먼 구간에서만 허용하고, 그런 구간은 최소 개수로 줄이세요. 환승이 복잡한 동선은 피하세요.',
+        '- 먼 구간은 해당 스팟의 approachCue에 이용할 교통수단(버스·지하철·택시 등)과 대략 소요 시간을 명시하세요. 예: "다음 스팟까지 버스 약 15분". 도보 구간은 거리와 시간을 명시하세요. 예: "다음 스팟까지 도보 600m·약 9분".',
+      ]
+    : [
+        '- 이동 방식: 도보만 (교통수단 불허). 처음부터 끝까지 모든 스팟을 도보로만 이동할 수 있어야 하며, 스팟 간 이동에 버스·지하철·택시·차량 등 교통수단 이용을 전제하지 마세요.',
+        '- 인접 스팟 간 도보 거리는 원칙적으로 300m~1.2km, 최대 1.5km 이내(구간 도보 5~20분)로 제한하세요. 이보다 먼 후보는 더 가까운 대체 스팟으로 교체하거나 중간 스팟을 배치하세요.',
+        '- 강·고속도로·철도·산 능선처럼 도보로 건널 수 없는 장애물 건너편 스팟은 넣지 마세요. 실제 보행로(다리·횡단보도·산책로)로 이어지는 스팟만 고르세요.',
+        '- 컨셉에 서로 먼 명소가 섞여 있으면 범위를 한 동네·한 구역으로 좁혀 도보 가능한 스팟만으로 구성하고, 먼 명소는 제외하세요.',
+        '- 각 스팟의 approachCue에 관람 포인트와 함께, 마지막 스팟을 제외하고 다음 스팟까지의 도보 이동 안내(방향·거리·시간)를 한 줄로 포함하세요. 예: "다음 스팟까지 강변 산책로로 도보 600m·약 9분".',
+      ];
 
   const parsed = await callGeminiJson({
     model,
@@ -1164,21 +1233,26 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
       '당신은 국내외 문화유산 및 현장 도보 코스를 기획하는 오디오 도슨트 코스 설계자입니다.',
       '사용자가 설명한 컨셉을 바탕으로 현장 이동 동선이 자연스러운 코스 기본정보, 스팟 목록, 그리고 각 스팟의 실제 위치 좌표(lat, lng)를 구성하세요.',
       '국내 지역이면 한국 좌표(위도 33~38.6, 경도 125~131), 해외 지역이면 해당 도시·국가 실제 좌표를 부여하세요.',
-      '각 스팟은 지도에서 서로 다른 지점에 찍히도록 구분되는 위도(lat)와 경도(lng)를 반드시 부여하세요.',
+      '각 스팟은 지도에서 서로 다른 지점에 찍히도록 구분되는 위도(lat)와 경도(lng)를 반드시 부여하세요. 좌표는 실제 위치를 정확히 반영해야 하며, 동선을 그럴듯하게 보이려고 좌표를 임의로 옮기거나 벌리지 마세요.',
+      '스팟 순서는 이동 동선 최적화를 최우선으로 정하세요. 전체 이동 거리가 가장 짧아지는 순서로 배열하고, 주제·시대 순서는 동선을 해치지 않는 범위에서만 반영하세요.',
+      '동선은 시작점에서 종료점까지 한 방향으로 진행해야 합니다. 이미 지나온 지역으로 되돌아오기, 역주행, 동선이 서로 교차하기, 지그재그로 오가기는 금지합니다.',
       '반드시 요청한 JSON 스키마로만 응답하세요.',
     ].join('\n'),
     prompt: [
       `사용자 컨셉 설명: ${concept.trim()}`,
       `목표 스팟 수: ${count}개`,
+      `이동 방식: ${transportAllowed ? '도보 + 교통수단 허용' : '도보만 (교통수단 불허 · 기본)'}`,
       '요구사항:',
       '- title: 부제로 사용할 매력적이고 명확한 코스명 (12~30자 내외). 코스명은 사용자가 직접 작성하므로 title은 부제 칸에 들어간다',
       '- subtitle: title과 같은 부제 문구 (15~40자 내외)',
       '- region: 주요 지역명 (예: 부산 동래구, 서울 종로구, 교토 히가시야마, 파리 마레지구 등)',
-      '- theme: 코스 테마',
-      '- totalWalkMinutes: 예상 총 도보 소요 시간(분 단위 정수)',
+      '- theme: 코스 테마. 반드시 다음 중 하나만 선택: 사찰·신앙 / 역사·유적 / 항구·바다 / 마을·골목 / 자연·산책 / 근대·도시 / 시장·먹거리 / 야경·전망',
+      `- totalWalkMinutes: 예상 총 소요 시간(분 단위 정수). ${transportAllowed ? '도보·교통수단 이동 시간' : '스팟 간 도보 이동 시간(도보 속도 시속 4km, 1km에 약 15분 기준)'}과 스팟별 관람 시간(각 5~10분)을 합한 현실적인 값으로, 구간 거리 합계와 모순되지 않게 계산하세요`,
       '- trailheadLat, trailheadLng: 시작 지점 위도·경도 (소수점 6자리 실수)',
-      `- spots: 도보 동선 순서대로 ${count}개의 스팟 배열`,
-      '  각 스팟 요소: { "name": "지점명", "era": "시대", "summary": "핵심 특징 한 줄 요약", "approachCue": "관람 포인트", "lat": 35.2112, "lng": 129.0834 }',
+      `- spots: 이동 동선 순서대로 ${count}개의 스팟 배열. 순서를 정하기 전에 후보 스팟들의 실제 위치를 비교해 전체 이동 거리가 최소가 되는 순서를 고르세요. 가까운 스팟끼리 묶고, 한 번 떠난 구역으로 다시 돌아오지 마세요`,
+      '- 좌표 기준으로도 인접 스팟 간 거리가 위 구간 제한을 만족해야 합니다. 지도에 순서대로 찍었을 때 한 방향으로 이어지는 동선이어야 합니다',
+      ...transportRules,
+      '  각 스팟 요소: { "name": "지점명", "era": "시대", "summary": "핵심 특징 한 줄 요약", "approachCue": "관람 포인트와 다음 스팟 이동 안내", "lat": 35.2112, "lng": 129.0834 }',
     ].join('\n'),
     responseSchema: {
       type: 'OBJECT',
@@ -1258,12 +1332,28 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
     usedPhotos.add(sp.imageUrl);
   });
 
+  // 생성된 동선의 구간 거리를 좌표 기준으로 점검해 화면 로그로 알려준다.
+  // 도보만 코스에서 1.5km를 넘는 구간이 있으면 스팟 교체·순서 조정이 필요하다.
+  const segmentMeters = [];
+  for (let i = 1; i < spots.length; i += 1) {
+    segmentMeters.push(Math.round(haversineMeters(spots[i - 1], spots[i])));
+  }
+  const routeCheck = {
+    segmentMeters,
+    totalMeters: segmentMeters.reduce((sum, m) => sum + m, 0),
+    maxSegmentMeters: segmentMeters.length ? Math.max(...segmentMeters) : 0,
+    longSegmentCount: transportAllowed ? 0 : segmentMeters.filter((m) => m > 1500).length,
+  };
+
   return {
     title: titleStr,
     subtitle: String(parsed.subtitle || '').trim(),
     region: regionName,
-    theme: String(parsed.theme || '도보 문화유산').trim(),
+    theme: normalizeThemeValue(parsed.theme, titleStr),
     totalWalkMinutes: Number(parsed.totalWalkMinutes) || 60,
+    transportMode: resolvedTransportMode,
+    allowTransport: transportAllowed,
+    routeCheck,
     trailheadLat: spots[0]?.lat ?? baseLat,
     trailheadLng: spots[0]?.lng ?? baseLng,
     coverImageUrl: coverFound.imageUrl || spots[0]?.imageUrl || DEFAULT_COURSE_COVER_DATA_URL,
@@ -1812,7 +1902,7 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
       subtitle: dbCourse.subtitle || '',
       region: dbCourse.region || '부산',
       regionCategory: dbCourse.region_category || 'busan',
-      theme: dbCourse.theme || '도보 문화유산',
+      theme: normalizeThemeValue(dbCourse.theme, dbCourse.title),
       difficulty: dbCourse.difficulty || '보통',
       coverImageUrl: dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
       stamp: {
@@ -1893,7 +1983,7 @@ async function persistCourseBundleToDb(bundle) {
     subtitle: course.subtitle || '',
     region: course.region || '부산',
     region_category: course.regionCategory || 'busan',
-    theme: course.theme || '도보 문화유산',
+    theme: normalizeThemeValue(course.theme, course.title),
     difficulty: course.difficulty || '보통',
     cover_image_url: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL,
     total_walk_minutes: Number(course.totalWalkMinutes) || 60,
@@ -2717,6 +2807,9 @@ const HTML_UI = `<!doctype html>
     .create-main-col .section-title { margin-bottom: 8px; }
     .create-main-col .concept-box { margin-bottom: 0; padding: 12px 14px; }
     .create-main-col .concept-box textarea { height: 52px; resize: none; }
+    .create-main-col .concept-options-grid {
+      grid-template-columns: minmax(104px, 0.6fr) minmax(196px, 1.25fr) minmax(196px, 1.25fr) minmax(176px, 1.05fr);
+    }
     .create-basic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
     .create-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
     .create-actions .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
@@ -2726,6 +2819,7 @@ const HTML_UI = `<!doctype html>
     @media (max-width: 1250px) {
       .create-layout { grid-template-columns: 320px minmax(0, 1fr); }
       .create-basic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .create-main-col .concept-options-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-height: 820px) {
       .create-photo-col, .create-main-col { gap: 8px; }
@@ -2867,14 +2961,21 @@ const HTML_UI = `<!doctype html>
     .toggle-group button + button { border-left: 1px solid #e2e8f0; }
     .toggle-group button.active { background: #2e4739; color: #ffffff; }
     .toggle-group button:hover:not(.active) { background: #e2e8f0; }
-    /* 저장 시 번역 언어 지정 (코스만들기·코스관리) */
-    .translate-lang-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-    .translate-lang-checks { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-    .translate-lang-checks label {
-      display: inline-flex; align-items: center; gap: 5px; margin: 0;
-      font-size: 0.84rem; font-weight: 700; color: #334155; cursor: pointer; white-space: nowrap;
+    button.course-info-translation {
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+      background: #ffffff; color: #334155; font-size: 0.84rem; font-weight: 700;
     }
-    .translate-lang-checks input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+    button.course-info-translation:hover { background: #f8fafc; border-color: #94a3b8; }
+    button.course-info-translation .course-info-state { font-weight: 900; }
+    button.course-info-translation.is-complete .course-info-state { color: #2e4739; }
+    button.course-info-translation.is-incomplete .course-info-state { color: #b3261e; }
+    button.course-info-translation.is-selected {
+      background: #f3e2d8; border-color: #9e472a; color: #7c2d12;
+      box-shadow: inset 0 0 0 1px #9e472a;
+    }
+    button.course-info-translation.is-selected:hover { background: #eed5c7; }
+    button.course-info-translation:focus-visible { outline: 2px solid #9e472a; outline-offset: 2px; }
     .player-inline { flex: 1 1 240px; min-width: 180px; }
     .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
     .voice-select-wrap { margin-top: 8px; }
@@ -3244,10 +3345,17 @@ const HTML_UI = `<!doctype html>
         <div class="section-title" style="color:#166534;margin-bottom:8px;">✨ 컨셉으로 코스 초안 자동 생성</div>
         <label for="conceptInput">원하는 코스 컨셉 설명</label>
         <textarea id="conceptInput" rows="2" placeholder="예: 부산 동래읍성 북문에서 시작해 성곽길과 장영실 과학동산, 인생문을 걷는 도보 코스 (해외 코스도 가능)"></textarea>
-        <div class="grid" style="margin-top:10px;">
+        <div class="grid concept-options-grid" style="margin-top:10px;">
           <div>
             <label for="conceptSpotCountInput">추천 스팟 수 (2~10)</label>
             <input id="conceptSpotCountInput" type="number" min="2" max="10" value="4" />
+          </div>
+          <div>
+            <label for="conceptTransportSelect">이동 방식 · 교통수단 이용</label>
+            <select id="conceptTransportSelect">
+              <option value="walk-only" selected>도보만 (교통수단 불허 · 기본)</option>
+              <option value="walk-transport">도보 + 교통수단 허용</option>
+            </select>
           </div>
           <div>
             <label for="conceptModelSelect">AI 모델 (무료 티어)</label>
@@ -3284,7 +3392,7 @@ const HTML_UI = `<!doctype html>
         </div>
         <div>
           <label for="createThemeInput">테마</label>
-          <input id="createThemeInput" type="text" value="역사·문화유산 도보" />
+          <select id="createThemeInput"><option value="사찰·신앙">사찰·신앙</option><option value="역사·유적">역사·유적</option><option value="항구·바다">항구·바다</option><option value="마을·골목">마을·골목</option><option value="자연·산책">자연·산책</option><option value="근대·도시">근대·도시</option><option value="시장·먹거리">시장·먹거리</option><option value="야경·전망">야경·전망</option></select>
         </div>
         <div>
           <label for="createWalkMinutesInput">예상 소요 시간 (분)</label>
@@ -3294,15 +3402,6 @@ const HTML_UI = `<!doctype html>
       </div>
 
       <div class="create-actions">
-        <div class="translate-lang-row">
-          <span class="setting-label">저장 시 번역 언어</span>
-          <div class="translate-lang-checks" data-translate-langs="create" role="group" aria-label="번역 언어 선택">
-            <label><input type="checkbox" value="en" checked /> 영어</label>
-            <label><input type="checkbox" value="ja" checked /> 일본어</label>
-            <label><input type="checkbox" value="zh" checked /> 중국어</label>
-            <label><input type="checkbox" value="fr" checked /> 프랑스어</label>
-          </div>
-        </div>
         <div class="toolbar">
           <button id="resetCreateBtn" class="secondary" type="button">초기화</button>
           <button id="saveNewCourseBtn" type="button">DB에 코스 저장</button>
@@ -3369,18 +3468,8 @@ const HTML_UI = `<!doctype html>
           <label for="manageCourseSelect">코스 선택</label>
           <select id="manageCourseSelect"><option value="">코스를 불러오는 중...</option></select>
         </div>
-        <div class="translate-lang-row">
-          <span class="setting-label">번역 언어</span>
-          <div class="translate-lang-checks" data-translate-langs="manage" role="group" aria-label="번역 언어 선택">
-            <label><input type="checkbox" value="en" checked /> 영어</label>
-            <label><input type="checkbox" value="ja" checked /> 일본어</label>
-            <label><input type="checkbox" value="zh" checked /> 중국어</label>
-            <label><input type="checkbox" value="fr" checked /> 프랑스어</label>
-          </div>
-        </div>
         <div class="manage-course-picker-actions">
           <button id="saveEditedCourseBtn" class="emerald" type="button">수정 내용 DB 저장</button>
-          <button id="translateCourseBtn" class="secondary" type="button" title="DB에 저장된 한국어 코스명·주소·스팟명·소개·해설을 선택한 언어로 번역해 DB에 저장합니다">번역생성</button>
           <button id="goTtsFromManageBtn" class="secondary" type="button">3. 시나리오 생성으로 →</button>
           <button id="deleteCourseDbBtn" class="danger" type="button">코스 DB 삭제</button>
         </div>
@@ -3442,7 +3531,7 @@ const HTML_UI = `<!doctype html>
               </div>
               <div>
                 <label for="editCourseThemeInput">테마</label>
-                <input id="editCourseThemeInput" type="text" />
+                <select id="editCourseThemeInput"><option value="사찰·신앙">사찰·신앙</option><option value="역사·유적">역사·유적</option><option value="항구·바다">항구·바다</option><option value="마을·골목">마을·골목</option><option value="자연·산책">자연·산책</option><option value="근대·도시">근대·도시</option><option value="시장·먹거리">시장·먹거리</option><option value="야경·전망">야경·전망</option></select>
               </div>
               <div>
                 <label for="editCourseWalkMinInput">소요시간 (분)</label>
@@ -3519,6 +3608,7 @@ const HTML_UI = `<!doctype html>
         <div class="setting-line">
           <span class="setting-label">코스</span>
           <select id="courseSelect" class="grow"><option value="">코스를 불러오는 중...</option></select>
+          <button id="courseInfoTranslationBtn" class="scenario-only course-info-translation is-incomplete" type="button" aria-pressed="false" title="코스정보 영·일·중·프 번역 현황을 불러오는 중입니다">코스정보 <span class="course-info-state">X</span></button>
           <span class="setting-label scenario-only">페르소나</span>
           <div class="toggle-group scenario-only" data-toggle-for="personaSelect" role="group" aria-label="조회 페르소나 구분">
             <button type="button" data-value="story" class="active">이야기</button>
@@ -3550,7 +3640,7 @@ const HTML_UI = `<!doctype html>
           <button id="scenarioQueryBtn" class="secondary scenario-only" type="button">조회</button>
           <button id="scenarioSettingsOpenBtn" class="secondary scenario-only" type="button" title="생성 모델·길이·톤·추가 지시사항을 설정합니다">설정</button>
           <button id="scenarioBulkGenerateBtn" class="emerald scenario-only" type="button" title="선정한 페르소나 항목의 한글 버전만 생성하고 DB에 자동 저장합니다">⚡ 일괄생성</button>
-          <button id="scenarioTranslateBtn" class="secondary scenario-only" type="button" title="선정한 외국어 항목을 한국어 원문 번역으로 생성하고 DB에 자동 저장합니다">번역생성</button>
+          <button id="scenarioTranslateBtn" class="secondary scenario-only" type="button" title="선정한 코스정보와 외국어 시나리오 항목을 번역해 DB에 자동 저장합니다">번역생성</button>
           <span id="scenarioDirtyBadge" class="badge scenario-only">DB 동기화됨</span>
           <button id="ttsQueryBtn" class="secondary tts-only hidden" type="button">조회</button>
           <button id="ttsSettingsOpenBtn" class="secondary tts-only hidden" type="button" title="언어·모델명·성별·보이스·속도를 설정합니다">설정</button>
@@ -3627,6 +3717,7 @@ const HTML_UI = `<!doctype html>
         <div class="setting-line">
           <span class="setting-label">언어</span>
           <div class="toggle-group" data-toggle-for="ttsLangSelect" role="group" aria-label="언어 구분">
+              <button type="button" id="voiceLangAllBtn" title="모든 언어의 보이스를 함께 봅니다">전체</button>
               <button type="button" data-value="ko" class="active">한국어</button>
               <button type="button" data-value="en">영어</button>
               <button type="button" data-value="ja">일본어</button>
@@ -3635,16 +3726,16 @@ const HTML_UI = `<!doctype html>
             </div>
           <span class="setting-label">모델명</span>
           <select id="voiceModelFilter" class="model-select" aria-label="보이스 모델 구분">
-            <!-- 모델명은 고품질부터 순서대로 보여준다 (기본 선택은 Neural2 유지) -->
-            <option value="Studio">Studio 프리미어 (프리미엄)</option>
-            <option value="Premier">Premier 프리미어 (프리미엄)</option>
-            <option value="Chirp 3: HD">Chirp 3: HD (최신 생성형)</option>
-            <option value="Gemini TTS">Gemini TTS (생성형 고급 · 일일 한도)</option>
-            <option value="Neural2" selected>Neural2 (고품질 신경망)</option>
-            <option value="Polyglot">Polyglot (다국어)</option>
-            <option value="WaveNet">WaveNet (자연형)</option>
-            <option value="Standard">Standard 스탠다드 (기본형)</option>
-            <option value="기타">기타</option>
+            <!-- 모델명은 품질 순서 번호와 함께 보여준다. Gemini TTS는 맨 마지막 번호 (기본 선택은 Neural2 유지) -->
+            <option value="Studio">1. Studio 프리미어 (프리미엄)</option>
+            <option value="Premier">2. Premier 프리미어 (프리미엄)</option>
+            <option value="Chirp 3: HD">3. Chirp 3: HD (최신 생성형)</option>
+            <option value="Neural2" selected>4. Neural2 (고품질 신경망)</option>
+            <option value="Polyglot">5. Polyglot (다국어)</option>
+            <option value="WaveNet">6. WaveNet (자연형)</option>
+            <option value="Standard">7. Standard 스탠다드 (기본형)</option>
+            <option value="기타">8. 기타</option>
+            <option value="Gemini TTS">9. Gemini TTS (생성형 고급 · 일일 한도)</option>
           </select>
           <span class="setting-label">성별</span>
           <div class="toggle-group" data-toggle-for="voiceGenderFilter" role="group" aria-label="성별 구분">
@@ -3734,6 +3825,9 @@ let editingBundle = null;
 let scenarioDirty = false;
 let studioMode = 'scenario';
 let scenarioGenerating = false;
+// 시나리오 조회 상단 [코스정보 O/X] 선정 상태 (코스 단위).
+let courseInfoTranslationSelectedCourseId = '';
+let courseInfoTranslating = false;
 // 조회 결과 값 칸에서 클릭해 선정한 생성 대상 (스팟·페르소나·언어 조합).
 const oxSelections = { scenario: new Set(), tts: new Set() };
 const oxSelectionCourseIds = { scenario: '', tts: '' };
@@ -3972,13 +4066,52 @@ function buildOrderedWaypoints(spots, routePoints) {
   return ordered;
 }
 
+
+const STUDIO_COURSE_THEMES = ['사찰·신앙', '역사·유적', '항구·바다', '마을·골목', '자연·산책', '근대·도시', '시장·먹거리', '야경·전망'];
+const STUDIO_LEGACY_THEME_MAP = {
+  '산사·불교': '사찰·신앙', '고궁·왕실': '역사·유적', '서원·유교': '역사·유적', '성곽·마을': '마을·골목',
+  '사찰·문화유산': '사찰·신앙', '사찰·숲길·문화유산': '사찰·신앙', '역사·문화유산': '역사·유적',
+  '역사·문화유산 도보': '역사·유적', '역사·성곽·강변 산책': '역사·유적', '읍성·온천': '역사·유적',
+  '바다·마을': '항구·바다', '바다·노을·마을': '항구·바다', '역사·항구·벽화마을': '마을·골목',
+  '역사·마을·바다': '마을·골목', '근대·항구': '근대·도시', '마을·시장': '시장·먹거리',
+  '운하·야경·해변': '야경·전망', '도보 문화유산': '역사·유적',
+};
+const STUDIO_THEME_KEYWORDS = [
+  ['사찰·신앙', ['사찰', '산사', '불교', '신앙', '암자', '성당', '교회']],
+  ['야경·전망', ['야경', '노을', '전망', '일몰', '일출']],
+  ['시장·먹거리', ['시장', '먹거리', '맛집', '음식']],
+  ['근대·도시', ['근대', '도시', '개항', '산업']],
+  ['항구·바다', ['항구', '바다', '해변', '해안', '포구', '해수욕장']],
+  ['마을·골목', ['마을', '골목', '벽화']],
+  ['역사·유적', ['역사', '유적', '고궁', '왕실', '서원', '유교', '성곽', '읍성', '산성', '문화유산', '고분', '왕릉']],
+  ['자연·산책', ['자연', '산책', '숲길', '계곡', '강변', '공원', '온천']],
+];
+function normalizeStudioTheme(rawTheme, title) {
+  const theme = String(rawTheme || '').trim();
+  if (STUDIO_COURSE_THEMES.includes(theme)) return theme;
+  if (STUDIO_LEGACY_THEME_MAP[theme]) return STUDIO_LEGACY_THEME_MAP[theme];
+  const haystacks = [theme, String(title || '')];
+  for (const haystack of haystacks) {
+    if (!haystack) continue;
+    let best = null;
+    for (const pair of STUDIO_THEME_KEYWORDS) {
+      for (const keyword of pair[1]) {
+        const index = haystack.indexOf(keyword);
+        if (index >= 0 && (!best || index < best.index)) best = { theme: pair[0], index: index };
+      }
+    }
+    if (best) return best.theme;
+  }
+  return '역사·유적';
+}
+
 function createFreshCreateState() {
   return {
     id: '',
     title: '',
     subtitle: '',
     region: '부산 동래구',
-    theme: '역사·문화유산 도보',
+    theme: '역사·유적',
     totalWalkMinutes: 60,
     trailheadLat: 35.2112,
     trailheadLng: 129.0834,
@@ -4012,6 +4145,7 @@ const statusRefreshBtn = document.getElementById('statusRefreshBtn');
 // 탭 1 DOM
 const conceptInput = document.getElementById('conceptInput');
 const conceptSpotCountInput = document.getElementById('conceptSpotCountInput');
+const conceptTransportSelect = document.getElementById('conceptTransportSelect');
 const conceptModelSelect = document.getElementById('conceptModelSelect');
 const generateConceptOutlineBtn = document.getElementById('generateConceptOutlineBtn');
 const createTitleInput = document.getElementById('createTitleInput');
@@ -4077,13 +4211,8 @@ const voiceModelFilter = document.getElementById('voiceModelFilter');
 const ttsLangSelect = document.getElementById('ttsLangSelect');
 function currentTtsLanguage() { return ttsLangSelect ? ttsLangSelect.value : 'ko'; }
 
-// 코스만들기·코스관리 저장 시 지정한 번역 언어 (체크한 언어만 번역해 DB 저장)
+// 번역 언어 표시명 (코스정보·전 코스 번역생성 로그용)
 const TRANSLATE_LANG_LABELS = { en: '영어', ja: '일본어', zh: '중국어', fr: '프랑스어' };
-function selectedTranslateLanguages(scope) {
-  return [...document.querySelectorAll('[data-translate-langs="' + scope + '"] input[type="checkbox"]:checked')]
-    .map((input) => input.value)
-    .filter((code) => TRANSLATE_LANG_LABELS[code]);
-}
 function translateLanguagesLabel(langs) {
   return langs.map((code) => TRANSLATE_LANG_LABELS[code] || code).join('·');
 }
@@ -4103,14 +4232,6 @@ function appendTranslationResultLog(result, requestedLangs, retryHint) {
       + (result?.translationError || '알 수 없는 오류') + ' — ' + retryHint);
   }
 }
-// 코스관리에서는 이미 번역된 언어를 기본 선택으로 보여준다(없으면 전 언어).
-function syncManageTranslateLanguages(bundle) {
-  const existing = Object.keys(bundle?.course?.translations || {})
-    .filter((code) => TRANSLATE_LANG_LABELS[code]);
-  const langs = existing.length ? existing : Object.keys(TRANSLATE_LANG_LABELS);
-  document.querySelectorAll('[data-translate-langs="manage"] input[type="checkbox"]')
-    .forEach((input) => { input.checked = langs.includes(input.value); });
-}
 const voiceDetailBox = document.getElementById('voiceDetailBox');
 const previewVoiceBtn = document.getElementById('previewVoiceBtn');
 const voicePlayerBox = document.getElementById('voicePlayerBox');
@@ -4121,8 +4242,10 @@ function syncToggleGroups() {
   document.querySelectorAll('[data-toggle-for]').forEach((group) => {
     const target = document.getElementById(group.getAttribute('data-toggle-for'));
     if (!target) return;
+    // 보이스 언어 [전체]가 켜진 동안에는 언어 버튼을 다시 켜지 않는다.
+    const allBtn = group.querySelector('#voiceLangAllBtn.active');
     group.querySelectorAll('button[data-value]').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-value') === target.value);
+      btn.classList.toggle('active', !allBtn && btn.getAttribute('data-value') === target.value);
     });
   });
 }
@@ -4132,7 +4255,17 @@ document.querySelectorAll('[data-toggle-for]').forEach((group) => {
   group.querySelectorAll('button[data-value]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const value = btn.getAttribute('data-value');
-      if (target.value === value) return;
+      // 보이스 언어 [전체] 상태에서 현재 언어를 다시 누르면 전체를 끄고
+      // 그 언어 목록으로 돌아간다 (같은 값이라 change가 안 뜨는 경우 포함).
+      const allBtn = group.querySelector('#voiceLangAllBtn.active');
+      if (allBtn) {
+        allBtn.classList.remove('active');
+        if (target.value === value) {
+          syncToggleGroups();
+          loadVoicesForLanguage(value, voiceSelect.value);
+          return;
+        }
+      } else if (target.value === value) return;
       target.value = value;
       syncToggleGroups();
       target.dispatchEvent(new Event('change', { bubbles: true }));
@@ -5652,7 +5785,7 @@ function renderStatusDetail(statuses) {
           ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
           : '표시 문구 번역이 DB에 저장돼 있어요.'));
     } else {
-      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 코스만들기·코스관리 저장 시 번역 언어를 지정하거나, 시나리오 생성에서 [번역생성]으로 만들 수 있어요.'));
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 시나리오 생성에서 코스정보 X와 외국어 항목을 선정해 [번역생성]으로 만들 수 있어요.'));
     }
     langGrid.appendChild(card);
   }
@@ -5788,13 +5921,203 @@ if (statusRefreshBtn) {
 // 코스·언어별로 기존 번역생성 API를 순차 호출하고, 한 번의 요청이 시간 제한에
 // 걸려도 완료된 코스·언어는 이미 DB에 저장돼 있어, [이미 번역된 언어 건너뛰기]를
 // 켠 채 다시 누르면 남은 것만 이어서 번역한다.
+function translatedInfoFieldComplete(source, translated) {
+  if (typeof source === 'string') {
+    return !source.trim() || (typeof translated === 'string' && translated.trim().length > 0);
+  }
+  if (Array.isArray(source)) {
+    return Array.isArray(translated)
+      && translated.length >= source.length
+      && source.every((item, index) => translatedInfoFieldComplete(item, translated[index]));
+  }
+  if (source && typeof source === 'object') {
+    return Boolean(translated && typeof translated === 'object')
+      && Object.keys(source).every((key) => translatedInfoFieldComplete(source[key], translated[key]));
+  }
+  return true;
+}
+
+function courseInfoTranslationSource(bundle) {
+  const course = bundle?.course || {};
+  const pointSource = (point) => {
+    const scripts = point?.scripts || {};
+    return {
+      name: point?.name || '',
+      address: point?.address || '',
+      designation: point?.designation || '',
+      era: point?.era || '',
+      summary: point?.summary || '',
+      approachCue: point?.approachCue || '',
+      imageCaption: point?.imageCaption || '',
+      aliases: Array.isArray(point?.aliases) ? point.aliases : [],
+      checklist: (point?.checklist || []).map((item) => item?.text || ''),
+      faqs: (point?.faqs || []).map((faq) => ({
+        question: faq?.question || '',
+        answer: faq?.answer || '',
+      })),
+      scriptTitles: {
+        story: scripts.story?.title || '',
+        kids: scripts.kids?.title || '',
+        architecture: scripts.architecture?.title || '',
+        travelogue: scripts.travelogue?.title || '',
+      },
+      walkingTitle: point?.walkingInterlude?.title || '',
+    };
+  };
+  const routePoints = bundle?.routePoints || course.routePoints || bundle?.intro?.routePoints || [];
+  return {
+    course: {
+      title: course.title || '',
+      address: course.address || '',
+      subtitle: course.subtitle || '',
+      region: course.region || '',
+      referenceBook: course.referenceBook || '',
+      trailheadName: course.trailheadName || '',
+      stampLabel: course.stamp?.label || '',
+    },
+    intro: pointSource(bundle?.intro),
+    stops: (bundle?.stops || []).map(pointSource),
+    routePoints: routePoints.map((point) => ({
+      label: point?.label || '',
+      note: point?.note || '',
+    })),
+  };
+}
+
 function courseLanguageTranslated(bundle, code) {
-  // 건너뛰기 판정도 코스 정보 기준: 코스 제목과 전 지점 이름 번역이 있으면 완료.
-  // 해설 본문 번역 유무는 보지 않는다.
-  const courseEntry = bundle?.course?.translations?.[code] || {};
-  if (!String(courseEntry.title || '').trim()) return false;
-  const points = [bundle.intro, ...(bundle.stops || [])].filter(Boolean);
-  return points.every((point) => String(point.translations?.[code]?.name || '').trim());
+  // 코스 정보(표시 문구) 기준: 원문이 있는 코스·인트로·스팟·경로 포인트
+  // 필드가 해당 언어로 모두 번역돼 있어야 완료다. 해설 본문은 보지 않는다.
+  if (!bundle?.course) return false;
+  const source = courseInfoTranslationSource(bundle);
+  const routePoints = bundle.routePoints || bundle.course.routePoints || bundle.intro?.routePoints || [];
+  const translated = {
+    course: bundle.course.translations?.[code] || {},
+    intro: bundle.intro?.translations?.[code] || {},
+    stops: (bundle.stops || []).map((stop) => stop.translations?.[code] || {}),
+    routePoints: routePoints.map((point) => point.translations?.[code] || {}),
+  };
+  return translatedInfoFieldComplete(source, translated);
+}
+
+function courseInfoMissingLanguages(bundle) {
+  if (!bundle?.course) return Object.keys(TRANSLATE_LANG_LABELS);
+  return Object.keys(TRANSLATE_LANG_LABELS)
+    .filter((code) => !courseLanguageTranslated(bundle, code));
+}
+
+function isCourseInfoTranslationSelected() {
+  return Boolean(activeCourseBundle?.course?.id)
+    && courseInfoTranslationSelectedCourseId === activeCourseBundle.course.id
+    && courseInfoMissingLanguages(activeCourseBundle).length > 0;
+}
+
+function renderCourseInfoTranslationStatus() {
+  const btn = document.getElementById('courseInfoTranslationBtn');
+  if (!btn) return;
+  const courseId = activeCourseBundle?.course?.id || '';
+  if (courseInfoTranslationSelectedCourseId
+      && courseInfoTranslationSelectedCourseId !== courseId) {
+    courseInfoTranslationSelectedCourseId = '';
+  }
+  const missing = courseInfoMissingLanguages(activeCourseBundle);
+  const complete = Boolean(courseId) && missing.length === 0;
+  if (complete) courseInfoTranslationSelectedCourseId = '';
+  const selected = isCourseInfoTranslationSelected();
+  btn.classList.toggle('is-complete', complete);
+  btn.classList.toggle('is-incomplete', !complete);
+  btn.classList.toggle('is-selected', selected);
+  btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  btn.disabled = !courseId || courseInfoTranslating || scenarioGenerating;
+  btn.innerHTML = '코스정보 <span class="course-info-state">' + (complete ? 'O' : 'X') + '</span>';
+  btn.title = !courseId
+    ? '코스를 먼저 선택하세요'
+    : complete
+      ? '코스정보 영·일·중·프 번역이 모두 DB에 저장돼 있습니다 (해설 본문 제외)'
+      : '코스정보 ' + translateLanguagesLabel(missing) + ' 번역이 없습니다. '
+        + (selected
+          ? '선정됨 — [번역생성]을 누르면 번역해 DB에 저장합니다. 다시 클릭하면 해제됩니다.'
+          : '클릭해 선정한 뒤 [번역생성]을 누르면 번역해 DB에 저장합니다.');
+  btn.setAttribute('aria-label', btn.title);
+}
+
+async function translateSelectedCourseInfo() {
+  if (!isCourseInfoTranslationSelected()) return true;
+  if (scenarioDirty) {
+    appendLog('! 수정 중인 시나리오가 있어 코스정보 번역을 시작하지 않았습니다. '
+      + '시나리오를 저장하거나 조회로 DB 내용을 불러온 뒤 다시 시도해 주세요.');
+    return false;
+  }
+  const courseId = activeCourseBundle.course.id;
+  const title = activeCourseBundle.course.title || courseId;
+  const missing = courseInfoMissingLanguages(activeCourseBundle);
+  courseInfoTranslating = true;
+  renderCourseInfoTranslationStatus();
+  setScenarioGeneratingUi();
+  appendLog('[코스정보 번역생성] "' + title + '" ' + translateLanguagesLabel(missing)
+    + ' 코스정보 번역 시작... (해설 본문 제외 · 언어별 순차 처리)');
+  let savedCount = 0;
+  let failedCount = 0;
+  try {
+    for (const code of missing) {
+      appendLog('[코스정보 번역생성] "' + title + '" '
+        + TRANSLATE_LANG_LABELS[code] + ' 번역 중...');
+      try {
+        const result = await postJson('api/courses/translate', {
+          courseId,
+          languages: [code],
+          includeBodies: false,
+        });
+        const saved = result?.savedLanguages || result?.languages || [];
+        const failures = result?.failedLanguages || [];
+        if (saved.includes(code) && !failures.length) {
+          savedCount += 1;
+          appendLog('[코스정보 번역생성] "' + title + '" '
+            + TRANSLATE_LANG_LABELS[code] + ' 완료 · DB 저장됨');
+        } else {
+          failedCount += 1;
+          appendTranslationResultLog(result, [code],
+            '코스정보 X를 선정한 채 [번역생성]을 다시 눌러 이어서 진행해 주세요.');
+        }
+      } catch (e) {
+        failedCount += 1;
+        appendLog('! [코스정보 번역생성] "' + title + '" '
+          + TRANSLATE_LANG_LABELS[code] + ' 실패: ' + e.message
+          + ' — 완료분은 저장됐으니 다시 눌러 이어서 진행해 주세요.');
+      }
+    }
+  } finally {
+    courseInfoTranslating = false;
+    setScenarioGeneratingUi();
+  }
+  appendLog('[코스정보 번역생성 종료] 완료 ' + savedCount + '개 언어'
+    + (failedCount ? ' · 실패 ' + failedCount + '개 언어(다시 누르면 이어서 진행)' : ''));
+  await loadCourses(courseId);
+  return failedCount === 0;
+}
+
+const courseInfoTranslationBtn = document.getElementById('courseInfoTranslationBtn');
+if (courseInfoTranslationBtn) {
+  courseInfoTranslationBtn.addEventListener('click', () => {
+    if (!activeCourseBundle?.course?.id) return appendLog('! 코스를 먼저 선택하세요.');
+    if (courseInfoTranslating || scenarioGenerating) {
+      return appendLog('! 번역·생성이 이미 진행 중입니다.');
+    }
+    const missing = courseInfoMissingLanguages(activeCourseBundle);
+    if (!missing.length) {
+      courseInfoTranslationSelectedCourseId = '';
+      renderCourseInfoTranslationStatus();
+      return appendLog('[코스정보 번역현황] 영·일·중·프 코스정보 번역이 모두 DB에 저장돼 있습니다.');
+    }
+    const courseId = activeCourseBundle.course.id;
+    courseInfoTranslationSelectedCourseId =
+      courseInfoTranslationSelectedCourseId === courseId ? '' : courseId;
+    renderCourseInfoTranslationStatus();
+    updateOxSelectionSummary();
+    appendLog(courseInfoTranslationSelectedCourseId
+      ? '[코스정보 선정] ' + translateLanguagesLabel(missing)
+        + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.'
+      : '[코스정보 선정 해제] 코스정보 번역 선정을 해제했습니다.');
+  });
 }
 const statusTranslateAllBtn = document.getElementById('statusTranslateAllBtn');
 if (statusTranslateAllBtn) {
@@ -5963,7 +6286,7 @@ function syncCreateFromInputs() {
   if (rawId && createState.id !== rawId) createIdInput.value = createState.id;
   createState.subtitle = createSubtitleInput.value.trim();
   createState.region = createRegionInput.value.trim() || '부산';
-  createState.theme = createThemeInput.value.trim() || '도보 문화유산';
+  createState.theme = normalizeStudioTheme(createThemeInput.value);
   createState.totalWalkMinutes = Number(createWalkMinutesInput.value) || 60;
   createState.coverImageUrl = createState.coverImageUrl || DEFAULT_COURSE_COVER;
   createState.stamp = { ...(createState.stamp || {}), imageUrl: createState.stamp?.imageUrl || createState.coverImageUrl };
@@ -5991,7 +6314,7 @@ function applyCreateStateToInputs() {
   createIdInput.value = createState.id || '';
   createSubtitleInput.value = createState.subtitle || '';
   createRegionInput.value = createState.region || '부산 동래구';
-  createThemeInput.value = createState.theme || '역사·문화유산 도보';
+  createThemeInput.value = normalizeStudioTheme(createState.theme);
   createWalkMinutesInput.value = String(createState.totalWalkMinutes || 60);
   updatePreviewImage(createCoverPreview, createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
   updatePreviewImage(createStampPreview, createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
@@ -6101,11 +6424,15 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
   const concept = conceptInput.value.trim();
   if (!concept) return appendLog('! 코스 컨셉을 먼저 입력해 주세요.');
   generateConceptOutlineBtn.disabled = true;
-  appendLog('[컨셉 코스 생성] AI가 코스 초안, 좌표, 실사 사진을 생성하는 중...');
+  const transportMode = conceptTransportSelect.value === 'walk-transport' ? 'walk-transport' : 'walk-only';
+  appendLog('[컨셉 코스 생성] AI가 코스 초안, 좌표, 실사 사진을 생성하는 중... (이동 방식: '
+    + (transportMode === 'walk-transport' ? '도보 + 교통수단 허용' : '도보만 · 교통수단 불허') + ')');
   try {
     const data = await postJson('api/course/outline', {
       concept,
       spotCount: Number(conceptSpotCountInput.value) || 4,
+      transportMode,
+      allowTransport: transportMode === 'walk-transport',
       model: conceptModelSelect.value,
     });
     const outline = data.outline;
@@ -6147,6 +6474,15 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
     };
     applyCreateStateToInputs();
     appendLog('[컨셉 코스 생성 완료] 부제 "' + createState.subtitle + '" (스팟 ' + createState.spots.length + '개)');
+    const routeCheck = outline.routeCheck || {};
+    if (routeCheck.maxSegmentMeters) {
+      appendLog('[동선 점검] 전체 이동 약 ' + (routeCheck.totalMeters / 1000).toFixed(1)
+        + 'km · 가장 긴 구간 약 ' + (routeCheck.maxSegmentMeters / 1000).toFixed(1) + 'km');
+    }
+    if (transportMode === 'walk-only' && routeCheck.longSegmentCount > 0) {
+      appendLog('! 도보만 코스인데 1.5km를 넘는 구간이 ' + routeCheck.longSegmentCount
+        + '곳 있습니다. 코스관리 지도에서 스팟 교체나 순서 조정을 확인해 주세요.');
+    }
     if (!manualTitle) {
       appendLog('! 코스명은 직접 작성해 주세요. AI 코스명은 부제에 넣었습니다.');
       createTitleInput.focus();
@@ -6161,6 +6497,7 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
 document.getElementById('resetCreateBtn').addEventListener('click', () => {
   createState = createFreshCreateState();
   conceptInput.value = '';
+  conceptTransportSelect.value = 'walk-only';
   applyCreateStateToInputs();
 });
 
@@ -6210,7 +6547,7 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       subtitle: (subtitle || '').trim(),
       region: (region || '부산').trim(),
       regionCategory: 'busan',
-      theme: (theme || '도보 문화유산').trim(),
+      theme: normalizeThemeValue(theme, title),
       difficulty: '보통',
       coverImageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER,
       totalWalkMinutes: Number(totalWalkMinutes) || 60,
@@ -6237,21 +6574,12 @@ async function saveNewCourse(goNextTab = '') {
   syncCreateFromInputs();
   if (!createState.title) return appendLog('! 코스명을 입력해 주세요.');
   const payload = buildCourseSavePayload(createState);
-  const translateLanguages = selectedTranslateLanguages('create');
-  payload.autoTranslate = translateLanguages.length > 0;
-  payload.translateLanguages = translateLanguages;
-  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장'
-    + (translateLanguages.length
-      ? ' + ' + translateLanguagesLabel(translateLanguages) + ' 번역 생성 중... (1분 가까이 걸릴 수 있어요)'
-      : ' (번역 언어 미지정)'));
+  // 코스만들기 저장은 저장만 한다. 번역은 시나리오 생성에서 코스정보 X를
+  // 선정해 [번역생성]으로 만든다.
+  appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
   try {
-    const saved = await postJson('api/courses/save', payload);
+    await postJson('api/courses/save', payload);
     appendLog('[DB 코스 저장 완료] ' + payload.course.title + ' (스팟 ' + payload.stops.length + '개, 경로포인트 ' + payload.routePoints.length + '개)');
-    if (translateLanguages.length) {
-      appendTranslationResultLog(
-        saved.translation || saved, translateLanguages,
-        '코스관리에서 번역 언어를 지정해 [번역생성]을 눌러 주세요.');
-    }
     await loadCourses(payload.course.id);
     if (goNextTab) switchMainTab(goNextTab, payload.course.id);
   } catch (e) {
@@ -6786,11 +7114,10 @@ function loadCourseIntoManageEditor(courseId) {
   };
 
   manageEditorFields.classList.remove('hidden');
-  syncManageTranslateLanguages(editingBundle);
   editCourseTitleInput.value = editingBundle.course.title || '';
   editCourseSubtitleInput.value = editingBundle.course.subtitle || '';
   editCourseRegionInput.value = editingBundle.course.region || '';
-  editCourseThemeInput.value = editingBundle.course.theme || '';
+  editCourseThemeInput.value = normalizeStudioTheme(editingBundle.course.theme, editingBundle.course.title);
   editCourseWalkMinInput.value = String(editingBundle.course.totalWalkMinutes || 60);
   const stamp = editingBundle.course.stamp || { label: (editingBundle.course.title || '코스') + ' 완주', icon: '✦', color: '#2563EB' };
   editingBundle.course.stamp = stamp;
@@ -6968,21 +7295,10 @@ async function handleSaveEditedCourse() {
     intro: editingBundle.intro,
   });
 
-  const translateLanguages = selectedTranslateLanguages('manage');
-  payload.autoTranslate = translateLanguages.length > 0;
-  payload.translateLanguages = translateLanguages;
-  appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영'
-    + (translateLanguages.length
-      ? ' + ' + translateLanguagesLabel(translateLanguages) + ' 번역 재생성 중... (1분 가까이 걸릴 수 있어요)'
-      : ' (번역 언어 미지정)'));
+  appendLog('[DB 수정 저장] "' + payload.course.title + '" 반영');
   try {
-    const saved = await postJson('api/courses/save', payload);
+    await postJson('api/courses/save', payload);
     appendLog('[DB 수정 완료] "' + payload.course.title + '" (' + payload.stops.length + '개 스팟, 경로포인트 ' + payload.routePoints.length + '개)');
-    if (translateLanguages.length) {
-      appendTranslationResultLog(
-        saved.translation || saved, translateLanguages,
-        '번역 언어를 지정해 [번역생성]을 다시 눌러 주세요.');
-    }
     await loadCourses(payload.course.id);
     populateManageSelect(payload.course.id);
   } catch (e) {
@@ -6991,30 +7307,6 @@ async function handleSaveEditedCourse() {
 }
 
 document.getElementById('saveEditedCourseBtn').addEventListener('click', handleSaveEditedCourse);
-
-// DB에 저장된 한국어 코스 정보를 읽어 선택한 언어로 번역해 DB에 저장한다.
-// SQL로 직접 넣은 코스도 여기서 바로 번역할 수 있다.
-async function handleTranslateCourseFromDb() {
-  const courseId = manageCourseSelect.value;
-  if (!courseId) return appendLog('! 번역할 코스를 선택해 주세요.');
-  const langs = selectedTranslateLanguages('manage');
-  if (!langs.length) return appendLog('! 번역 언어를 선택해 주세요.');
-  const btn = document.getElementById('translateCourseBtn');
-  btn.disabled = true;
-  appendLog('[코스 번역생성] DB 한국어 코스 정보를 ' + translateLanguagesLabel(langs)
-    + '로 번역 중... (언어별 순차 처리라 1분 가까이 걸릴 수 있어요)');
-  try {
-    const result = await postJson('api/courses/translate', { courseId, languages: langs });
-    appendTranslationResultLog(result, langs, '번역 언어를 지정해 [번역생성]을 다시 눌러 주세요.');
-    await loadCourses(courseId);
-    populateManageSelect(courseId);
-  } catch (e) {
-    appendLog('! 코스 번역생성 오류: ' + e.message);
-  } finally {
-    btn.disabled = false;
-  }
-}
-document.getElementById('translateCourseBtn').addEventListener('click', handleTranslateCourseFromDb);
 
 document.getElementById('deleteCourseDbBtn').addEventListener('click', async () => {
   if (!editingBundle?.course?.id) return;
@@ -7072,6 +7364,7 @@ function selectActiveCourseForTts(courseId) {
   const found = coursesData.find((b) => b.course.id === courseId) || coursesData[0] || null;
   activeCourseBundle = cloneBundleForTts(found);
   setScenarioDirty(false);
+  renderCourseInfoTranslationStatus();
   renderTtsAndScenarios();
 }
 
@@ -7241,6 +7534,12 @@ function renderVoiceDetail() {
       voiceDisplayName(v) + (traitVaries ? ' (' + v.trait + ')' : '')));
     card.appendChild(nameLine);
     const subParts = [];
+    // [전체] 언어에서는 같은 화자명이 언어마다 겹치므로 언어를 함께 표시한다.
+    if (document.getElementById('voiceLangAllBtn')?.classList.contains('active')) {
+      const prefix = (v.name.match(/^[a-z]{2,3}-[A-Z]{2}/) || [])[0] || '';
+      subParts.push({ 'ko-KR': '한국어', 'en-US': '영어', 'ja-JP': '일본어', 'cmn-CN': '중국어', 'fr-FR': '프랑스어' }[prefix]
+        || (v.family === 'Gemini TTS' ? '다국어' : prefix));
+    }
     if (genderVaries) subParts.push(v.gender);
     if (v.personaDefault) subParts.push(v.personaDefault);
     if (subParts.length) {
@@ -7274,7 +7573,7 @@ function populateVoiceSelect(preferredName, forcePreferred) {
   const genderFilter = voiceGenderFilter ? voiceGenderFilter.value : 'all';
   const modelFilter = voiceModelFilter ? voiceModelFilter.value : 'Neural2';
   // 모델 순서는 고품질부터 (모델 선택 팝업 순서와 동일)
-  const familyOrder = ['Studio', 'Premier', 'Chirp 3: HD', 'Gemini TTS', 'Neural2', 'Polyglot', 'WaveNet', 'Standard', '기타'];
+  const familyOrder = ['Studio', 'Premier', 'Chirp 3: HD', 'Neural2', 'Polyglot', 'WaveNet', 'Standard', '기타', 'Gemini TTS'];
   voiceSelect.innerHTML = '';
   const filteredVoices = [];
   // 구분자: 보이스 모델(Neural2/Chirp 3: HD/WaveNet/Standard/Studio) · 성별 (유료/무료 구분 없음)
@@ -7371,6 +7670,55 @@ if (ttsLangSelect) {
     if (typeof refreshScenarioPopupSummary === 'function') refreshScenarioPopupSummary();
     if (typeof refreshVoicePopupSummary === 'function') refreshVoicePopupSummary();
   });
+}
+// 보이스 모델설정 언어 토글의 [전체]: 조회 언어는 바꾸지 않고 모든 언어
+// 보이스를 합쳐서 보여준다. 언어를 다시 고르면 그 언어 목록으로 돌아간다.
+const voiceLangAllBtn = document.getElementById('voiceLangAllBtn');
+if (voiceLangAllBtn) {
+  voiceLangAllBtn.addEventListener('click', async () => {
+    voiceLangAllBtn.classList.add('active');
+    voiceLangAllBtn.closest('.toggle-group')?.querySelectorAll('button[data-value]')
+      .forEach((btn) => btn.classList.remove('active'));
+    const token = ++voiceLoadToken;
+    const merged = [];
+    const seen = new Set();
+    for (const lang of ['ko', 'en', 'ja', 'zh', 'fr']) {
+      let data = voicesByLanguage[lang];
+      // 아직 동기화 안 한 언어는 실제 계정 목록(live)까지 받아와야
+      // 외국어 보이스가 프리셋(Gemini)만으로 끝나지 않는다.
+      if (!voiceSyncedLanguages.has(lang)) {
+        try {
+          const liveRes = await fetch('api/voices?live=1&language=' + encodeURIComponent(lang));
+          const liveData = await liveRes.json();
+          if (liveRes.ok) {
+            data = liveData;
+            voicesByLanguage[lang] = liveData;
+            voiceSyncedLanguages.add(lang);
+          }
+        } catch (e) { /* 아래 프리셋 폴백 */ }
+      }
+      if (!data) {
+        try {
+          const res = await fetch('api/voices?language=' + encodeURIComponent(lang));
+          data = await res.json();
+          if (res.ok) voicesByLanguage[lang] = data;
+        } catch (e) { data = null; }
+      }
+      for (const v of (data?.voices || [])) {
+        if (seen.has(v.name)) continue;
+        seen.add(v.name);
+        merged.push(v);
+      }
+    }
+    if (token !== voiceLoadToken || !merged.length) return;
+    allVoices = merged;
+    const keep = voiceSelect.value;
+    populateVoiceSelect(merged.some((v) => v.name === keep) ? keep : undefined);
+    appendLog('[보이스 전체 언어] 총 ' + merged.length + '개 보이스를 함께 표시합니다.');
+  });
+  if (ttsLangSelect) {
+    ttsLangSelect.addEventListener('change', () => voiceLangAllBtn.classList.remove('active'));
+  }
 }
 voiceSelect.addEventListener('change', () => {
   renderVoiceDetail();
@@ -7647,9 +7995,11 @@ function updateOxSelectionSummary() {
   const targets = oxSelectedTargets(mode);
   const existingCount = targets.filter((target) => target.exists).length;
   const existingLabel = mode === 'tts' ? '기존 음성' : '기존 시나리오';
+  const courseInfoSelected = mode === 'scenario' && isCourseInfoTranslationSelected();
   if (summary) {
-    summary.innerHTML = targets.length
+    summary.innerHTML = targets.length || courseInfoSelected
       ? '<span class="ox-selection-count">선정 ' + targets.length + '개</span>'
+        + (courseInfoSelected ? ' · <span class="ox-selection-count">코스정보 번역 선정</span>' : '')
         + (existingCount
           ? ' · <span class="ox-selection-warning">' + existingLabel + ' ' + existingCount
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
@@ -7659,9 +8009,9 @@ function updateOxSelectionSummary() {
           : ' · [일괄생성]을 누르면 조회 언어로 생성 후 DB에 자동 저장합니다.')
       : (mode === 'tts'
         ? '값 칸을 클릭해 생성 대상을 선정하세요. (- 시나리오 없음 · △ 시나리오만 있음) 페르소나 제목을 클릭하면 일괄 선택됩니다. 설정완료 붉은색 · 생성 완료 파란색 · 다음 조회 검정색'
-        : '한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 영·일·중·프 O/X 칸을 클릭해 번역 대상을 선정하세요. 한국어·번역·언어 제목을 클릭하면 일괄 선택됩니다. 한글은 [일괄생성], 외국어는 한국어 원문 번역인 [번역생성]을 누르세요.');
+        : '코스정보 X를 클릭하면 코스정보 번역 대상이 선정됩니다. 한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 영·일·중·프 O/X 칸을 클릭해 시나리오 번역 대상을 선정하세요. 한글은 [일괄생성], 코스정보·외국어는 [번역생성]을 누르세요.');
   }
-  if (clearBtn) clearBtn.disabled = targets.length === 0;
+  if (clearBtn) clearBtn.disabled = targets.length === 0 && !courseInfoSelected;
   return targets;
 }
 
@@ -8232,8 +8582,9 @@ function setScenarioGeneratingUi() {
   ['scenarioQueryBtn', 'scenarioSettingsOpenBtn', 'scenarioBulkGenerateBtn',
     'scenarioTranslateBtn', 'scenarioSettingsDoneBtn'].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.disabled = scenarioGenerating;
+    if (el) el.disabled = scenarioGenerating || courseInfoTranslating;
   });
+  renderCourseInfoTranslationStatus();
 }
 
 // 이미 있는 항목(O)을 골라 생성하면 기존 내용이 새 내용으로 업데이트된다는 주의경고.
@@ -8806,6 +9157,10 @@ function renderTtsAndScenarios() {
     const mode = currentOxMode();
     clearConfiguredForKeys(mode, [...oxSelections[mode]]);
     oxSelections[mode] = new Set();
+    if (mode === 'scenario') {
+      courseInfoTranslationSelectedCourseId = '';
+      renderCourseInfoTranslationStatus();
+    }
     renderTtsAndScenarios();
   });
   selectionBar.append(selectionSummary, selectionClearBtn);
@@ -9078,18 +9433,22 @@ const scenarioTranslateBtn = document.getElementById('scenarioTranslateBtn');
 if (scenarioTranslateBtn) {
   scenarioTranslateBtn.addEventListener('click', async () => {
     if (!activeCourseBundle) return appendLog('! 코스를 먼저 선택하세요.');
-    if (scenarioGenerating) return appendLog('! 시나리오 생성이 이미 진행 중입니다.');
+    if (scenarioGenerating || courseInfoTranslating) {
+      return appendLog('! 번역·생성이 이미 진행 중입니다.');
+    }
     const targets = oxSelectedTargets('scenario');
     const foreign = targets.filter((target) => target.lang !== 'ko');
-    if (!foreign.length) {
+    const courseInfoSelected = isCourseInfoTranslationSelected();
+    if (!foreign.length && !courseInfoSelected) {
       return appendLog(targets.length
-        ? '! 외국어 선정이 없습니다. 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
-        : '! 번역 대상이 없습니다. 조회 결과에서 영·일·중·프 칸을 클릭해 선정하세요.');
+        ? '! 외국어 선정이 없습니다. 코스정보 X나 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
+        : '! 번역 대상이 없습니다. 코스정보 X나 조회 결과의 영·일·중·프 칸을 클릭해 선정하세요.');
     }
-    if (!(await confirmOxOverwrite(foreign, '번역 시나리오'))) {
+    if (foreign.length && !(await confirmOxOverwrite(foreign, '번역 시나리오'))) {
       return appendLog('[안내] 기존 번역 업데이트를 취소했습니다.');
     }
-    await translateSelectedScenarios(foreign);
+    if (foreign.length) await translateSelectedScenarios(foreign);
+    if (courseInfoSelected) await translateSelectedCourseInfo();
   });
 }
 // 팝업에서 고른 모델·길이·분위기는 조회 결과 열에도 바로 반영된다.
@@ -9511,6 +9870,7 @@ async function loadCourses(keepId, options) {
     if (!coursesData.length) {
       courseSelect.innerHTML = '<option value="">코스 없음</option>';
       activeCourseBundle = null;
+      renderCourseInfoTranslationStatus();
       spotsContainer.innerHTML = '<div class="error-box">표시할 코스가 없습니다. [1. 코스 생성] 탭에서 코스를 만들어 저장해 보세요.</div>';
       populateManageSelect('');
       renderStatusDashboard();
@@ -9849,33 +10209,12 @@ export async function handleStudioRequest(req, res) {
         return sendJson(res, 400, { error: '코스 ID와 코스명이 필요합니다.' });
       }
       bundle.course.id = toSafeStorageSegment(bundle.course.id, 'course');
-      const autoTranslate = Boolean(bundle.autoTranslate);
-      // 코스만들기·코스관리에서 지정한 번역 언어만 생성한다. 미지정이면 전 언어.
-      const translateLanguages = Array.isArray(bundle.translateLanguages)
-        ? bundle.translateLanguages.filter((code) => ['en', 'ja', 'zh', 'fr'].includes(code))
-        : null;
+      // 코스 저장은 저장만 한다. 번역은 시나리오 생성의 코스정보 [번역생성]이나
+      // 코스 현황의 [전 코스 번역생성]으로 따로 만든다.
       delete bundle.autoTranslate;
       delete bundle.translateLanguages;
       await persistCourseBundleToDb(bundle);
-      // 코스 만들기·코스 관리 저장 시 지정한 언어의 표시 문구와 해설 본문을
-      // 번역해 DB에 함께 저장한다. 번역이 실패해도 코스 저장은 유지한다.
-      let translation = null;
-      let translationError = null;
-      if (autoTranslate && (!translateLanguages || translateLanguages.length)) {
-        try {
-          translation = await withTimeout(
-            translateCourseBundleToDb(bundle.course.id, translateLanguages), 58000, '지정 언어 번역 생성');
-          if (translation?.failedLanguages?.length) {
-            translationError = translation.failedLanguages
-              .map((item) => item.code + ': ' + item.error).join(' / ');
-          }
-        } catch (err) {
-          translationError = err.message || String(err);
-        }
-      }
-      return sendJson(res, 200, {
-        ok: true, courseId: bundle.course.id, translation, translationError,
-      });
+      return sendJson(res, 200, { ok: true, courseId: bundle.course.id });
     }
 
     if (req.method === 'POST' && urlPath === '/api/courses/delete') {
@@ -9891,8 +10230,8 @@ export async function handleStudioRequest(req, res) {
       const langCodes = Array.isArray(languages)
         ? languages.filter((code) => ['en', 'ja', 'zh', 'fr'].includes(code))
         : null;
-      // includeBodies=false면 코스 정보만 번역(전 코스 일괄 번역).
-      // 생략하면 기존처럼 해설 본문까지 번역(코스별 번역생성 버튼).
+      // includeBodies=false면 코스 정보만 번역(시나리오 코스정보·전 코스 일괄 번역).
+      // 생략하면 기존처럼 해설 본문까지 번역한다.
       const result = await withTimeout(
         translateCourseBundleToDb(courseId, langCodes, { includeBodies: includeBodies !== false }),
         58000, '코스 번역 생성');

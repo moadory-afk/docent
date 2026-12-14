@@ -112,7 +112,7 @@ function RootContent() {
           <Stack.Screen
             name="nearby"
             options={{
-              title: t('지금 당신 곁에 문화유산'),
+              title: t('지금 나의 주변'),
               headerBackTitle: t('뒤로'),
             }}
           />

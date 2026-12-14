@@ -16,7 +16,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { REGION_FILTERS, THEME_FILTERS } from '@/data/courses';
+import {
+  normalizeCourseTheme,
+  normalizeRegionCategory,
+  REGION_FILTERS,
+  THEME_FILTERS,
+} from '@/data/courses';
 import { useT } from '@/i18n';
 import type {
   CourseInfo,
@@ -24,7 +29,12 @@ import type {
   CourseTheme,
 } from '@/types/heritage';
 
-type CourseStatusFilter = 'all' | 'planned' | 'in_progress' | 'completed';
+type CourseStatusFilter =
+  | 'all'
+  | 'saved'
+  | 'planned'
+  | 'in_progress'
+  | 'completed';
 // 기존 '컨셉' 칩은 코스 데이터에 대응 필드가 없어 실제로 거르지 못했다.
 // 실제 필드인 difficulty(걷는 강도)로 바꿔 목록을 거르게 연결한다.
 type DifficultyFilter = '전체' | CourseInfo['difficulty'];
@@ -36,75 +46,32 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
   '심화 코스',
 ];
 
+// '나의 코스' 필터는 담기(저장)된 코스만 대상으로 한다.
+// '전체'만 전체 코스 보기(필터 해제)이고, '담긴 코스'·예정·진행 중·완료는
+// 모두 담긴 코스 안에서만 거른다.
 const STATUS_FILTERS: { value: CourseStatusFilter; label: string }[] = [
   { value: 'all', label: '전체' },
+  { value: 'saved', label: '담긴 코스' },
   { value: 'planned', label: '예정' },
   { value: 'in_progress', label: '진행 중' },
   { value: 'completed', label: '완료' },
 ];
 
 /**
- * 지역 분류 정규화.
- * 홈 타일은 '경상'처럼 표준 분류를 넘기는데, 코스 데이터의
- * regionCategory에는 '부산·경상'·'경주·신라'·'경상도' 같은 비표준 값이나
- * '기타'가 들어 있어 단순 일치 비교로는 경상 코스가 0건이 됐다.
- * 표준 분류가 아니면 region·제목의 지명으로 표준 분류를추정한다.
+ * 나의 코스 대상 판정: 담기(예정·완료로 저장)된 코스만.
+ * 상태는 스탬프북과 같은 기준으로 완료 → 진행 중 → 예정 순으로 나누고,
+ * 담기지 않은 코스는 null이라 나의 코스 필터에서 빠진다.
  */
-const REGION_ALIASES: [CourseRegionCategory, string[]][] = [
-  [
-    '경상',
-    [
-      '경상',
-      '부산',
-      '경주',
-      '대구',
-      '울산',
-      '경북',
-      '경남',
-      '신라',
-      '안동',
-      '포항',
-      '진주',
-      '통영',
-      '합천',
-      '영주',
-      '김해',
-      '밀양',
-    ],
-  ],
-  ['서울·경기', ['서울', '경기', '인천', '수원', '강화', '파주', '남양주', '성남']],
-  [
-    '전라',
-    ['전라', '광주', '전남', '전북', '순천', '전주', '해남', '담양', '보성', '승주', '익산'],
-  ],
-  ['충청', ['충청', '대전', '세종', '충남', '충북', '공주', '부여', '청주', '보은']],
-  ['강원·제주', ['강원', '제주', '강릉', '속초', '춘천', '원주']],
-];
-
-const THEME_ALIASES: [CourseTheme, string[]][] = [
-  ['산사·불교', ['산사', '불교', '사찰', '절']],
-  ['고궁·왕실', ['고궁', '왕실', '궁궐', '궁']],
-  ['서원·유교', ['서원', '유교', '향교']],
-  ['성곽·마을', ['성곽', '마을', '읍성', '산성']],
-];
-
-function normalizeRegionCategory(
-  rawCategory: string | undefined,
-  rawRegion?: string,
-  title?: string
-): CourseRegionCategory {
-  const category = (rawCategory ?? '').trim();
-  if (
-    category !== '기타' &&
-    REGION_FILTERS.includes(category as CourseRegionCategory)
-  ) {
-    return category as CourseRegionCategory;
+function myCourseStatus(
+  manual: string | undefined,
+  stampedCount: number,
+  totalStops: number
+): 'planned' | 'in_progress' | 'completed' | null {
+  if (manual !== 'planned' && manual !== 'completed') return null;
+  if (manual === 'completed' || (totalStops > 0 && stampedCount >= totalStops)) {
+    return 'completed';
   }
-  const haystack = `${category} ${rawRegion ?? ''} ${title ?? ''}`;
-  for (const [canonical, aliases] of REGION_ALIASES) {
-    if (aliases.some((alias) => haystack.includes(alias))) return canonical;
-  }
-  return '기타';
+  return stampedCount > 0 ? 'in_progress' : 'planned';
 }
 
 /** 홈에서 넘어오는 지역 파라미터('부산·경상', '경주·신라' 등)도 표준 분류로 맞춘다. */
@@ -112,26 +79,13 @@ function normalizeRegionParam(
   param: string | undefined
 ): '전체' | CourseRegionCategory {
   if (!param || param === '전체') return '전체';
-  const normalized = normalizeRegionCategory(param, param);
-  return normalized;
+  return normalizeRegionCategory(param, param);
 }
 
-function normalizeTheme(
-  rawTheme: string | undefined,
-  title?: string
-): CourseTheme | null {
-  const theme = (rawTheme ?? '').trim();
-  if (THEME_FILTERS.includes(theme as CourseTheme)) return theme as CourseTheme;
-  const haystack = `${theme} ${title ?? ''}`;
-  for (const [canonical, aliases] of THEME_ALIASES) {
-    if (aliases.some((alias) => haystack.includes(alias))) return canonical;
-  }
-  return null;
-}
-
+/** 홈에서 넘어오는 테마 파라미터(옛 테마 포함)도 새 분류로 맞춘다. */
 function normalizeThemeParam(param: string | undefined): '전체' | CourseTheme {
   if (!param || param === '전체') return '전체';
-  return normalizeTheme(param) ?? '전체';
+  return normalizeCourseTheme(param);
 }
 
 export default function ExploreCoursesScreen() {
@@ -195,7 +149,8 @@ export default function ExploreCoursesScreen() {
     setLastParamKey(paramKey);
     if (params.region || params.theme || params.status) {
       setStatusFilter(
-        params.status === 'planned' ||
+        params.status === 'saved' ||
+          params.status === 'planned' ||
           params.status === 'in_progress' ||
           params.status === 'completed'
           ? params.status
@@ -220,23 +175,26 @@ export default function ExploreCoursesScreen() {
   };
 
   const statusCounts = useMemo(() => {
+    let saved = 0;
     let planned = 0;
     let inProgress = 0;
     let completed = 0;
     for (const { course, stops } of allCourses) {
       const stampedCount = stops.filter((s) => stamps[s.id]).length;
-      const manual = coursePlans[course.id];
-      const isCompleted =
-        manual === 'completed' ||
-        (stops.length > 0 && stampedCount >= stops.length);
-      const isInProgress = !isCompleted && stampedCount > 0;
-      const isPlanned = !isCompleted && manual === 'planned';
-      if (isCompleted) completed += 1;
-      else if (isInProgress) inProgress += 1;
-      if (isPlanned) planned += 1;
+      const status = myCourseStatus(
+        coursePlans[course.id],
+        stampedCount,
+        stops.length
+      );
+      if (!status) continue;
+      saved += 1;
+      if (status === 'completed') completed += 1;
+      else if (status === 'in_progress') inProgress += 1;
+      else planned += 1;
     }
     return {
       all: allCourses.length,
+      saved,
       planned,
       in_progress: inProgress,
       completed,
@@ -247,16 +205,16 @@ export default function ExploreCoursesScreen() {
     const q = query.trim().toLowerCase();
     return allCourses.filter(({ course, stops }) => {
       const stampedCount = stops.filter((s) => stamps[s.id]).length;
-      const manual = coursePlans[course.id];
-      const isCompleted =
-        manual === 'completed' ||
-        (stops.length > 0 && stampedCount >= stops.length);
-      const isInProgress = !isCompleted && stampedCount > 0;
-      const isPlanned = !isCompleted && manual === 'planned';
-
-      if (statusFilter === 'planned' && !isPlanned) return false;
-      if (statusFilter === 'in_progress' && !isInProgress) return false;
-      if (statusFilter === 'completed' && !isCompleted) return false;
+      // 나의 코스(담긴 코스·예정·진행 중·완료)는 담긴 코스만 대상으로 한다.
+      if (statusFilter !== 'all') {
+        const status = myCourseStatus(
+          coursePlans[course.id],
+          stampedCount,
+          stops.length
+        );
+        if (!status) return false;
+        if (statusFilter !== 'saved' && status !== statusFilter) return false;
+      }
 
       if (
         regionFilter !== '전체' &&
@@ -270,7 +228,7 @@ export default function ExploreCoursesScreen() {
       }
       if (
         themeFilter !== '전체' &&
-        normalizeTheme(course.theme, course.title) !== themeFilter
+        normalizeCourseTheme(course.theme, course.title) !== themeFilter
       ) {
         return false;
       }
@@ -379,7 +337,7 @@ export default function ExploreCoursesScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  isSaved ? t('내 코스에서 빼기') : t('내 코스에 담기')
+                  isSaved ? t('나의 코스에서 빼기') : t('나의 코스에 담기')
                 }
                 accessibilityState={{ selected: isSaved }}
                 style={({ pressed }) => [
@@ -405,8 +363,8 @@ export default function ExploreCoursesScreen() {
                       ? t('담김')
                       : t('담기')
                     : isSaved
-                      ? t('내 코스에 담김')
-                      : t('내 코스에 담기')}
+                      ? t('나의 코스에 담김')
+                      : t('나의 코스에 담기')}
                 </Text>
               </Pressable>
             </View>
@@ -686,7 +644,7 @@ export default function ExploreCoursesScreen() {
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dropdownLabel}>{t('내 코스')}</Text>
+            <Text style={styles.dropdownLabel}>{t('나의 코스')}</Text>
             <View style={styles.dropdownValueRow}>
             <Text
               style={[
@@ -783,13 +741,23 @@ export default function ExploreCoursesScreen() {
       <View style={styles.inner}>
         {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
         {filtered.length === 0 ? (
-          <EmptyState
-            icon="leaf-outline"
-            title={t('조건에 맞는 답사 코스가 없습니다')}
-            message={t('지역이나 테마를 바꿔 다시 살펴보세요.')}
-            actionLabel={t('필터 초기화')}
-            onAction={resetFilters}
-          />
+          statusFilter !== 'all' && statusCounts.saved === 0 ? (
+            <EmptyState
+              icon="bookmark-outline"
+              title={t('나의 코스에 담긴 코스가 없습니다')}
+              message={t('마음에 드는 코스의 담기를 눌러 나의 코스에 모아 보세요.')}
+              actionLabel={t('전체 코스 보기')}
+              onAction={resetFilters}
+            />
+          ) : (
+            <EmptyState
+              icon="leaf-outline"
+              title={t('조건에 맞는 답사 코스가 없습니다')}
+              message={t('지역이나 테마를 바꿔 다시 살펴보세요.')}
+              actionLabel={t('필터 초기화')}
+              onAction={resetFilters}
+            />
+          )
         ) : hasFilter ? (
           <View key={filterKey} style={styles.carouselWrap}>
             <ScrollView

@@ -140,6 +140,8 @@ interface DocentContextValue {
 
   locationMode: LocationMode;
   setLocationMode: (mode: LocationMode) => void;
+  /** 진행 방식을 바꾸지 않고 현재 위치만 한 번 조회한다(권한 없으면 null). */
+  refreshCurrentCoords: () => Promise<Coordinates | null>;
   gpsStatus: GpsStatus;
   gpsError: string | null;
   gpsHeading: number | null;
@@ -233,7 +235,7 @@ const EMPTY_BUNDLE: HeritageCourseBundle = {
     subtitle: '잠시만 기다려 주세요.',
     region: '',
     regionCategory: '기타',
-    theme: '산사·불교',
+    theme: '역사·유적',
     difficulty: '가벼운 산책',
     coverImageUrl: '',
     totalWalkMinutes: 0,
@@ -269,7 +271,7 @@ const EMPTY_BUNDLE: HeritageCourseBundle = {
 };
 
 // 로딩/폴백 번들의 표시 문구는 소비 시점의 언어로 번역한다.
-// 분류 기본값(기타/산사·불교/가벼운 산책)도 표시용이라 함께 번역한다.
+// 분류 기본값(기타/역사·유적/가벼운 산책)도 표시용이라 함께 번역한다.
 function localizeEmptyBundle(language: Language): HeritageCourseBundle {
   const t = (source: string) => translate(language, source);
   const script = {
@@ -285,7 +287,7 @@ function localizeEmptyBundle(language: Language): HeritageCourseBundle {
       subtitle: t('잠시만 기다려 주세요.'),
       // 분류 필드는 유니온 타입이라 번역 문자열을 그대로 캐스팅해 넣는다(표시 전용 폴백).
       regionCategory: t('기타') as HeritageCourseBundle['course']['regionCategory'],
-      theme: t('산사·불교') as HeritageCourseBundle['course']['theme'],
+      theme: t('역사·유적') as HeritageCourseBundle['course']['theme'],
       difficulty: t('가벼운 산책') as HeritageCourseBundle['course']['difficulty'],
       trailheadName: t('출발지'),
     },
@@ -847,6 +849,67 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const setLocationMode = useCallback((mode: LocationMode) => {
     setLocationModeState(mode);
   }, []);
+
+  // 답사설정에서 GPS 선택 가능 여부(시작점 500m 이내)를 판단할 때 쓴다.
+  // 가상 모드에서도 현재 위치를 확인할 수 있게 모드 전환 없이 한 번만 조회한다.
+  const refreshCurrentCoords = useCallback(async (): Promise<Coordinates | null> => {
+    if (Platform.OS === 'web') {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        setGpsStatus('error');
+        setGpsError(tr('GPS 신호를 수신하지 못했습니다.'));
+        return null;
+      }
+      return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const coords = {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            };
+            setGpsCoords(coords);
+            setGpsStatus('active');
+            setGpsError(null);
+            resolve(coords);
+          },
+          (err) => {
+            if (err.code === 1) {
+              setGpsStatus('denied');
+              setGpsError(tr('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.'));
+            } else {
+              setGpsStatus('error');
+              setGpsError(tr('GPS 신호를 수신하지 못했습니다.'));
+            }
+            resolve(null);
+          },
+          { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+        );
+      });
+    }
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setGpsStatus('denied');
+        setGpsError(tr('위치 권한이 거부되어 가상 답사 시뮬레이션 좌표를 표시합니다.'));
+        return null;
+      }
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const coords = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+      setGpsCoords(coords);
+      setGpsStatus('active');
+      setGpsError(null);
+      return coords;
+    } catch {
+      setGpsStatus('error');
+      setGpsError(tr('현재 기기에서 GPS 신호를 가져올 수 없습니다. 시뮬레이션 모드를 이용해 주세요.'));
+      return null;
+    }
+  }, [tr]);
 
   const simCoords: Coordinates = useMemo(() => {
     if (customSimCoords) return customSimCoords;
@@ -2031,6 +2094,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     deleteCustomCourse,
     locationMode,
     setLocationMode,
+    refreshCurrentCoords,
     gpsStatus,
     gpsError,
     gpsHeading,

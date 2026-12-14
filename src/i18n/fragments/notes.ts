@@ -220,6 +220,12 @@ const dict: TranslationDict = {
     zh: '字体',
     fr: 'Police',
   },
+  '글꼴 선택 열기': {
+    en: 'Open font selection',
+    ja: 'フォント選択を開く',
+    zh: '打开字体选择',
+    fr: 'Ouvrir le choix de la police',
+  },
   '앱 전체 제목과 본문에 적용됩니다. 고르면 화면이 새로고침돼요.': {
     en: 'Applies to headings and body text throughout the app. Selecting one reloads the screen.',
     ja: 'アプリ全体の見出しと本文に適用されます。選ぶと画面が再読み込みされます。',

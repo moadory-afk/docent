@@ -22,6 +22,8 @@ import { useT } from '@/i18n';
 // 핸들(44) + 탭(48) 터치 타깃을 담는 접힌 높이
 const COLLAPSED_HEIGHT = 124;
 const EXPANDED_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
+// '지금 나의 주변'은 현재 위치 반경 10km 이내만 보여준다.
+const NEARBY_RADIUS_METERS = 10_000;
 
 export default function NearbyHeritageScreen() {
   const t = useT();
@@ -96,11 +98,16 @@ export default function NearbyHeritageScreen() {
     return allCourses
       .map((bundle) => ({
         bundle,
-        distanceMeters: getDistanceMeters(
-          currentCoords,
-          bundle.course.trailheadCoords
+        // 출발점만이 아니라 코스 스팟 중 현재 위치에서 가장 가까운
+        // 지점까지의 거리로 반경 10km 이내인지 판정한다.
+        distanceMeters: Math.min(
+          getDistanceMeters(currentCoords, bundle.course.trailheadCoords),
+          ...bundle.stops.map((spot) =>
+            getDistanceMeters(currentCoords, spot.coords)
+          )
         ),
       }))
+      .filter(({ distanceMeters }) => distanceMeters <= NEARBY_RADIUS_METERS)
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
   }, [allCourses, currentCoords]);
 
@@ -122,7 +129,9 @@ export default function NearbyHeritageScreen() {
         });
       }
     }
-    return list.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    return list
+      .filter(({ distanceMeters }) => distanceMeters <= NEARBY_RADIUS_METERS)
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
   }, [allCourses, currentCoords]);
 
   const selectedBundle = useMemo(
@@ -221,7 +230,7 @@ export default function NearbyHeritageScreen() {
             <Ionicons name="arrow-back" size={22} color={THEME.ink} />
           </Pressable>
           <View style={styles.headerTitleCol}>
-            <PageTitle title={t('지금 당신 곁에 문화유산')} icon="gps" />
+            <PageTitle title={t('지금 나의 주변')} icon="gps" />
             <View style={styles.gpsRow}>
               <Ionicons
                 name={locationMode === 'gps' ? 'navigate' : 'footsteps-outline'}
@@ -398,7 +407,7 @@ export default function NearbyHeritageScreen() {
               <EmptyState
                 icon="map-outline"
                 title={t('주변 코스 없음')}
-                message={t('아직 등록된 답사 코스가 없습니다.')}
+                message={t('반경 10km 이내에 답사 코스가 없습니다.')}
               />
             )
           ) : sortedSpots.length > 0 ? (
@@ -431,7 +440,7 @@ export default function NearbyHeritageScreen() {
             <EmptyState
               icon="leaf-outline"
               title={t('주변 스팟 없음')}
-              message={t('아직 등록된 문화유산 스팟이 없습니다.')}
+              message={t('반경 10km 이내에 문화유산 스팟이 없습니다.')}
             />
           )}
         </ScrollView>

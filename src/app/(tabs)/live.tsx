@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
@@ -111,15 +111,34 @@ function LiveDocentScreenInner() {
   } = useDocent();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
+  // 진입 시 시작 모드: 명시한 ?mode=가 있으면 그 모드, 없으면 진행 방식에 따라
+  // 가상 모드는 포켓, GPS 모드는 지도로 시작한다.
   const params = useLocalSearchParams<{ mode?: string }>();
   const [mode, setMode] = useState<'map' | 'pocket' | 'course'>(
-    params.mode === 'course' ? 'course' : params.mode === 'pocket' ? 'pocket' : 'map'
+    params.mode === 'course'
+      ? 'course'
+      : params.mode === 'pocket'
+        ? 'pocket'
+        : params.mode === 'map'
+          ? 'map'
+          : locationMode === 'sim'
+            ? 'pocket'
+            : 'map'
   );
+  // 화면 안에서 GPS 칩을 토글할 때는 보기 모드가 따라 바뀌지 않게 ref로 읽는다.
+  const locationModeRef = useRef(locationMode);
   useEffect(() => {
-    if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
-      setMode(params.mode);
-    }
-  }, [params.mode]);
+    locationModeRef.current = locationMode;
+  }, [locationMode]);
+  useFocusEffect(
+    useCallback(() => {
+      if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
+        setMode(params.mode);
+      } else {
+        setMode(locationModeRef.current === 'sim' ? 'pocket' : 'map');
+      }
+    }, [params.mode])
+  );
   const pocketMode = mode === 'pocket';
   const courseMode = mode === 'course';
   const availablePersonas = useMemo(
@@ -228,23 +247,84 @@ function LiveDocentScreenInner() {
     setWallSaved(false);
   }, [focusHeritage.id, notes]);
 
+  // 가상 모드에서 해설 재생 중에 스팟을 옮기면, 기존 해설을 멈추고
+  // 이동한 스팟 해설을 자동 재생한다. 재생 중이 아니었으면 자동
+  // 재생하지 않는다. 이전/다음·포켓 스와이프는 이동 확정 시점에
+  // 바로 멈추므로(포켓은 스냅 애니메이션 뒤에 포커스가 바뀐다),
+  // 자동 재생할 대상 스팟을 여기에 기억해 뒀다가 포커스가 그 스팟으로
+  // 바뀌는 순간 재생한다.
+  const pendingAutoPlayRef = useRef<string | null>(null);
+  const pendingAutoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const clearPendingAutoPlay = React.useCallback(() => {
+    pendingAutoPlayRef.current = null;
+    if (pendingAutoPlayTimerRef.current) {
+      clearTimeout(pendingAutoPlayTimerRef.current);
+      pendingAutoPlayTimerRef.current = null;
+    }
+  }, []);
+  // 코스가 바뀌면 이전 코스의 자동 재생 예약은 버린다.
+  useEffect(() => {
+    clearPendingAutoPlay();
+  }, [activeCourse.id, clearPendingAutoPlay]);
+
   // 스팟이 바뀌면 재생 중이던 해설을 멈춘다. 이전/다음 버튼·포켓
   // 스와이프는 아래에서 이동 확정 시점에 바로 멈추고, 이 효과는 GPS
-  // 진입·지도 탭 이동처럼 포커스가 저절로 바뀌는 경우까지 덮는다.
-  // 새 스팟 해설이 자동 재생되는 경우(autoPlayOnApproach)는 이 효과
-  // 뒤에 시작되므로 막히지 않는다.
+  // 진입·지도에서 가상 위치 이동처럼 포커스가 저절로 바뀌는 경우까지
+  // 덮는다. 가상 모드에서 재생 중이었다면 새 스팟 해설을 이어서
+  // 자동 재생하고, GPS 모드는 기존처럼 멈추기만 한다(접근 자동재생은
+  // autoPlayOnApproach 설정이 따로 담당하며 이 효과 뒤에 시작된다).
   const prevFocusIdRef = useRef(focusHeritage.id);
   useEffect(() => {
     const prevFocusId = prevFocusIdRef.current;
     prevFocusIdRef.current = focusHeritage.id;
     if (prevFocusId === focusHeritage.id) return;
+    const pendingAutoPlayId = pendingAutoPlayRef.current;
+    if (pendingAutoPlayId) {
+      clearPendingAutoPlay();
+      if (pendingAutoPlayId === focusHeritage.id && locationMode === 'sim') {
+        speakHeritage(focusHeritage);
+        return;
+      }
+    }
     if (mode === 'course') return;
-    if (speakingId || audioLoadingId) stopSpeech();
-  }, [focusHeritage.id, mode, speakingId, audioLoadingId, stopSpeech]);
+    if (speakingId || audioLoadingId) {
+      stopSpeech();
+      if (locationMode === 'sim') speakHeritage(focusHeritage);
+    }
+  }, [
+    focusHeritage,
+    mode,
+    locationMode,
+    speakingId,
+    audioLoadingId,
+    stopSpeech,
+    speakHeritage,
+    clearPendingAutoPlay,
+  ]);
 
-  const stopNarrationOnMove = React.useCallback(() => {
-    if (speakingId || audioLoadingId) stopSpeech();
-  }, [speakingId, audioLoadingId, stopSpeech]);
+  const stopNarrationOnMove = React.useCallback(
+    (targetId?: string) => {
+      const wasPlaying = !!(speakingId || audioLoadingId);
+      // 연속 이동 중에는 이미 멈춘 상태라도 자동 재생 예약이 있으면
+      // 재생 세션이 이어지는 것으로 보고 대상만 새 스팟으로 바꾼다.
+      if (!wasPlaying && !pendingAutoPlayRef.current) return;
+      if (locationMode === 'sim' && targetId) {
+        pendingAutoPlayRef.current = targetId;
+        if (pendingAutoPlayTimerRef.current) {
+          clearTimeout(pendingAutoPlayTimerRef.current);
+        }
+        // 포커스가 끝내 대상 스팟으로 바뀌지 않으면 예약이 남아
+        // 엉뚱한 시점에 재생되지 않게 만료시킨다.
+        pendingAutoPlayTimerRef.current = setTimeout(clearPendingAutoPlay, 2000);
+      } else {
+        clearPendingAutoPlay();
+      }
+      if (wasPlaying) stopSpeech();
+    },
+    [speakingId, audioLoadingId, locationMode, stopSpeech, clearPendingAutoPlay]
+  );
 
 
   const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
@@ -422,19 +502,28 @@ function LiveDocentScreenInner() {
   const goToStop = React.useCallback(
     (index: number) => {
       const clamped = Math.max(-1, Math.min(activeStops.length - 1, index));
-      // 다른 스팟으로 이동하면 재생 중 해설을 즉시 멈춘다
-      // (포켓 스냅 애니메이션이 끝나길 기다리지 않는다).
-      if (clamped !== currentStopIdx) stopNarrationOnMove();
       if (pocketMode && Math.abs(clamped - currentStopIdx) === 1) {
         if (pocketAnimatingRef.current) return;
+        // 다른 스팟으로 이동하면 재생 중 해설을 즉시 멈춘다
+        // (포켓 스냅 애니메이션이 끝나길 기다리지 않는다). 가상
+        // 모드에서 재생 중이었다면 이동한 스팟 해설이 자동 재생된다.
+        stopNarrationOnMove(
+          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id
+        );
         settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
         return;
+      }
+      if (clamped !== currentStopIdx) {
+        stopNarrationOnMove(
+          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id
+        );
       }
       cancelPocketSnap();
       setSimStopIndex(clamped);
     },
     [
-      activeStops.length,
+      activeStops,
+      activeIntro.id,
       setSimStopIndex,
       pocketMode,
       currentStopIdx,
@@ -492,7 +581,11 @@ function LiveDocentScreenInner() {
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
           // 스와이프로 스팟 이동이 확정되면 해설을 바로 멈춘다.
-          stopNarrationOnMove();
+          // 가상 모드에서 재생 중이었다면 이동한 스팟 해설이
+          // 스냅이 끝난 뒤 자동 재생된다.
+          stopNarrationOnMove(
+            nextIndex === -1 ? activeIntro.id : activeStops[nextIndex]?.id
+          );
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
         onPanResponderTerminate: () => {
@@ -500,7 +593,8 @@ function LiveDocentScreenInner() {
         },
       }),
     [
-      activeStops.length,
+      activeStops,
+      activeIntro.id,
       currentStopIdx,
       pocketWidth,
       prevStop,

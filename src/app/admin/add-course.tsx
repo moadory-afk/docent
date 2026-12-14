@@ -30,14 +30,19 @@ const REGIONS: CourseRegionCategory[] = [
   '서울·경기',
   '충청',
   '강원·제주',
+  '해외',
   '기타',
 ];
 
 const THEMES: CourseTheme[] = [
-  '산사·불교',
-  '고궁·왕실',
-  '서원·유교',
-  '성곽·마을',
+  '사찰·신앙',
+  '역사·유적',
+  '항구·바다',
+  '마을·골목',
+  '자연·산책',
+  '근대·도시',
+  '시장·먹거리',
+  '야경·전망',
 ];
 
 const DEFAULT_COVER_URL =
@@ -64,7 +69,7 @@ export default function AdminAddCourseScreen() {
   const [regionCategory, setRegionCategory] =
     useState<CourseRegionCategory>('경상');
   const [regionDetail, setRegionDetail] = useState('');
-  const [theme, setTheme] = useState<CourseTheme>('서원·유교');
+  const [theme, setTheme] = useState<CourseTheme>('역사·유적');
   const [walkMinutes, setWalkMinutes] = useState('35');
   const [trailheadName, setTrailheadName] = useState('');
   const [startLat, setStartLat] = useState('36.5389');
