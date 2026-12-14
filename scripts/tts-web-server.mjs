@@ -1972,12 +1972,12 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
 // TTS 월 무료 한도 사용량 추적. GCP가 실시간 사용량을 API로 주지 않아,
 // 스튜디오에서 합성한 글자 수를 모델 그룹별로 누적해 Supabase 스토리지에 보관한다.
 const TTS_QUOTA_GROUPS = [
-  { key: 'Standard·WaveNet', families: ['Standard', 'WaveNet'], quota: 4000000, paidRatePerMillion: 4, paidRate: '한도 초과 시 $4 / 100만자' },
-  { key: 'Neural2', families: ['Neural2'], quota: 1000000, paidRatePerMillion: 16, paidRate: '한도 초과 시 $16 / 100만자' },
-  { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000, paidRatePerMillion: 30, paidRate: '한도 초과 시 $30 / 100만자' },
   { key: 'Studio', families: ['Studio'], quota: 1000000, paidRatePerMillion: 160, paidRate: '한도 초과 시 $160 / 100만자' },
   { key: 'Premier', families: ['Premier'], quota: 1000000, paidRatePerMillion: null, paidRate: '한도 초과 시 단가 확인 필요' },
+  { key: 'Chirp 3: HD', families: ['Chirp 3: HD'], quota: 1000000, paidRatePerMillion: 30, paidRate: '한도 초과 시 $30 / 100만자' },
+  { key: 'Neural2', families: ['Neural2'], quota: 1000000, paidRatePerMillion: 16, paidRate: '한도 초과 시 $16 / 100만자' },
   { key: 'Polyglot', families: ['Polyglot'], quota: 1000000, paidRatePerMillion: 16, paidRate: '한도 초과 시 $16 / 100만자' },
+  { key: 'Standard·WaveNet', families: ['Standard', 'WaveNet'], quota: 4000000, paidRatePerMillion: 4, paidRate: '한도 초과 시 $4 / 100만자' },
   { key: 'Gemini TTS', families: ['Gemini TTS'], quota: 0, paidRatePerMillion: null, paidRate: '유료 티어 입력 $0.50 · 음성 출력 $10 / 100만 토큰 (약 $0.015/분)' },
 ];
 const TTS_USAGE_PATH = 'studio/tts-usage.json';
