@@ -2248,10 +2248,59 @@ const SPOT_TRANSLATION_SCHEMA = {
         architecture: { type: 'STRING' },
         travelogue: { type: 'STRING' },
       },
+      required: ['story', 'kids', 'architecture', 'travelogue'],
     },
     walkingTitle: { type: 'STRING' },
   },
+  // 필수로 지정하지 않으면 모델이 빈 배열(aliases·checklist·faqs 등)이나
+  // 빈 문자열 필드를 빼고 반환해, 저장돼도 O/X 판정이 X로 남는다.
+  required: [
+    'name', 'address', 'designation', 'era', 'summary', 'approachCue',
+    'imageCaption', 'aliases', 'checklist', 'faqs', 'scriptTitles', 'walkingTitle',
+  ],
 };
+
+// 번역 결과가 원문 구조를 빠짐없이 갖추도록 정규화한다. 모델이 빈 배열이나
+// 필드를 누락해도 저장 형태는 항상 같아지고, 기존 번역이 있으면 빈 칸을 채운다.
+function normalizeInfoTranslation(translated, source, existing) {
+  if (typeof source === 'string') {
+    if (typeof translated === 'string' && translated.trim()) return translated;
+    if (typeof existing === 'string' && existing.trim()) return existing;
+    return typeof translated === 'string' ? translated : '';
+  }
+  if (Array.isArray(source)) {
+    return source.map((item, i) => normalizeInfoTranslation(
+      Array.isArray(translated) ? translated[i] : undefined,
+      item,
+      Array.isArray(existing) ? existing[i] : undefined,
+    ));
+  }
+  if (source && typeof source === 'object') {
+    const out = {};
+    for (const key of Object.keys(source)) {
+      out[key] = normalizeInfoTranslation(translated?.[key], source[key], existing?.[key]);
+    }
+    return out;
+  }
+  return translated ?? '';
+}
+
+// 코스정보 번역 완료 판정(서버 검증용). 원문이 있는 필드는 번역도 있어야 한다.
+function isInfoTranslationComplete(source, translated) {
+  if (typeof source === 'string') {
+    return !source.trim() || (typeof translated === 'string' && translated.trim().length > 0);
+  }
+  if (Array.isArray(source)) {
+    if (!source.length) return true;
+    return Array.isArray(translated)
+      && translated.length >= source.length
+      && source.every((item, i) => isInfoTranslationComplete(item, translated[i]));
+  }
+  if (source && typeof source === 'object') {
+    return Object.keys(source).every((key) => isInfoTranslationComplete(source[key], translated?.[key]));
+  }
+  return true;
+}
 
 async function translateCourseBundleToDb(courseId, langCodes = null, options = {}) {
   // DB에 이미 저장된 한국어 코스 정보를 읽어서 번역한다.
@@ -2400,6 +2449,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
                 trailheadName: { type: 'STRING' },
                 stampLabel: { type: 'STRING' },
               },
+              required: ['title', 'address', 'subtitle', 'region', 'referenceBook', 'trailheadName', 'stampLabel'],
             },
             intro: SPOT_TRANSLATION_SCHEMA,
             stops: { type: 'ARRAY', items: SPOT_TRANSLATION_SCHEMA },
@@ -2408,6 +2458,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
               items: {
                 type: 'OBJECT',
                 properties: { label: { type: 'STRING' }, note: { type: 'STRING' } },
+                required: ['label', 'note'],
               },
             },
           },
@@ -2415,7 +2466,8 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         },
       });
 
-      courseTranslations[lang.code] = parsed.course || {};
+      courseTranslations[lang.code] = normalizeInfoTranslation(
+        parsed.course, source.course, course.translations?.[lang.code]);
       // 정보 전용 번역(includeBodies=false)에서는 기존 해설·이동 본문 번역을
       // 지우지 않고 그대로 보존한다.
       const preservedBodies = (existing) => {
@@ -2426,7 +2478,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         return kept;
       };
       introTranslations[lang.code] = {
-        ...(parsed.intro || {}),
+        ...normalizeInfoTranslation(parsed.intro, source.intro, intro?.translations?.[lang.code]),
         ...preservedBodies(intro?.translations?.[lang.code]),
         ...(intro?.translations?.[lang.code]?.scriptGeneration
           ? { scriptGeneration: intro.translations[lang.code].scriptGeneration }
@@ -2434,7 +2486,8 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
       };
       stops.forEach((_, i) => {
         stopTranslations[i][lang.code] = {
-          ...(parsed.stops?.[i] || {}),
+          ...normalizeInfoTranslation(
+            parsed.stops?.[i], source.stops[i], stops[i]?.translations?.[lang.code]),
           ...preservedBodies(stops[i]?.translations?.[lang.code]),
           ...(stops[i]?.translations?.[lang.code]?.scriptGeneration
             ? { scriptGeneration: stops[i].translations[lang.code].scriptGeneration }
@@ -2442,7 +2495,8 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         };
       });
       routePoints.forEach((_, i) => {
-        routeTranslations[i][lang.code] = parsed.routePoints?.[i] || {};
+        routeTranslations[i][lang.code] = normalizeInfoTranslation(
+          parsed.routePoints?.[i], source.routePoints[i], routePoints[i]?.translations?.[lang.code]);
       });
 
       // 본문은 지점들을 묶어 호출 수를 줄인다(원문 크기 기준 청크).
@@ -2512,6 +2566,21 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
 
       await persistTranslations();
       savedLanguages.push(lang.code);
+      // 저장했어도 원문 있는 필드의 번역이 비어 있으면 완료로 보지 않는다.
+      // 성공 로그만 보고 X가 남는 혼란을 막고, 다시 눌러 이어서 번역하게 한다.
+      const infoComplete = isInfoTranslationComplete(source, {
+        course: courseTranslations[lang.code],
+        intro: introTranslations[lang.code],
+        stops: stopTranslations.map((t) => t[lang.code]),
+        routePoints: routeTranslations.map((t) => t[lang.code]),
+      });
+      if (!infoComplete) {
+        failedLanguages.push({
+          code: lang.code,
+          partial: true,
+          error: '코스정보 일부 필드 번역이 비어 있습니다. 다시 번역생성해 주세요.',
+        });
+      }
       if (bodyErrors.length) {
         failedLanguages.push({
           code: lang.code,
@@ -6170,13 +6239,16 @@ function translatedInfoFieldComplete(source, translated) {
     return !source.trim() || (typeof translated === 'string' && translated.trim().length > 0);
   }
   if (Array.isArray(source)) {
+    // 원문이 빈 배열이면 번역할 내용이 없다. 모델이 빈 배열을 빼고 저장한
+    // 기존 번역도 X로 남지 않게 완료로 본다.
+    if (!source.length) return true;
     return Array.isArray(translated)
       && translated.length >= source.length
       && source.every((item, index) => translatedInfoFieldComplete(item, translated[index]));
   }
   if (source && typeof source === 'object') {
-    return Boolean(translated && typeof translated === 'object')
-      && Object.keys(source).every((key) => translatedInfoFieldComplete(source[key], translated[key]));
+    return Object.keys(source)
+      .every((key) => translatedInfoFieldComplete(source[key], translated?.[key]));
   }
   return true;
 }
@@ -6339,7 +6411,9 @@ function courseInfoOxCells(pointObj, isIntro) {
   const selectedLangs = new Set(selectedCourseInfoLanguages());
   return OX_LANGS.slice(1).map((lang, i) => {
     const exists = pointCourseInfoTranslated(pointObj, isIntro, lang.key);
-    const selected = selectedLangs.has(lang.key);
+    // 선정은 언어 단위지만, 이미 번역된 O 칸까지 전부 강조하면 전체가
+    // 선택된 것처럼 보인다. 번역이 없는 X 칸만 강조한다.
+    const selected = selectedLangs.has(lang.key) && !exists;
     const td = document.createElement('td');
     td.className = 'query-value' + (i === 0 ? ' query-group-start' : '')
       + (exists ? '' : ' state-miss') + (selected ? ' cell-selected' : '');
@@ -6354,7 +6428,10 @@ function courseInfoOxCells(pointObj, isIntro) {
       + (selected
         ? ' · 코스정보 번역 대상으로 선정됨 (다시 클릭하면 해제)'
         : ' · 클릭해 코스정보 번역 대상으로 선정');
-    btn.addEventListener('click', () => toggleCourseInfoLanguage(lang.key));
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleCourseInfoLanguage(lang.key);
+    });
     td.appendChild(btn);
     return td;
   });
@@ -9395,7 +9472,10 @@ function renderTtsAndScenarios() {
     btn.textContent = label;
     btn.title = title;
     btn.setAttribute('aria-label', title);
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onClick(event);
+    });
     return btn;
   };
   const subHeadTr = document.createElement('tr');
