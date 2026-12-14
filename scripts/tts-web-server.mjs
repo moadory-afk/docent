@@ -592,15 +592,42 @@ function svgToBase64DataUrl(svgString) {
   return `data:image/svg+xml;base64,${Buffer.from(svgString, 'utf8').toString('base64')}`;
 }
 
+// 코스 대표 사진·스탬프 사진 기본 이미지: 앱 아이콘(assets/icon-roof.svg의
+// 지붕선+테라코타 해+발자국 두 개)을 종이 크림 바탕에 얹은 이미지.
+// 대표 사진(가로)과 스탬프 사진(정사각·원형) 모두에서 모티프 전체가
+// 잘리지 않게 가로 캔버스 중앙에 아이콘을 배치한다.
 const DEFAULT_COURSE_COVER_DATA_URL = svgToBase64DataUrl(
   '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">' +
-    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0%" stop-color="#1e3a8a"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs>' +
-    '<rect width="800" height="450" fill="url(#g)"/>' +
-    '<text x="48" y="205" fill="#ffffff" font-size="36" font-weight="bold" font-family="sans-serif">DOCENT WALKING COURSE</text>' +
-    '<text x="48" y="255" fill="#cbd5e1" font-size="22" font-family="sans-serif">Default Course Cover Photo</text>' +
-    '</svg>'
+    '<rect width="800" height="450" fill="#FAF6EE"/>' +
+    '<g transform="translate(185 -13) scale(0.42)">' +
+    '<circle cx="716" cy="300" r="86" fill="#9E472A"/>' +
+    '<path d="M96 560 Q512 252 928 560" fill="none" stroke="#2E4739" stroke-width="58" stroke-linecap="round"/>' +
+    '<ellipse cx="428" cy="726" rx="62" ry="96" fill="#9E472A" transform="rotate(-14 428 726)"/>' +
+    '<ellipse cx="606" cy="826" rx="62" ry="96" fill="#2E4739" transform="rotate(-14 606 826)"/>' +
+    '</g></svg>'
 );
+
+// 옛 기본 이미지(파란 그라데이션 문구)가 DB에 저장된 코스는 사진이 없는 것으로 보고
+// 새 앱 아이콘 기본 이미지로 바꿔 표시·저장한다.
+function isLegacyDefaultCourseCoverUrl(value) {
+  const url = String(value || '').trim();
+  if (!url.startsWith('data:image/svg+xml')) return false;
+  if (url.includes('DOCENT WALKING COURSE') || url.includes('Default Course Cover Photo')) return true;
+  const base64 = url.split(',')[1];
+  if (!base64) return false;
+  try {
+    const decoded = Buffer.from(base64, 'base64').toString('utf8');
+    return decoded.includes('DOCENT WALKING COURSE') || decoded.includes('Default Course Cover Photo');
+  } catch {
+    return false;
+  }
+}
+
+function normalizeDefaultCourseCoverUrl(value) {
+  const url = String(value || '').trim();
+  if (!url || isLegacyDefaultCourseCoverUrl(url)) return DEFAULT_COURSE_COVER_DATA_URL;
+  return url;
+}
 
 const DEFAULT_SPOT_IMAGE_PALETTE = [
   { bg1: '#1d4ed8', bg2: '#312e81', tag: 'SPOT' },
@@ -2014,13 +2041,13 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
       theme: joinThemeValues(dbCourse.theme, dbCourse.title),
       themes: normalizeThemeValues(dbCourse.theme, dbCourse.title),
       difficulty: normalizeDifficultyValue(dbCourse.difficulty),
-      coverImageUrl: dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
+      coverImageUrl: normalizeDefaultCourseCoverUrl(dbCourse.cover_image_url),
       stamp: {
         ...(dbCourse.stamp_json || {}),
         label: dbCourse.stamp_json?.label || `${dbCourse.title} 완주`,
         icon: dbCourse.stamp_json?.icon || '✦',
         color: dbCourse.stamp_json?.color || '#2563EB',
-        imageUrl: dbCourse.stamp_json?.imageUrl || dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
+        imageUrl: normalizeDefaultCourseCoverUrl(dbCourse.stamp_json?.imageUrl || dbCourse.cover_image_url),
       },
       totalWalkMinutes: Number(dbCourse.total_walk_minutes) || 60,
       referenceBook: dbCourse.reference_book || '',
@@ -2095,14 +2122,16 @@ async function persistCourseBundleToDb(bundle) {
     region_category: normalizeRegionCategoryValue(course.regionCategory, course.region, course.title),
     theme: joinThemeValues(course.themes ?? course.theme, course.title),
     difficulty: normalizeDifficultyValue(course.difficulty),
-    cover_image_url: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL,
+    cover_image_url: normalizeDefaultCourseCoverUrl(course.coverImageUrl),
     total_walk_minutes: Number(course.totalWalkMinutes) || 60,
     reference_book: course.referenceBook || '',
     trailhead_name: course.trailheadName || course.title,
     trailhead_lat: baseLat,
     trailhead_lng: baseLng,
     intro_json: introToSave,
-    stamp_json: course.stamp || { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB', imageUrl: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL },
+    stamp_json: course.stamp
+      ? { ...course.stamp, imageUrl: normalizeDefaultCourseCoverUrl(course.stamp.imageUrl || course.coverImageUrl) }
+      : { label: course.title || '코스 스탬프', icon: '✦', color: '#2563EB', imageUrl: normalizeDefaultCourseCoverUrl(course.coverImageUrl) },
     is_published: true,
   };
   // 번역이 있을 때만 포함해 DB의 기존 번역을 덮지 않는다.
@@ -3502,6 +3531,7 @@ const HTML_UI = `<!doctype html>
       <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
       <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
       <button id="tabLogBtn" class="tab-btn" type="button">실행 로그</button>
+      <a class="tab-btn" href="https://docent1.vercel.app/" style="text-decoration:none;">홈으로</a>
       <a class="tab-btn" href="logout" style="text-decoration:none;">로그아웃</a>
     </div>
   </header>
