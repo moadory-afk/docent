@@ -17,6 +17,7 @@ import { Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import {
+  getCourseThemes,
   normalizeCourseTheme,
   normalizeRegionCategory,
   REGION_FILTERS,
@@ -201,6 +202,31 @@ export default function ExploreCoursesScreen() {
     };
   }, [allCourses, coursePlans, stamps]);
 
+  // 필터 버튼 숫자는 전체 코스 기준으로 센다. 테마는 중복 지정 코스를
+  // 지정된 테마마다 각각 센다.
+  const filterCounts = useMemo(() => {
+    const region: Record<string, number> = { 전체: allCourses.length };
+    const theme: Record<string, number> = { 전체: allCourses.length };
+    const difficulty: Record<string, number> = { 전체: allCourses.length };
+    for (const { course } of allCourses) {
+      const regionKey = normalizeRegionCategory(
+        course.regionCategory,
+        course.region,
+        course.title
+      );
+      region[regionKey] = (region[regionKey] ?? 0) + 1;
+      for (const themeKey of getCourseThemes(course)) {
+        theme[themeKey] = (theme[themeKey] ?? 0) + 1;
+      }
+      difficulty[course.difficulty] =
+        (difficulty[course.difficulty] ?? 0) + 1;
+    }
+    return { region, theme, difficulty };
+  }, [allCourses]);
+
+  const labelWithCount = (label: string, count: number) =>
+    t('{label}({count})', { label: t(label), count });
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allCourses.filter(({ course, stops }) => {
@@ -228,7 +254,7 @@ export default function ExploreCoursesScreen() {
       }
       if (
         themeFilter !== '전체' &&
-        normalizeCourseTheme(course.theme, course.title) !== themeFilter
+        !getCourseThemes(course).includes(themeFilter)
       ) {
         return false;
       }
@@ -240,7 +266,7 @@ export default function ExploreCoursesScreen() {
       }
       if (!q) return true;
       const hay =
-        `${course.title} ${course.subtitle} ${course.region} ${course.theme} ${course.difficulty} ${JSON.stringify(course.translations ?? {})}`.toLowerCase();
+        `${course.title} ${course.subtitle} ${course.region} ${getCourseThemes(course).join(' ')} ${course.difficulty} ${JSON.stringify(course.translations ?? {})}`.toLowerCase();
       return hay.includes(q);
     });
   }, [
@@ -317,7 +343,7 @@ export default function ExploreCoursesScreen() {
             <View style={styles.photoWrap}>
               <SpotPhotoCard
                 imageUrl={course.coverImageUrl}
-                caption={`${course.region} · ${t(course.theme)}`}
+                caption={`${course.region} · ${getCourseThemes(course).map((theme) => t(theme)).join(', ')}`}
                 height={
                   isGrid
                     ? gridCardWidth - SPACE.sm * 2
@@ -532,7 +558,12 @@ export default function ExploreCoursesScreen() {
                 setOpenFilter(openFilter === 'region' ? null : 'region')
               }
               accessibilityRole="button"
-              accessibilityLabel={t('지역별 선택, 현재 {value}', { value: t(regionFilter) })}
+              accessibilityLabel={t('지역별 선택, 현재 {value}', {
+                value: labelWithCount(
+                  regionFilter,
+                  filterCounts.region[regionFilter] ?? 0
+                ),
+              })}
               accessibilityState={{ expanded: openFilter === 'region' }}
               style={({ pressed }) => [
                 styles.dropdownBtn,
@@ -549,7 +580,10 @@ export default function ExploreCoursesScreen() {
                 ]}
                 numberOfLines={1}
               >
-                {t(regionFilter)}
+                {labelWithCount(
+                  regionFilter,
+                  filterCounts.region[regionFilter] ?? 0
+                )}
               </Text>
               <Ionicons
                 name={openFilter === 'region' ? 'chevron-up' : 'chevron-down'}
@@ -563,7 +597,12 @@ export default function ExploreCoursesScreen() {
                 setOpenFilter(openFilter === 'theme' ? null : 'theme')
               }
               accessibilityRole="button"
-              accessibilityLabel={t('테마별 선택, 현재 {value}', { value: t(themeFilter) })}
+              accessibilityLabel={t('테마별 선택, 현재 {value}', {
+                value: labelWithCount(
+                  themeFilter,
+                  filterCounts.theme[themeFilter] ?? 0
+                ),
+              })}
               accessibilityState={{ expanded: openFilter === 'theme' }}
               style={({ pressed }) => [
                 styles.dropdownBtn,
@@ -580,7 +619,10 @@ export default function ExploreCoursesScreen() {
                 ]}
                 numberOfLines={1}
               >
-                {t(themeFilter)}
+                {labelWithCount(
+                  themeFilter,
+                  filterCounts.theme[themeFilter] ?? 0
+                )}
               </Text>
               <Ionicons
                 name={openFilter === 'theme' ? 'chevron-up' : 'chevron-down'}
@@ -597,7 +639,10 @@ export default function ExploreCoursesScreen() {
             }
             accessibilityRole="button"
             accessibilityLabel={t('걷는 강도 선택, 현재 {value}', {
-              value: t(difficultyFilter),
+              value: labelWithCount(
+                difficultyFilter,
+                filterCounts.difficulty[difficultyFilter] ?? 0
+              ),
             })}
             accessibilityState={{ expanded: openFilter === 'difficulty' }}
             style={({ pressed }) => [
@@ -615,7 +660,10 @@ export default function ExploreCoursesScreen() {
               ]}
               numberOfLines={1}
             >
-              {t(difficultyFilter)}
+              {labelWithCount(
+                difficultyFilter,
+                filterCounts.difficulty[difficultyFilter] ?? 0
+              )}
             </Text>
             <Ionicons
               name={
@@ -632,9 +680,10 @@ export default function ExploreCoursesScreen() {
             }
             accessibilityRole="button"
             accessibilityLabel={t('나의 코스 선택, 현재 {value}', {
-              value: t(
+              value: labelWithCount(
                 STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
-                  '전체'
+                  '전체',
+                statusCounts[statusFilter]
               ),
             })}
             accessibilityState={{ expanded: openFilter === 'status' }}
@@ -653,9 +702,10 @@ export default function ExploreCoursesScreen() {
               ]}
               numberOfLines={1}
             >
-              {t(
+              {labelWithCount(
                 STATUS_FILTERS.find((s) => s.value === statusFilter)?.label ??
-                  '전체'
+                  '전체',
+                statusCounts[statusFilter]
               )}
             </Text>
             <Ionicons
@@ -671,7 +721,10 @@ export default function ExploreCoursesScreen() {
               {REGION_FILTERS.map((region) => (
                 <Chip
                   key={region}
-                  label={t(region)}
+                  label={labelWithCount(
+                    region,
+                    filterCounts.region[region] ?? 0
+                  )}
                   selected={regionFilter === region}
                   onPress={() => {
                     setRegionFilter(region);
@@ -686,7 +739,10 @@ export default function ExploreCoursesScreen() {
               {THEME_FILTERS.map((theme) => (
                 <Chip
                   key={theme}
-                  label={t(theme)}
+                  label={labelWithCount(
+                    theme,
+                    filterCounts.theme[theme] ?? 0
+                  )}
                   selected={themeFilter === theme}
                   onPress={() => {
                     setThemeFilter(theme);
@@ -701,7 +757,10 @@ export default function ExploreCoursesScreen() {
               {DIFFICULTY_FILTERS.map((difficulty) => (
                 <Chip
                   key={difficulty}
-                  label={t(difficulty)}
+                  label={labelWithCount(
+                    difficulty,
+                    filterCounts.difficulty[difficulty] ?? 0
+                  )}
                   selected={difficultyFilter === difficulty}
                   onPress={() => {
                     setDifficultyFilter(difficulty);
@@ -716,10 +775,10 @@ export default function ExploreCoursesScreen() {
               {STATUS_FILTERS.map((status) => (
                 <Chip
                   key={status.value}
-                  label={t('{label} {count}', {
-                    label: t(status.label),
-                    count: statusCounts[status.value],
-                  })}
+                  label={labelWithCount(
+                    status.label,
+                    statusCounts[status.value]
+                  )}
                   selected={statusFilter === status.value}
                   onPress={() => {
                     setStatusFilter(status.value);

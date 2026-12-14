@@ -91,7 +91,7 @@ const dict: TranslationDict = {
   "안내 멈추기": { en: "Stop guide", ja: "ガイドを止める", zh: "停止解说", fr: "Arrêter le guide" },
   "코스 안내 듣기": { en: "Listen to course intro", ja: "コース案内を聞く", zh: "听路线介绍", fr: "Écouter la présentation du parcours" },
   "탐방 시작하기": { en: "Start tour", ja: "探訪を始める", zh: "开始探访", fr: "Commencer la visite" },
-  "{label} {count}": { en: "{label} {count}", ja: "{label} {count}", zh: "{label} {count}", fr: "{label} {count}" },
+  "{label}({count})": { en: "{label}({count})", ja: "{label}({count})", zh: "{label}({count})", fr: "{label}({count})" },
 };
 
 export default dict;

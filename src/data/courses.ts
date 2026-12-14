@@ -71,14 +71,14 @@ const THEME_KEYWORDS: [CourseTheme, string[]][] = [
 ];
 
 /**
- * 테마 정규화. 새 분류면 그대로, 옛/자유 형식이면 매핑표,
+ * 단일 테마 값 정규화. 새 분류면 그대로, 옛/자유 형식이면 매핑표,
  * 그다음 테마 문자열에서 가장 먼저 나오는 키워드, 마지막으로 제목 키워드 순.
  */
-export function normalizeCourseTheme(
-  rawTheme: string | undefined,
+function normalizeSingleTheme(
+  rawTheme: string,
   title?: string
-): CourseTheme {
-  const theme = (rawTheme ?? '').trim();
+): CourseTheme | null {
+  const theme = rawTheme.trim();
   if ((THEME_FILTERS as string[]).includes(theme)) return theme as CourseTheme;
   if (LEGACY_THEME_MAP[theme]) return LEGACY_THEME_MAP[theme];
   for (const haystack of [theme, title ?? '']) {
@@ -94,7 +94,55 @@ export function normalizeCourseTheme(
     }
     if (best) return best.theme;
   }
-  return '역사·유적';
+  return null;
+}
+
+/**
+ * 테마 목록 정규화. 코스는 테마를 여러 개 지정할 수 있고,
+ * DB courses.theme에는 쉼표 구분 문자열로 저장한다
+ * (예: '사찰·신앙,자연·산책'). '/'·'|'·' + ' 구분도 받아들인다.
+ * 테마명 안의 '·'는 구분자가 아니므로 나누지 않는다.
+ * 옛 단일 값('마을·시장' 등)은 기존 매핑으로 한 개가 된다.
+ */
+export function normalizeCourseThemes(
+  rawTheme: string | string[] | undefined,
+  title?: string
+): CourseTheme[] {
+  const parts = (Array.isArray(rawTheme) ? rawTheme : [rawTheme ?? ''])
+    .flatMap((value) => String(value).split(/\s*[,/|]\s*|\s+\+\s+/))
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const themes: CourseTheme[] = [];
+  for (const part of parts) {
+    // 복수 지정에서는 제목 키워드로 각 항목을 추정하지 않는다.
+    const normalized = normalizeSingleTheme(
+      part,
+      parts.length === 1 ? title : undefined
+    );
+    if (normalized && !themes.includes(normalized)) themes.push(normalized);
+  }
+  if (themes.length > 0) return themes;
+  return [normalizeSingleTheme('', title) ?? '역사·유적'];
+}
+
+/** 대표(첫 번째) 테마 정규화. 표시·하위 호환용. */
+export function normalizeCourseTheme(
+  rawTheme: string | string[] | undefined,
+  title?: string
+): CourseTheme {
+  return normalizeCourseThemes(rawTheme, title)[0];
+}
+
+/** 코스에 지정된 전체 테마 목록. themes가 없으면 theme 문자열에서 읽는다. */
+export function getCourseThemes(course: {
+  theme?: string;
+  themes?: string[];
+  title?: string;
+}): CourseTheme[] {
+  if (course.themes && course.themes.length > 0) {
+    return normalizeCourseThemes(course.themes, course.title);
+  }
+  return normalizeCourseThemes(course.theme, course.title);
 }
 
 const REGION_ALIASES: [CourseRegionCategory, string[]][] = [
@@ -203,7 +251,11 @@ export function normalizeBundle(
     course: {
       ...bundle.course,
       // 옛 테마·비표준 지역 분류를 새 분류로 맞춰 표시·필터가 어긋나지 않게 한다.
-      theme: normalizeCourseTheme(bundle.course?.theme, bundle.course?.title),
+      // theme은 대표(첫) 테마, themes는 중복 지정된 전체 목록이다.
+      ...(() => {
+        const themes = getCourseThemes(bundle.course ?? {});
+        return { theme: themes[0], themes };
+      })(),
       regionCategory: normalizeRegionCategory(
         bundle.course?.regionCategory,
         bundle.course?.region,

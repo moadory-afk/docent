@@ -1,9 +1,11 @@
 import { getSupabase } from '@/services/supabaseClient';
 import {
+  normalizeCourseThemes,
+  normalizeRegionCategory,
+} from '@/data/courses';
+import {
   AudioUrlKey,
-  CourseRegionCategory,
   CourseStamp,
-  CourseTheme,
   HeritageCourseBundle,
   HeritagePoint,
   HeritageRoutePoint,
@@ -271,6 +273,8 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
 
   const bundles: HeritageCourseBundle[] = [];
   for (const c of courseRows as unknown as CourseRow[]) {
+    // DB theme는 쉼표 구분 복수 테마일 수 있다. theme은 대표(첫) 테마.
+    const courseThemes = normalizeCourseThemes(c.theme, c.title);
     const stops = orderSpotsByRoute(spotsByCourse.get(c.id) ?? []);
     if (stops.length === 0) continue;
 
@@ -289,8 +293,9 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
         title: c.title,
         subtitle: c.subtitle,
         region: c.region,
-        regionCategory: (c.region_category as CourseRegionCategory) || '기타',
-        theme: (c.theme as CourseTheme) || '산사·불교',
+        regionCategory: normalizeRegionCategory(c.region_category, c.region, c.title),
+        theme: courseThemes[0],
+        themes: courseThemes,
         difficulty:
           c.difficulty === '가벼운 산책' ||
           c.difficulty === '심화 코스' ||
@@ -435,7 +440,8 @@ export async function saveRemoteCourse(
     subtitle: course.subtitle,
     region: course.region,
     region_category: course.regionCategory,
-    theme: course.theme,
+    // 복수 테마는 기존 theme 컬럼에 쉼표 구분으로 저장한다.
+    theme: course.themes?.length ? course.themes.join(',') : course.theme,
     difficulty: course.difficulty,
     cover_image_url: course.coverImageUrl,
     total_walk_minutes: course.totalWalkMinutes,

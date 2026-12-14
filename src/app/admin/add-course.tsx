@@ -69,7 +69,17 @@ export default function AdminAddCourseScreen() {
   const [regionCategory, setRegionCategory] =
     useState<CourseRegionCategory>('경상');
   const [regionDetail, setRegionDetail] = useState('');
-  const [theme, setTheme] = useState<CourseTheme>('역사·유적');
+  // 테마는 중복 지정할 수 있다. 첫 번째가 대표 테마다.
+  const [themes, setThemes] = useState<CourseTheme[]>(['역사·유적']);
+  const theme = themes[0];
+  const toggleTheme = (option: CourseTheme) =>
+    setThemes((prev) =>
+      prev.includes(option)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== option)
+          : prev
+        : [...prev, option]
+    );
   const [walkMinutes, setWalkMinutes] = useState('35');
   const [trailheadName, setTrailheadName] = useState('');
   const [startLat, setStartLat] = useState('36.5389');
@@ -260,6 +270,7 @@ export default function AdminAddCourseScreen() {
         region: regionDetail.trim() || regionCategory,
         regionCategory,
         theme,
+        themes,
         difficulty: '보통 답사',
         coverImageUrl: resolvedCover,
         totalWalkMinutes: Number(walkMinutes) || 35,
@@ -341,11 +352,11 @@ export default function AdminAddCourseScreen() {
           <Text style={styles.label}>{t('테마 분류')}</Text>
           <View style={styles.pillWrap}>
             {THEMES.map((themeOption) => {
-              const active = theme === themeOption;
+              const active = themes.includes(themeOption);
               return (
                 <Pressable
                   key={themeOption}
-                  onPress={() => setTheme(themeOption)}
+                  onPress={() => toggleTheme(themeOption)}
                   style={[styles.pill, active && styles.pillThemeActive]}
                 >
                   <Text

@@ -118,13 +118,18 @@ export type CourseRegionCategory =
   | '서울·경기'
   | '충청'
   | '강원·제주'
+  | '해외'
   | '기타';
 
 export type CourseTheme =
-  | '산사·불교'
-  | '고궁·왕실'
-  | '서원·유교'
-  | '성곽·마을';
+  | '사찰·신앙'
+  | '역사·유적'
+  | '항구·바다'
+  | '마을·골목'
+  | '자연·산책'
+  | '근대·도시'
+  | '시장·먹거리'
+  | '야경·전망';
 
 export interface CourseStamp {
   label: string;
@@ -140,7 +145,13 @@ export interface CourseInfo {
   subtitle: string;
   region: string;
   regionCategory: CourseRegionCategory;
+  /** 대표(첫 번째) 테마. 표시·하위 호환용이며 전체 목록은 themes에 있다. */
   theme: CourseTheme;
+  /**
+   * 지정된 전체 테마(중복 지정 가능). DB courses.theme에는
+   * 쉼표 구분 문자열(예: '사찰·신앙,자연·산책')로 저장한다.
+   */
+  themes?: CourseTheme[];
   difficulty: '가벼운 산책' | '보통 답사' | '심화 코스';
   coverImageUrl: string;
   totalWalkMinutes: number;

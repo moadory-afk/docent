@@ -15,7 +15,7 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
-import { normalizeCourseTheme, normalizeRegionCategory } from '@/data/courses';
+import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
@@ -58,7 +58,7 @@ type BrowseTile = {
 };
 
 function courseHaystack(course: CourseInfo) {
-  return `${course.id} ${course.title} ${course.region} ${course.regionCategory} ${course.theme}`.toLowerCase();
+  return `${course.id} ${course.title} ${course.region} ${course.regionCategory} ${getCourseThemes(course).join(' ')}`.toLowerCase();
 }
 
 function includesAny(haystack: string, aliases: string[]) {
@@ -154,7 +154,7 @@ const THEME_TILES: BrowseTile[] = (
   label: theme,
   themeFilter: theme,
   matchScore: (course: CourseInfo) =>
-    normalizeCourseTheme(course.theme, course.title) === theme ? 100 : 0,
+    getCourseThemes(course).includes(theme) ? 100 : 0,
 }));
 
 /**
@@ -188,7 +188,7 @@ function pickTileImages(
 
 export default function MainHomeScreen() {
   const t = useT();
-  const [browseMode, setBrowseMode] = useState<'all' | 'region' | 'theme'>('all');
+  const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -513,11 +513,12 @@ export default function MainHomeScreen() {
               <SectionTitle
                 title={t('코스 찾기')}
                 icon="route"
+                onTitlePress={() => router.push('/explore')}
+                titleAccessibilityLabel={t('답사 코스 고르기')}
                 right={
                   <SegmentedControl
                     compact
                     options={[
-                      { value: 'all', label: t('전체') },
                       { value: 'region', label: t('지역') },
                       { value: 'theme', label: t('테마') },
                     ]}
@@ -551,38 +552,7 @@ export default function MainHomeScreen() {
                 <Text style={styles.nearbyTileLabel}>{t('나의 주변')}</Text>
               </Pressable>
 
-              {browseMode === 'all'
-                ? allCourses.map((bundle) => (
-                    <Pressable
-                      key={bundle.course.id}
-                      onPress={() => handleOpenCourse(bundle.course.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('{label} 코스 보기', {
-                        label: bundle.course.title,
-                      })}
-                      style={({ pressed }) => [
-                        styles.regionTile,
-                        styles.allCourseTile,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      {bundle.course.coverImageUrl ? (
-                        <>
-                          <CoverImage
-                            width={320}
-                            source={{ uri: bundle.course.coverImageUrl }}
-                          />
-                          <PhotoScrim height="58%" />
-                        </>
-                      ) : null}
-                      <View style={styles.regionLabelWrap}>
-                        <Text style={styles.regionLabel} numberOfLines={2}>
-                          {bundle.course.title}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))
-                : tiles.map((tile) => (
+              {tiles.map((tile) => (
                 <Pressable
                   key={tile.key}
                   onPress={() =>
@@ -1019,8 +989,6 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     ...SHADOW.card,
   },
-  // 전체 코스 타일은 코스명이 길어 지역·테마 타일보다 넓게 잡는다.
-  allCourseTile: { width: 132 },
   regionLabelWrap: {
     position: 'absolute',
     zIndex: 2,

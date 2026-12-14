@@ -347,19 +347,41 @@ export function SectionTitle({
   icon,
   actionLabel,
   onAction,
+  onTitlePress,
+  titleAccessibilityLabel,
   right,
 }: {
   title: string;
   icon?: DocentIconName;
   actionLabel?: string;
   onAction?: () => void;
+  /** 제목(아이콘 포함)을 눌렀을 때 이동 등 */
+  onTitlePress?: () => void;
+  titleAccessibilityLabel?: string;
   /** 제목 줄 우측 요소 (예: 지역별/테마별 토글) */
   right?: React.ReactNode;
 }) {
-  return (
-    <View style={styles.sectionRow}>
+  const titleContent = (
+    <>
       {icon ? <TitleIcon name={icon} /> : null}
       <Text style={styles.sectionTitle}>{title}</Text>
+    </>
+  );
+  return (
+    <View style={styles.sectionRow}>
+      {onTitlePress ? (
+        <Pressable
+          onPress={onTitlePress}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={titleAccessibilityLabel ?? title}
+          style={({ pressed }) => [styles.sectionTitlePressable, pressed && styles.pressed]}
+        >
+          {titleContent}
+        </Pressable>
+      ) : (
+        titleContent
+      )}
       {right}
       {actionLabel ? (
         <Pressable
@@ -737,6 +759,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT.serif,
     color: THEME.ink,
     flex: 1,
+  },
+  sectionTitlePressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 44,
   },
   sectionAction: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pageTitleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },

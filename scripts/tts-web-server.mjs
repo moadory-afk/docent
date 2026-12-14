@@ -51,7 +51,7 @@ const THEME_KEYWORDS = [
   ['역사·유적', ['역사', '유적', '고궁', '왕실', '서원', '유교', '성곽', '읍성', '산성', '문화유산', '고분', '왕릉']],
   ['자연·산책', ['자연', '산책', '숲길', '계곡', '강변', '공원', '온천']],
 ];
-function normalizeThemeValue(rawTheme, title) {
+function normalizeSingleThemeValue(rawTheme, title) {
   const theme = String(rawTheme || '').trim();
   if (COURSE_THEMES.includes(theme)) return theme;
   if (LEGACY_THEME_MAP[theme]) return LEGACY_THEME_MAP[theme];
@@ -66,7 +66,107 @@ function normalizeThemeValue(rawTheme, title) {
     }
     if (best) return best.theme;
   }
-  return '역사·유적';
+  return null;
+}
+// 테마는 중복 지정할 수 있다. DB courses.theme에는 쉼표 구분 문자열로 저장한다
+// (예: '사찰·신앙,자연·산책'). 배열 입력과 '/'·'|'·' + ' 구분도 받아들인다.
+function normalizeThemeValues(rawTheme, title) {
+  const parts = (Array.isArray(rawTheme) ? rawTheme : [rawTheme || ''])
+    .flatMap((value) => String(value).split(/\s*[,/|]\s*|\s+\+\s+/))
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const themes = [];
+  for (const part of parts) {
+    const normalized = normalizeSingleThemeValue(part, parts.length === 1 ? title : '');
+    if (normalized && !themes.includes(normalized)) themes.push(normalized);
+  }
+  if (themes.length) return themes;
+  return [normalizeSingleThemeValue('', title) || '역사·유적'];
+}
+function joinThemeValues(rawTheme, title) {
+  return normalizeThemeValues(rawTheme, title).join(',');
+}
+
+// 코스 지역 구분(앱 REGION_FILTERS와 동일 값)·강도(앱 difficulty와 동일 값).
+// 옛 값('busan', '부산·경상', '경주·신라', '호남', '보통', '긴 답사' 등)은
+// 표준값으로 매핑하고, 값이 없거나 비표준이면 지역 텍스트에서 추정한다.
+// 표준값이 명시된 경우(스튜디오 select)는 지역 텍스트와 달라도 그대로 존중한다.
+const COURSE_REGION_CATEGORIES = ['서울·경기', '경상', '전라', '충청', '강원·제주', '해외', '기타'];
+const COURSE_DIFFICULTIES = ['가벼운 산책', '보통 답사', '심화 코스'];
+const REGION_CATEGORY_ALIASES = [
+  ['해외', [
+    '해외', '푸꾸옥', '베트남', '하노이', '호치민', '다낭', '나트랑', '호이안', '달랏',
+    '일본', '도쿄', '교토', '오사카', '나라', '고베', '후쿠오카', '삿포로', '오키나와',
+    '대만', '타이베이', '타이난', '중국', '베이징', '상하이', '시안', '태국', '방콕', '치앙마이',
+    '프랑스', '파리', '이탈리아', '로마', '영국', '런던', '미국', '뉴욕',
+    '스페인', '바르셀로나', '마드리드', '독일', '베를린',
+    'phu quoc', 'phuquoc', 'vietnam', 'japan', 'tokyo', 'kyoto', 'osaka',
+    'taiwan', 'taipei', 'china', 'beijing', 'shanghai', 'thailand', 'bangkok',
+    'france', 'paris', 'italy', 'rome', 'london', 'new york', 'spain', 'barcelona', 'berlin',
+  ]],
+  ['경상', [
+    '경상', '부산', '경주', '대구', '울산', '경북', '경남', '신라', '안동', '포항', '진주',
+    '통영', '합천', '영주', '김해', '밀양', '창원', '거제', '남해', '하동', '사천', '양산',
+    '경산', '구미', '영천', '상주', '문경', '예천', '봉화', '울진', '영덕', '청도', '고령',
+    '성주', '함양', '산청', '거창', '의령', '창녕', '함안', '영도', '해운대', '동래',
+    'busan', 'gyeongju', 'daegu', 'ulsan', 'gyeongsang',
+  ]],
+  ['서울·경기', [
+    '서울', '경기', '인천', '수원', '강화', '파주', '남양주', '성남', '고양', '용인',
+    '부천', '안양', '의정부', '하남', '광명', '김포', 'seoul', 'gyeonggi', 'incheon', 'suwon',
+  ]],
+  ['전라', [
+    '전라', '호남', '광주', '전남', '전북', '순천', '전주', '해남', '담양', '보성', '승주',
+    '익산', '여수', '목포', '군산', '남원', '구례', '화순', '나주', '정읍', '김제', '무안',
+    '영광', '강진', '완도', '진도', '고흥', 'jeolla', 'gwangju', 'suncheon', 'jeonju',
+  ]],
+  ['충청', [
+    '충청', '대전', '세종', '충남', '충북', '공주', '부여', '청주', '보은', '천안', '아산',
+    '충주', '제천', '서산', '당진', 'daejeon', 'sejong', 'cheongju',
+  ]],
+  ['강원·제주', [
+    '강원', '제주', '강릉', '속초', '춘천', '원주', '평창', '정선', '동해', '삼척', '양양',
+    'gangwon', 'jeju', 'gangneung', 'sokcho',
+  ]],
+];
+function normalizeRegionCategoryValue(rawCategory, rawRegion, title) {
+  const category = String(rawCategory || '').trim();
+  if (category !== '기타' && COURSE_REGION_CATEGORIES.includes(category)) return category;
+  // 'busan'처럼 잘못 덮인 옛 값은 지역 텍스트(예: 베트남 푸꾸옥)를 우선해 바로잡는다.
+  const haystacks = [
+    (category + ' ' + String(rawRegion || '')).toLowerCase(),
+    String(title || '').toLowerCase(),
+  ];
+  for (const haystack of haystacks) {
+    if (!haystack.trim()) continue;
+    for (const [canonical, aliases] of REGION_CATEGORY_ALIASES) {
+      if (aliases.some((alias) => haystack.includes(alias))) return canonical;
+    }
+  }
+  return '기타';
+}
+const DIFFICULTY_ALIASES = {
+  '가벼운': '가벼운 산책', '쉬운 산책': '가벼운 산책', '쉬움': '가벼운 산책',
+  'easy': '가벼운 산책', 'light': '가벼운 산책',
+  '보통': '보통 답사', '보통답사': '보통 답사', '중간': '보통 답사',
+  'normal': '보통 답사', 'medium': '보통 답사',
+  '심화': '심화 코스', '긴 답사': '심화 코스', '긴답사': '심화 코스',
+  '어려움': '심화 코스', '힘든 코스': '심화 코스', 'hard': '심화 코스', 'long': '심화 코스',
+};
+function normalizeDifficultyValue(rawDifficulty) {
+  const difficulty = String(rawDifficulty || '').trim();
+  if (COURSE_DIFFICULTIES.includes(difficulty)) return difficulty;
+  if (DIFFICULTY_ALIASES[difficulty]) return DIFFICULTY_ALIASES[difficulty];
+  if (difficulty.includes('심화') || difficulty.includes('긴')) return '심화 코스';
+  if (difficulty.includes('가벼') || difficulty.includes('쉬')) return '가벼운 산책';
+  return '보통 답사';
+}
+// 초안처럼 강도가 없을 때 소요시간으로 추정한다(사용자가 select에서 바꿀 수 있다).
+function inferDifficultyValue(totalWalkMinutes) {
+  const minutes = Number(totalWalkMinutes) || 0;
+  if (minutes > 0 && minutes <= 110) return '가벼운 산책';
+  if (minutes >= 180) return '심화 코스';
+  return '보통 답사';
 }
 
 // 1. .env.local 환경변수 로더
@@ -1246,7 +1346,9 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
       '- title: 부제로 사용할 매력적이고 명확한 코스명 (12~30자 내외). 코스명은 사용자가 직접 작성하므로 title은 부제 칸에 들어간다',
       '- subtitle: title과 같은 부제 문구 (15~40자 내외)',
       '- region: 주요 지역명 (예: 부산 동래구, 서울 종로구, 교토 히가시야마, 파리 마레지구 등)',
-      '- theme: 코스 테마. 반드시 다음 중 하나만 선택: 사찰·신앙 / 역사·유적 / 항구·바다 / 마을·골목 / 자연·산책 / 근대·도시 / 시장·먹거리 / 야경·전망',
+      '- themes: 코스 테마 배열. 다음 중 해당하는 것을 1~3개 선택(중복 지정 가능, 첫 번째가 대표 테마): 사찰·신앙 / 역사·유적 / 항구·바다 / 마을·골목 / 자연·산책 / 근대·도시 / 시장·먹거리 / 야경·전망',
+      '- regionCategory: 지역 구분. 반드시 다음 중 하나만 선택: 서울·경기 / 경상 / 전라 / 충청 / 강원·제주 / 해외 / 기타 (해외 지역이면 반드시 해외)',
+      '- difficulty: 걷는 강도. 반드시 다음 중 하나만 선택: 가벼운 산책 / 보통 답사 / 심화 코스',
       `- totalWalkMinutes: 예상 총 소요 시간(분 단위 정수). ${transportAllowed ? '도보·교통수단 이동 시간' : '스팟 간 도보 이동 시간(도보 속도 시속 4km, 1km에 약 15분 기준)'}과 스팟별 관람 시간(각 5~10분)을 합한 현실적인 값으로, 구간 거리 합계와 모순되지 않게 계산하세요`,
       '- trailheadLat, trailheadLng: 시작 지점 위도·경도 (소수점 6자리 실수)',
       `- spots: 이동 동선 순서대로 ${count}개의 스팟 배열. 순서를 정하기 전에 후보 스팟들의 실제 위치를 비교해 전체 이동 거리가 최소가 되는 순서를 고르세요. 가까운 스팟끼리 묶고, 한 번 떠난 구역으로 다시 돌아오지 마세요`,
@@ -1260,7 +1362,9 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
         title: { type: 'STRING' },
         subtitle: { type: 'STRING' },
         region: { type: 'STRING' },
-        theme: { type: 'STRING' },
+        regionCategory: { type: 'STRING' },
+        themes: { type: 'ARRAY', items: { type: 'STRING' } },
+        difficulty: { type: 'STRING' },
         totalWalkMinutes: { type: 'INTEGER' },
         trailheadLat: { type: 'NUMBER' },
         trailheadLng: { type: 'NUMBER' },
@@ -1280,7 +1384,7 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
           },
         },
       },
-      required: ['title', 'subtitle', 'region', 'theme', 'totalWalkMinutes', 'spots'],
+      required: ['title', 'subtitle', 'region', 'regionCategory', 'themes', 'difficulty', 'totalWalkMinutes', 'spots'],
     },
   });
 
@@ -1349,7 +1453,12 @@ async function generateCourseOutlineWithGemini({ model = 'gemini-3.1-flash-lite'
     title: titleStr,
     subtitle: String(parsed.subtitle || '').trim(),
     region: regionName,
-    theme: normalizeThemeValue(parsed.theme, titleStr),
+    regionCategory: normalizeRegionCategoryValue(parsed.regionCategory, regionName, titleStr),
+    theme: joinThemeValues(parsed.themes ?? parsed.theme, titleStr),
+    themes: normalizeThemeValues(parsed.themes ?? parsed.theme, titleStr),
+    difficulty: String(parsed.difficulty || '').trim()
+      ? normalizeDifficultyValue(parsed.difficulty)
+      : inferDifficultyValue(parsed.totalWalkMinutes),
     totalWalkMinutes: Number(parsed.totalWalkMinutes) || 60,
     transportMode: resolvedTransportMode,
     allowTransport: transportAllowed,
@@ -1901,9 +2010,10 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
       title: dbCourse.title,
       subtitle: dbCourse.subtitle || '',
       region: dbCourse.region || '부산',
-      regionCategory: dbCourse.region_category || 'busan',
-      theme: normalizeThemeValue(dbCourse.theme, dbCourse.title),
-      difficulty: dbCourse.difficulty || '보통',
+      regionCategory: normalizeRegionCategoryValue(dbCourse.region_category, dbCourse.region, dbCourse.title),
+      theme: joinThemeValues(dbCourse.theme, dbCourse.title),
+      themes: normalizeThemeValues(dbCourse.theme, dbCourse.title),
+      difficulty: normalizeDifficultyValue(dbCourse.difficulty),
       coverImageUrl: dbCourse.cover_image_url || DEFAULT_COURSE_COVER_DATA_URL,
       stamp: {
         ...(dbCourse.stamp_json || {}),
@@ -1982,9 +2092,9 @@ async function persistCourseBundleToDb(bundle) {
     title: course.title,
     subtitle: course.subtitle || '',
     region: course.region || '부산',
-    region_category: course.regionCategory || 'busan',
-    theme: normalizeThemeValue(course.theme, course.title),
-    difficulty: course.difficulty || '보통',
+    region_category: normalizeRegionCategoryValue(course.regionCategory, course.region, course.title),
+    theme: joinThemeValues(course.themes ?? course.theme, course.title),
+    difficulty: normalizeDifficultyValue(course.difficulty),
     cover_image_url: course.coverImageUrl || DEFAULT_COURSE_COVER_DATA_URL,
     total_walk_minutes: Number(course.totalWalkMinutes) || 60,
     reference_book: course.referenceBook || '',
@@ -2754,7 +2864,7 @@ const HTML_UI = `<!doctype html>
       padding: 16px; border-radius: 14px; border: 1px solid #cbd5e1;
       background: linear-gradient(135deg, #f8fafc, #eef6ff);
     }
-    /* 기본정보는 제목+내용 한 줄씩 총 4줄: 코스명 / 부제 / 지역·테마 / 소요시간·스탬프 색상 */
+    /* 기본정보는 제목+내용 한 줄씩: 코스명 / 부제 / 지역·지역구분 / 테마·강도 / 소요시간·스탬프 색상 */
     .manage-course-fields {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px 12px;
@@ -2762,7 +2872,9 @@ const HTML_UI = `<!doctype html>
     .manage-course-fields .field-wide { grid-column: 1 / -1; }
     .manage-course-fields > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .manage-course-fields label { margin: 0; white-space: nowrap; flex: 0 0 auto; }
-    .manage-course-fields input { flex: 1 1 auto; min-width: 0; width: auto; height: 38px; }
+    .manage-course-fields input, .manage-course-fields select {
+      flex: 1 1 auto; min-width: 0; width: auto; height: 38px;
+    }
     .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
     .manage-course-cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; border: none; background: #e2e8f0; }
@@ -2810,7 +2922,18 @@ const HTML_UI = `<!doctype html>
     .create-main-col .concept-options-grid {
       grid-template-columns: minmax(104px, 0.6fr) minmax(196px, 1.25fr) minmax(196px, 1.25fr) minmax(176px, 1.05fr);
     }
-    .create-basic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+    .create-basic-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+    .create-basic-grid .theme-field { grid-column: span 2; }
+    /* 테마 중복 선택 체크박스 칩 */
+    .theme-check-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .theme-check {
+      display: inline-flex; align-items: center; gap: 4px; margin: 0;
+      padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 999px;
+      background: #fff; font-size: 0.82rem; font-weight: 600; color: #334155; cursor: pointer;
+    }
+    .theme-check:has(input:checked) { border-color: #2e4739; background: #eef4ef; color: #2e4739; }
+    .theme-check input { width: auto; height: auto; margin: 0; cursor: pointer; }
+    .manage-course-fields .theme-check-group { flex: 1 1 auto; min-width: 0; }
     .create-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
     .create-actions .toolbar { margin-top: 0; padding-top: 0; border-top: none; }
     .create-actions .toolbar button { flex: 1; }
@@ -2961,21 +3084,6 @@ const HTML_UI = `<!doctype html>
     .toggle-group button + button { border-left: 1px solid #e2e8f0; }
     .toggle-group button.active { background: #2e4739; color: #ffffff; }
     .toggle-group button:hover:not(.active) { background: #e2e8f0; }
-    button.course-info-translation {
-      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-      padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
-      background: #ffffff; color: #334155; font-size: 0.84rem; font-weight: 700;
-    }
-    button.course-info-translation:hover { background: #f8fafc; border-color: #94a3b8; }
-    button.course-info-translation .course-info-state { font-weight: 900; }
-    button.course-info-translation.is-complete .course-info-state { color: #2e4739; }
-    button.course-info-translation.is-incomplete .course-info-state { color: #b3261e; }
-    button.course-info-translation.is-selected {
-      background: #f3e2d8; border-color: #9e472a; color: #7c2d12;
-      box-shadow: inset 0 0 0 1px #9e472a;
-    }
-    button.course-info-translation.is-selected:hover { background: #eed5c7; }
-    button.course-info-translation:focus-visible { outline: 2px solid #9e472a; outline-offset: 2px; }
     .player-inline { flex: 1 1 240px; min-width: 180px; }
     .voice-detail-wrap summary { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #64748b; padding: 2px 0; }
     .voice-select-wrap { margin-top: 8px; }
@@ -3391,8 +3499,16 @@ const HTML_UI = `<!doctype html>
           <input id="createRegionInput" type="text" value="부산 동래구" />
         </div>
         <div>
-          <label for="createThemeInput">테마</label>
-          <select id="createThemeInput"><option value="사찰·신앙">사찰·신앙</option><option value="역사·유적">역사·유적</option><option value="항구·바다">항구·바다</option><option value="마을·골목">마을·골목</option><option value="자연·산책">자연·산책</option><option value="근대·도시">근대·도시</option><option value="시장·먹거리">시장·먹거리</option><option value="야경·전망">야경·전망</option></select>
+          <label for="createRegionCategoryInput">지역 구분</label>
+          <select id="createRegionCategoryInput"><option value="서울·경기">서울·경기</option><option value="경상" selected>경상</option><option value="전라">전라</option><option value="충청">충청</option><option value="강원·제주">강원·제주</option><option value="해외">해외</option><option value="기타">기타</option></select>
+        </div>
+        <div class="theme-field">
+          <label>테마 (중복 선택 가능)</label>
+          <div class="theme-check-group" role="group" aria-label="테마 (중복 선택 가능)"><label class="theme-check"><input type="checkbox" name="createTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="createTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="createTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="createTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="createTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="createTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="createTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="createTheme" value="야경·전망" />야경·전망</label></div>
+        </div>
+        <div>
+          <label for="createDifficultyInput">강도</label>
+          <select id="createDifficultyInput"><option value="가벼운 산책">가벼운 산책</option><option value="보통 답사" selected>보통 답사</option><option value="심화 코스">심화 코스</option></select>
         </div>
         <div>
           <label for="createWalkMinutesInput">예상 소요 시간 (분)</label>
@@ -3530,8 +3646,16 @@ const HTML_UI = `<!doctype html>
                 <input id="editCourseRegionInput" type="text" />
               </div>
               <div>
-                <label for="editCourseThemeInput">테마</label>
-                <select id="editCourseThemeInput"><option value="사찰·신앙">사찰·신앙</option><option value="역사·유적">역사·유적</option><option value="항구·바다">항구·바다</option><option value="마을·골목">마을·골목</option><option value="자연·산책">자연·산책</option><option value="근대·도시">근대·도시</option><option value="시장·먹거리">시장·먹거리</option><option value="야경·전망">야경·전망</option></select>
+                <label for="editCourseRegionCategoryInput">지역 구분</label>
+                <select id="editCourseRegionCategoryInput"><option value="서울·경기">서울·경기</option><option value="경상" selected>경상</option><option value="전라">전라</option><option value="충청">충청</option><option value="강원·제주">강원·제주</option><option value="해외">해외</option><option value="기타">기타</option></select>
+              </div>
+              <div class="field-wide">
+                <label>테마 (중복 선택 가능)</label>
+                <div class="theme-check-group" role="group" aria-label="테마 (중복 선택 가능)"><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="사찰·신앙" />사찰·신앙</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="역사·유적" />역사·유적</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="항구·바다" />항구·바다</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="마을·골목" />마을·골목</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="자연·산책" />자연·산책</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="근대·도시" />근대·도시</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="시장·먹거리" />시장·먹거리</label><label class="theme-check"><input type="checkbox" name="editCourseTheme" value="야경·전망" />야경·전망</label></div>
+              </div>
+              <div>
+                <label for="editCourseDifficultyInput">강도</label>
+                <select id="editCourseDifficultyInput"><option value="가벼운 산책">가벼운 산책</option><option value="보통 답사" selected>보통 답사</option><option value="심화 코스">심화 코스</option></select>
               </div>
               <div>
                 <label for="editCourseWalkMinInput">소요시간 (분)</label>
@@ -3608,7 +3732,6 @@ const HTML_UI = `<!doctype html>
         <div class="setting-line">
           <span class="setting-label">코스</span>
           <select id="courseSelect" class="grow"><option value="">코스를 불러오는 중...</option></select>
-          <button id="courseInfoTranslationBtn" class="scenario-only course-info-translation is-incomplete" type="button" aria-pressed="false" title="코스정보 영·일·중·프 번역 현황을 불러오는 중입니다">코스정보 <span class="course-info-state">X</span></button>
           <span class="setting-label scenario-only">페르소나</span>
           <div class="toggle-group scenario-only" data-toggle-for="personaSelect" role="group" aria-label="조회 페르소나 구분">
             <button type="button" data-value="story" class="active">이야기</button>
@@ -3825,8 +3948,9 @@ let editingBundle = null;
 let scenarioDirty = false;
 let studioMode = 'scenario';
 let scenarioGenerating = false;
-// 시나리오 조회 상단 [코스정보 O/X] 선정 상태 (코스 단위).
+// 조회 결과 코스정보 영·일·중·프 칸 선정 상태 (코스·언어 단위).
 let courseInfoTranslationSelectedCourseId = '';
+let courseInfoTranslationSelectedLanguages = new Set();
 let courseInfoTranslating = false;
 // 조회 결과 값 칸에서 클릭해 선정한 생성 대상 (스팟·페르소나·언어 조합).
 const oxSelections = { scenario: new Set(), tts: new Set() };
@@ -4086,7 +4210,7 @@ const STUDIO_THEME_KEYWORDS = [
   ['역사·유적', ['역사', '유적', '고궁', '왕실', '서원', '유교', '성곽', '읍성', '산성', '문화유산', '고분', '왕릉']],
   ['자연·산책', ['자연', '산책', '숲길', '계곡', '강변', '공원', '온천']],
 ];
-function normalizeStudioTheme(rawTheme, title) {
+function normalizeStudioSingleTheme(rawTheme, title) {
   const theme = String(rawTheme || '').trim();
   if (STUDIO_COURSE_THEMES.includes(theme)) return theme;
   if (STUDIO_LEGACY_THEME_MAP[theme]) return STUDIO_LEGACY_THEME_MAP[theme];
@@ -4102,7 +4226,122 @@ function normalizeStudioTheme(rawTheme, title) {
     }
     if (best) return best.theme;
   }
-  return '역사·유적';
+  return null;
+}
+// 테마 중복 지정: DB에는 쉼표 구분 문자열로 저장한다(예: '사찰·신앙,자연·산책').
+function normalizeStudioThemes(rawTheme, title) {
+  const parts = (Array.isArray(rawTheme) ? rawTheme : [rawTheme || ''])
+    .flatMap((value) => String(value).split(/\\s*[,/|]\\s*|\\s+\\+\\s+/))
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const themes = [];
+  for (const part of parts) {
+    const normalized = normalizeStudioSingleTheme(part, parts.length === 1 ? title : '');
+    if (normalized && !themes.includes(normalized)) themes.push(normalized);
+  }
+  if (themes.length) return themes;
+  return [normalizeStudioSingleTheme('', title) || '역사·유적'];
+}
+function joinStudioThemes(rawTheme, title) {
+  return normalizeStudioThemes(rawTheme, title).join(',');
+}
+// 테마 체크박스 그룹 읽기/쓰기. 하나도 안 고르면 대표 테마 하나를 기본으로 둔다.
+function getCheckedThemes(name) {
+  const checked = Array.from(document.querySelectorAll('input[name="' + name + '"]:checked'))
+    .map((input) => input.value);
+  return checked.length ? checked : ['역사·유적'];
+}
+function setCheckedThemes(name, rawTheme, title) {
+  const themes = normalizeStudioThemes(rawTheme, title);
+  document.querySelectorAll('input[name="' + name + '"]').forEach((input) => {
+    input.checked = themes.includes(input.value);
+  });
+  return themes;
+}
+
+// 지역 구분·강도 표준값(앱 REGION_FILTERS·difficulty와 동일)과 옛 값 매핑.
+// 서버 normalizeRegionCategoryValue/normalizeDifficultyValue와 같은 규칙이다.
+const STUDIO_REGION_CATEGORIES = ['서울·경기', '경상', '전라', '충청', '강원·제주', '해외', '기타'];
+const STUDIO_DIFFICULTIES = ['가벼운 산책', '보통 답사', '심화 코스'];
+const STUDIO_REGION_CATEGORY_ALIASES = [
+  ['해외', [
+    '해외', '푸꾸옥', '베트남', '하노이', '호치민', '다낭', '나트랑', '호이안', '달랏',
+    '일본', '도쿄', '교토', '오사카', '나라', '고베', '후쿠오카', '삿포로', '오키나와',
+    '대만', '타이베이', '타이난', '중국', '베이징', '상하이', '시안', '태국', '방콕', '치앙마이',
+    '프랑스', '파리', '이탈리아', '로마', '영국', '런던', '미국', '뉴욕',
+    '스페인', '바르셀로나', '마드리드', '독일', '베를린',
+    'phu quoc', 'phuquoc', 'vietnam', 'japan', 'tokyo', 'kyoto', 'osaka',
+    'taiwan', 'taipei', 'china', 'beijing', 'shanghai', 'thailand', 'bangkok',
+    'france', 'paris', 'italy', 'rome', 'london', 'new york', 'spain', 'barcelona', 'berlin',
+  ]],
+  ['경상', [
+    '경상', '부산', '경주', '대구', '울산', '경북', '경남', '신라', '안동', '포항', '진주',
+    '통영', '합천', '영주', '김해', '밀양', '창원', '거제', '남해', '하동', '사천', '양산',
+    '경산', '구미', '영천', '상주', '문경', '예천', '봉화', '울진', '영덕', '청도', '고령',
+    '성주', '함양', '산청', '거창', '의령', '창녕', '함안', '영도', '해운대', '동래',
+    'busan', 'gyeongju', 'daegu', 'ulsan', 'gyeongsang',
+  ]],
+  ['서울·경기', [
+    '서울', '경기', '인천', '수원', '강화', '파주', '남양주', '성남', '고양', '용인',
+    '부천', '안양', '의정부', '하남', '광명', '김포', 'seoul', 'gyeonggi', 'incheon', 'suwon',
+  ]],
+  ['전라', [
+    '전라', '호남', '광주', '전남', '전북', '순천', '전주', '해남', '담양', '보성', '승주',
+    '익산', '여수', '목포', '군산', '남원', '구례', '화순', '나주', '정읍', '김제', '무안',
+    '영광', '강진', '완도', '진도', '고흥', 'jeolla', 'gwangju', 'suncheon', 'jeonju',
+  ]],
+  ['충청', [
+    '충청', '대전', '세종', '충남', '충북', '공주', '부여', '청주', '보은', '천안', '아산',
+    '충주', '제천', '서산', '당진', 'daejeon', 'sejong', 'cheongju',
+  ]],
+  ['강원·제주', [
+    '강원', '제주', '강릉', '속초', '춘천', '원주', '평창', '정선', '동해', '삼척', '양양',
+    'gangwon', 'jeju', 'gangneung', 'sokcho',
+  ]],
+];
+function normalizeStudioRegionCategory(rawCategory, rawRegion, title) {
+  const category = String(rawCategory || '').trim();
+  if (category !== '기타' && STUDIO_REGION_CATEGORIES.includes(category)) return category;
+  const haystacks = [
+    (category + ' ' + String(rawRegion || '')).toLowerCase(),
+    String(title || '').toLowerCase(),
+  ];
+  for (const haystack of haystacks) {
+    if (!haystack.trim()) continue;
+    for (const pair of STUDIO_REGION_CATEGORY_ALIASES) {
+      if (pair[1].some((alias) => haystack.includes(alias))) return pair[0];
+    }
+  }
+  return '기타';
+}
+const STUDIO_DIFFICULTY_ALIASES = {
+  '가벼운': '가벼운 산책', '쉬운 산책': '가벼운 산책', '쉬움': '가벼운 산책',
+  'easy': '가벼운 산책', 'light': '가벼운 산책',
+  '보통': '보통 답사', '보통답사': '보통 답사', '중간': '보통 답사',
+  'normal': '보통 답사', 'medium': '보통 답사',
+  '심화': '심화 코스', '긴 답사': '심화 코스', '긴답사': '심화 코스',
+  '어려움': '심화 코스', '힘든 코스': '심화 코스', 'hard': '심화 코스', 'long': '심화 코스',
+};
+function normalizeStudioDifficulty(rawDifficulty) {
+  const difficulty = String(rawDifficulty || '').trim();
+  if (STUDIO_DIFFICULTIES.includes(difficulty)) return difficulty;
+  if (STUDIO_DIFFICULTY_ALIASES[difficulty]) return STUDIO_DIFFICULTY_ALIASES[difficulty];
+  if (difficulty.includes('심화') || difficulty.includes('긴')) return '심화 코스';
+  if (difficulty.includes('가벼') || difficulty.includes('쉬')) return '가벼운 산책';
+  return '보통 답사';
+}
+function inferStudioDifficulty(totalWalkMinutes) {
+  const minutes = Number(totalWalkMinutes) || 0;
+  if (minutes > 0 && minutes <= 110) return '가벼운 산책';
+  if (minutes >= 180) return '심화 코스';
+  return '보통 답사';
+}
+// 지역 텍스트를 직접 고치면 지역 구분 select도 추정값으로 맞춘다.
+// select를 직접 고른 뒤에는 지역을 다시 고치지 않는 한 그 값이 저장된다.
+function syncRegionCategorySelectFromRegionText(regionInput, categorySelect) {
+  if (!regionInput || !categorySelect) return;
+  const inferred = normalizeStudioRegionCategory('', regionInput.value, '');
+  if (inferred !== '기타') categorySelect.value = inferred;
 }
 
 function createFreshCreateState() {
@@ -4111,7 +4350,10 @@ function createFreshCreateState() {
     title: '',
     subtitle: '',
     region: '부산 동래구',
+    regionCategory: '경상',
     theme: '역사·유적',
+    themes: ['역사·유적'],
+    difficulty: '보통 답사',
     totalWalkMinutes: 60,
     trailheadLat: 35.2112,
     trailheadLng: 129.0834,
@@ -4152,7 +4394,8 @@ const createTitleInput = document.getElementById('createTitleInput');
 const createIdInput = document.getElementById('createIdInput');
 const createSubtitleInput = document.getElementById('createSubtitleInput');
 const createRegionInput = document.getElementById('createRegionInput');
-const createThemeInput = document.getElementById('createThemeInput');
+const createRegionCategoryInput = document.getElementById('createRegionCategoryInput');
+const createDifficultyInput = document.getElementById('createDifficultyInput');
 const createWalkMinutesInput = document.getElementById('createWalkMinutesInput');
 const createCoverFileInput = document.getElementById('createCoverFileInput');
 const createSearchCoverBtn = document.getElementById('createSearchCoverBtn');
@@ -4178,7 +4421,8 @@ const manageEditorFields = document.getElementById('manageEditorFields');
 const editCourseTitleInput = document.getElementById('editCourseTitleInput');
 const editCourseSubtitleInput = document.getElementById('editCourseSubtitleInput');
 const editCourseRegionInput = document.getElementById('editCourseRegionInput');
-const editCourseThemeInput = document.getElementById('editCourseThemeInput');
+const editCourseRegionCategoryInput = document.getElementById('editCourseRegionCategoryInput');
+const editCourseDifficultyInput = document.getElementById('editCourseDifficultyInput');
 const editCourseWalkMinInput = document.getElementById('editCourseWalkMinInput');
 const editCourseStampColorInput = document.getElementById('editCourseStampColorInput');
 const editSearchCoverBtn = document.getElementById('editSearchCoverBtn');
@@ -5785,7 +6029,7 @@ function renderStatusDetail(statuses) {
           ? (lang.summary.length > 220 ? lang.summary.slice(0, 220) + '…' : lang.summary)
           : '표시 문구 번역이 DB에 저장돼 있어요.'));
     } else {
-      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 시나리오 생성에서 코스정보 X와 외국어 항목을 선정해 [번역생성]으로 만들 수 있어요.'));
+      card.appendChild(stEl('div', 'excerpt', '아직 번역이 없습니다. 시나리오 생성에서 코스정보 칸과 외국어 항목을 선정해 [번역생성]으로 만들 수 있어요.'));
     }
     langGrid.appendChild(card);
   }
@@ -6005,39 +6249,115 @@ function courseInfoMissingLanguages(bundle) {
     .filter((code) => !courseLanguageTranslated(bundle, code));
 }
 
-function isCourseInfoTranslationSelected() {
-  return Boolean(activeCourseBundle?.course?.id)
-    && courseInfoTranslationSelectedCourseId === activeCourseBundle.course.id
-    && courseInfoMissingLanguages(activeCourseBundle).length > 0;
+function selectedCourseInfoLanguages() {
+  if (!activeCourseBundle?.course?.id
+      || courseInfoTranslationSelectedCourseId !== activeCourseBundle.course.id) return [];
+  const missing = courseInfoMissingLanguages(activeCourseBundle);
+  return missing.filter((code) => courseInfoTranslationSelectedLanguages.has(code));
 }
 
+function isCourseInfoTranslationSelected() {
+  return selectedCourseInfoLanguages().length > 0;
+}
+
+// 코스 변경·번역 완료 뒤 선정 상태를 정리한다. 표시는 조회 결과 표의
+// 코스정보 영·일·중·프 O/X 칸이 맡는다.
 function renderCourseInfoTranslationStatus() {
-  const btn = document.getElementById('courseInfoTranslationBtn');
-  if (!btn) return;
   const courseId = activeCourseBundle?.course?.id || '';
-  if (courseInfoTranslationSelectedCourseId
-      && courseInfoTranslationSelectedCourseId !== courseId) {
+  if (courseInfoTranslationSelectedCourseId !== courseId) {
+    courseInfoTranslationSelectedCourseId = '';
+    courseInfoTranslationSelectedLanguages = new Set();
+    return;
+  }
+  const missing = new Set(courseInfoMissingLanguages(activeCourseBundle));
+  courseInfoTranslationSelectedLanguages = new Set(
+    [...courseInfoTranslationSelectedLanguages].filter((code) => missing.has(code))
+  );
+  if (!courseInfoTranslationSelectedLanguages.size) {
     courseInfoTranslationSelectedCourseId = '';
   }
-  const missing = courseInfoMissingLanguages(activeCourseBundle);
-  const complete = Boolean(courseId) && missing.length === 0;
-  if (complete) courseInfoTranslationSelectedCourseId = '';
-  const selected = isCourseInfoTranslationSelected();
-  btn.classList.toggle('is-complete', complete);
-  btn.classList.toggle('is-incomplete', !complete);
-  btn.classList.toggle('is-selected', selected);
-  btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-  btn.disabled = !courseId || courseInfoTranslating || scenarioGenerating;
-  btn.innerHTML = '코스정보 <span class="course-info-state">' + (complete ? 'O' : 'X') + '</span>';
-  btn.title = !courseId
-    ? '코스를 먼저 선택하세요'
-    : complete
-      ? '코스정보 영·일·중·프 번역이 모두 DB에 저장돼 있습니다 (해설 본문 제외)'
-      : '코스정보 ' + translateLanguagesLabel(missing) + ' 번역이 없습니다. '
-        + (selected
-          ? '선정됨 — [번역생성]을 누르면 번역해 DB에 저장합니다. 다시 클릭하면 해제됩니다.'
-          : '클릭해 선정한 뒤 [번역생성]을 누르면 번역해 DB에 저장합니다.');
-  btn.setAttribute('aria-label', btn.title);
+}
+
+// 스팟(인트로 포함) 단위 코스정보 번역 완료 여부. 인트로 행은 코스·인트로·
+// 경로 포인트까지, 스팟 행은 그 스팟 정보만 본다. 해설 본문은 제외한다.
+function pointCourseInfoTranslated(pointObj, isIntro, code) {
+  if (!activeCourseBundle?.course) return false;
+  const source = courseInfoTranslationSource(activeCourseBundle);
+  if (isIntro) {
+    const routePoints = activeCourseBundle.routePoints
+      || activeCourseBundle.course.routePoints
+      || activeCourseBundle.intro?.routePoints || [];
+    return translatedInfoFieldComplete(
+      { course: source.course, intro: source.intro, routePoints: source.routePoints },
+      {
+        course: activeCourseBundle.course.translations?.[code] || {},
+        intro: activeCourseBundle.intro?.translations?.[code] || {},
+        routePoints: routePoints.map((point) => point.translations?.[code] || {}),
+      }
+    );
+  }
+  const idx = (activeCourseBundle.stops || []).indexOf(pointObj);
+  if (idx < 0) return false;
+  return translatedInfoFieldComplete(
+    source.stops[idx],
+    pointObj.translations?.[code] || {}
+  );
+}
+
+function toggleCourseInfoLanguage(code) {
+  if (!activeCourseBundle?.course?.id) return appendLog('! 코스를 먼저 선택하세요.');
+  if (courseInfoTranslating || scenarioGenerating) {
+    return appendLog('! 번역·생성이 이미 진행 중입니다.');
+  }
+  if (!courseInfoMissingLanguages(activeCourseBundle).includes(code)) {
+    return appendLog('[코스정보 번역현황] ' + TRANSLATE_LANG_LABELS[code]
+      + ' 코스정보 번역이 DB에 저장돼 있습니다.');
+  }
+  const courseId = activeCourseBundle.course.id;
+  if (courseInfoTranslationSelectedCourseId !== courseId) {
+    courseInfoTranslationSelectedCourseId = courseId;
+    courseInfoTranslationSelectedLanguages = new Set();
+  }
+  if (courseInfoTranslationSelectedLanguages.has(code)) {
+    courseInfoTranslationSelectedLanguages.delete(code);
+    if (!courseInfoTranslationSelectedLanguages.size) {
+      courseInfoTranslationSelectedCourseId = '';
+    }
+    appendLog('[코스정보 선정 해제] ' + TRANSLATE_LANG_LABELS[code]
+      + ' 코스정보 번역 선정을 해제했습니다.');
+  } else {
+    courseInfoTranslationSelectedLanguages.add(code);
+    appendLog('[코스정보 선정] ' + TRANSLATE_LANG_LABELS[code]
+      + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.');
+  }
+  renderTtsAndScenarios();
+}
+
+// 조회 결과 스팟명 다음 코스정보 영·일·중·프 O/X 칸.
+// 칸을 클릭하면 그 언어의 코스정보 번역이 선정/해제된다.
+function courseInfoOxCells(pointObj, isIntro) {
+  const selectedLangs = new Set(selectedCourseInfoLanguages());
+  return OX_LANGS.slice(1).map((lang, i) => {
+    const exists = pointCourseInfoTranslated(pointObj, isIntro, lang.key);
+    const selected = selectedLangs.has(lang.key);
+    const td = document.createElement('td');
+    td.className = 'query-value' + (i === 0 ? ' query-group-start' : '')
+      + (exists ? '' : ' state-miss') + (selected ? ' cell-selected' : '');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'query-value-btn';
+    btn.textContent = exists ? 'O' : 'X';
+    btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    const label = '코스정보 · ' + lang.label;
+    btn.setAttribute('aria-label', label + ' ' + btn.textContent + ' · 코스정보 번역 선정');
+    btn.title = label + ' ' + (exists ? '번역 있음' : '번역 없음') + ' · ' + btn.textContent
+      + (selected
+        ? ' · 코스정보 번역 대상으로 선정됨 (다시 클릭하면 해제)'
+        : ' · 클릭해 코스정보 번역 대상으로 선정');
+    btn.addEventListener('click', () => toggleCourseInfoLanguage(lang.key));
+    td.appendChild(btn);
+    return td;
+  });
 }
 
 async function translateSelectedCourseInfo() {
@@ -6049,7 +6369,7 @@ async function translateSelectedCourseInfo() {
   }
   const courseId = activeCourseBundle.course.id;
   const title = activeCourseBundle.course.title || courseId;
-  const missing = courseInfoMissingLanguages(activeCourseBundle);
+  const missing = selectedCourseInfoLanguages();
   courseInfoTranslating = true;
   renderCourseInfoTranslationStatus();
   setScenarioGeneratingUi();
@@ -6076,7 +6396,7 @@ async function translateSelectedCourseInfo() {
         } else {
           failedCount += 1;
           appendTranslationResultLog(result, [code],
-            '코스정보 X를 선정한 채 [번역생성]을 다시 눌러 이어서 진행해 주세요.');
+            '코스정보 칸을 선정한 채 [번역생성]을 다시 눌러 이어서 진행해 주세요.');
         }
       } catch (e) {
         failedCount += 1;
@@ -6095,30 +6415,6 @@ async function translateSelectedCourseInfo() {
   return failedCount === 0;
 }
 
-const courseInfoTranslationBtn = document.getElementById('courseInfoTranslationBtn');
-if (courseInfoTranslationBtn) {
-  courseInfoTranslationBtn.addEventListener('click', () => {
-    if (!activeCourseBundle?.course?.id) return appendLog('! 코스를 먼저 선택하세요.');
-    if (courseInfoTranslating || scenarioGenerating) {
-      return appendLog('! 번역·생성이 이미 진행 중입니다.');
-    }
-    const missing = courseInfoMissingLanguages(activeCourseBundle);
-    if (!missing.length) {
-      courseInfoTranslationSelectedCourseId = '';
-      renderCourseInfoTranslationStatus();
-      return appendLog('[코스정보 번역현황] 영·일·중·프 코스정보 번역이 모두 DB에 저장돼 있습니다.');
-    }
-    const courseId = activeCourseBundle.course.id;
-    courseInfoTranslationSelectedCourseId =
-      courseInfoTranslationSelectedCourseId === courseId ? '' : courseId;
-    renderCourseInfoTranslationStatus();
-    updateOxSelectionSummary();
-    appendLog(courseInfoTranslationSelectedCourseId
-      ? '[코스정보 선정] ' + translateLanguagesLabel(missing)
-        + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.'
-      : '[코스정보 선정 해제] 코스정보 번역 선정을 해제했습니다.');
-  });
-}
 const statusTranslateAllBtn = document.getElementById('statusTranslateAllBtn');
 if (statusTranslateAllBtn) {
   statusTranslateAllBtn.addEventListener('click', async () => {
@@ -6239,7 +6535,10 @@ function refreshCreateMap(fitTrigger = false, rebuildRouteList = true) {
 }
 
 createMapEngineOverride.addEventListener('change', () => refreshCreateMap(true, false));
-createRegionInput.addEventListener('input', () => refreshCreateMap(false, false));
+createRegionInput.addEventListener('input', () => {
+  syncRegionCategorySelectFromRegionText(createRegionInput, createRegionCategoryInput);
+  refreshCreateMap(false, false);
+});
 createFitMapBtn.addEventListener('click', () => refreshCreateMap(true, false));
 
 createClickAddModeBtn.addEventListener('click', () => {
@@ -6286,7 +6585,11 @@ function syncCreateFromInputs() {
   if (rawId && createState.id !== rawId) createIdInput.value = createState.id;
   createState.subtitle = createSubtitleInput.value.trim();
   createState.region = createRegionInput.value.trim() || '부산';
-  createState.theme = normalizeStudioTheme(createThemeInput.value);
+  createState.regionCategory = normalizeStudioRegionCategory(
+    createRegionCategoryInput.value, createState.region, createState.title);
+  createState.themes = getCheckedThemes('createTheme');
+  createState.theme = createState.themes.join(',');
+  createState.difficulty = normalizeStudioDifficulty(createDifficultyInput.value);
   createState.totalWalkMinutes = Number(createWalkMinutesInput.value) || 60;
   createState.coverImageUrl = createState.coverImageUrl || DEFAULT_COURSE_COVER;
   createState.stamp = { ...(createState.stamp || {}), imageUrl: createState.stamp?.imageUrl || createState.coverImageUrl };
@@ -6314,7 +6617,15 @@ function applyCreateStateToInputs() {
   createIdInput.value = createState.id || '';
   createSubtitleInput.value = createState.subtitle || '';
   createRegionInput.value = createState.region || '부산 동래구';
-  createThemeInput.value = normalizeStudioTheme(createState.theme);
+  createState.regionCategory = normalizeStudioRegionCategory(
+    createState.regionCategory, createState.region, createState.title);
+  createRegionCategoryInput.value = createState.regionCategory;
+  createState.themes = setCheckedThemes('createTheme', createState.themes ?? createState.theme, createState.title);
+  createState.theme = createState.themes.join(',');
+  createState.difficulty = createState.difficulty
+    ? normalizeStudioDifficulty(createState.difficulty)
+    : inferStudioDifficulty(createState.totalWalkMinutes);
+  createDifficultyInput.value = createState.difficulty;
   createWalkMinutesInput.value = String(createState.totalWalkMinutes || 60);
   updatePreviewImage(createCoverPreview, createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
   updatePreviewImage(createStampPreview, createState.stamp?.imageUrl || createState.coverImageUrl || DEFAULT_COURSE_COVER, DEFAULT_COURSE_COVER);
@@ -6463,7 +6774,12 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
       title: manualTitle,
       subtitle: generatedSubtitle,
       region: outline.region,
+      regionCategory: normalizeStudioRegionCategory(outline.regionCategory, outline.region, generatedSubtitle),
       theme: outline.theme,
+      themes: outline.themes ?? normalizeStudioThemes(outline.theme, generatedSubtitle),
+      difficulty: outline.difficulty
+        ? normalizeStudioDifficulty(outline.difficulty)
+        : inferStudioDifficulty(outline.totalWalkMinutes),
       totalWalkMinutes: outline.totalWalkMinutes || 60,
       trailheadLat: mappedSpots[0]?.lat ?? 35.2112,
       trailheadLng: mappedSpots[0]?.lng ?? 129.0834,
@@ -6473,7 +6789,8 @@ generateConceptOutlineBtn.addEventListener('click', async () => {
       spots: mappedSpots,
     };
     applyCreateStateToInputs();
-    appendLog('[컨셉 코스 생성 완료] 부제 "' + createState.subtitle + '" (스팟 ' + createState.spots.length + '개)');
+    appendLog('[컨셉 코스 생성 완료] 부제 "' + createState.subtitle + '" (스팟 ' + createState.spots.length
+      + '개 · 지역 구분 ' + createState.regionCategory + ' · 강도 ' + createState.difficulty + ')');
     const routeCheck = outline.routeCheck || {};
     if (routeCheck.maxSegmentMeters) {
       appendLog('[동선 점검] 전체 이동 약 ' + (routeCheck.totalMeters / 1000).toFixed(1)
@@ -6501,7 +6818,7 @@ document.getElementById('resetCreateBtn').addEventListener('click', () => {
   applyCreateStateToInputs();
 });
 
-function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkMinutes, coverImageUrl, stamp, spots, routePoints, intro, translations }) {
+function buildCourseSavePayload({ id, title, subtitle, region, regionCategory, theme, themes, difficulty, totalWalkMinutes, coverImageUrl, stamp, spots, routePoints, intro, translations }) {
   ensureDistinctSpotCoords(spots, 35.2112, 129.0834);
   const maxSpotOrder = spots.length;
   const cleanRoutePoints = (Array.isArray(routePoints) ? routePoints : []).map((rp, idx) => ({
@@ -6546,9 +6863,10 @@ function buildCourseSavePayload({ id, title, subtitle, region, theme, totalWalkM
       title,
       subtitle: (subtitle || '').trim(),
       region: (region || '부산').trim(),
-      regionCategory: 'busan',
-      theme: normalizeThemeValue(theme, title),
-      difficulty: '보통',
+      regionCategory: normalizeStudioRegionCategory(regionCategory, region, title),
+      theme: joinStudioThemes(themes ?? theme, title),
+      themes: normalizeStudioThemes(themes ?? theme, title),
+      difficulty: normalizeStudioDifficulty(difficulty),
       coverImageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER,
       totalWalkMinutes: Number(totalWalkMinutes) || 60,
       stamp: stamp || { label: (title || '코스') + ' 완주', icon: '✦', color: '#2563EB', imageUrl: (coverImageUrl || '').trim() || DEFAULT_COURSE_COVER },
@@ -6574,7 +6892,7 @@ async function saveNewCourse(goNextTab = '') {
   syncCreateFromInputs();
   if (!createState.title) return appendLog('! 코스명을 입력해 주세요.');
   const payload = buildCourseSavePayload(createState);
-  // 코스만들기 저장은 저장만 한다. 번역은 시나리오 생성에서 코스정보 X를
+  // 코스만들기 저장은 저장만 한다. 번역은 시나리오 생성에서 코스정보 칸을
   // 선정해 [번역생성]으로 만든다.
   appendLog('[DB 코스 저장] "' + payload.course.title + '" 저장 중...');
   try {
@@ -7026,7 +7344,10 @@ function refreshManageMap(fitTrigger = false, rebuildRouteList = true) {
 }
 
 manageMapEngineOverride.addEventListener('change', () => refreshManageMap(true, false));
-editCourseRegionInput.addEventListener('input', () => refreshManageMap(false, false));
+editCourseRegionInput.addEventListener('input', () => {
+  syncRegionCategorySelectFromRegionText(editCourseRegionInput, editCourseRegionCategoryInput);
+  refreshManageMap(false, false);
+});
 manageFitMapBtn.addEventListener('click', () => refreshManageMap(true, false));
 
 manageClickAddModeBtn.addEventListener('click', () => {
@@ -7117,7 +7438,17 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseTitleInput.value = editingBundle.course.title || '';
   editCourseSubtitleInput.value = editingBundle.course.subtitle || '';
   editCourseRegionInput.value = editingBundle.course.region || '';
-  editCourseThemeInput.value = normalizeStudioTheme(editingBundle.course.theme, editingBundle.course.title);
+  editingBundle.course.regionCategory = normalizeStudioRegionCategory(
+    editingBundle.course.regionCategory, editingBundle.course.region, editingBundle.course.title);
+  editCourseRegionCategoryInput.value = editingBundle.course.regionCategory;
+  editingBundle.course.themes = setCheckedThemes(
+    'editCourseTheme',
+    editingBundle.course.themes ?? editingBundle.course.theme,
+    editingBundle.course.title
+  );
+  editingBundle.course.theme = editingBundle.course.themes.join(',');
+  editingBundle.course.difficulty = normalizeStudioDifficulty(editingBundle.course.difficulty);
+  editCourseDifficultyInput.value = editingBundle.course.difficulty;
   editCourseWalkMinInput.value = String(editingBundle.course.totalWalkMinutes || 60);
   const stamp = editingBundle.course.stamp || { label: (editingBundle.course.title || '코스') + ' 완주', icon: '✦', color: '#2563EB' };
   editingBundle.course.stamp = stamp;
@@ -7280,7 +7611,10 @@ async function handleSaveEditedCourse() {
     title,
     subtitle: editCourseSubtitleInput.value,
     region: editCourseRegionInput.value,
-    theme: editCourseThemeInput.value,
+    regionCategory: editCourseRegionCategoryInput.value,
+    theme: getCheckedThemes('editCourseTheme').join(','),
+    themes: getCheckedThemes('editCourseTheme'),
+    difficulty: editCourseDifficultyInput.value,
     totalWalkMinutes: editCourseWalkMinInput.value,
     coverImageUrl: editingBundle.course.coverImageUrl || DEFAULT_COURSE_COVER,
     stamp: {
@@ -7999,7 +8333,8 @@ function updateOxSelectionSummary() {
   if (summary) {
     summary.innerHTML = targets.length || courseInfoSelected
       ? '<span class="ox-selection-count">선정 ' + targets.length + '개</span>'
-        + (courseInfoSelected ? ' · <span class="ox-selection-count">코스정보 번역 선정</span>' : '')
+        + (courseInfoSelected ? ' · <span class="ox-selection-count">코스정보 번역 선정 '
+          + selectedCourseInfoLanguages().map((code) => TRANSLATE_LANG_LABELS[code]).join('·') + '</span>' : '')
         + (existingCount
           ? ' · <span class="ox-selection-warning">' + existingLabel + ' ' + existingCount
             + '개 포함 — 생성하면 업데이트(덮어쓰기)됩니다</span>'
@@ -8009,7 +8344,7 @@ function updateOxSelectionSummary() {
           : ' · [일괄생성]을 누르면 조회 언어로 생성 후 DB에 자동 저장합니다.')
       : (mode === 'tts'
         ? '값 칸을 클릭해 생성 대상을 선정하세요. (- 시나리오 없음 · △ 시나리오만 있음) 페르소나 제목을 클릭하면 일괄 선택됩니다. 설정완료 붉은색 · 생성 완료 파란색 · 다음 조회 검정색'
-        : '코스정보 X를 클릭하면 코스정보 번역 대상이 선정됩니다. 한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 영·일·중·프 O/X 칸을 클릭해 시나리오 번역 대상을 선정하세요. 한글은 [일괄생성], 코스정보·외국어는 [번역생성]을 누르세요.');
+        : '스팟명 다음 코스정보 영·일·중·프 칸을 클릭하면 코스정보 번역 대상이 선정됩니다. 한국어 모델명·길이·분위기 칸을 클릭해 한글 생성 대상을, 번역 영·일·중·프 O/X 칸을 클릭해 시나리오 번역 대상을 선정하세요. 한글은 [일괄생성], 코스정보·외국어는 [번역생성]을 누르세요.');
   }
   if (clearBtn) clearBtn.disabled = targets.length === 0 && !courseInfoSelected;
   return targets;
@@ -8960,9 +9295,11 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
   nameTd.append(nameBtn);
 
   if (isScenarioMode) {
-    // 체크박스 · 번호 · 스팟명 · 한국어 모델명·길이·분위기 · 번역 영·일·중·프 O/X
+    // 체크박스 · 번호 · 스팟명 · 코스정보 영·일·중·프 O/X ·
+    // 한국어 모델명·길이·분위기 · 번역 영·일·중·프 O/X
     // (조회 페르소나는 상단 토글로 고른다)
     tr.append(checkTd, numTd, nameTd,
+      ...courseInfoOxCells(pointObj, isIntro),
       ...scenarioSettingCells(pointObj, isIntro, persona),
       ...scenarioOxCells(pointObj, isIntro, persona, true));
     return [tr];
@@ -8996,14 +9333,15 @@ function renderTtsAndScenarios() {
   spotsContainer.innerHTML = '';
 
   // 시나리오 조회 결과는 상단 페르소나 토글로 조회한다:
-  // 체크박스 · 번호 · 스팟명(클릭 시 수정 팝업) · 한국어 모델명·길이·분위기 · 번역 영·일·중·프 O/X
+  // 체크박스 · 번호 · 스팟명(클릭 시 수정 팝업) · 코스정보 영·일·중·프 O/X ·
+  // 한국어 모델명·길이·분위기 · 번역 영·일·중·프 O/X
   // TTS 조회 결과는 상단 언어 구분으로 조회하고 페르소나별 성별·모델·속도를 표시한다.
   const isScenarioMode = studioMode === 'scenario';
   const wrap = document.createElement('div');
   wrap.className = 'scenario-query-wrap';
   const table = document.createElement('table');
   table.className = 'scenario-query-table mode-matrix';
-  if (isScenarioMode) table.style.minWidth = '980px';
+  if (isScenarioMode) table.style.minWidth = '1180px';
   const thead = document.createElement('thead');
   const headTr = document.createElement('tr');
   const checkTh = document.createElement('th');
@@ -9038,7 +9376,7 @@ function renderTtsAndScenarios() {
     return th;
   };
   // 두 줄 헤더: 앞 열은 세로 병합한다.
-  // 시나리오: 번호·스팟명 + 한국어(모델명·길이·분위기) + 번역(영·일·중·프)
+  // 시나리오: 번호·스팟명 + 코스정보(영·일·중·프) + 한국어(모델명·길이·분위기) + 번역(영·일·중·프)
   // TTS: 스팟번호·스팟명 + 페르소나별 성별·모델·속도
   const frontCols = isScenarioMode
     ? [['번호', 'query-num'], ['스팟명', '']]
@@ -9063,6 +9401,31 @@ function renderTtsAndScenarios() {
   const subHeadTr = document.createElement('tr');
   if (isScenarioMode) {
     const personaLabel = PERSONA_LABELS[persona] || persona;
+    // 코스정보 그룹: 스팟명 다음에 언어별 O/X. 제목 클릭은 부족한 전 언어 선정/해제.
+    const infoGroupTh = makeTh('', 'query-group query-group-start');
+    infoGroupTh.colSpan = OX_LANGS.length - 1;
+    infoGroupTh.appendChild(makeHeadBtn('코스정보',
+      '코스정보 영·일·중·프 중 번역이 없는 언어를 모두 선정/해제합니다',
+      () => {
+        const missing = courseInfoMissingLanguages(activeCourseBundle);
+        if (!missing.length) {
+          return appendLog('[코스정보 번역현황] 영·일·중·프 코스정보 번역이 모두 DB에 저장돼 있습니다.');
+        }
+        const allSelected = missing.every(
+          (code) => selectedCourseInfoLanguages().includes(code));
+        if (allSelected) {
+          courseInfoTranslationSelectedCourseId = '';
+          courseInfoTranslationSelectedLanguages = new Set();
+          appendLog('[코스정보 선정 해제] 코스정보 번역 선정을 해제했습니다.');
+        } else {
+          courseInfoTranslationSelectedCourseId = activeCourseBundle.course.id;
+          courseInfoTranslationSelectedLanguages = new Set(missing);
+          appendLog('[코스정보 선정] ' + translateLanguagesLabel(missing)
+            + ' 코스정보 번역을 선정했습니다. [번역생성]을 누르면 DB에 저장합니다.');
+        }
+        renderTtsAndScenarios();
+      }));
+    headTr.appendChild(infoGroupTh);
     // 한국어 그룹 제목 클릭: 전 스팟 한글 일괄 선택/해제
     const koGroupTh = makeTh('', 'query-group query-ox-current');
     koGroupTh.colSpan = 3;
@@ -9083,6 +9446,15 @@ function renderTtsAndScenarios() {
       personaLabel + ' · 번역 전체 일괄 선택/해제 (전 스팟 · 영·일·중·프)',
       () => toggleOxBulk(persona, 'foreign')));
     headTr.appendChild(trGroupTh);
+    // 코스정보 영·일·중·프 제목 클릭: 그 언어 코스정보 번역 선정/해제
+    OX_LANGS.slice(1).forEach((lang, i) => {
+      const th = makeTh('', 'query-value-head' + (i === 0 ? ' query-group-start' : ''));
+      th.style.textAlign = 'center';
+      th.appendChild(makeHeadBtn(lang.shortLabel,
+        '코스정보 · ' + lang.label + ' 번역 선정/해제',
+        () => toggleCourseInfoLanguage(lang.key)));
+      subHeadTr.appendChild(th);
+    });
     // 모델명·길이·분위기 제목 클릭도 한글 전체 일괄 선택/해제
     ['모델명', '길이', '분위기'].forEach((label) => {
       const th = makeTh('', 'query-value-head query-ox-current');
@@ -9159,6 +9531,7 @@ function renderTtsAndScenarios() {
     oxSelections[mode] = new Set();
     if (mode === 'scenario') {
       courseInfoTranslationSelectedCourseId = '';
+      courseInfoTranslationSelectedLanguages = new Set();
       renderCourseInfoTranslationStatus();
     }
     renderTtsAndScenarios();
@@ -9441,8 +9814,8 @@ if (scenarioTranslateBtn) {
     const courseInfoSelected = isCourseInfoTranslationSelected();
     if (!foreign.length && !courseInfoSelected) {
       return appendLog(targets.length
-        ? '! 외국어 선정이 없습니다. 코스정보 X나 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
-        : '! 번역 대상이 없습니다. 코스정보 X나 조회 결과의 영·일·중·프 칸을 클릭해 선정하세요.');
+        ? '! 외국어 선정이 없습니다. 코스정보 칸이나 번역 영·일·중·프 칸을 클릭해 선정한 뒤 [번역생성]을 눌러 주세요.'
+        : '! 번역 대상이 없습니다. 코스정보 칸이나 조회 결과의 번역 영·일·중·프 칸을 클릭해 선정하세요.');
     }
     if (foreign.length && !(await confirmOxOverwrite(foreign, '번역 시나리오'))) {
       return appendLog('[안내] 기존 번역 업데이트를 취소했습니다.');
