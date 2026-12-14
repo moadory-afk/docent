@@ -1302,14 +1302,17 @@ async function callGeminiJson(args) {
   // 첫 실패에서는 기존처럼 다른 lite 모델로 바꿔 한도를 피한다.
   let model = args.model;
   let lastErr = null;
-  for (let attempt = 0; attempt <= 3; attempt += 1) {
+  // 호출자 시간 예산이 짧으면 maxAttempts로 재시도 횟수를 줄인다.
+  // 긴 백오프 대기가 전체 제한(58초)을 넘기는 것을 막는다.
+  const maxAttempts = Number.isFinite(args.maxAttempts) ? args.maxAttempts : 3;
+  for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
     try {
       await paceGeminiCall(args.paceMs);
       return await callGeminiJsonOnce({ ...args, model });
     } catch (err) {
       lastErr = err;
       const message = String(err?.message || '');
-      if (/GEMINI_API_KEY/.test(message) || attempt >= 3) throw err;
+      if (/GEMINI_API_KEY/.test(message) || attempt >= maxAttempts) throw err;
       const retryable = err?.status === 429 || err?.status === 503
         || err?.code === 'GEMINI_JSON_PARSE'
         || /quota|rate limit|high demand|RESOURCE_EXHAUSTED|Unterminated string|시간 초과|데이터를 받지 못했습니다/i.test(message);
@@ -2371,46 +2374,69 @@ function setInfoTranslationByPath(target, path, value) {
   node[Array.isArray(node) ? Number(last) : last] = value;
 }
 
-async function fillMissingInfoTranslations(source, translated, lang) {
+// 비어 있는 코스정보 항목만 작은 묶음으로 나눠 번역한다. 코스 전체를
+// 한 번에 번역하면 응답이 길어 58초 제한을 넘기기 쉽고, 실패하면
+// 아무것도 저장되지 않는다. 묶음마다 저장(onChunk)하면 시간 초과가 나도
+// 완료분은 남고, 다시 누르면 남은 항목만 이어서 번역한다.
+async function fillMissingInfoTranslations(source, translated, lang, onChunk) {
   const missing = [];
   collectMissingInfoPaths(source, translated, '', missing);
   if (!missing.length) return 0;
-  const parsed = await callGeminiJson({
-    model: 'gemini-3.1-flash-lite',
-    temperature: 0.3,
-    timeoutMs: 30000,
-    paceMs: 4100,
-    systemInstruction: [
-      `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate each Korean text into ${lang.label}.`,
-      'Return one item per input item with the exact same path. Never return an empty translation.',
-      'Place names and addresses: translate or romanize them in the established way for the target language.',
-      'Respond with JSON only, matching the requested schema.',
-    ].join('\n'),
-    prompt: JSON.stringify({ items: missing }),
-    responseSchema: {
-      type: 'OBJECT',
-      properties: {
-        items: {
-          type: 'ARRAY',
+  const chunks = [];
+  let chunk = [];
+  let chunkChars = 0;
+  for (const item of missing) {
+    const chars = item.text.length + item.path.length;
+    if (chunk.length && (chunkChars + chars > 3000 || chunk.length >= 35)) {
+      chunks.push(chunk);
+      chunk = [];
+      chunkChars = 0;
+    }
+    chunk.push(item);
+    chunkChars += chars;
+  }
+  if (chunk.length) chunks.push(chunk);
+
+  let filled = 0;
+  for (const items of chunks) {
+    const parsed = await callGeminiJson({
+      model: 'gemini-3.1-flash-lite',
+      temperature: 0.3,
+      timeoutMs: 25000,
+      paceMs: 4100,
+      maxAttempts: 1,
+      systemInstruction: [
+        `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate each Korean text into ${lang.label}.`,
+        'Return one item per input item with the exact same path. Never return an empty translation.',
+        'Place names, heritage names, addresses, regions, trailhead names, route-point labels and approach cues: translate or romanize them in the established way for the target language so a foreign visitor can recognize the location; keep Korean administrative names recognizable (romanized) rather than inventing new names.',
+        'Respond with JSON only, matching the requested schema.',
+      ].join('\n'),
+      prompt: JSON.stringify({ items }),
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
           items: {
-            type: 'OBJECT',
-            properties: {
-              path: { type: 'STRING' },
-              translation: { type: 'STRING' },
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                path: { type: 'STRING' },
+                translation: { type: 'STRING' },
+              },
+              required: ['path', 'translation'],
             },
-            required: ['path', 'translation'],
           },
         },
+        required: ['items'],
       },
-      required: ['items'],
-    },
-  });
-  let filled = 0;
-  for (const item of parsed.items || []) {
-    if (!item?.path || typeof item.translation !== 'string' || !item.translation.trim()) continue;
-    if (!missing.some((entry) => entry.path === item.path)) continue;
-    setInfoTranslationByPath(translated, item.path, item.translation);
-    filled += 1;
+    });
+    for (const item of parsed.items || []) {
+      if (!item?.path || typeof item.translation !== 'string' || !item.translation.trim()) continue;
+      if (!items.some((entry) => entry.path === item.path)) continue;
+      setInfoTranslationByPath(translated, item.path, item.translation);
+      filled += 1;
+    }
+    if (onChunk) await onChunk();
   }
   return filled;
 }
@@ -2536,53 +2562,8 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
   // 언어별 순차 처리: 동시 호출로 무료 한도(분당 15회)를 넘기지 않는다.
   for (const lang of targetLangs) {
     try {
-      const parsed = await callGeminiJson({
-        model: 'gemini-3.1-flash-lite',
-        temperature: 0.3,
-        timeoutMs: 50000,
-        paceMs: 4100,
-        systemInstruction: [
-          `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate every Korean string in the JSON into ${lang.label}.`,
-          'Keep the exact same JSON structure, keys, and array lengths. Empty strings stay empty. Never return an empty string for a non-empty source string, including captions, aliases, checklist items, FAQ, script titles and route-point labels.',
-          'Place names, heritage names, addresses, regions, trailhead names, route-point labels and approach cues: translate or romanize them in the established way for the target language so a foreign visitor can recognize the location; keep Korean administrative names recognizable (romanized) rather than inventing new names.',
-          'Respond with JSON only, matching the requested schema.',
-        ].join('\n'),
-        prompt: JSON.stringify(source),
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            course: {
-              type: 'OBJECT',
-              properties: {
-                title: { type: 'STRING' },
-                address: { type: 'STRING' },
-                subtitle: { type: 'STRING' },
-                region: { type: 'STRING' },
-                referenceBook: { type: 'STRING' },
-                trailheadName: { type: 'STRING' },
-                stampLabel: { type: 'STRING' },
-              },
-              required: ['title', 'address', 'subtitle', 'region', 'referenceBook', 'trailheadName', 'stampLabel'],
-            },
-            intro: SPOT_TRANSLATION_SCHEMA,
-            stops: { type: 'ARRAY', items: SPOT_TRANSLATION_SCHEMA },
-            routePoints: {
-              type: 'ARRAY',
-              items: {
-                type: 'OBJECT',
-                properties: { label: { type: 'STRING' }, note: { type: 'STRING' } },
-                required: ['label', 'note'],
-              },
-            },
-          },
-          required: ['course', 'intro', 'stops', 'routePoints'],
-        },
-      });
-
-      courseTranslations[lang.code] = normalizeInfoTranslation(
-        parsed.course, source.course, course.translations?.[lang.code]);
-      // 정보 전용 번역(includeBodies=false)에서는 기존 해설·이동 본문 번역을
-      // 지우지 않고 그대로 보존한다.
+      // 코스정보는 기존 번역을 그대로 두고 비어 있는 항목만 작은 묶음으로
+      // 번역한다. 전체를 한 번에 번역하면 58초 제한을 넘기기 쉽다.
       const preservedBodies = (existing) => {
         if (includeBodies || !existing) return {};
         const kept = {};
@@ -2590,8 +2571,11 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         if (existing.walkingBodies) kept.walkingBodies = existing.walkingBodies;
         return kept;
       };
+      courseTranslations[lang.code] = normalizeInfoTranslation(
+        course.translations?.[lang.code], source.course, course.translations?.[lang.code]);
       introTranslations[lang.code] = {
-        ...normalizeInfoTranslation(parsed.intro, source.intro, intro?.translations?.[lang.code]),
+        ...normalizeInfoTranslation(
+          intro?.translations?.[lang.code], source.intro, intro?.translations?.[lang.code]),
         ...preservedBodies(intro?.translations?.[lang.code]),
         ...(intro?.translations?.[lang.code]?.scriptGeneration
           ? { scriptGeneration: intro.translations[lang.code].scriptGeneration }
@@ -2600,7 +2584,8 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
       stops.forEach((_, i) => {
         stopTranslations[i][lang.code] = {
           ...normalizeInfoTranslation(
-            parsed.stops?.[i], source.stops[i], stops[i]?.translations?.[lang.code]),
+            stops[i]?.translations?.[lang.code], source.stops[i],
+            stops[i]?.translations?.[lang.code]),
           ...preservedBodies(stops[i]?.translations?.[lang.code]),
           ...(stops[i]?.translations?.[lang.code]?.scriptGeneration
             ? { scriptGeneration: stops[i].translations[lang.code].scriptGeneration }
@@ -2609,21 +2594,16 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
       });
       routePoints.forEach((_, i) => {
         routeTranslations[i][lang.code] = normalizeInfoTranslation(
-          parsed.routePoints?.[i], source.routePoints[i], routePoints[i]?.translations?.[lang.code]);
+          routePoints[i]?.translations?.[lang.code], source.routePoints[i],
+          routePoints[i]?.translations?.[lang.code]);
       });
 
-      // 모델이 비워 둔 항목만 골라 한 번 더 번역해 채운다. 이 보완이
-      // 실패해도 본 번역 저장은 계속하고, 남은 빈 항목은 부분 실패로 보고된다.
-      try {
-        await fillMissingInfoTranslations(source, {
-          course: courseTranslations[lang.code],
-          intro: introTranslations[lang.code],
-          stops: stopTranslations.map((t) => t[lang.code]),
-          routePoints: routeTranslations.map((t) => t[lang.code]),
-        }, lang);
-      } catch (err) {
-        console.warn(`[번역] ${lang.code} 빈 항목 보완 실패:`, err?.message || err);
-      }
+      await fillMissingInfoTranslations(source, {
+        course: courseTranslations[lang.code],
+        intro: introTranslations[lang.code],
+        stops: stopTranslations.map((t) => t[lang.code]),
+        routePoints: routeTranslations.map((t) => t[lang.code]),
+      }, lang, persistTranslations);
 
       // 본문은 지점들을 묶어 호출 수를 줄인다(원문 크기 기준 청크).
       // 청크가 실패해도 성공한 청크와 표시 문구는 저장하고, 실패만 기록한다.
@@ -2651,8 +2631,9 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
           const bodyParsed = await callGeminiJson({
             model: 'gemini-3.1-flash-lite',
             temperature: 0.3,
-            timeoutMs: 50000,
+            timeoutMs: 30000,
             paceMs: 4100,
+            maxAttempts: 1,
             systemInstruction: [
               `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate the Korean narration scripts in the JSON into ${lang.label}.`,
               'Keep the exact same JSON structure, keys, and array length and order. Empty strings stay empty. Translate every non-empty script in full, preserving paragraph breaks, tone, and persona character (story/kids/architecture/travelogue).',
