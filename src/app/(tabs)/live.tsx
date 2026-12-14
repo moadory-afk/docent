@@ -283,7 +283,7 @@ function LiveDocentScreenInner() {
     const pendingAutoPlayId = pendingAutoPlayRef.current;
     if (pendingAutoPlayId) {
       clearPendingAutoPlay();
-      if (pendingAutoPlayId === focusHeritage.id && locationMode === 'sim') {
+      if (pendingAutoPlayId === focusHeritage.id) {
         speakHeritage(focusHeritage);
         return;
       }
@@ -305,12 +305,14 @@ function LiveDocentScreenInner() {
   ]);
 
   const stopNarrationOnMove = React.useCallback(
-    (targetId?: string) => {
+    (targetId?: string, forceAutoPlay = false) => {
       const wasPlaying = !!(speakingId || audioLoadingId);
       // 연속 이동 중에는 이미 멈춘 상태라도 자동 재생 예약이 있으면
       // 재생 세션이 이어지는 것으로 보고 대상만 새 스팟으로 바꾼다.
-      if (!wasPlaying && !pendingAutoPlayRef.current) return;
-      if (locationMode === 'sim' && targetId) {
+      // 포켓 스와이프·이전/다음은 재생 중이 아니었어도 새 스팟 해설을
+      // 바로 재생한다(forceAutoPlay).
+      if (!wasPlaying && !pendingAutoPlayRef.current && !forceAutoPlay) return;
+      if ((forceAutoPlay || locationMode === 'sim') && targetId) {
         pendingAutoPlayRef.current = targetId;
         if (pendingAutoPlayTimerRef.current) {
           clearTimeout(pendingAutoPlayTimerRef.current);
@@ -508,7 +510,8 @@ function LiveDocentScreenInner() {
         // (포켓 스냅 애니메이션이 끝나길 기다리지 않는다). 가상
         // 모드에서 재생 중이었다면 이동한 스팟 해설이 자동 재생된다.
         stopNarrationOnMove(
-          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id
+          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id,
+          true
         );
         settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
         return;
@@ -584,7 +587,8 @@ function LiveDocentScreenInner() {
           // 가상 모드에서 재생 중이었다면 이동한 스팟 해설이
           // 스냅이 끝난 뒤 자동 재생된다.
           stopNarrationOnMove(
-            nextIndex === -1 ? activeIntro.id : activeStops[nextIndex]?.id
+            nextIndex === -1 ? activeIntro.id : activeStops[nextIndex]?.id,
+            true
           );
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
