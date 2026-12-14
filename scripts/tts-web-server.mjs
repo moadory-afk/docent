@@ -1183,8 +1183,12 @@ function parseGeminiRetryAfterMs(res, data, message) {
       if (match) return Math.round(Number(match[1]) * 1000);
     }
   }
-  const match = String(message || '').match(/retry in ([\d.]+)s/i);
-  if (match) return Math.round(Number(match[1]) * 1000);
+  const text = String(message || '');
+  const hms = text.match(/retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i);
+  if (hms) {
+    return Math.round(
+      (Number(hms[1] || 0) * 3600 + Number(hms[2] || 0) * 60 + Number(hms[3])) * 1000);
+  }
   return null;
 }
 
@@ -1279,9 +1283,28 @@ async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSc
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const apiMessage = data?.error?.message || `HTTP ${res.status}`;
-    const err = new Error(`Gemini API 오류 (${chosenModel}): ${apiMessage}`);
+    const retryAfterMs = parseGeminiRetryAfterMs(res, data, apiMessage);
+    // 무료 한도 초과는 영어 원문 대신 한도·재시도 시각을 한국어로 알린다.
+    // 한도를 넘겨도 자동 과금은 되지 않고, 시간이 지나면 다시 쓸 수 있다.
+    const isQuota = res.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(apiMessage);
+    let message = `Gemini API 오류 (${chosenModel}): ${apiMessage}`;
+    if (isQuota) {
+      const limitMatch = apiMessage.match(/limit:\s*(\d+)/i);
+      const perDay = /per day/i.test(apiMessage);
+      const retryText = retryAfterMs
+        ? ' 약 ' + (retryAfterMs >= 3600000
+          ? Math.floor(retryAfterMs / 3600000) + '시간 '
+            + Math.round((retryAfterMs % 3600000) / 60000) + '분'
+          : Math.max(1, Math.round(retryAfterMs / 60000)) + '분')
+          + ' 후 다시 시도해 주세요.'
+        : ' 잠시 후 다시 시도해 주세요.';
+      message = `Gemini 무료 한도 초과 (${chosenModel}`
+        + (limitMatch ? `, ${perDay ? '하루' : '한도'} ${limitMatch[1]}회` : '')
+        + `).${retryText} 한도를 넘겨도 자동 과금은 되지 않습니다.`;
+    }
+    const err = new Error(message);
     err.status = res.status;
-    err.retryAfterMs = parseGeminiRetryAfterMs(res, data, apiMessage);
+    err.retryAfterMs = retryAfterMs;
     throw err;
   }
 
@@ -1299,7 +1322,8 @@ async function callGeminiJsonOnce({ model, systemInstruction, prompt, responseSc
 
 async function callGeminiJson(args) {
   // 429/한도·일시 과부하·JSON 잘림은 retry-after만큼 기다렸다 최대 3회 재시도한다.
-  // 첫 실패에서는 기존처럼 다른 lite 모델로 바꿔 한도를 피한다.
+  // 무료 한도는 모델별로 따로라, 실패하면 다른 무료 모델로 바꿔 한도를 피한다.
+  const fallbackModels = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
   let model = args.model;
   let lastErr = null;
   // 호출자 시간 예산이 짧으면 maxAttempts로 재시도 횟수를 줄인다.
@@ -1315,11 +1339,14 @@ async function callGeminiJson(args) {
       if (/GEMINI_API_KEY/.test(message) || attempt >= maxAttempts) throw err;
       const retryable = err?.status === 429 || err?.status === 503
         || err?.code === 'GEMINI_JSON_PARSE'
-        || /quota|rate limit|high demand|RESOURCE_EXHAUSTED|Unterminated string|시간 초과|데이터를 받지 못했습니다/i.test(message);
-      if (!retryable && !(model && model !== 'gemini-3.5-flash-lite')) throw err;
-      if (model && model !== 'gemini-3.5-flash-lite') {
-        console.warn('[Gemini] ' + model + ' 실패, gemini-3.5-flash-lite로 재시도:', message);
-        model = 'gemini-3.5-flash-lite';
+        || /quota|rate limit|high demand|RESOURCE_EXHAUSTED|Unterminated string|시간 초과|데이터를 받지 못했습니다|무료 한도/i.test(message);
+      const nextModel = fallbackModels.find(
+        (candidate) => candidate !== model
+          && fallbackModels.indexOf(candidate) > fallbackModels.indexOf(model));
+      if (!retryable && !nextModel) throw err;
+      if (nextModel) {
+        console.warn('[Gemini] ' + model + ' 실패, ' + nextModel + '로 재시도:', message);
+        model = nextModel;
         continue;
       }
       if (!retryable) throw err;
@@ -2404,7 +2431,7 @@ async function fillMissingInfoTranslations(source, translated, lang, onChunk) {
       temperature: 0.3,
       timeoutMs: 25000,
       paceMs: 4100,
-      maxAttempts: 1,
+      maxAttempts: 2,
       systemInstruction: [
         `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate each Korean text into ${lang.label}.`,
         'Return one item per input item with the exact same path. Never return an empty translation.',
@@ -2633,7 +2660,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
             temperature: 0.3,
             timeoutMs: 30000,
             paceMs: 4100,
-            maxAttempts: 1,
+            maxAttempts: 2,
             systemInstruction: [
               `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate the Korean narration scripts in the JSON into ${lang.label}.`,
               'Keep the exact same JSON structure, keys, and array length and order. Empty strings stay empty. Translate every non-empty script in full, preserving paragraph breaks, tone, and persona character (story/kids/architecture/travelogue).',
