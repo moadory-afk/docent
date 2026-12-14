@@ -1879,8 +1879,8 @@ async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, person
 
 // Chirp 3: HD 등은 긴 문장/긴 텍스트를 INVALID_ARGUMENT(sentences too long)로
 // 거부한다(일·중은 400자 묶음도 거부됨을 확인). 문장 단위로 잘라
-// 160자 이하 묶음으로 나눠 합성한 뒤 MP3를 잇는다.
-function splitTtsText(text, maxLen = 160) {
+// 80자 이하 묶음으로 나눠 합성한 뒤 MP3를 잇는다.
+function splitTtsText(text, maxLen = 80) {
   const clean = String(text || '').trim();
   if (clean.length <= maxLen) return [clean];
   const sentences = clean.match(/[^.!?。！？…]+[.!?。！？…]*\s*/g) || [clean];
