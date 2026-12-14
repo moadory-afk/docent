@@ -222,7 +222,11 @@ export async function signInWithSocial(provider: SocialProvider): Promise<AuthRe
       : undefined;
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
-    options: { redirectTo },
+    options: {
+      redirectTo,
+      // 카카오는 이메일 동의항목이 비즈앱 전용이라 닉네임·프로필 사진만 요청한다.
+      ...(provider === 'kakao' ? { scopes: 'profile_nickname profile_image' } : null),
+    },
   });
   if (error) return { ok: false, messageKey: mapAuthError(error.message) };
   // 웹에서는 소셜 로그인 페이지로 이동하므로 여기 도달하면 리다이렉트 중이다.
