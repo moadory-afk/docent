@@ -2459,7 +2459,7 @@ async function translateCourseBundleToDb(courseId, langCodes = null, options = {
         paceMs: 4100,
         systemInstruction: [
           `You are a professional translator for a Korean cultural-heritage walking-tour app. Translate every Korean string in the JSON into ${lang.label}.`,
-          'Keep the exact same JSON structure, keys, and array lengths. Empty strings stay empty.',
+          'Keep the exact same JSON structure, keys, and array lengths. Empty strings stay empty. Never return an empty string for a non-empty source string, including captions, aliases, checklist items, FAQ, script titles and route-point labels.',
           'Place names, heritage names, addresses, regions, trailhead names, route-point labels and approach cues: translate or romanize them in the established way for the target language so a foreign visitor can recognize the location; keep Korean administrative names recognizable (romanized) rather than inventing new names.',
           'Respond with JSON only, matching the requested schema.',
         ].join('\n'),
@@ -3994,7 +3994,7 @@ const HTML_UI = `<!doctype html>
           <textarea id="scenarioExtraPromptInput" rows="3" placeholder="추가 지시사항 (선택) — 예: 아이 눈높이 비유를 넣고, 마지막은 다음 장소로 자연스럽게 이어 주세요" aria-label="추가 지시사항"></textarea>
         </div>
       </div>
-      <div class="voice-note">시나리오는 한국어로만 생성합니다. [설정완료]하면 모델명·길이·분위기가 붉은색으로 표시되고, [일괄생성]하면 한글 버전만 생성되어 파란색, 다음 조회부터는 검정색으로 표시됩니다. 외국어 시나리오와 코스정보는 선정한 뒤 [일괄생성]으로 번역합니다. 코스정보는 코스정보만 번역됩니다.</div>
+      <div class="voice-note">시나리오는 한국어로만 생성합니다. [설정완료]하면 모델명·길이·분위기가 붉은색으로 표시되고, [일괄생성]하면 한글 버전만 생성되어 파란색, 다음 조회부터는 검정색으로 표시됩니다. 외국어 시나리오와 코스정보는 선정한 뒤 [일괄생성]으로 번역합니다. 코스정보는 코스정보만 번역됩니다. 코스정보 △는 핵심 번역은 DB에 있으나 일부 항목이 비어 있는 상태로, 칸에 마우스를 올리면 비어 있는 항목이 보이고 선정해 [일괄생성]하면 빈 항목이 채워집니다.</div>
       <div class="voice-popup-foot">
         <span class="spacer"></span>
         <button id="scenarioPopupCancelBtn" class="secondary" type="button">닫기</button>
@@ -6757,6 +6757,48 @@ function translatedInfoFieldComplete(source, translated) {
   return true;
 }
 
+// 코스정보 번역이 비어 있는 항목을 사람이 읽는 이름으로 모은다.
+// DB에 핵심 번역이 있어도 사진 설명·별칭 같은 보조 항목 하나가 비면
+// 예전에는 X로만 보여 "번역이 있는데 없다"로 읽혔다. 부족 항목을
+// 그대로 보여주고, 표시는 O(전부)·△(일부)·X(핵심 없음)로 나눈다.
+const COURSE_INFO_FIELD_LABELS = {
+  title: '코스명', subtitle: '부제', address: '주소', region: '지역',
+  referenceBook: '참고도서', trailheadName: '출발지명', stampLabel: '스탬프명',
+  name: '이름', designation: '지정', era: '시대', summary: '소개',
+  approachCue: '접근 안내', imageCaption: '사진 설명', aliases: '별칭',
+  checklist: '체크리스트', faqs: 'FAQ', scriptTitles: '해설 제목',
+  walkingTitle: '이동 제목', label: '경로명', note: '경로 메모',
+  question: '질문', answer: '답변',
+  story: '이야기', kids: 'KIDS', architecture: '심층', travelogue: '답사기',
+};
+
+function collectMissingInfoFields(source, translated, path, out) {
+  if (typeof source === 'string') {
+    if (source.trim() && !(typeof translated === 'string' && translated.trim())) {
+      out.push(path);
+    }
+    return;
+  }
+  if (Array.isArray(source)) {
+    source.forEach((item, index) => {
+      collectMissingInfoFields(
+        item,
+        Array.isArray(translated) ? translated[index] : undefined,
+        path + ' ' + (index + 1),
+        out
+      );
+    });
+    return;
+  }
+  if (source && typeof source === 'object') {
+    for (const key of Object.keys(source)) {
+      const label = COURSE_INFO_FIELD_LABELS[key] || key;
+      collectMissingInfoFields(
+        source[key], translated?.[key], path ? path + ' ' + label : label, out);
+    }
+  }
+}
+
 function courseInfoTranslationSource(bundle) {
   const course = bundle?.course || {};
   const pointSource = (point) => {
@@ -6854,30 +6896,92 @@ function renderCourseInfoTranslationStatus() {
   }
 }
 
-// 스팟(인트로 포함) 단위 코스정보 번역 완료 여부. 인트로 행은 코스·인트로·
+// 스팟(인트로 포함) 단위 코스정보 원문·번역 쌍. 인트로 행은 코스·인트로·
 // 경로 포인트까지, 스팟 행은 그 스팟 정보만 본다. 해설 본문은 제외한다.
-function pointCourseInfoTranslated(pointObj, isIntro, code) {
-  if (!activeCourseBundle?.course) return false;
+function pointCourseInfoPair(pointObj, isIntro, code) {
+  if (!activeCourseBundle?.course) return null;
   const source = courseInfoTranslationSource(activeCourseBundle);
   if (isIntro) {
     const routePoints = activeCourseBundle.routePoints
       || activeCourseBundle.course.routePoints
       || activeCourseBundle.intro?.routePoints || [];
-    return translatedInfoFieldComplete(
-      { course: source.course, intro: source.intro, routePoints: source.routePoints },
-      {
+    return {
+      source: { course: source.course, intro: source.intro, routePoints: source.routePoints },
+      translated: {
         course: activeCourseBundle.course.translations?.[code] || {},
         intro: activeCourseBundle.intro?.translations?.[code] || {},
         routePoints: routePoints.map((point) => point.translations?.[code] || {}),
-      }
-    );
+      },
+      // 인트로 행 핵심: 코스명·부제·인트로 이름이 번역돼 있으면 DB에
+      // 코스정보 번역이 있는 것으로 본다.
+      core: [
+        [source.course.title, activeCourseBundle.course.translations?.[code]?.title],
+        [source.course.subtitle, activeCourseBundle.course.translations?.[code]?.subtitle],
+        [source.intro.name, activeCourseBundle.intro?.translations?.[code]?.name],
+      ],
+    };
   }
   const idx = (activeCourseBundle.stops || []).indexOf(pointObj);
-  if (idx < 0) return false;
-  return translatedInfoFieldComplete(
-    source.stops[idx],
-    pointObj.translations?.[code] || {}
-  );
+  if (idx < 0) return null;
+  return {
+    source: source.stops[idx],
+    translated: pointObj.translations?.[code] || {},
+    // 스팟 행 핵심: 스팟명·소개.
+    core: [
+      [source.stops[idx].name, pointObj.translations?.[code]?.name],
+      [source.stops[idx].summary, pointObj.translations?.[code]?.summary],
+    ],
+  };
+}
+
+// O: 전 항목 번역 있음. △: 핵심 번역은 DB에 있으나 일부 항목이 비어 있음
+// (선정해 [일괄생성]하면 빈 항목만 채워진다). X: 핵심 번역이 없음.
+function pointCourseInfoState(pointObj, isIntro, code) {
+  const pair = pointCourseInfoPair(pointObj, isIntro, code);
+  if (!pair) return 'X';
+  if (translatedInfoFieldComplete(pair.source, pair.translated)) return 'O';
+  const coreSource = pair.core.filter(([src]) => typeof src === 'string' && src.trim());
+  const coreDone = coreSource.filter(
+    ([, tr]) => typeof tr === 'string' && tr.trim()).length;
+  return coreDone > 0 ? '△' : 'X';
+}
+
+function pointCourseInfoMissingFields(pointObj, isIntro, code) {
+  const pair = pointCourseInfoPair(pointObj, isIntro, code);
+  if (!pair) return [];
+  const out = [];
+  if (isIntro) {
+    collectMissingInfoFields(pair.source.course, pair.translated.course, '코스', out);
+    collectMissingInfoFields(pair.source.intro, pair.translated.intro, '인트로', out);
+    pair.source.routePoints.forEach((point, index) => {
+      collectMissingInfoFields(
+        point, pair.translated.routePoints[index], '경로 ' + (index + 1), out);
+    });
+  } else {
+    const idx = (activeCourseBundle.stops || []).indexOf(pointObj);
+    collectMissingInfoFields(pair.source, pair.translated, '스팟 ' + (idx + 1), out);
+  }
+  return out;
+}
+
+// 코스 전체에서 그 언어로 비어 있는 코스정보 항목 (선정 로그용).
+function courseInfoMissingFields(bundle, code) {
+  if (!bundle?.course) return [];
+  const source = courseInfoTranslationSource(bundle);
+  const routePoints = bundle.routePoints || bundle.course.routePoints
+    || bundle.intro?.routePoints || [];
+  const out = [];
+  collectMissingInfoFields(source.course, bundle.course.translations?.[code] || {}, '코스', out);
+  collectMissingInfoFields(source.intro, bundle.intro?.translations?.[code] || {}, '인트로', out);
+  (bundle.stops || []).forEach((stop, index) => {
+    collectMissingInfoFields(
+      source.stops[index], stop.translations?.[code] || {}, '스팟 ' + (index + 1), out);
+  });
+  source.routePoints.forEach((point, index) => {
+    collectMissingInfoFields(
+      point, routePoints[index]?.translations?.[code] || {}, '경로 ' + (index + 1), out);
+  });
+  return out;
 }
 
 function toggleCourseInfoLanguage(code) {
@@ -6903,35 +7007,52 @@ function toggleCourseInfoLanguage(code) {
       + ' 코스정보 번역 선정을 해제했습니다.');
   } else {
     courseInfoTranslationSelectedLanguages.add(code);
+    const missingFields = courseInfoMissingFields(activeCourseBundle, code);
+    const shown = missingFields.slice(0, 8).join(', ');
     appendLog('[코스정보 선정] ' + TRANSLATE_LANG_LABELS[code]
-      + ' 코스정보 번역을 선정했습니다. [일괄생성]을 누르면 코스정보만 번역해 DB에 저장합니다.');
+      + ' 코스정보 번역을 선정했습니다. DB에서 비어 있는 항목 '
+      + missingFields.length + '개' + (shown ? ': ' + shown : '')
+      + (missingFields.length > 8 ? ' 외 ' + (missingFields.length - 8) + '개' : '')
+      + '. [일괄생성]을 누르면 코스정보만 번역해 DB에 저장합니다.');
   }
   renderTtsAndScenarios();
 }
 
-// 조회 결과 스팟명 다음 코스정보 영·일·중·프 O/X 칸.
+// 조회 결과 스팟명 다음 코스정보 영·일·중·프 O/△/X 칸.
+// O 전부 번역, △ 핵심 번역은 있으나 일부 항목 비어 있음, X 핵심 번역 없음.
 // 칸을 클릭하면 그 언어의 코스정보 번역이 선정/해제된다.
 function courseInfoOxCells(pointObj, isIntro) {
   const selectedLangs = new Set(selectedCourseInfoLanguages());
   return OX_LANGS.slice(1).map((lang, i) => {
-    const exists = pointCourseInfoTranslated(pointObj, isIntro, lang.key);
+    const state = pointCourseInfoState(pointObj, isIntro, lang.key);
     // 선정은 언어 단위지만, 이미 번역된 O 칸까지 전부 강조하면 전체가
-    // 선택된 것처럼 보인다. 번역이 없는 X 칸만 강조한다.
-    const selected = selectedLangs.has(lang.key) && !exists;
+    // 선택된 것처럼 보인다. 보완이 필요한 △·X 칸만 강조한다.
+    const selected = selectedLangs.has(lang.key) && state !== 'O';
     const td = document.createElement('td');
     td.className = 'query-value' + (i === 0 ? ' query-group-start' : '')
-      + (exists ? '' : ' state-miss') + (selected ? ' cell-selected' : '');
+      + (state === 'X' ? ' state-miss' : state === '△' ? ' state-partial' : '')
+      + (selected ? ' cell-selected' : '');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'query-value-btn';
-    btn.textContent = exists ? 'O' : 'X';
+    btn.textContent = state;
     btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
     const label = '코스정보 · ' + lang.label;
     btn.setAttribute('aria-label', label + ' ' + btn.textContent + ' · 코스정보 번역 선정');
-    btn.title = label + ' ' + (exists ? '번역 있음' : '번역 없음') + ' · ' + btn.textContent
-      + (selected
-        ? ' · 코스정보 번역 대상으로 선정됨 (다시 클릭하면 해제)'
-        : ' · 클릭해 코스정보 번역 대상으로 선정');
+    const missingFields = state === 'O'
+      ? [] : pointCourseInfoMissingFields(pointObj, isIntro, lang.key);
+    const stateText = state === 'O'
+      ? '전 항목 번역 있음'
+      : state === '△'
+        ? '핵심 번역 있음 · 비어 있는 항목: ' + missingFields.slice(0, 6).join(', ')
+          + (missingFields.length > 6 ? ' 외 ' + (missingFields.length - 6) + '개' : '')
+        : '핵심 번역 없음';
+    btn.title = label + ' ' + stateText + ' · ' + btn.textContent
+      + (state === 'O'
+        ? ''
+        : selected
+          ? ' · 코스정보 번역 대상으로 선정됨 (다시 클릭하면 해제)'
+          : ' · 클릭해 코스정보 번역 대상으로 선정');
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
       toggleCourseInfoLanguage(lang.key);
