@@ -393,8 +393,8 @@ export default function CourseStartScreen() {
               ];
               return (
                 <View style={styles.supportRows}>
-                  {rows.map(([label, value]) => (
-                    <View key={label} style={styles.supportRow}>
+                  {rows.map(([label, value], rowIndex) => (
+                    <View key={`${label}-${rowIndex}`} style={styles.supportRow}>
                       <Text style={styles.supportRowLabel}>{label}</Text>
                       <Text style={styles.supportRowValue}>{value}</Text>
                     </View>
@@ -402,88 +402,6 @@ export default function CourseStartScreen() {
                 </View>
               );
             })()}
-            {(() => {
-              const regionName = supportRegionName(course) || course.region;
-              const program = supportProgramFor(regionName);
-              const todayStr = new Date().toISOString().slice(0, 10);
-              const openFuture = program?.openDate && program.openDate > todayStr;
-              const reminderDate = openFuture ? program.openDate : program?.closeDate;
-              return (
-                <>
-                  <View style={styles.reminderRow}>
-                    <Pressable
-                      onPress={() => {
-                        if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                          window.open(SUPPORT_OFFICIAL_URL, '_blank', 'noopener,noreferrer');
-                        } else {
-                          void Linking.openURL(SUPPORT_OFFICIAL_URL);
-                        }
-                      }}
-                      accessibilityRole="link"
-                      style={({ pressed }) => [styles.reminderButton, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.supportButtonText}>{t('공식 신청 페이지')}</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={async () => {
-                        const text = `${regionName} 반값여행 신청 페이지`;
-                        try {
-                          if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
-                            await navigator.share({ title: text, text, url: SUPPORT_OFFICIAL_URL });
-                          } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-                            await navigator.clipboard.writeText(SUPPORT_OFFICIAL_URL);
-                          } else {
-                            await Share.share({ title: text, message: `${text}\n${SUPPORT_OFFICIAL_URL}`, url: SUPPORT_OFFICIAL_URL });
-                          }
-                        } catch {}
-                      }}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [styles.reminderOutlineButton, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.reminderOutlineText}>{t('PC로 링크 보내기')}</Text>
-                    </Pressable>
-                    {reminderDate ? (
-                      <Pressable
-                        onPress={async () => {
-                          if (reminderSaved) {
-                            await removeSupportReminder(course.id);
-                            setReminderSaved(false);
-                            return;
-                          }
-                          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-                            await Notification.requestPermission().catch(() => {});
-                          }
-                          await saveSupportReminder({
-                            courseId: course.id,
-                            courseTitle: course.title,
-                            region: regionName,
-                            applyDate: reminderDate,
-                          });
-                          setReminderSaved(true);
-                        }}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [styles.reminderOutlineButton, pressed && styles.pressed]}
-                      >
-                        <Text style={styles.reminderOutlineText}>
-                          {reminderSaved
-                            ? t('알림 예약됨 · 취소')
-                            : openFuture
-                              ? t('오픈 하루 전 알림')
-                              : t('마감 하루 전 알림')}
-                        </Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </>
-              );
-            })()}
-            <Pressable
-              onPress={() => router.push('/notes?tab=support')}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.supportButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.supportButtonText}>{t('지원금 보관함 열기')}</Text>
-            </Pressable>
           </Card>
         ) : null}
       </ScrollView>
@@ -624,7 +542,86 @@ export default function CourseStartScreen() {
         </View>
       </Modal>
 
-      {introTab === 'intro' ? (
+      {introTab === 'support' && isSupportCourse(course) ? (
+      <View style={styles.supportActionBar}>
+        {([
+          {
+            label: reminderSaved ? t('알림 취소') : t('알림 예약'),
+            icon: 'notifications-outline' as const,
+            onPress: async () => {
+              const regionName = supportRegionName(course) || course.region;
+              const program = supportProgramFor(regionName);
+              const todayStr = new Date().toISOString().slice(0, 10);
+              const reminderDate =
+                program?.openDate && program.openDate > todayStr
+                  ? program.openDate
+                  : program?.closeDate;
+              if (!reminderDate) return;
+              if (reminderSaved) {
+                await removeSupportReminder(course.id);
+                setReminderSaved(false);
+                return;
+              }
+              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                await Notification.requestPermission().catch(() => {});
+              }
+              await saveSupportReminder({
+                courseId: course.id,
+                courseTitle: course.title,
+                region: regionName,
+                applyDate: reminderDate,
+              });
+              setReminderSaved(true);
+            },
+          },
+          {
+            label: t('홈페이지'),
+            icon: 'globe-outline' as const,
+            onPress: () => {
+              const url = supportInfo?.applyUrl || SUPPORT_OFFICIAL_URL;
+              if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                window.open(url, '_blank', 'noopener,noreferrer');
+              } else {
+                void Linking.openURL(url);
+              }
+            },
+          },
+          {
+            label: t('링크보내기'),
+            icon: 'share-outline' as const,
+            onPress: async () => {
+              const regionName = supportRegionName(course) || course.region;
+              const url = supportInfo?.applyUrl || SUPPORT_OFFICIAL_URL;
+              const text = `${regionName} 반값여행 신청 페이지`;
+              try {
+                if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+                  await navigator.share({ title: text, text, url });
+                } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                  await navigator.clipboard.writeText(url);
+                } else {
+                  await Share.share({ title: text, message: `${text}\n${url}`, url });
+                }
+              } catch {}
+            },
+          },
+          {
+            label: t('지원서류'),
+            icon: 'folder-outline' as const,
+            onPress: () => router.push('/notes?tab=support'),
+          },
+        ]).map((item) => (
+          <Pressable
+            key={item.label}
+            onPress={item.onPress}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.supportActionBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name={item.icon} size={20} color={THEME.primary} />
+            <Text style={styles.supportActionText}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      ) : introTab === 'intro' ? (
       <View style={styles.actionBar}>
         <View style={styles.actionPrimary}>
           <Button
@@ -700,6 +697,18 @@ const styles = StyleSheet.create({
   introTabText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
   introTabTextActive: { color: THEME.onPrimary },
   introTabTextDisabled: { color: THEME.inkMuted },
+  supportActionBar: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    flexDirection: 'row', gap: SPACE.sm,
+    paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.lg,
+    backgroundColor: THEME.bg, borderTopWidth: 1, borderTopColor: THEME.border,
+  },
+  supportActionBtn: {
+    flex: 1, alignItems: 'center', gap: 4, paddingVertical: 10,
+    borderRadius: RADIUS.lg, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border,
+  },
+  supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.ink },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
   supportRowLabel: { width: 72, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
