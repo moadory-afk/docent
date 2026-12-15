@@ -4049,12 +4049,12 @@ const HTML_UI = `<!doctype html>
     <div class="card">
       <div class="section-head-row" style="margin-top:0;">
         <span class="section-title" style="margin-bottom:0;">코스 현황판</span>
-        <span id="statusNote" class="meta">DB 저장 기준</span>
+        <span id="statusNote" class="meta" style="display:none;"></span>
       </div>
       <div class="status-controls">
         <button id="statusRefreshBtn" class="emerald" type="button">조회</button>
-        <button id="statusTranslateAllBtn" class="secondary" type="button" title="모든 코스의 DB 한국어 코스 정보(코스명·주소·스팟명·소개 등 표시 문구)만 영·일·중·프로 번역해 DB에 저장합니다. 해설 시나리오 본문은 제외됩니다">전 코스 번역생성</button>
-        <label class="meta" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+        <button id="statusTranslateAllBtn" class="secondary" style="display:none;" type="button" title="모든 코스의 DB 한국어 코스 정보(코스명·주소·스팟명·소개 등 표시 문구)만 영·일·중·프로 번역해 DB에 저장합니다. 해설 시나리오 본문은 제외됩니다">전 코스 번역생성</button>
+        <label class="meta" style="display:none;align-items:center;gap:6px;cursor:pointer;">
           <input id="statusTranslateSkipExisting" type="checkbox" checked style="width:16px;height:16px;margin:0;cursor:pointer;">
           이미 번역된 언어 건너뛰기
         </label>
