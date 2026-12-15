@@ -148,10 +148,10 @@ const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
   'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
   'image_url, image_caption, aliases, next_id';
-const SPOT_LIST_COLUMNS = SPOT_LIST_COLUMNS_BASE + ', translations_json, address';
+const SPOT_LIST_COLUMNS = SPOT_LIST_COLUMNS_BASE + ', translations_json, address, pocket_image_url';
 
 function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
-  return Boolean(error?.message && /translations_json|address/.test(error.message));
+  return Boolean(error?.message && /translations_json|address|pocket_image_url/.test(error.message));
 }
 
 function routePointsFromIntro(
@@ -257,6 +257,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       summary: row.summary ?? '',
       approachCue: row.approach_cue ?? '',
       imageUrl: row.image_url ?? '',
+      pocketImageUrl: (row as { pocket_image_url?: string }).pocket_image_url ?? '',
       imageCaption: row.image_caption ?? '',
       aliases: Array.isArray(row.aliases) ? row.aliases : [],
       scripts: {} as HeritagePoint['scripts'],

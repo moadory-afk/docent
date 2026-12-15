@@ -226,10 +226,10 @@ function LiveDocentScreenInner() {
 
   // 포켓 첫 페이지(출발점)는 인트로 사진이 아니라 코스 메인사진부터 시작한다.
   const pocketImageFor = React.useCallback(
-    (page: { id: string; imageUrl?: string }) =>
+    (page: { id: string; imageUrl?: string; pocketImageUrl?: string }) =>
       page.id === activeIntro.id
         ? activeCourse.coverImageUrl || page.imageUrl || FALLBACK_IMG
-        : page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
+        : page.pocketImageUrl || page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
     [activeIntro.id, activeCourse.coverImageUrl]
   );
 

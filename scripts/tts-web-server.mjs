@@ -2146,6 +2146,7 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     summary: s.summary || '',
     approachCue: s.approach_cue || '',
     imageUrl: s.image_url || getDefaultSpotPhoto(idx, s.name),
+    pocketImageUrl: s.pocket_image_url || '',
     imageCaption: s.image_caption || '',
     aliases: s.aliases || [],
     scripts: s.scripts_json || {},
@@ -2310,6 +2311,7 @@ async function persistCourseBundleToDb(bundle) {
       summary: s.summary || '',
       approach_cue: s.approachCue || '',
       image_url: s.imageUrl || getDefaultSpotPhoto(idx, spotName),
+      pocket_image_url: s.pocketImageUrl || null,
       image_caption: s.imageCaption || '',
       aliases: Array.isArray(s.aliases) ? s.aliases : [],
       scripts_json: s.scripts !== undefined ? s.scripts : (prev?.scripts_json || {}),
@@ -2334,8 +2336,8 @@ async function persistCourseBundleToDb(bundle) {
 
   if (spotPayloads.length > 0) {
     let { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
-    if (sErr && /translations_json/.test(sErr.message || '')) {
-      for (const payload of spotPayloads) delete payload.translations_json;
+    if (sErr && /translations_json|pocket_image_url/.test(sErr.message || '')) {
+      for (const payload of spotPayloads) { delete payload.translations_json; delete payload.pocket_image_url; }
       ({ error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads));
     }
     if (sErr) throw new Error(`heritage_spots 업서트 실패: ${sErr.message}`);
@@ -3147,13 +3149,13 @@ const HTML_UI = `<!doctype html>
     }
     .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
-    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; }
+    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; max-width: 100%; }
     .ratio-preview { margin: 0; cursor: pointer; }
     .ratio-preview .photo-overlay-wrap { width: 100%; }
     .ratio-preview figcaption { text-align: center; font-size: 0.7rem; font-weight: 700; color: #475569; margin-top: 3px; }
-    .ratio-preview.hero { width: 132px; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
-    .ratio-preview.scenery { width: 132px; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
-    .ratio-preview.pocket { width: 56px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
+    .ratio-preview.hero { width: 200px; max-width: 100%; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
+    .ratio-preview.scenery { width: 170px; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
+    .ratio-preview.pocket { width: 64px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
     .ratio-preview:hover .photo-overlay-wrap { outline: 2px solid #2563eb; }
     .cover-photo-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
     .cover-photo-actions button { padding: 7px 8px; font-size: 0.78rem; }
@@ -3725,7 +3727,7 @@ const HTML_UI = `<!doctype html>
     .spot-item:last-child { padding-bottom: 0; }
     .spot-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
     .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
-    .manage-spot-visual { min-width: 0; }
+    .manage-spot-visual { min-width: 0; overflow: hidden; }
     .manage-spot-visual .photo-row { display: flex; flex-direction: column; gap: 7px; }
     .manage-spot-visual .photo-overlay-wrap { width: 100%; aspect-ratio: 330 / 132; }
     .manage-spot-visual .thumb { width: 100%; height: 100%; object-fit: cover; border-radius: 0; margin: 0; }
@@ -6207,35 +6209,39 @@ async function openPhotoEditor(options) {
   }
 }
 
-// 모바일 사용처 비율 미리보기: 히어로 카드 / 눈여겨볼 풍경 / 포켓모드.
-// 프레임을 누르면 그 비율로 크롭 편집한다.
-const RATIO_PREVIEWS = [
-  { key: 'hero', label: '히어로 카드', ratio: '358 / 281' },
-  { key: 'scenery', label: '눈여겨볼 풍경', ratio: '330 / 132' },
-  { key: 'pocket', label: '포켓모드', ratio: '390 / 720' },
-];
-function makeRatioPreviews(getUrl, editorOptions) {
+// 모바일 사용처 비율 미리보기. 모드별 이미지는 따로 저장된다.
+// 코스=히어로 카드만, 스팟=눈여겨볼 풍경(image_url)+포켓모드(pocket_image_url).
+const RATIO_PREVIEWS = {
+  hero: { label: '히어로 카드', ratio: '358 / 281' },
+  scenery: { label: '눈여겨볼 풍경', ratio: '330 / 132' },
+  pocket: { label: '포켓모드', ratio: '390 / 720' },
+};
+// items: [{key, getUrl, onApply}] — 프레임 클릭 시 그 모드 비율로 크롭 편집
+function makeRatioPreviews(items, editorBase) {
   const wrap = document.createElement('div');
   wrap.className = 'ratio-previews';
-  const imgs = [];
-  for (const item of RATIO_PREVIEWS) {
+  const syncers = [];
+  for (const item of items) {
+    const meta = RATIO_PREVIEWS[item.key];
     const fig = document.createElement('figure');
     fig.className = 'ratio-preview ' + item.key;
-    fig.title = item.label + ' 비율로 편집';
+    fig.title = meta.label + ' 이미지 편집';
     const frame = document.createElement('div');
     frame.className = 'photo-overlay-wrap';
     const img = document.createElement('img');
-    img.alt = item.label + ' 미리보기';
+    img.alt = meta.label + ' 미리보기';
     frame.appendChild(img);
     const cap = document.createElement('figcaption');
-    cap.textContent = item.label;
+    cap.textContent = meta.label + ' · 편집';
     fig.append(frame, cap);
-    fig.addEventListener('click', () => openPhotoEditor({ ...editorOptions(), ratio: item.ratio }));
-    imgs.push(img);
+    fig.addEventListener('click', () => openPhotoEditor({
+      ...editorBase(), url: item.getUrl(), ratio: meta.ratio, onApply: item.onApply,
+    }));
+    syncers.push(() => updatePreviewImage(img, item.getUrl(), editorBase().fallback));
     wrap.appendChild(fig);
   }
-  wrap.sync = (url, fallback) => imgs.forEach((img) => updatePreviewImage(img, url, fallback));
-  wrap.sync(getUrl(), editorOptions().fallback);
+  wrap.sync = () => syncers.forEach((fn) => fn());
+  wrap.sync();
   return wrap;
 }
 
@@ -7952,21 +7958,26 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   pickerWrap.className = 'photo-picker-wrap hidden';
 
   const spotRatioPreviews = makeRatioPreviews(
-    () => sp.imageUrl,
+    [
+      { key: 'scenery', getUrl: () => sp.imageUrl, onApply: selectSpotPhotoUrl },
+      {
+        key: 'pocket',
+        getUrl: () => sp.pocketImageUrl || sp.imageUrl,
+        onApply: (url) => { sp.pocketImageUrl = url; spotRatioPreviews.sync(); },
+      },
+    ],
     () => ({
-      url: sp.imageUrl,
       title: (sp.name || ('스팟 ' + (idx + 1))).trim(),
       kind: 'spot',
       folderPrefix: 'spot-photos',
       fileName: 'spot-' + (idx + 1) + '-edited.jpg',
       fallback: makeDefaultSpotPhoto(idx, sp.name),
-      onApply: selectSpotPhotoUrl,
     }),
   );
   function selectSpotPhotoUrl(chosenUrl) {
     sp.imageUrl = chosenUrl;
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
-    spotRatioPreviews.sync(chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
+    spotRatioPreviews.sync();
   }
 
   async function loadMoreSpotCandidates() {
@@ -8406,7 +8417,7 @@ function loadCourseIntoManageEditor(courseId) {
   editCourseStampColorInput.value = stamp.color || '#2563EB';
   updatePreviewImage(manageCourseCoverSummary, editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
   ensureEditCoverRatioPreviews();
-  if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync(editingBundle.course.coverImageUrl, DEFAULT_COURSE_COVER);
+  if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync();
   editCourseCoverPickerWrap.classList.add('hidden');
   manageSelectedPoint = { kind: 'spot', spotIdx: 0, routeIdx: -1 };
   manageSelectedNavIndex = 0;
@@ -8418,7 +8429,7 @@ function selectEditCoverUrl(url) {
   if (!editingBundle) return;
   editingBundle.course.coverImageUrl = url;
   updatePreviewImage(manageCourseCoverSummary, url, DEFAULT_COURSE_COVER);
-  if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync(url, DEFAULT_COURSE_COVER);
+  if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync();
 }
 let editCoverRatioPreviewsEl = null;
 function ensureEditCoverRatioPreviews() {
@@ -8426,15 +8437,13 @@ function ensureEditCoverRatioPreviews() {
   const host = document.getElementById('editCoverRatioPreviews');
   if (!host) return;
   editCoverRatioPreviewsEl = makeRatioPreviews(
-    () => editingBundle?.course.coverImageUrl || '',
+    [{ key: 'hero', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl }],
     () => ({
-      url: editingBundle?.course.coverImageUrl || '',
-      title: '코스 대표 사진',
+      title: '코스 대표 사진 (히어로 카드)',
       kind: 'cover',
       folderPrefix: 'course-covers',
       fileName: 'course-cover-edited.jpg',
       fallback: DEFAULT_COURSE_COVER,
-      onApply: selectEditCoverUrl,
     }),
   );
   host.appendChild(editCoverRatioPreviewsEl);
@@ -8509,7 +8518,7 @@ editCoverFileInput.addEventListener('change', async (e) => {
     const publicUrl = await uploadImageFileToServer(file, 'course-covers');
     editingBundle.course.coverImageUrl = publicUrl;
     updatePreviewImage(manageCourseCoverSummary, publicUrl, DEFAULT_COURSE_COVER);
-    if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync(publicUrl, DEFAULT_COURSE_COVER);
+    if (editCoverRatioPreviewsEl) editCoverRatioPreviewsEl.sync();
     appendLog('[사진 업로드 완료] 코스 대표 사진 반영됨.');
   } catch (err) {
     appendLog('! 코스 대표 사진 업로드 오류: ' + err.message);
