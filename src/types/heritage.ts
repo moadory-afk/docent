@@ -98,6 +98,7 @@ export interface HeritagePoint {
   approachCue: string;
   imageUrl: string;
   pocketImageUrl?: string;
+  searchImageUrl?: string;
   imageCaption: string;
   aliases: string[];
   scripts: Record<DocentPersona, DocentScript>;

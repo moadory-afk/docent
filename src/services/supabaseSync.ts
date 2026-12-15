@@ -258,6 +258,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       approachCue: row.approach_cue ?? '',
       imageUrl: row.image_url ?? '',
       pocketImageUrl: (row as { pocket_image_url?: string }).pocket_image_url ?? '',
+      searchImageUrl: (row as { search_image_url?: string }).search_image_url ?? '',
       imageCaption: row.image_caption ?? '',
       aliases: Array.isArray(row.aliases) ? row.aliases : [],
       scripts: {} as HeritagePoint['scripts'],

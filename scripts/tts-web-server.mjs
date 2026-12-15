@@ -2148,6 +2148,8 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     imageUrl: s.image_url || getDefaultSpotPhoto(idx, s.name),
     pocketImageUrl: s.pocket_image_url || '',
     originalImageUrl: s.original_image_url || '',
+    searchImageUrl: s.search_image_url || '',
+    searchOriginalImageUrl: s.search_original_image_url || '',
     pocketOriginalImageUrl: s.pocket_original_image_url || '',
     imageCaption: s.image_caption || '',
     aliases: s.aliases || [],
@@ -2328,6 +2330,8 @@ async function persistCourseBundleToDb(bundle) {
       image_url: s.imageUrl || getDefaultSpotPhoto(idx, spotName),
       pocket_image_url: s.pocketImageUrl || null,
       original_image_url: s.originalImageUrl || null,
+      search_image_url: s.searchImageUrl || null,
+      search_original_image_url: s.searchOriginalImageUrl || null,
       pocket_original_image_url: s.pocketOriginalImageUrl || null,
       image_caption: s.imageCaption || '',
       aliases: Array.isArray(s.aliases) ? s.aliases : [],
@@ -2354,7 +2358,7 @@ async function persistCourseBundleToDb(bundle) {
   if (spotPayloads.length > 0) {
     let { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
     if (sErr && /translations_json|pocket_image_url|original_image_url/.test(sErr.message || '')) {
-      for (const payload of spotPayloads) { delete payload.translations_json; delete payload.pocket_image_url; delete payload.original_image_url; delete payload.pocket_original_image_url; }
+      for (const payload of spotPayloads) { delete payload.translations_json; delete payload.pocket_image_url; delete payload.original_image_url; delete payload.pocket_original_image_url; delete payload.search_image_url; delete payload.search_original_image_url; }
       ({ error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads));
     }
     if (sErr) throw new Error(`heritage_spots 업서트 실패: ${sErr.message}`);
@@ -3166,14 +3170,14 @@ const HTML_UI = `<!doctype html>
     }
     .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
-    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; flex-wrap: nowrap; max-width: 100%; }
     .ratio-preview { margin: 0; cursor: pointer; }
     .ratio-preview .photo-overlay-wrap { width: 100%; }
     .ratio-preview figcaption { text-align: center; font-size: 0.7rem; font-weight: 700; color: #475569; margin-top: 3px; }
     .ratio-preview.hero { width: 200px; max-width: 100%; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
-    .ratio-preview.scenery { width: 170px; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
-    .ratio-preview.pocket { width: 64px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
-    .ratio-preview.search { width: 170px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
+    .ratio-preview.scenery { width: 150px; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
+    .ratio-preview.pocket { width: 52px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
+    .ratio-preview.search { width: 130px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
     .ratio-preview:hover .photo-overlay-wrap { outline: 2px solid #2563eb; }
     .cover-photo-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
     .cover-photo-actions button { padding: 7px 8px; font-size: 0.78rem; }
@@ -3747,7 +3751,7 @@ const HTML_UI = `<!doctype html>
     .spot-item:first-child { border-top: none; padding-top: 0; }
     .spot-item:last-child { padding-bottom: 0; }
     .spot-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-    .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
+    .manage-spot-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
     .manage-spot-visual { min-width: 0; overflow: hidden; }
     .manage-spot-visual .photo-row { display: flex; flex-direction: column; gap: 7px; }
     .manage-spot-visual .photo-overlay-wrap { width: 100%; aspect-ratio: 330 / 132; }
@@ -8036,9 +8040,12 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
 
   if (sp._origImageUrl === undefined) sp._origImageUrl = sp.originalImageUrl || sp.imageUrl || '';
   if (sp._origPocketUrl === undefined) sp._origPocketUrl = sp.pocketOriginalImageUrl || sp.pocketImageUrl || sp.imageUrl || '';
+  if (sp._origSearchUrl === undefined) sp._origSearchUrl = sp.searchOriginalImageUrl || sp.searchImageUrl || sp.imageUrl || '';
+  if (!sp.searchImageUrl) sp.searchImageUrl = sp.imageUrl || '';
+  if (!sp.pocketImageUrl) sp.pocketImageUrl = sp.imageUrl || '';
   const spotRatioPreviews = makeRatioPreviews(
     [
-      { key: 'search', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
+      { key: 'search', getUrl: () => sp.searchImageUrl || sp.imageUrl, getOriginal: () => sp._origSearchUrl, onApply: (url) => { sp.searchImageUrl = url; if (!url.includes('-edited')) { sp._origSearchUrl = url; sp.searchOriginalImageUrl = url; } else if (sp._origSearchUrl) sp.searchOriginalImageUrl = sp._origSearchUrl; spotRatioPreviews.sync(); } },
       { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
       {
         key: 'pocket',
