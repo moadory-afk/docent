@@ -171,6 +171,24 @@ function LiveDocentScreenInner() {
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
   const [expanded, setExpanded] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuAnims = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  const menuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeMenu = useCallback(() => {
+    if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
+    Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => setMenuOpen(false));
+  }, [menuAnims]);
+  const toggleMenu = useCallback(() => {
+    if (menuOpen) { closeMenu(); return; }
+    if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
+    setMenuOpen(true);
+    menuAnims.forEach((a) => a.setValue(0));
+    Animated.stagger(60, menuAnims.map((a) => Animated.timing(a, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }))).start();
+  }, [menuOpen, menuAnims, closeMenu]);
+  const scheduleMenuClose = useCallback(() => {
+    if (menuCloseTimer.current) clearTimeout(menuCloseTimer.current);
+    menuCloseTimer.current = setTimeout(closeMenu, 700);
+  }, [closeMenu]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
@@ -865,6 +883,7 @@ function LiveDocentScreenInner() {
                         </View>
                       ) : null}
                       {pageIdx === 1 ? (
+                        <>
                         <PlayButton
                           size={36}
                           playing={isSpeaking}
@@ -872,6 +891,17 @@ function LiveDocentScreenInner() {
                           onPress={() => speakHeritage(focusHeritage)}
                           accessibilityLabel={playLabel}
                         />
+                      <Pressable
+                        onPress={() => setShowLyrics((v) => !v)}
+                        style={({ pressed }) => [styles.lyricsBtn, showLyrics && styles.leftControlBtnActive, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
+                        accessibilityState={{ selected: showLyrics }}
+                      >
+                        <Ionicons name="document-text-outline" size={15} color={showLyrics ? THEME.onPrimary : THEME.primary} />
+                        <Text style={[styles.leftControlText, showLyrics && styles.leftControlTextActive]} numberOfLines={1}>{t('해설')}</Text>
+                      </Pressable>
+                        </>
                       ) : null}
                     </View>
                   </View>
@@ -903,67 +933,97 @@ function LiveDocentScreenInner() {
                 onPress={() => speakHeritage(focusHeritage)}
                 accessibilityLabel={playLabel}
               />
+              <Pressable
+                onPress={() => setShowLyrics((v) => !v)}
+                style={({ pressed }) => [styles.lyricsBtn, showLyrics && styles.leftControlBtnActive, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
+                accessibilityState={{ selected: showLyrics }}
+              >
+                <Ionicons name="document-text-outline" size={15} color={showLyrics ? THEME.onPrimary : THEME.primary} />
+                <Text style={[styles.leftControlText, showLyrics && styles.leftControlTextActive]} numberOfLines={1}>{t('해설')}</Text>
+              </Pressable>
             </View>
           </View>
         ) : null}
 
         {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
 
-        {/* 상단 한 줄 토글: 모드·페르소나·속도·해설보기 (누르면 순환) */}
+        {/* 좌측 상단 햄버거: 누르면 세로 메뉴가 순차로 나타나고, 항목을 누르면 다음 값으로 순환한 뒤 잠시 뒤 접힌다 */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
-          <View style={styles.horizontalControlsRow}>
-            <Pressable
-              onPress={() => setMode(mode === 'map' ? 'pocket' : mode === 'pocket' ? 'course' : 'map')}
-              style={({ pressed }) => [styles.leftControlBtn, styles.leftControlBtnActive, { flex: 1.3, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
-            >
-              <Ionicons name={mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline'} size={16} color={THEME.onPrimary} />
-              <Text style={[styles.leftControlText, styles.leftControlTextActive]} numberOfLines={1}>
-                {t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                const list = availablePersonas.length ? availablePersonas : PERSONA_ORDER;
-                const idx = list.indexOf(persona);
-                setPersona(list[(idx + 1) % list.length]);
-              }}
-              style={({ pressed }) => [styles.leftControlBtn, { flex: 1, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('해설 스타일 {label}, 눌러서 변경', { label: t(PERSONA_META[persona].label) })}
-            >
-              <Ionicons name={PERSONA_META[persona].icon} size={16} color={THEME.primary} />
-              <Text style={styles.leftControlText} numberOfLines={1}>{t(PERSONA_META[persona].shortLabel)}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                const idx = SPEED_OPTIONS.findIndex((spd) => Math.abs(speechRate - spd) < 0.05);
-                setSpeechRate(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
-              }}
-              style={({ pressed }) => [styles.leftControlBtn, { flex: 0.8, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', { rate: speechRate.toFixed(1) })}
-            >
-              <Ionicons name="speedometer-outline" size={16} color={THEME.primary} />
-              <Text style={styles.leftControlText} numberOfLines={1}>{speechRate.toFixed(1)}x</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setShowLyrics((v) => !v)}
-              style={({ pressed }) => [styles.leftControlBtn, showLyrics && styles.leftControlBtnActive, { flex: 0.9, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
-              accessibilityState={{ selected: showLyrics }}
-            >
-              <Ionicons name="document-text-outline" size={16} color={showLyrics ? THEME.onPrimary : THEME.primary} />
-              <Text style={[styles.leftControlText, showLyrics && styles.leftControlTextActive]} numberOfLines={1}>{t('해설보기')}</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            onPress={toggleMenu}
+            style={({ pressed }) => [styles.hamburgerBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t(menuOpen ? '메뉴 닫기' : '메뉴 열기')}
+            accessibilityState={{ expanded: menuOpen }}
+          >
+            <Ionicons name={menuOpen ? 'close' : 'menu'} size={22} color={THEME.onPrimary} />
+          </Pressable>
+          {menuOpen ? (
+            <View style={styles.hamburgerMenu}>
+              {[
+                {
+                  key: 'mode',
+                  icon: mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline',
+                  label: t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드'),
+                  active: true,
+                  onPress: () => { setMode(mode === 'map' ? 'pocket' : mode === 'pocket' ? 'course' : 'map'); scheduleMenuClose(); },
+                },
+                {
+                  key: 'persona',
+                  icon: PERSONA_META[persona].icon,
+                  label: t(PERSONA_META[persona].shortLabel),
+                  active: false,
+                  onPress: () => {
+                    const list = availablePersonas.length ? availablePersonas : PERSONA_ORDER;
+                    const idx = list.indexOf(persona);
+                    setPersona(list[(idx + 1) % list.length]);
+                    scheduleMenuClose();
+                  },
+                },
+                {
+                  key: 'speed',
+                  icon: 'speedometer-outline',
+                  label: `${speechRate.toFixed(1)}x`,
+                  active: false,
+                  onPress: () => {
+                    const idx = SPEED_OPTIONS.findIndex((spd) => Math.abs(speechRate - spd) < 0.05);
+                    setSpeechRate(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
+                    scheduleMenuClose();
+                  },
+                },
+              ].map((item, i) => (
+                <Animated.View
+                  key={item.key}
+                  style={{
+                    opacity: menuAnims[i],
+                    transform: [{ translateY: menuAnims[i].interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }],
+                  }}
+                >
+                  <Pressable
+                    onPress={item.onPress}
+                    style={({ pressed }) => [styles.hamburgerItem, item.active && styles.leftControlBtnActive, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.label}
+                  >
+                    <Ionicons name={item.icon as never} size={16} color={item.active ? THEME.onPrimary : THEME.primary} />
+                    <Text style={[styles.leftControlText, item.active && styles.leftControlTextActive]} numberOfLines={1}>{item.label}</Text>
+                  </Pressable>
+                </Animated.View>
+              ))}
+            </View>
+          ) : null}
         </View>
 
         {/* 해설 글 오버레이 */}
         {showLyrics ? (
-          <View style={[styles.lyricsOverlay, { top: 72 + headerHeight }]}>
+          <Pressable
+            onPress={() => setShowLyrics(false)}
+            style={[styles.lyricsOverlay, { top: 72 + headerHeight }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('해설 글 닫기')}
+          >
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
                 {getPersonaScript(focusHeritage, persona).title}
@@ -985,7 +1045,7 @@ function LiveDocentScreenInner() {
                 {getDisplayScriptBody(focusHeritage, persona)}
               </Text>
             </ScrollView>
-          </View>
+          </Pressable>
         ) : null}
 
       </View>
@@ -1732,6 +1792,7 @@ const styles = StyleSheet.create({
     right: 68,
     zIndex: 1000,
     gap: SPACE.sm,
+    alignItems: 'flex-start',
   },
   topSwitchPill: {
     flexDirection: 'row',
@@ -1760,6 +1821,21 @@ const styles = StyleSheet.create({
   },
   topSwitchTextActive: {
     color: THEME.onPrimary,
+  },
+  hamburgerBtn: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: THEME.primary, ...SHADOW.card,
+  },
+  hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start' },
+  hamburgerItem: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44, minWidth: 150,
+    paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border, ...SHADOW.card,
+  },
+  lyricsBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 36,
+    paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border, ...SHADOW.card,
   },
   horizontalControlsRow: {
     flexDirection: 'row',

@@ -1520,7 +1520,7 @@ export function HeritageMap({
           >
             <Ionicons
               name="compass-outline"
-              size={17}
+              size={27}
               color={rotateMap ? '#FFFFFF' : THEME.primary}
             />
           </Pressable>
