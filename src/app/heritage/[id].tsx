@@ -283,7 +283,7 @@ function HeritageDetailContent({
 
         {/* Checklist */}
         <Card style={styles.cardGap}>
-          <SectionTitle title={t('현장에서 놓치지 말 것')} icon="eye" />
+          <SectionTitle title={t('이건 꼭 확인하자')} icon="eye" />
           <View style={styles.checkList}>
             {heritage.checklist.map((item) => {
               const checked = Boolean(checkedItems[`${heritage.id}:${item.id}`]);

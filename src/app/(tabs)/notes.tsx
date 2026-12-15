@@ -179,10 +179,10 @@ export default function NotesAndSettingsScreen() {
     const progress = total > 0 ? Math.min(1, done / total) : 0;
     return (
       <View style={[styles.bookPage, styles.bookPageLeft, { height: bookHeight }]}>
-        <Text style={styles.bookKicker}>{t('코스 기록')}</Text>
-        <Text style={[styles.bookCourseTitle, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
+        <Text style={[styles.bookCourseTitle, { color: THEME.accent, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
         <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || t('코스 개요')}</Text>
         <View style={styles.bookDivider} />
+        <Text style={styles.bookOverview}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · 약 ${bundle.course.totalWalkMinutes}분` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>{t('답사 스팟')}</Text>
           <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>
@@ -190,24 +190,12 @@ export default function NotesAndSettingsScreen() {
         <View style={styles.bookProgressTrack}>
           <View style={[styles.bookProgressFill, { width: `${progress * 100}%`, backgroundColor: meta.color }]} />
         </View>
-        <View style={styles.bookDateRow}>
-          <View style={styles.bookDateCol}>
-            <Text style={styles.bookMeta}>{t('시작일')}</Text>
-            <Text style={styles.bookDateValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text>
-          </View>
-          <View style={styles.bookDateCol}>
-            <Text style={styles.bookMeta}>{t('완료일')}</Text>
-            <Text style={styles.bookDateValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text>
-          </View>
-        </View>
-        <View style={[styles.bookStatusPill, { backgroundColor: meta.color }]}>
-          <Text style={styles.bookStatusText}>{meta.label}</Text>
-        </View>
       </View>
     );
   };
 
   const renderRightPage = ({ bundle, status }: (typeof courseStatuses)[number], interactive = true) => {
+    const dates = bundle.stops.map((stop) => stamps[stop.id]).filter(Boolean).sort();
     const stamp = bundle.course.stamp;
     const color = stamp?.color || THEME.primary;
     const meta = statusMeta(status, color);
@@ -236,13 +224,21 @@ export default function NotesAndSettingsScreen() {
         )}
       </View>
     );
-    if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight, { height: bookHeight }]}>{content}</View>;
+    if (!interactive) return <View style={[styles.bookPage, styles.bookPageRight, { height: bookHeight }]}>        <View style={{ position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View><Text style={styles.bookMeta}>{t('시작일')}</Text><Text style={styles.bookDateValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text></View>
+          <View style={{ alignItems: 'flex-end' }}><Text style={styles.bookMeta}>{t('완료일')}</Text><Text style={styles.bookDateValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text></View>
+        </View>
+{content}</View>;
     return (
       <Pressable
         style={({ pressed }) => [styles.bookPage, styles.bookPageRight, { height: bookHeight }, pressed && styles.pressed]}
         onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}
         accessibilityLabel={t('{title} 코스 보기', { title: bundle.course.title })}
       >
+                <View style={{ position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View><Text style={styles.bookMeta}>{t('시작일')}</Text><Text style={styles.bookDateValue}>{dates.length ? formatStampDate(dates[0]) : '—'}</Text></View>
+          <View style={{ alignItems: 'flex-end' }}><Text style={styles.bookMeta}>{t('완료일')}</Text><Text style={styles.bookDateValue}>{status === 'completed' && dates.length ? formatStampDate(dates[dates.length - 1]) : '—'}</Text></View>
+        </View>
         {content}
       </Pressable>
     );
@@ -401,10 +397,6 @@ export default function NotesAndSettingsScreen() {
 
       {activeTab === 'stampbook' && (
         <>
-          <View style={styles.bookHeader}>
-            <Text style={styles.bookTitle}>{t('코스 스탬프북')}</Text>
-            <Text style={styles.bookHint}>{t('왼쪽 책갈피로 진행 중·예정·완료를 오가거나, 페이지를 끌어 넘겨보세요.')}</Text>
-          </View>
           {courseStatuses.length > 0 ? (
             <View style={styles.bookWrap}>
               <View style={[styles.bookStage, { width: coverWidth + 24 }]}>
@@ -455,6 +447,12 @@ export default function NotesAndSettingsScreen() {
                     courseStatuses[flipping ? flipping.to : bookPageIndex] || courseStatuses[0],
                     !flipping
                   )}
+                  <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 12, backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                    <Text style={styles.bookPageIndicator}>
+                      {currentStatus ? `${t(BOOKMARKS.find((mark) => mark.status === currentStatus)?.label ?? '')} · ` : ''}
+                      {visibleIndex + 1} / {courseStatuses.length}
+                    </Text>
+                  </View>
                   {flipping ? (
                     <Animated.View
                       pointerEvents="none"
@@ -480,10 +478,6 @@ export default function NotesAndSettingsScreen() {
                   <Ionicons name="chevron-back" size={18} color={THEME.ink} />
                 </Pressable>
                 <View style={styles.bookIndicatorWrap}>
-                  <Text style={styles.bookPageIndicator}>
-                    {currentStatus ? `${t(BOOKMARKS.find((mark) => mark.status === currentStatus)?.label ?? '')} · ` : ''}
-                    {visibleIndex + 1} / {courseStatuses.length}
-                  </Text>
                   <View style={styles.bookIndicatorTrack}>
                     <View
                       style={[
@@ -789,6 +783,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.sm,
     borderBottomLeftRadius: RADIUS.sm,
     paddingRight: SPACE.xl,
+    paddingLeft: SPACE.xl,
   },
   bookPageRight: {
     borderTopRightRadius: RADIUS.sm,

@@ -37,6 +37,7 @@ import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
 import { getDisplayScriptBody } from '@/i18n/content';
+import SpotWall from '@/components/SpotWall';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -173,8 +174,7 @@ function LiveDocentScreenInner() {
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
-  const [wallDraft, setWallDraft] = useState('');
-  const [wallSaved, setWallSaved] = useState(false);
+  const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const currentHeightRef = useRef(COLLAPSED_HEIGHT);
@@ -242,17 +242,6 @@ function LiveDocentScreenInner() {
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
 
-  // 포커스 스팟이나 저장된 메모가 바뀌면 담벼락 입력칸을 그 스팟 메모로
-  // 되돌린다. effect 대신 렌더 중 상태 조정으로 처리해 연쇄 렌더를 피한다.
-  const [wallSync, setWallSync] = useState<{
-    id: string | null;
-    notes: typeof notes;
-  }>({ id: null, notes });
-  if (wallSync.id !== focusHeritage.id || wallSync.notes !== notes) {
-    setWallSync({ id: focusHeritage.id, notes });
-    setWallDraft(notes[focusHeritage.id] ?? '');
-    setWallSaved(false);
-  }
 
   // 가상 모드에서 해설 재생 중에 스팟을 옮기면, 기존 해설을 멈추고
   // 이동한 스팟 해설을 자동 재생한다. 재생 중이 아니었으면 자동
@@ -1370,53 +1359,44 @@ function LiveDocentScreenInner() {
           ) : null}
 
           <View style={styles.paperSection}>
-            <View style={styles.fieldSectionHeader}>
+            <Pressable
+              onPress={() => setOpenSection(openSection === 'check' ? null : 'check')}
+              style={styles.fieldSectionHeader}
+              accessibilityRole="button"
+            >
               <TitleIcon name="eye" />
-              <Text style={styles.fieldSectionTitle}>
-                {t('현장에서 놓치지 말아야 할 것')}
-              </Text>
-            </View>
-            {(focusHeritage.checklist ?? []).length > 0 ? (
-              (focusHeritage.checklist ?? []).map((item) => (
-                <View key={item.id} style={styles.fieldNoteRow}>
-                  <Ionicons name="pin" size={14} color={THEME.accent} />
-                  <Text style={styles.fieldNoteText}>{item.text}</Text>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.emptyFieldNote}>
-                {t('등록된 현장 관찰 포인트가 없습니다.')}
-              </Text>
-            )}
+              <Text style={styles.fieldSectionTitle}>{t('이건 꼭 확인하자')}</Text>
+              <Ionicons name={openSection === 'check' ? 'chevron-up' : 'chevron-down'} size={18} color={THEME.inkMuted} />
+            </Pressable>
+            {openSection === 'check' ? (
+              (focusHeritage.checklist ?? []).length > 0 ? (
+                (focusHeritage.checklist ?? []).map((item) => (
+                  <View key={item.id} style={styles.fieldNoteRow}>
+                    <Ionicons name="pin" size={14} color={THEME.accent} />
+                    <Text style={styles.fieldNoteText}>{item.text}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.emptyFieldNote}>
+                  {t('등록된 현장 관찰 포인트가 없습니다.')}
+                </Text>
+              )
+            ) : null}
           </View>
 
           <View style={styles.paperSection}>
-            <View style={styles.fieldSectionHeader}>
+            <Pressable
+              onPress={() => setOpenSection(openSection === 'wall' ? null : 'wall')}
+              style={styles.fieldSectionHeader}
+              accessibilityRole="button"
+            >
               <TitleIcon name="chat" />
               <Text style={styles.fieldSectionTitle}>{t('현장 담벼락')}</Text>
-            </View>
-            <TextInput
-              value={wallDraft}
-              onChangeText={(value) => {
-                setWallDraft(value);
-                setWallSaved(false);
-              }}
-              placeholder={t('이 장소에서 기억할 한 줄을 남겨 보세요.')}
-              placeholderTextColor={THEME.inkLight}
-              multiline
-              style={styles.wallInput}
-              accessibilityLabel={t('현장 담벼락 한 줄 메모')}
-            />
-            <Button
-              label={wallSaved ? t('담벼락에 저장됨') : t('담벼락에 남기기')}
-              icon={wallSaved ? 'checkmark' : 'create-outline'}
-              variant={wallSaved ? 'outline' : 'solid'}
-              onPress={() => {
-                saveNote(focusHeritage.id, wallDraft.trim());
-                setWallSaved(true);
-              }}
-              style={styles.wallSaveBtn}
-            />
+              <Ionicons name={openSection === 'wall' ? 'chevron-up' : 'chevron-down'} size={18} color={THEME.inkMuted} />
+            </Pressable>
+            {openSection === 'wall' ? (
+              <SpotWall courseId={activeCourse.id} spotId={focusHeritage.id} />
+            ) : null}
           </View>
         </ScrollView>
       </Animated.View>
