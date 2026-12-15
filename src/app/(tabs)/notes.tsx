@@ -44,6 +44,136 @@ function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
   );
 }
 
+// 동선 미니지도: 실제 스팟 좌표를 정규화해 단순화한 배경 위에 점·선으로 그린다.
+// react-native-svg 없이 절대배치 View와 회전된 얇은 View(선)로 구현한다.
+function RouteMiniMap({
+  stops,
+  stamps,
+  width,
+  height,
+}: {
+  stops: { id: string; order: number; name: string; coords?: { latitude: number; longitude: number } }[];
+  stamps: Record<string, string>;
+  width: number;
+  height: number;
+}) {
+  const valid = stops.filter((stop) => {
+    const c = stop.coords;
+    return (
+      c != null &&
+      Number.isFinite(c.latitude) &&
+      Number.isFinite(c.longitude) &&
+      Math.abs(c.latitude) <= 90 &&
+      Math.abs(c.longitude) <= 180 &&
+      !(c.latitude === 0 && c.longitude === 0)
+    );
+  });
+  if (valid.length < 2 || width <= 0 || height <= 0) return null;
+
+  const dot = valid.length > 10 ? 15 : 18;
+  const pad = dot / 2 + 4;
+  // 경도는 위도에 따라 실제 거리가 짧아지므로 cos(평균 위도)로 보정해 비율을 지킨다.
+  const meanLat = valid.reduce((sum, stop) => sum + stop.coords!.latitude, 0) / valid.length;
+  const lngScale = Math.max(0.2, Math.cos((meanLat * Math.PI) / 180));
+  const raw = valid.map((stop) => ({
+    stop,
+    x: stop.coords!.longitude * lngScale,
+    y: stop.coords!.latitude,
+  }));
+  const xs = raw.map((point) => point.x);
+  const ys = raw.map((point) => point.y);
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  const spanY = Math.max(...ys) - Math.min(...ys);
+  const scaleX = spanX > 0 ? (width - pad * 2) / spanX : Infinity;
+  const scaleY = spanY > 0 ? (height - pad * 2) / spanY : Infinity;
+  const scale = Math.min(scaleX, scaleY);
+  const drawnWidth = spanX * (Number.isFinite(scale) ? scale : 0);
+  const drawnHeight = spanY * (Number.isFinite(scale) ? scale : 0);
+  const offsetX = (width - drawnWidth) / 2;
+  const offsetY = (height - drawnHeight) / 2;
+  const minX = Math.min(...xs);
+  const maxY = Math.max(...ys);
+  const points = raw.map((point) => ({
+    stop: point.stop,
+    // 위도는 위쪽이 북쪽이므로 y를 뒤집는다.
+    x: offsetX + (point.x - minX) * (Number.isFinite(scale) ? scale : 0),
+    y: offsetY + (maxY - point.y) * (Number.isFinite(scale) ? scale : 0),
+  }));
+  const first = valid[0];
+  const last = valid[valid.length - 1];
+
+  return (
+    <View
+      accessibilityLabel={`${first.order} ${first.name}에서 ${last.order} ${last.name}까지 동선`}
+    >
+      <View style={[styles.routeMiniMap, { width, height }]}>
+        {points.slice(1).map((point, index) => {
+          const prev = points[index];
+          const dx = point.x - prev.x;
+          const dy = point.y - prev.y;
+          const length = Math.hypot(dx, dy);
+          if (length < 1) return null;
+          const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+          return (
+            <View
+              key={`line-${prev.stop.id}-${point.stop.id}`}
+              pointerEvents="none"
+              style={[
+                styles.routeMiniMapLine,
+                {
+                  left: prev.x,
+                  top: prev.y - 1,
+                  width: length,
+                  transform: [{ rotate: `${angle}deg` }],
+                },
+              ]}
+            />
+          );
+        })}
+        {points.map((point, index) => {
+          const isLast = index === points.length - 1;
+          const stamped = Boolean(stamps[point.stop.id]);
+          return (
+            <View
+              key={point.stop.id}
+              pointerEvents="none"
+              style={[
+                styles.routeMiniMapDot,
+                {
+                  width: dot,
+                  height: dot,
+                  borderRadius: dot / 2,
+                  left: point.x - dot / 2,
+                  top: point.y - dot / 2,
+                  backgroundColor: isLast
+                    ? THEME.accent
+                    : stamped
+                      ? THEME.primary
+                      : THEME.card,
+                  borderColor: isLast ? THEME.accent : THEME.primary,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.routeMiniMapDotText,
+                  { color: isLast || stamped ? THEME.onPrimary : THEME.ink },
+                ]}
+                numberOfLines={1}
+              >
+                {point.stop.order}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={styles.routeMiniMapCaption} numberOfLines={1}>
+        {`${first.order} ${first.name} → ${last.order} ${last.name}`}
+      </Text>
+    </View>
+  );
+}
+
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const { language, setLanguage, t } = useLanguage();
@@ -190,6 +320,12 @@ export default function NotesAndSettingsScreen() {
         <View style={styles.bookProgressTrack}>
           <View style={[styles.bookProgressFill, { width: `${progress * 100}%`, backgroundColor: meta.color }]} />
         </View>
+        <RouteMiniMap
+          stops={bundle.stops}
+          stamps={stamps}
+          width={Math.max(80, pageWidth - SPACE.xl * 2)}
+          height={Math.max(72, Math.min(130, bookHeight - 172))}
+        />
       </View>
     );
   };
@@ -875,6 +1011,43 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   bookProgressFill: { height: '100%', borderRadius: RADIUS.pill },
+  routeMiniMap: {
+    position: 'relative',
+    alignSelf: 'center',
+    marginTop: SPACE.xs,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.primarySoft,
+    overflow: 'hidden',
+  },
+  routeMiniMapLine: {
+    position: 'absolute',
+    height: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.accent,
+    opacity: 0.65,
+    transformOrigin: '0% 50%',
+  },
+  routeMiniMapDot: {
+    position: 'absolute',
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  routeMiniMapDotText: {
+    fontFamily: FONT.sans,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  routeMiniMapCaption: {
+    marginTop: SPACE.xs,
+    fontFamily: FONT.sans,
+    fontSize: 11,
+    lineHeight: 14,
+    color: THEME.inkMuted,
+  },
   bookDateRow: { flexDirection: 'row', gap: SPACE.md, marginTop: 2 },
   bookDateCol: { flex: 1, gap: 2 },
   bookDateValue: { ...TYPE.record, fontSize: 12, lineHeight: 16, fontFamily: FONT.serif, color: THEME.ink },
