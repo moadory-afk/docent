@@ -25,7 +25,7 @@ import {
   THEME_FILTERS,
 } from '@/data/courses';
 import { useT } from '@/i18n';
-import { isSupportCourse } from '@/data/supportRegions';
+import { isSupportCourse, supportProgramFor, supportRegionName } from '@/data/supportRegions';
 import type {
   CourseInfo,
   CourseRegionCategory,
@@ -118,6 +118,7 @@ export default function ExploreCoursesScreen() {
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [supportOnly, setSupportOnly] = useState(false);
+  const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'dec' | 'next'>('all');
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
     'region' | 'theme' | 'difficulty' | 'status' | null
@@ -262,6 +263,13 @@ export default function ExploreCoursesScreen() {
         return false;
       }
       if (supportOnly && !isSupportCourse(course)) return false;
+      if (supportOnly && supportPeriod !== 'all') {
+        const program = supportProgramFor(supportRegionName(course));
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (supportPeriod === 'open' && !(program?.closeDate && program.closeDate >= todayStr)) return false;
+        if (supportPeriod === 'dec' && !(program?.travelEnd && program.travelEnd >= '2026-12-01' && program.travelEnd <= '2027-01-31')) return false;
+        if (supportPeriod === 'next' && program) return false;
+      }
       if (
         difficultyFilter !== '전체' &&
         course.difficulty !== difficultyFilter
@@ -282,6 +290,7 @@ export default function ExploreCoursesScreen() {
     stamps,
     statusFilter,
     supportOnly,
+    supportPeriod,
     themeFilter,
   ]);
 
@@ -296,6 +305,7 @@ export default function ExploreCoursesScreen() {
     setRegionFilter('전체');
     setThemeFilter('전체');
     setSupportOnly(false);
+    setSupportPeriod('all');
     setQuery('');
   };
 
@@ -777,6 +787,23 @@ export default function ExploreCoursesScreen() {
                     setDifficultyFilter(difficulty);
                     setOpenFilter(null);
                   }}
+                />
+              ))}
+            </View>
+          ) : null}
+          {supportOnly ? (
+            <View style={styles.dropdownPanel}>
+              {([
+                { value: 'all', label: '여행기간 전체' },
+                { value: 'open', label: '지금 신청 가능' },
+                { value: 'dec', label: '12월 여행' },
+                { value: 'next', label: '2027 일정 대기' },
+              ] as const).map((item) => (
+                <Chip
+                  key={item.value}
+                  label={t(item.label)}
+                  selected={supportPeriod === item.value}
+                  onPress={() => setSupportPeriod(item.value)}
                 />
               ))}
             </View>
