@@ -178,7 +178,10 @@ function LiveDocentScreenInner() {
   const menuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeMenu = useCallback(() => {
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
-    Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => { setMenuOpen(false); setExpandedKey(null); expandAnim.setValue(0); });
+    // 선택지 펼침은 메뉴 페이드아웃을 기다리지 않고 함께 닫는다.
+    setExpandedKey(null);
+    expandAnim.setValue(0);
+    Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => { setMenuOpen(false); });
   }, [menuAnims, expandAnim]);
   const toggleMenu = useCallback(() => {
     if (menuOpen) { closeMenu(); return; }
@@ -949,7 +952,17 @@ function LiveDocentScreenInner() {
           </View>
         ) : null}
 
-        {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
+        {/* 메뉴 바깥 탭으로 닫기: 투명 backdrop을 메뉴(zIndex 1000) 아래,
+            지도·포켓·코스 영역 위에 깐다. 메뉴가 열려 있을 때만 존재하므로
+            닫힌 상태에서는 지도 조작을 전혀 방해하지 않는다. */}
+        {menuOpen ? (
+          <Pressable
+            style={styles.menuBackdrop}
+            onPress={closeMenu}
+            accessibilityRole="button"
+            accessibilityLabel={t('메뉴 닫기')}
+          />
+        ) : null}
 
         {/* 좌측 상단 햄버거: 누르면 세로 메뉴가 순차로 나타나고, 항목을 누르면 선택지가 오른쪽으로 펼쳐지고, 선택하면 접힌다 */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
@@ -1037,7 +1050,7 @@ function LiveDocentScreenInner() {
                         }}
                       >
                         <View style={styles.expandRow}>
-                          {item.options.map((opt) => (
+                          {item.options.filter((opt) => !opt.selected).map((opt) => (
                             <Pressable
                               key={opt.key}
                               onPress={() => { opt.onSelect(); setExpandedKey(null); scheduleMenuClose(); }}
