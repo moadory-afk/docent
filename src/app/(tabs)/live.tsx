@@ -964,7 +964,7 @@ function LiveDocentScreenInner() {
           />
         ) : null}
 
-        {/* 좌측 상단 햄버거: 누르면 세로 메뉴가 순차로 나타나고, 항목을 누르면 선택지가 오른쪽으로 펼쳐지고, 선택하면 접힌다 */}
+        {/* 좌측 상단 현재 설정 알약: 모드·페르소나·배속 표시, 누르면 세로 메뉴가 순차로 나타나고, 항목을 누르면 선택지가 오른쪽으로 펼쳐지고, 선택하면 접힌다 */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
           <Pressable
             onPress={toggleMenu}
@@ -973,7 +973,25 @@ function LiveDocentScreenInner() {
             accessibilityLabel={t(menuOpen ? '메뉴 닫기' : '메뉴 열기')}
             accessibilityState={{ expanded: menuOpen }}
           >
-            <Ionicons name={menuOpen ? 'close' : 'menu'} size={22} color={THEME.onPrimary} />
+            <Ionicons
+              name={mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline'}
+              size={16}
+              color={THEME.onPrimary}
+            />
+            <Text style={styles.hamburgerBtnText} numberOfLines={1}>
+              {t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
+            </Text>
+            <Text style={styles.hamburgerBtnSep}>·</Text>
+            <Ionicons name={PERSONA_META[persona].icon as never} size={16} color={THEME.onPrimary} />
+            <Text style={styles.hamburgerBtnText} numberOfLines={1}>
+              {t(PERSONA_META[persona].shortLabel)}
+            </Text>
+            <Text style={styles.hamburgerBtnSep}>·</Text>
+            <Ionicons name="speedometer-outline" size={16} color={THEME.onPrimary} />
+            <Text style={styles.hamburgerBtnText} numberOfLines={1}>
+              {speechRate.toFixed(1)}x
+            </Text>
+            <Ionicons name={menuOpen ? 'chevron-up' : 'chevron-down'} size={15} color={THEME.onPrimary} />
           </Pressable>
           {menuOpen ? (
             <View style={styles.hamburgerMenu}>
@@ -982,7 +1000,7 @@ function LiveDocentScreenInner() {
                   key: 'mode' as const,
                   icon: mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline',
                   label: t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드'),
-                  active: true,
+                  active: expandedKey === 'mode',
                   options: ([
                     { key: 'map', icon: 'map-outline', label: t('지도'), selected: mode === 'map', onSelect: () => setMode('map') },
                     { key: 'pocket', icon: 'headset-outline', label: t('포켓'), selected: mode === 'pocket', onSelect: () => setMode('pocket') },
@@ -993,7 +1011,7 @@ function LiveDocentScreenInner() {
                   key: 'persona' as const,
                   icon: PERSONA_META[persona].icon,
                   label: t(PERSONA_META[persona].shortLabel),
-                  active: false,
+                  active: expandedKey === 'persona',
                   options: (availablePersonas.length ? availablePersonas : PERSONA_ORDER).map((pp) => ({
                     key: pp,
                     icon: PERSONA_META[pp].icon,
@@ -1006,7 +1024,7 @@ function LiveDocentScreenInner() {
                   key: 'speed' as const,
                   icon: 'speedometer-outline',
                   label: `${speechRate.toFixed(1)}x`,
-                  active: false,
+                  active: expandedKey === 'speed',
                   options: SPEED_OPTIONS.map((spd) => ({
                     key: String(spd),
                     icon: null,
@@ -1880,8 +1898,20 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
   },
   hamburgerBtn: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44,
+    alignSelf: 'flex-start', paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill,
     backgroundColor: THEME.primary, ...SHADOW.card,
+  },
+  hamburgerBtnText: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+  },
+  hamburgerBtnSep: {
+    ...TYPE.bodyStrong,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.55,
   },
   hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start', alignSelf: 'flex-start' },
   hamburgerRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start' },
