@@ -14,6 +14,10 @@ function useWebFonts() {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (document.getElementById('field-note-fonts')) return;
+    const dokdo = document.createElement('link');
+    dokdo.rel = 'stylesheet';
+    dokdo.href = 'https://fonts.googleapis.com/css2?family=East+Sea+Dokdo&display=swap';
+    document.head.appendChild(dokdo);
     const style = document.createElement('style');
     style.id = 'field-note-fonts';
     // 선택된 글꼴만 로드한다. 7종 전부 @import하면 직렬 로딩으로

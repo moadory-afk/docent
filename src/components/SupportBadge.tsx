@@ -52,10 +52,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#C0392B',
+    backgroundColor: THEME.accent,
     zIndex: 20,
   },
-  circleText: { color: '#FFFFFF', fontSize: 24, lineHeight: 26, textAlign: 'center', fontFamily: "'East Sea Dokdo', " + FONT.sans },
+  circleText: { color: '#FFFFFF', fontSize: 19, lineHeight: 22, textAlign: 'center', fontFamily: "'East Sea Dokdo', " + FONT.sans },
   text: { color: '#7A5A12', fontSize: 12, fontWeight: '800', fontFamily: FONT.sans },
   star: { color: THEME.gold, fontSize: 12, fontWeight: '800' },
 });

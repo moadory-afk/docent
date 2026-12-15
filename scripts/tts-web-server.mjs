@@ -3170,12 +3170,12 @@ const HTML_UI = `<!doctype html>
     }
     .manage-course-fields input[type="color"] { padding: 4px; }
     .manage-course-visuals { display: flex; align-items: flex-end; gap: 10px; flex: 0 0 auto; }
-    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; flex-wrap: nowrap; max-width: 100%; }
+    .ratio-previews { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; max-width: 100%; }
     .ratio-preview { margin: 0; cursor: pointer; }
     .ratio-preview .photo-overlay-wrap { width: 100%; }
     .ratio-preview figcaption { text-align: center; font-size: 0.7rem; font-weight: 700; color: #475569; margin-top: 3px; }
     .ratio-preview.hero { width: 200px; max-width: 100%; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
-    .ratio-preview.scenery { width: 150px; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
+    .ratio-preview.scenery { width: 100%; flex-basis: 100%; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
     .ratio-preview.pocket { width: 52px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
     .ratio-preview.search { width: 130px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
     .ratio-preview:hover .photo-overlay-wrap { outline: 2px solid #2563eb; }
@@ -8046,13 +8046,13 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const spotRatioPreviews = makeRatioPreviews(
     [
       { key: 'search', getUrl: () => sp.searchImageUrl || sp.imageUrl, getOriginal: () => sp._origSearchUrl, onApply: (url) => { sp.searchImageUrl = url; if (!url.includes('-edited')) { sp._origSearchUrl = url; sp.searchOriginalImageUrl = url; } else if (sp._origSearchUrl) sp.searchOriginalImageUrl = sp._origSearchUrl; spotRatioPreviews.sync(); } },
-      { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
       {
         key: 'pocket',
         getUrl: () => sp.pocketImageUrl || sp.imageUrl,
         getOriginal: () => sp._origPocketUrl,
         onApply: (url) => { sp.pocketImageUrl = url; sp.pocketOriginalImageUrl = sp._origPocketUrl || url; spotRatioPreviews.sync(); },
       },
+      { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
     ],
     () => ({
       title: (sp.name || ('스팟 ' + (idx + 1))).trim(),
