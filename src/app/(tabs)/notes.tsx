@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressa
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
@@ -184,6 +184,10 @@ export default function NotesAndSettingsScreen() {
   );
   const [manageTab, setManageTab] = useState<'language' | 'account'>('language');
   const contentScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const insets = useSafeAreaInsets();
+  // 헤더는 본문 위에 겹치므로, 본문 첫 내용이 헤더에 가려지지 않게
+  // 실측한 헤더 높이만큼 스크롤 내용 상단 여백을 준다.
+  const [headerHeight, setHeaderHeight] = useState(0);
   // 메뉴를 바꾸면 고정 메뉴 아래 내용만 맨 위부터 보여준다.
   useEffect(() => {
     contentScrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -507,15 +511,27 @@ export default function NotesAndSettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-    {/* 메뉴바 위(제목·상단 탭)는 고정하고, 아래 내용만 스크롤한다. */}
-    <View style={styles.fixedHeader}>
-      <View style={[styles.pageHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }]}>
-        <View style={{ flex: 1 }}>
+    <View style={styles.screen}>
+    {/* 제목·프로필·상단 탭은 별도 바가 아니라 본문 위에 겹친다.
+        배경은 투명해 본문 배경이 프로필 위 화면 최상단까지 이어지고,
+        스크롤하면 본문이 헤더 아래로 지나간다. 빈 영역 터치는 본문으로
+        통과시키고, 제목 글자는 터치를 받지 않는다. */}
+    <View
+      pointerEvents="box-none"
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        if (h > 0) setHeaderHeight((prev) => (Math.abs(prev - h) > 1 ? h : prev));
+      }}
+      style={[styles.fixedHeader, { paddingTop: insets.top + SPACE.sm }]}
+    >
+      <View pointerEvents="box-none" style={[styles.pageHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }]}>
+        <View pointerEvents="none" style={{ flex: 1 }}>
           <PageTitle title={t('내 산책')} icon="notebook" />
           <Text style={styles.pageSubtitle}>{t('걸어온 길과 남긴 스탬프를 모아 봅니다.')}</Text>
         </View>
-        <ProfileButton />
+        <View style={styles.headerProfileWrap}>
+          <ProfileButton />
+        </View>
       </View>
 
       <SegmentedControl
@@ -531,7 +547,12 @@ export default function NotesAndSettingsScreen() {
     <ScrollView
       ref={contentScrollRef}
       style={styles.scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        // 첫 내용은 겹친 헤더 아래에서 시작하고, 스크롤하면 헤더
+        // 뒤(화면 최상단까지)로 본문이 지나간다.
+        { paddingTop: (headerHeight > 0 ? headerHeight : insets.top + 134) + SPACE.sm },
+      ]}
       showsVerticalScrollIndicator={false}
     >
 
@@ -778,7 +799,7 @@ export default function NotesAndSettingsScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -796,23 +817,45 @@ function resolveStampColor(color: string): string {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.82 },
   screen: { flex: 1, backgroundColor: THEME.bg },
-  // 제목·메뉴바 고정 영역: 메뉴바가 조금 더 위로 오도록 상단 여백과 간격을 줄인다.
+  // 본문과 분리된 바가 아니다: 배경 없이 본문 위에 겹쳐, 본문 배경이
+  // 프로필 위 화면 최상단까지 이어진다. 탭(세그먼트)은 자체 알약 배경,
+  // 프로필은 딥그린 원이라 스크롤해 지나가는 본문 위에서도 읽힌다.
   fixedHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
     paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.sm,
     paddingBottom: SPACE.sm,
     gap: SPACE.sm,
-    backgroundColor: THEME.bg,
+    backgroundColor: 'transparent',
   },
+  headerProfileWrap: {
+    borderRadius: 21,
+    backgroundColor: THEME.primary,
+    ...SHADOW.card,
+  },
+  // 스크롤 영역 자체가 화면 최상단부터 깔린다(헤더 뒤까지 본문 배경 확장).
   scroll: { flex: 1, backgroundColor: THEME.bg },
   content: {
     paddingHorizontal: SPACE.lg,
+    // paddingTop은 겹친 헤더 실측 높이로 렌더에서 덮어쓴다.
     paddingTop: SPACE.sm,
     gap: SPACE.lg,
     paddingBottom: SPACE.xxl,
   },
   pageHeader: { gap: SPACE.xs },
-  pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '600', color: THEME.ink },
+  // 스크롤 본문이 헤더 아래로 지나갈 때도 읽히게 크림색 halo를 둔다.
+  pageSubtitle: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    fontWeight: '600',
+    color: THEME.ink,
+    textShadowColor: 'rgba(250, 246, 238, 0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
+  },
   cardGap: { gap: SPACE.md },
   cardHeading: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
   bookHeader: { gap: 2 },

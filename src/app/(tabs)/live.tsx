@@ -685,13 +685,15 @@ function LiveDocentScreenInner() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header: 전 모드 반투명 종이색으로 얹혀, 지도·포켓 사진·
-          코스 본문 배경이 헤더 뒤 상단까지 확장돼 비친다 (홈 버튼 없음) */}
+      {/* Top Header: 별도 바가 아니라 본문 위에 겹친다. 배경은 투명해
+          지도·포켓 사진·코스 본문 배경이 프로필 위 화면 최상단까지
+          그대로 이어져 보이고, 코스명 알약과 프로필 원만 떠 있다.
+          빈 영역 터치는 아래 본문(지도·포켓 스와이프)으로 통과시킨다. */}
       <View
+        pointerEvents="box-none"
         style={[
           styles.customHeader,
           { paddingTop: insets.top + SPACE.sm },
-          styles.customHeaderTranslucent,
         ]}
       >
         {hasCourse ? (
@@ -748,10 +750,13 @@ function LiveDocentScreenInner() {
             <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
           </Pressable>
         )}
-        <ProfileButton />
+        <View style={styles.headerProfileWrap}>
+          <ProfileButton />
+        </View>
       </View>
 
-      {/* Main Stage: 헤더 뒤까지 채워 지도 모드에서 지도가 헤더 아래로 비친다 */}
+      {/* Main Stage: 화면 최상단까지 채워 지도·포켓 사진·코스 배경이
+          투명 헤더 뒤로 그대로 이어진다 */}
       <View style={styles.stageWrap}>
         {/* 지도는 모드 전환에도 마운트 유지해 GPS 따라가기 상태를 잃지 않는다.
             포켓/코스 모드에서는 투명하게 가려, 포켓 카드 스와이프 중
@@ -1499,6 +1504,8 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
+  // 본문과 분리된 바가 아니다: 배경·경계선 없이 본문 위에 겹쳐,
+  // 포켓 사진이 프로필 위 최상단까지 전부 보인다.
   customHeader: {
     position: 'absolute',
     top: 0,
@@ -1510,17 +1517,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: SPACE.md,
     paddingBottom: SPACE.sm,
-    backgroundColor: THEME.card,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
+    backgroundColor: 'transparent',
   },
-  // 전 모드 공통: 거의 불투명한 종이 크림. blur 없이 선명하게 보이되
-  // 사진·지도·본문 배경이 헤더 뒤로 옅게 이어진다
-  customHeaderTranslucent: {
-    backgroundColor: 'rgba(250, 246, 238, 0.92)',
-    borderBottomColor: 'rgba(231, 223, 206, 0.9)',
-  },
-  // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 헤더 높이(61) 안에 들어가게 작게.
+  // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 사진·지도 위에서도
+  // 읽히도록 이 버튼만 종이색 알약으로 띄운다(전폭 바 아님).
   headerCourse: {
     flex: 1,
     flexDirection: 'row',
@@ -1530,7 +1530,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 54,
     paddingVertical: SPACE.xs,
-    paddingRight: SPACE.xs,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(231, 223, 206, 0.85)',
+    backgroundColor: 'rgba(250, 246, 238, 0.9)',
+    ...SHADOW.card,
+  },
+  // 프로필 원 자체가 딥그린이라 사진 위에서도 보이지만, 밝은 사진에서
+  // 경계가 묻히지 않게 그림자만 얹는다.
+  headerProfileWrap: {
+    borderRadius: 21,
+    backgroundColor: THEME.primary,
+    ...SHADOW.card,
   },
   headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
   headerCourseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
