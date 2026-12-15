@@ -272,19 +272,20 @@ export default function ExploreCoursesScreen() {
   // 코스가 아직 없으면 0으로 보여, 눌러서 빈 화면을 만나는 일을 줄인다.
   const supportPeriodCounts = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const counts = { all: 0, open: 0, nextMonth: 0, preparing: 0 };
+    const sets = { all: new Set<string>(), open: new Set<string>(), nextMonth: new Set<string>(), preparing: new Set<string>() };
     for (const { course } of allCourses) {
       if (!isSupportCourse(course)) continue;
-      counts.all += 1;
+      const region = supportRegionName(course) || course.id;
+      sets.all.add(region);
       const program = supportProgramFor(supportRegionName(course));
-      if (program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr)) counts.open += 1;
+      if (program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr)) sets.open.add(region);
       const now = new Date();
       const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
       const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
-      if (program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd) counts.nextMonth += 1;
-      if (!program || (program.openDate && program.openDate > todayStr)) counts.preparing += 1;
+      if (program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd) sets.nextMonth.add(region);
+      if (!program || (program.openDate && program.openDate > todayStr)) sets.preparing.add(region);
     }
-    return counts;
+    return { all: sets.all.size, open: sets.open.size, nextMonth: sets.nextMonth.size, preparing: sets.preparing.size };
   }, [allCourses]);
 
   const labelWithCount = (label: string, count: number) =>

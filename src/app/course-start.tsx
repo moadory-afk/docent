@@ -388,8 +388,7 @@ export default function CourseStartScreen() {
                 [t('지원방법'), info.method],
                 [t('신청방법'), info.applyMethod],
                 ...(info.selection ? [[t('선착순'), info.selection] as [string, string]] : []),
-                [t('신청기간'), range(info.openDate, info.closeDate)],
-                [t('여행기간'), range(info.travelStart, info.travelEnd)],
+                [t('신청(여행) 기간'), range(info.openDate, info.closeDate) + ' (' + range(info.travelStart, info.travelEnd) + ')'],
                 ...info.conditions.map(
                   (c, i) => [i === 0 ? t('지원조건') : '', c] as [string, string]
                 ),

@@ -2147,6 +2147,8 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
     approachCue: s.approach_cue || '',
     imageUrl: s.image_url || getDefaultSpotPhoto(idx, s.name),
     pocketImageUrl: s.pocket_image_url || '',
+    originalImageUrl: s.original_image_url || '',
+    pocketOriginalImageUrl: s.pocket_original_image_url || '',
     imageCaption: s.image_caption || '',
     aliases: s.aliases || [],
     scripts: s.scripts_json || {},
@@ -2325,6 +2327,8 @@ async function persistCourseBundleToDb(bundle) {
       approach_cue: s.approachCue || '',
       image_url: s.imageUrl || getDefaultSpotPhoto(idx, spotName),
       pocket_image_url: s.pocketImageUrl || null,
+      original_image_url: s.originalImageUrl || null,
+      pocket_original_image_url: s.pocketOriginalImageUrl || null,
       image_caption: s.imageCaption || '',
       aliases: Array.isArray(s.aliases) ? s.aliases : [],
       scripts_json: s.scripts !== undefined ? s.scripts : (prev?.scripts_json || {}),
@@ -2349,8 +2353,8 @@ async function persistCourseBundleToDb(bundle) {
 
   if (spotPayloads.length > 0) {
     let { error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads);
-    if (sErr && /translations_json|pocket_image_url/.test(sErr.message || '')) {
-      for (const payload of spotPayloads) { delete payload.translations_json; delete payload.pocket_image_url; }
+    if (sErr && /translations_json|pocket_image_url|original_image_url/.test(sErr.message || '')) {
+      for (const payload of spotPayloads) { delete payload.translations_json; delete payload.pocket_image_url; delete payload.original_image_url; delete payload.pocket_original_image_url; }
       ({ error: sErr } = await getSupabase().from('heritage_spots').upsert(spotPayloads));
     }
     if (sErr) throw new Error(`heritage_spots 업서트 실패: ${sErr.message}`);
@@ -4061,7 +4065,7 @@ const HTML_UI = `<!doctype html>
   <div id="courseStatusView" class="hidden">
     <div class="card">
       <div class="section-head-row" style="margin-top:0;">
-        <span class="section-title" style="margin-bottom:0;">코스 현황판</span>
+        
         <span id="statusNote" class="meta" style="display:none;"></span>
       </div>
       <div class="status-controls">
@@ -6270,7 +6274,7 @@ function makeRatioPreviews(items, editorBase) {
     cap.textContent = meta.label + ' · 편집';
     fig.append(frame, cap);
     fig.addEventListener('click', () => openPhotoEditor({
-      ...editorBase(), url: item.getUrl(), originalUrl: item.getOriginal ? item.getOriginal() : item.getUrl(), ratio: meta.ratio, onApply: item.onApply,
+      ...editorBase(), url: (item.getOriginal && item.getOriginal()) || item.getUrl(), originalUrl: item.getOriginal ? item.getOriginal() : item.getUrl(), ratio: meta.ratio, onApply: item.onApply,
     }));
     syncers.push(() => updatePreviewImage(img, item.getUrl(), editorBase().fallback));
     wrap.appendChild(fig);
@@ -8030,8 +8034,8 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const pickerWrap = document.createElement('div');
   pickerWrap.className = 'photo-picker-wrap hidden';
 
-  if (sp._origImageUrl === undefined) sp._origImageUrl = sp.imageUrl || '';
-  if (sp._origPocketUrl === undefined) sp._origPocketUrl = sp.pocketImageUrl || sp.imageUrl || '';
+  if (sp._origImageUrl === undefined) sp._origImageUrl = sp.originalImageUrl || sp.imageUrl || '';
+  if (sp._origPocketUrl === undefined) sp._origPocketUrl = sp.pocketOriginalImageUrl || sp.pocketImageUrl || sp.imageUrl || '';
   const spotRatioPreviews = makeRatioPreviews(
     [
       { key: 'search', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
@@ -8040,7 +8044,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         key: 'pocket',
         getUrl: () => sp.pocketImageUrl || sp.imageUrl,
         getOriginal: () => sp._origPocketUrl,
-        onApply: (url) => { sp.pocketImageUrl = url; spotRatioPreviews.sync(); },
+        onApply: (url) => { sp.pocketImageUrl = url; sp.pocketOriginalImageUrl = sp._origPocketUrl || url; spotRatioPreviews.sync(); },
       },
     ],
     () => ({
@@ -8058,6 +8062,8 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
       sp.pocketImageUrl = sp.imageUrl;
     }
     sp.imageUrl = chosenUrl;
+    if (!chosenUrl.includes('-edited')) { sp._origImageUrl = chosenUrl; sp.originalImageUrl = chosenUrl; }
+    else if (sp._origImageUrl) sp.originalImageUrl = sp._origImageUrl;
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
     spotRatioPreviews.sync();
   }
