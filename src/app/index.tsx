@@ -250,6 +250,7 @@ export default function MainHomeScreen() {
   // 코스가 아직 안 왔으면 폴백 이미지를 보여주지 않는다.
   // 먼저 보였다가 실제 코스로 바뀌는 현상의 원인이었다.
   const recommended = allCourses.slice(0, 5);
+  const heroSlideCount = recommended.length + 1;
 
   const pauseHero = () => {
     heroPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
@@ -263,7 +264,7 @@ export default function MainHomeScreen() {
   // 첫 화면 사진들과 대역폭을 다툰다.
   const nextHeroImageUrl =
     recommended.length > 1
-      ? recommended[(activeSlide + 1) % recommended.length].course
+      ? recommended[activeSlide % recommended.length].course
           .coverImageUrl || FALLBACK_COURSE_IMAGE
       : '';
   useEffect(() => {
@@ -275,17 +276,17 @@ export default function MainHomeScreen() {
   }, [nextHeroImageUrl]);
 
   useEffect(() => {
-    if (recommended.length < 2) return;
+    if (heroSlideCount < 2) return;
     const timer = setInterval(() => {
       if (Date.now() < heroPausedUntilRef.current) return;
       setActiveSlide((current) => {
-        const next = (current + 1) % recommended.length;
+        const next = (current + 1) % heroSlideCount;
         carouselRef.current?.scrollTo({ x: next * HERO_INTERVAL, animated: true });
         return next;
       });
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
-  }, [recommended.length]);
+  }, [heroSlideCount]);
 
   // 내 답사 현황 카드: 진행 중 코스의 다음 스팟과 스탬프 도장 표시
   const activeStops = activeBundle.stops;
@@ -334,7 +335,7 @@ export default function MainHomeScreen() {
 
   const goToSlide = (index: number) => {
     pauseHero();
-    const clamped = Math.max(0, Math.min(recommended.length - 1, index));
+    const clamped = Math.max(0, Math.min(heroSlideCount - 1, index));
     setActiveSlide(clamped);
     carouselRef.current?.scrollTo({
       x: clamped * HERO_INTERVAL,
@@ -442,7 +443,7 @@ export default function MainHomeScreen() {
                   );
                   if (
                     idx >= 0 &&
-                    idx < recommended.length &&
+                    idx < heroSlideCount &&
                     idx !== activeSlide
                   ) {
                     setActiveSlide(idx);
@@ -453,10 +454,31 @@ export default function MainHomeScreen() {
                     e.nativeEvent.contentOffset.x / HERO_INTERVAL
                   );
                   setActiveSlide(
-                    Math.max(0, Math.min(recommended.length - 1, idx))
+                    Math.max(0, Math.min(heroSlideCount - 1, idx))
                   );
                 }}
               >
+                <Pressable
+                  key="support-hero"
+                  onPress={() => router.navigate('/explore?support=1' as never)}
+                  onPressIn={pauseHero}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('대한민국 반값여행 코스 검색')}
+                  style={({ pressed }) => [styles.featuredCard, pressed && styles.pressed]}
+                >
+                  <View style={[styles.featuredBg, { backgroundColor: THEME.primary }]}>
+                    <View style={styles.featuredContent}>
+                      <View style={styles.popularBadge}>
+                        <Ionicons name="ticket-outline" size={14} color={THEME.onAccent} />
+                        <Text style={styles.popularBadgeText}>{t('✦ 반값')}</Text>
+                      </View>
+                      <View style={styles.featuredBottom}>
+                        <Text style={styles.featuredTitle} numberOfLines={2}>{t('대한민국 반값여행')}</Text>
+                        <Text style={styles.featuredMeta} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </Pressable>
                 {recommended.map((bundle, idx) => {
                   const c = bundle.course;
                   const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
@@ -510,7 +532,7 @@ export default function MainHomeScreen() {
                 })}
               </ScrollView>
 
-              {recommended.length > 1 ? (
+              {heroSlideCount > 1 ? (
                 <>
                   <Pressable
                     onPress={() => goToSlide(activeSlide - 1)}
@@ -535,17 +557,17 @@ export default function MainHomeScreen() {
 
                   <Pressable
                     onPress={() => goToSlide(activeSlide + 1)}
-                    disabled={activeSlide >= recommended.length - 1}
+                    disabled={activeSlide >= heroSlideCount - 1}
                     hitSlop={4}
                     accessibilityRole="button"
                     accessibilityLabel={t('다음 추천 코스')}
                     accessibilityState={{
-                      disabled: activeSlide >= recommended.length - 1,
+                      disabled: activeSlide >= heroSlideCount - 1,
                     }}
                     style={({ pressed }) => [
                       styles.sideArrowBtn,
                       styles.sideArrowRight,
-                      activeSlide >= recommended.length - 1 &&
+                      activeSlide >= heroSlideCount - 1 &&
                         styles.carouselNavBtnDisabled,
                       pressed && styles.pressed,
                     ]}
@@ -558,9 +580,9 @@ export default function MainHomeScreen() {
                   </Pressable>
 
                   <View style={styles.dotsRow} pointerEvents="none">
-                    {recommended.map((b, i) => (
+                    {Array.from({ length: heroSlideCount }).map((_, i) => (
                       <View
-                        key={b.course.id || i}
+                        key={i}
                         style={[
                           styles.dot,
                           i === activeSlide
