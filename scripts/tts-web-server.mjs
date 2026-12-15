@@ -6635,7 +6635,7 @@ function statusPointPersonaLangCounts(pointStatus) {
 }
 
 // 매트릭스 헤더: 앞 열(세로 병합) + 시나리오/TTS 수 그룹 + 페르소나 그룹 + 언어 열.
-function buildStatusMatrixHead(frontCols) {
+function buildStatusMatrixHead(frontCols, withCourseInfo = false) {
   const thead = stEl('thead');
   const groupRow = stEl('tr');
   frontCols.forEach(([label, cls]) => {
@@ -6643,11 +6643,28 @@ function buildStatusMatrixHead(frontCols) {
     th.rowSpan = 3;
     groupRow.appendChild(th);
   });
+  if (withCourseInfo) {
+    const infoTh = stEl('th', 'status-group status-divider', '코스정보');
+    infoTh.colSpan = STATUS_LANGS.length + 1;
+    groupRow.appendChild(infoTh);
+  }
   const countTh = stEl('th', 'status-group status-divider', '시나리오/TTS 수');
   countTh.colSpan = STATUS_PERSONAS.length * STATUS_ALL_LANGS.length;
   groupRow.appendChild(countTh);
   thead.appendChild(groupRow);
   const personaRow = stEl('tr');
+  if (withCourseInfo) {
+    const koTh = stEl('th', 'status-group status-divider', '한');
+    koTh.rowSpan = 2;
+    koTh.title = '코스정보 · 한국어';
+    personaRow.appendChild(koTh);
+    STATUS_LANGS.forEach((lang) => {
+      const th = stEl('th', 'status-group' + (langIdx === 0 ? ' status-divider' : ''), lang.shortLabel);
+      th.rowSpan = 2;
+      th.title = '코스정보 · ' + lang.label;
+      personaRow.appendChild(th);
+    });
+  }
   STATUS_PERSONAS.forEach((persona) => {
     const th = stEl('th', 'status-group status-divider', persona.label);
     th.colSpan = STATUS_ALL_LANGS.length;
@@ -6923,7 +6940,7 @@ function renderStatusDashboard() {
   const table = stEl('table', 'status-table status-main-table');
   table.appendChild(buildStatusMatrixHead([
     ['코스번호', 'status-number-head'], ['코스명', ''], ['스팟수', 'status-number-head'],
-  ]));
+  ], true));
   const tbody = stEl('tbody');
   statuses.forEach((status, statusIdx) => {
     const row = stEl('tr', 'status-course-row');
@@ -6941,6 +6958,25 @@ function renderStatusDashboard() {
     courseCell.appendChild(courseNameBtn);
     row.appendChild(courseCell);
     row.appendChild(stEl('td', 'status-number', String(status.spotCount)));
+    const bundle = (coursesData || [])[statusIdx];
+    const koCell = stEl('td', 'status-number status-divider tts-done', 'O');
+    koCell.title = '코스정보 · 한국어 · 원문 있음';
+    row.appendChild(koCell);
+    STATUS_LANGS.forEach((lang) => {
+      const states = bundle
+        ? [pointCourseInfoState(bundle.intro || {}, true, lang.key),
+           ...(bundle.stops || []).map((sp) => pointCourseInfoState(sp, false, lang.key))]
+        : ['X'];
+      const state = states.every((x) => x === 'O') ? 'O'
+        : states.some((x) => x !== 'X') ? '△' : 'X';
+      const cell = stEl('td',
+        'status-number'
+        + (state === 'O' ? ' tts-done' : state === '△' ? ' partial' : ' script-only'),
+        state);
+      cell.title = '코스정보 · ' + lang.label + ' · '
+        + (state === 'O' ? '전 항목 번역 있음' : state === '△' ? '일부 항목 비어 있음' : '핵심 번역 없음');
+      row.appendChild(cell);
+    });
     appendStatusMatrixCells(row, statusPersonaLangCounts(status));
     tbody.appendChild(row);
   });
@@ -10431,7 +10467,6 @@ function buildPointTableRows(pointObj, isIntro, idx, persona) {
     // 한국어 모델명·길이·분위기 · 번역 영·일·중·프 O/X
     // (조회 페르소나는 상단 토글로 고른다)
     tr.append(checkTd, numTd, nameTd,
-      ...courseInfoOxCells(pointObj, isIntro),
       ...scenarioSettingCells(pointObj, isIntro, persona),
       ...scenarioOxCells(pointObj, isIntro, persona, true));
     return [tr];
@@ -10536,31 +10571,6 @@ function renderTtsAndScenarios() {
   const subHeadTr = document.createElement('tr');
   if (isScenarioMode) {
     const personaLabel = PERSONA_LABELS[persona] || persona;
-    // 코스정보 그룹: 스팟명 다음에 언어별 O/X. 제목 클릭은 부족한 전 언어 선정/해제.
-    const infoGroupTh = makeTh('', 'query-group query-group-start');
-    infoGroupTh.colSpan = OX_LANGS.length - 1;
-    infoGroupTh.appendChild(makeHeadBtn('코스정보',
-      '코스정보 영·일·중·프 중 번역이 없는 언어를 모두 선정/해제합니다',
-      () => {
-        const missing = courseInfoMissingLanguages(activeCourseBundle);
-        if (!missing.length) {
-          return appendLog('[코스정보 번역현황] 영·일·중·프 코스정보 번역이 모두 DB에 저장돼 있습니다.');
-        }
-        const allSelected = missing.every(
-          (code) => selectedCourseInfoLanguages().includes(code));
-        if (allSelected) {
-          courseInfoTranslationSelectedCourseId = '';
-          courseInfoTranslationSelectedLanguages = new Set();
-          appendLog('[코스정보 선정 해제] 코스정보 번역 선정을 해제했습니다.');
-        } else {
-          courseInfoTranslationSelectedCourseId = activeCourseBundle.course.id;
-          courseInfoTranslationSelectedLanguages = new Set(missing);
-          appendLog('[코스정보 선정] ' + translateLanguagesLabel(missing)
-            + ' 코스정보 번역을 선정했습니다. [일괄생성]을 누르면 코스정보만 번역해 DB에 저장합니다.');
-        }
-        renderTtsAndScenarios();
-      }));
-    headTr.appendChild(infoGroupTh);
     // 한국어 그룹 제목 클릭: 전 스팟 한글 일괄 선택/해제
     const koGroupTh = makeTh('', 'query-group query-ox-current');
     koGroupTh.colSpan = 3;
@@ -10581,15 +10591,6 @@ function renderTtsAndScenarios() {
       personaLabel + ' · 번역 전체 일괄 선택/해제 (전 스팟 · 영·일·중·프)',
       () => toggleOxBulk(persona, 'foreign')));
     headTr.appendChild(trGroupTh);
-    // 코스정보 영·일·중·프 제목 클릭: 그 언어 코스정보 번역 선정/해제
-    OX_LANGS.slice(1).forEach((lang, i) => {
-      const th = makeTh('', 'query-value-head' + (i === 0 ? ' query-group-start' : ''));
-      th.style.textAlign = 'center';
-      th.appendChild(makeHeadBtn(lang.shortLabel,
-        '코스정보 · ' + lang.label + ' 번역 선정/해제',
-        () => toggleCourseInfoLanguage(lang.key)));
-      subHeadTr.appendChild(th);
-    });
     // 모델명·길이·분위기 제목 클릭도 한글 전체 일괄 선택/해제
     ['모델명', '길이', '분위기'].forEach((label) => {
       const th = makeTh('', 'query-value-head query-ox-current');

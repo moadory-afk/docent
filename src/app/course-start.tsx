@@ -219,7 +219,7 @@ export default function CourseStartScreen() {
             accessibilityLabel={t('{title} 대표 사진', { title: course.title })}
           />
           <PhotoScrim height="52%" />
-          <SupportBadge course={course} style={{ top: insets.top + SPACE.md + 52 }} />
+          <SupportBadge course={course} variant="circle" style={{ top: insets.top + SPACE.md + 52, right: SPACE.lg, left: undefined }} />
           <Pressable
             onPress={goBack}
             accessibilityRole="button"

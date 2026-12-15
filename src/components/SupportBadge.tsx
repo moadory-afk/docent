@@ -8,12 +8,21 @@ import { useT } from '@/i18n';
 export default function SupportBadge({
   course,
   style,
+  variant = 'pill',
 }: {
   course: { title: string; region: string; id: string };
   style?: ViewStyle;
+  variant?: 'pill' | 'circle';
 }) {
   const t = useT();
   if (!isSupportCourse(course)) return null;
+  if (variant === 'circle') {
+    return (
+      <View style={[styles.circleBadge, style]}>
+        <Text style={styles.circleText}>{t('반값')}</Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.badge, style]}>
       <Text style={styles.star}>✦</Text>
@@ -36,6 +45,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
+  circleBadge: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.scrim,
+    zIndex: 20,
+  },
+  circleText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', fontFamily: FONT.sans },
   text: { color: '#7A5A12', fontSize: 12, fontWeight: '800', fontFamily: FONT.sans },
   star: { color: THEME.gold, fontSize: 12, fontWeight: '800' },
 });
