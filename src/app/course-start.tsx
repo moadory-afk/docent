@@ -388,7 +388,7 @@ export default function CourseStartScreen() {
                 [t('지원방법'), info.method],
                 [t('신청방법'), info.applyMethod],
                 ...(info.selection ? [[t('선착순'), info.selection] as [string, string]] : []),
-                [t('신청(여행) 기간'), range(info.openDate, info.closeDate) + ' (' + range(info.travelStart, info.travelEnd) + ')'],
+                [t('신청(여행)기간'), info.openDate || info.closeDate ? range(info.openDate, info.closeDate) + ' (' + range(info.travelStart, info.travelEnd) + ')' : t('2027년 일정 발표 전')],
                 ...info.conditions.map(
                   (c, i) => [i === 0 ? t('지원조건') : '', c] as [string, string]
                 ),
@@ -403,7 +403,7 @@ export default function CourseStartScreen() {
                 <View style={styles.supportRows}>
                   {rows.map(([label, value], rowIndex) => (
                     <View key={`${label}-${rowIndex}`} style={styles.supportRow}>
-                      <Text style={styles.supportRowLabel}>{label}</Text>
+                      <Text style={styles.supportRowLabel} numberOfLines={1}>{label}</Text>
                       <Text style={styles.supportRowValue}>{value}</Text>
                     </View>
                   ))}
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
   supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.ink },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
-  supportRowLabel: { width: 72, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
+  supportRowLabel: { width: 96, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
   supportRowValue: { flex: 1, fontFamily: FONT.sans, color: THEME.ink },
   reminderRow: { flexDirection: 'row', gap: SPACE.sm, marginTop: SPACE.sm, alignItems: 'center' },
   reminderInput: {

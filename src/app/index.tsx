@@ -17,6 +17,7 @@ import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
 import { isSupportCourse } from '@/data/supportRegions';
+import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { dueSupportReminders, loadSupportReminders, type SupportReminder } from '@/services/supportReminder';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
@@ -466,7 +467,8 @@ export default function MainHomeScreen() {
                   accessibilityLabel={t('대한민국 반값여행 코스 검색')}
                   style={({ pressed }) => [styles.featuredCard, pressed && styles.pressed]}
                 >
-                  <View style={[styles.featuredBg, { backgroundColor: THEME.primary }]}>
+                  <View style={styles.featuredBg}>
+                    <CoverImage width={800} source={{ uri: SUPPORT_HERO_IMAGE }} />
                     <View style={styles.featuredContent}>
                       <View style={styles.popularBadge}>
                         <Ionicons name="ticket-outline" size={14} color={THEME.onAccent} />
