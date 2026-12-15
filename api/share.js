@@ -31,7 +31,8 @@ module.exports = async (req, res) => {
           if (Array.isArray(spots)) {
             spotCount = spots.length;
             if (spots[0]?.name && spots[spots.length - 1]?.name) {
-              c.subtitle = `${spots[0].name}에서 ${spots[spots.length - 1].name}까지`;
+              const shortName = (n) => String(n).replace(/\([^)]*\)/g, '').trim().split(' ')[0];
+              c.subtitle = `${shortName(spots[0].name)}에서 ${shortName(spots[spots.length - 1].name)}까지`;
             }
           }
         } catch {}
