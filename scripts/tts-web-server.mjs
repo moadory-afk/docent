@@ -2161,6 +2161,18 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
 
   const rawIntro = dbCourse.intro_json && typeof dbCourse.intro_json === 'object' ? dbCourse.intro_json : {};
   const routePoints = normalizeRoutePoints(rawIntro.routePoints || dbCourse.route_points_json || []);
+  // 인트로 번역 본문이 courses.translations_json 쪽에 저장된 코스가 있어
+  // intro.translations로 병합해 현황판·조회에서 1개 모자라게 보이지 않게 한다.
+  const introTranslations = { ...(rawIntro.translations || {}) };
+  for (const [lang, tr] of Object.entries(dbCourse.translations_json || {})) {
+    if (!tr || typeof tr !== 'object') continue;
+    const cur = introTranslations[lang] || {};
+    introTranslations[lang] = {
+      ...cur,
+      scriptBodies: { ...(tr.scriptBodies || {}), ...(cur.scriptBodies || {}) },
+      walkingBodies: { ...(tr.walkingBodies || {}), ...(cur.walkingBodies || {}) },
+    };
+  }
 
   return {
     course: {
@@ -2196,6 +2208,7 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
       id: rawIntro.id || `${dbCourse.id}-intro`,
       name: rawIntro.name || `${dbCourse.title} 인트로`,
       scripts: rawIntro.scripts || {},
+      translations: introTranslations,
       routePoints,
     },
     routePoints,
