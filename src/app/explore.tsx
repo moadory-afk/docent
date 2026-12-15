@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import {
   Pressable,
   ScrollView,
@@ -89,6 +90,29 @@ function normalizeThemeParam(param: string | undefined): '전체' | CourseTheme 
   return normalizeCourseTheme(param);
 }
 
+function DateField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  if (Platform.OS === 'web') {
+    return React.createElement('input', {
+      type: 'date',
+      value,
+      onChange: (e: any) => onChange(e.target.value),
+      style: {
+        flex: 1, minWidth: 0, border: '1px solid #d8cfc0', borderRadius: 10,
+        padding: '8px 10px', fontSize: 14, background: '#fff', color: '#2b2620',
+      },
+    });
+  }
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      placeholder="2026-12-20"
+      placeholderTextColor={THEME.inkMuted}
+      style={styles.dateInput}
+    />
+  );
+}
+
 export default function ExploreCoursesScreen() {
   const t = useT();
   const {
@@ -118,7 +142,7 @@ export default function ExploreCoursesScreen() {
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [supportOnly, setSupportOnly] = useState(false);
-  const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'dec' | 'next'>('all');
+  const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'nextMonth' | 'preparing'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [travelFrom, setTravelFrom] = useState('');
   const [travelTo, setTravelTo] = useState('');
@@ -237,20 +261,17 @@ export default function ExploreCoursesScreen() {
   // 코스가 아직 없으면 0으로 보여, 눌러서 빈 화면을 만나는 일을 줄인다.
   const supportPeriodCounts = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const counts = { all: 0, open: 0, dec: 0, next: 0 };
+    const counts = { all: 0, open: 0, nextMonth: 0, preparing: 0 };
     for (const { course } of allCourses) {
       if (!isSupportCourse(course)) continue;
       counts.all += 1;
       const program = supportProgramFor(supportRegionName(course));
-      if (program?.closeDate && program.closeDate >= todayStr) counts.open += 1;
-      if (
-        program?.travelEnd &&
-        program.travelEnd >= '2026-12-01' &&
-        program.travelEnd <= '2027-01-31'
-      ) {
-        counts.dec += 1;
-      }
-      if (!program) counts.next += 1;
+      if (program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr)) counts.open += 1;
+      const now = new Date();
+      const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
+      const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
+      if (program?.travelStart && program?.travelEnd && program.travelStart <= nmEnd && program.travelEnd >= nmStart) counts.nextMonth += 1;
+      if (!program || (program.openDate && program.openDate > todayStr)) counts.preparing += 1;
     }
     return counts;
   }, [allCourses]);
@@ -290,12 +311,17 @@ export default function ExploreCoursesScreen() {
         return false;
       }
       if (supportOnly && !isSupportCourse(course)) return false;
-      if (supportOnly && supportPeriod !== 'all') {
+      if (supportOnly) {
         const program = supportProgramFor(supportRegionName(course));
         const todayStr = new Date().toISOString().slice(0, 10);
-        if (supportPeriod === 'open' && !(program?.closeDate && program.closeDate >= todayStr)) return false;
-        if (supportPeriod === 'dec' && !(program?.travelEnd && program.travelEnd >= '2026-12-01' && program.travelEnd <= '2027-01-31')) return false;
-        if (supportPeriod === 'next' && program) return false;
+        if (supportPeriod === 'open' && !(program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr))) return false;
+        if (supportPeriod === 'nextMonth') {
+          const now = new Date();
+          const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
+          const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
+          if (!(program?.travelStart && program?.travelEnd && program.travelStart <= nmEnd && program.travelEnd >= nmStart)) return false;
+        }
+        if (supportPeriod === 'preparing' && program && !(program.openDate && program.openDate > todayStr)) return false;
         const overlaps = (a?: string, b?: string, from?: string, to?: string) => {
           if (!from && !to) return true;
           if (!a || !b) return false;
@@ -576,9 +602,9 @@ export default function ExploreCoursesScreen() {
             >
               <Ionicons name="chevron-back" size={22} color={THEME.ink} />
             </Pressable>
-            <PageTitle title={t('답사 코스 고르기')} icon="route" />
+            <PageTitle title={t('코스 검색')} icon="route" />
             <Pressable
-              onPress={() => setOpenFilter(openFilter === 'status' ? null : 'status')}
+              onPress={() => { setStatusFilter(statusFilter === 'saved' ? null : 'saved'); setOpenFilter(null); }}
               accessibilityRole="button"
               accessibilityLabel={t('나의 코스')}
               style={({ pressed }) => [styles.myCourseBtn, pressed && styles.pressed]}
@@ -767,11 +793,11 @@ export default function ExploreCoursesScreen() {
               {supportOnly
                 ? t(
                     supportPeriod === 'open'
-                      ? '지금 신청 가능'
-                      : supportPeriod === 'dec'
-                        ? '12월 여행'
-                        : supportPeriod === 'next'
-                          ? '2027 일정 대기'
+                      ? '신청중'
+                      : supportPeriod === 'nextMonth'
+                        ? '다음달'
+                        : supportPeriod === 'preparing'
+                          ? '준비중'
                           : '전체'
                   )
                 : t('선택 안 함')}
@@ -904,21 +930,21 @@ export default function ExploreCoursesScreen() {
               />
               <View style={styles.dateRow}>
                 <Text style={styles.dateLabel}>{t('여행기간')}</Text>
-                <TextInput value={travelFrom} onChangeText={(v) => { setTravelFrom(v); setSupportOnly(true); }} placeholder="2026-12-20" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <DateField value={travelFrom} onChange={(v) => { setTravelFrom(v); setSupportOnly(true); }} />
                 <Text>~</Text>
-                <TextInput value={travelTo} onChangeText={(v) => { setTravelTo(v); setSupportOnly(true); }} placeholder="2026-12-31" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <DateField value={travelTo} onChange={(v) => { setTravelTo(v); setSupportOnly(true); }} />
               </View>
               <View style={styles.dateRow}>
                 <Text style={styles.dateLabel}>{t('신청기간')}</Text>
-                <TextInput value={applyFrom} onChangeText={(v) => { setApplyFrom(v); setSupportOnly(true); }} placeholder="2026-12-01" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <DateField value={applyFrom} onChange={(v) => { setApplyFrom(v); setSupportOnly(true); }} />
                 <Text>~</Text>
-                <TextInput value={applyTo} onChangeText={(v) => { setApplyTo(v); setSupportOnly(true); }} placeholder="2026-12-31" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <DateField value={applyTo} onChange={(v) => { setApplyTo(v); setSupportOnly(true); }} />
               </View>
               {([
-                { value: 'all', label: '여행기간 전체' },
-                { value: 'open', label: '지금 신청 가능' },
-                { value: 'dec', label: '12월 여행' },
-                { value: 'next', label: '2027 일정 대기' },
+                { value: 'all', label: '전체' },
+                { value: 'open', label: '신청중' },
+                { value: 'nextMonth', label: '다음달' },
+                { value: 'preparing', label: '준비중' },
               ] as const).map((item) => (
                 <Chip
                   key={item.value}
@@ -926,8 +952,8 @@ export default function ExploreCoursesScreen() {
                     item.label,
                     supportPeriodCounts[item.value]
                   )}
-                  selected={supportPeriod === item.value}
-                  onPress={() => setSupportPeriod(item.value)}
+                  selected={supportOnly && supportPeriod === item.value}
+                  onPress={() => { setSupportOnly(true); setSupportPeriod(item.value); }}
                 />
               ))}
             </View>
@@ -980,7 +1006,7 @@ export default function ExploreCoursesScreen() {
               message={t(
                 '지금 신청 가능한 지역 코스를 준비 중입니다. 전체 기간으로 보면 지원대상 코스를 모두 볼 수 있어요.'
               )}
-              actionLabel={t('여행기간 전체 보기')}
+              actionLabel={t('전체 보기')}
               onAction={() => setSupportPeriod('all')}
             />
           ) : (
@@ -1126,9 +1152,9 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
   },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', marginTop: 6 },
-  dateLabel: { width: 64, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
+  dateLabel: { width: 56, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
   dateInput: {
-    flex: 1, borderWidth: 1, borderColor: THEME.border, borderRadius: 10,
+    flex: 1, minWidth: 0, borderWidth: 1, borderColor: THEME.border, borderRadius: 10,
     paddingHorizontal: 10, paddingVertical: 8, fontFamily: FONT.sans, color: THEME.ink,
     backgroundColor: THEME.card,
   },
