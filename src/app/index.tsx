@@ -20,6 +20,7 @@ import { isSupportCourse } from '@/data/supportRegions';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
+import { getSignedInUser } from '@/services/auth';
 import type { CourseInfo } from '@/types/heritage';
 
 const FALLBACK_COURSE_IMAGE =
@@ -196,6 +197,13 @@ function pickTileImages(
 
 export default function MainHomeScreen() {
   const t = useT();
+  const [profileInitial, setProfileInitial] = useState('');
+  useEffect(() => {
+    getSignedInUser().then((u) => {
+      const name = u?.displayName || u?.username || u?.email || '';
+      setProfileInitial(name.trim().charAt(0).toUpperCase());
+    });
+  }, []);
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -329,8 +337,22 @@ export default function MainHomeScreen() {
         <View style={styles.inner}>
           {/* 머리글 */}
           <View style={styles.topHeader}>
-            <PageTitle title="나길동" icon="home" />
-            <Text style={styles.brandSub}>{t('나의 길동무 · 문화유산 답사 도슨트')}</Text>
+            <View style={styles.topHeaderText}>
+              <PageTitle title="나길동" icon="home" />
+              <Text style={styles.brandSub}>{t('나의 길동무 · 문화유산 답사 도슨트')}</Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/profile')}
+              accessibilityRole="button"
+              accessibilityLabel={t('프로필')}
+              style={({ pressed }) => [styles.profileCircle, pressed && styles.pressed]}
+            >
+              {profileInitial ? (
+                <Text style={styles.profileInitial}>{profileInitial}</Text>
+              ) : (
+                <Ionicons name="person-outline" size={20} color={THEME.onPrimary} />
+              )}
+            </Pressable>
           </View>
 
           {allCourses.length === 0 && remoteCoursesError ? (
@@ -834,11 +856,15 @@ const styles = StyleSheet.create({
   content: { paddingBottom: SPACE.lg, alignItems: 'center' },
   inner: { width: '100%', maxWidth: 640 },
   topHeader: {
-    paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.lg,
-    paddingBottom: SPACE.md,
-    gap: SPACE.xs,
+    flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: SPACE.md,
+    paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.md,
   },
+  topHeaderText: { flex: 1 },
+  profileCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: THEME.primary,
+    alignItems: 'center', justifyContent: 'center', marginTop: 2,
+  },
+  profileInitial: { color: THEME.onPrimary, fontSize: 18, fontWeight: '800', fontFamily: FONT.sans },
   brandSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   dataErrorCard: {
     marginHorizontal: SPACE.lg,

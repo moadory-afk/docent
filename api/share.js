@@ -12,14 +12,30 @@ module.exports = async (req, res) => {
   if (courseId) {
     try {
       const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/courses?id=eq.${encodeURIComponent(courseId)}&select=title,subtitle,cover_image_url`,
+        `${SUPABASE_URL}/rest/v1/courses?id=eq.${encodeURIComponent(courseId)}&select=title,subtitle,cover_image_url,region,difficulty,total_walk_minutes`,
         { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
       );
       const rows = await r.json();
       if (Array.isArray(rows) && rows[0]) {
-        title = `${rows[0].title} - 나길동`;
-        desc = rows[0].subtitle || desc;
-        if (rows[0].cover_image_url) image = rows[0].cover_image_url;
+        const c = rows[0];
+        title = `"${c.title}" 길동무와 함께 걸어요`;
+        // 간단한 코스정보: 부제 · 스팟 수 · 소요시간 · 강도
+        let spotCount = 0;
+        try {
+          const sr = await fetch(
+            `${SUPABASE_URL}/rest/v1/heritage_spots?course_id=eq.${encodeURIComponent(courseId)}&select=id`,
+            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, Prefer: 'count=exact', Range: '0-0' } },
+          );
+          const range = sr.headers.get('content-range') || '';
+          spotCount = Number(range.split('/')[1]) || 0;
+        } catch {}
+        const mins = Number(c.total_walk_minutes) || 0;
+        const duration = mins >= 60
+          ? `${Math.floor(mins / 60)}시간${mins % 60 ? ` ${mins % 60}분` : ''} 동안`
+          : mins ? `${mins}분 동안` : '';
+        const visit = [duration, spotCount ? `${spotCount}곳 방문` : ''].filter(Boolean).join(' ');
+        desc = [c.subtitle, visit ? `${visit} 어때요?` : ''].filter(Boolean).join(' ') || desc;
+        if (c.cover_image_url) image = c.cover_image_url;
       }
     } catch {}
   }

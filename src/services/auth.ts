@@ -21,7 +21,11 @@ export interface SignedInUser {
   email: string;
   displayName: string;
   username: string;
+  isAdmin: boolean;
 }
+
+// 관리자 계정(이메일 기준). 관리자 메뉴는 이 계정으로 로그인했을 때만 보인다.
+const ADMIN_EMAILS = ['moadory71@gmail.com', 'moadory@gmail.com'];
 
 // Supabase Auth는 이메일이 필수라, 아이디 가입은 내부 전용 이메일로 바꿔 저장한다.
 // 아이디 -> {아이디}@id.nagildong.app (실제 메일 주소 아님, 로그인 매핑 전용)
@@ -73,7 +77,7 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
         ? user.user_metadata.username
         : usernameFromEmail(email);
     // 아이디 가입 계정은 내부 이메일이라 화면에 이메일로 보여주지 않는다
-    return { email: username ? '' : email, displayName: metaName, username };
+    return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()) };
   } catch {
     return null;
   }
@@ -161,6 +165,14 @@ export async function resetPassword(email: string): Promise<AuthResult> {
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
   if (error) return { ok: false, messageKey: mapAuthError(error.message) };
+  return { ok: true };
+}
+
+export async function updateDisplayName(name: string): Promise<AuthResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, messageKey: '로그인이 필요해요.' };
+  const { error } = await supabase.auth.updateUser({ data: { display_name: name.trim() } });
+  if (error) return { ok: false, messageKey: '닉네임 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.' };
   return { ok: true };
 }
 

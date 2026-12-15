@@ -9,6 +9,7 @@ import { useDocent } from '@/context/DocentContext';
 import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
+import SupportVault from '@/components/SupportVault';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -46,7 +47,7 @@ function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const { language, setLanguage, t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'manage'>('stampbook');
+  const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'support'>('stampbook');
   const [manageTab, setManageTab] = useState<'language' | 'account'>('language');
   const contentScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   // 메뉴를 바꾸면 고정 메뉴 아래 내용만 맨 위부터 보여준다.
@@ -55,7 +56,7 @@ export default function NotesAndSettingsScreen() {
   }, [activeTab, manageTab]);
   // 글꼴 미리보기용 전체 폰트는 설정 탭을 열 때만 로드한다(첫 화면 속도).
   useEffect(() => {
-    if (activeTab !== 'manage' || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (document.getElementById('field-note-fonts-all')) return;
     const style = document.createElement('style');
     style.id = 'field-note-fonts-all';
@@ -73,7 +74,7 @@ export default function NotesAndSettingsScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   useEffect(() => {
-    if (activeTab !== 'manage' || manageTab !== 'account') return;
+    return;
     let cancelled = false;
     getSignedInUser().then((user) => {
       if (cancelled) return;
@@ -382,22 +383,12 @@ export default function NotesAndSettingsScreen() {
         options={[
           { value: 'stampbook', label: t('스탬프북') },
           { value: 'journal', label: t('답사 기록') },
-          { value: 'manage', label: t('설정') },
-        ]}
+          { value: 'support', label: t('지원금') },
+                  ]}
         value={activeTab}
         onChange={setActiveTab}
       />
 
-      {activeTab === 'manage' && (
-        <SegmentedControl
-          options={[
-            { value: 'language', label: t('언어') },
-            { value: 'account', label: t('계정') },
-          ]}
-          value={manageTab}
-          onChange={setManageTab}
-        />
-      )}
     </View>
     <ScrollView
       ref={contentScrollRef}
@@ -593,180 +584,7 @@ export default function NotesAndSettingsScreen() {
         </Card>
       )}
 
-      {activeTab === 'manage' && (
-        <>
-        {manageTab === 'language' && (
-        <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>{t('언어')}</Text>
-          <Text style={styles.helperText}>
-            {t('앱 화면 문구의 언어를 바꿉니다. 해설 음성은 코스 데이터 언어를 따릅니다.')}
-          </Text>
-          {LANGUAGE_OPTIONS.map((option) => {
-            const selected = option.code === language;
-            return (
-              <Pressable
-                key={option.code}
-                onPress={() => {
-                  if (!selected) setLanguage(option.code);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={t(
-                  selected ? '언어 {label}, 현재 선택됨' : '언어 {label}',
-                  { label: option.label },
-                )}
-                style={({ pressed }) => [
-                  styles.fontOption,
-                  selected && styles.fontOptionSelected,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.fontOptionHead}>
-                  {/* 언어 이름은 번역하지 않고 그 언어의 표기 그대로 보여준다. */}
-                  <Text style={styles.languageOptionLabel}>{option.label}</Text>
-                  <View style={styles.languageOptionMeta}>
-                    {option.englishLabel !== option.label ? (
-                      <Text style={styles.languageOptionEnglish}>{option.englishLabel}</Text>
-                    ) : null}
-                    {selected ? (
-                      <View style={styles.fontCheck}>
-                        <Ionicons name="checkmark" size={14} color={THEME.onPrimary} />
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })}
-          <Pressable
-            onPress={() => setFontVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('글꼴 선택 열기')}
-            style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
-          >
-            <Ionicons name="text-outline" size={20} color={THEME.primary} />
-            <View style={styles.adminRowText}>
-              <Text style={styles.adminRowTitle}>{t('글꼴')}</Text>
-              <Text style={styles.adminRowDesc}>{t(CURRENT_FONT.label)}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
-          </Pressable>
-        </Card>
-        )}
-        {manageTab === 'account' && (
-        <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>{t('계정')}</Text>
-          {signedInUser ? (
-            <>
-              <Text style={styles.helperText}>
-                {t('{name}님으로 로그인되어 있어요', {
-                  name: signedInUser.displayName || signedInUser.username || signedInUser.email,
-                })}
-              </Text>
-              {signedInUser.displayName && (signedInUser.username || signedInUser.email) ? (
-                <Text style={styles.helperText}>
-                  {signedInUser.username || signedInUser.email}
-                </Text>
-              ) : null}
-              <Text style={styles.helperText}>
-                {t('로그아웃하면 이 기기에서 로그인 정보가 지워져요.')}
-              </Text>
-              {accountMessage ? (
-                <Text style={styles.accountError}>{accountMessage}</Text>
-              ) : null}
-              <Pressable
-                onPress={handleSignOut}
-                disabled={signingOut}
-                accessibilityRole="button"
-                accessibilityLabel={t('로그아웃')}
-                style={({ pressed }) => [styles.resetBtn, pressed && styles.pressed]}
-              >
-                <Ionicons name="log-out-outline" size={18} color={THEME.danger} />
-                <Text style={styles.resetBtnText}>
-                  {signingOut ? t('로그아웃 중…') : t('로그아웃')}
-                </Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.helperText}>
-                {accountChecked
-                  ? t('로그인하면 스탬프와 내 코스를 안전하게 보관할 수 있어요.')
-                  : t('로그인 정보를 확인하고 있어요.')}
-              </Text>
-              <Pressable
-                onPress={() => router.push('/auth?mode=login')}
-                accessibilityRole="button"
-                accessibilityLabel={t('로그인')}
-                style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
-              >
-                <Ionicons name="person-outline" size={20} color={THEME.primary} />
-                <View style={styles.adminRowText}>
-                  <Text style={styles.adminRowTitle}>{t('로그인')}</Text>
-                  <Text style={styles.adminRowDesc}>{t('이미 계정이 있어요')}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/auth?mode=signup')}
-                accessibilityRole="button"
-                accessibilityLabel={t('회원가입')}
-                style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
-              >
-                <Ionicons name="person-add-outline" size={20} color={THEME.primary} />
-                <View style={styles.adminRowText}>
-                  <Text style={styles.adminRowTitle}>{t('회원가입')}</Text>
-                  <Text style={styles.adminRowDesc}>{t('스탬프와 내 코스를 안전하게 보관해요')}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
-              </Pressable>
-            </>
-          )}
-        </Card>
-        )}
-        {manageTab === 'account' && (
-        <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>{t('관리자')}</Text>
-          <Text style={styles.helperText}>
-            {t('코스 등록과 TTS 스튜디오는 관리자용입니다. 스튜디오는 비밀번호로 보호돼요.')}
-          </Text>
-          <Pressable
-            onPress={() => router.push('/admin/add-course')}
-            accessibilityRole="button"
-            accessibilityLabel={t('새 답사 코스 등록 열기')}
-            style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
-          >
-            <Ionicons name="add-circle-outline" size={20} color={THEME.primary} />
-            <View style={styles.adminRowText}>
-              <Text style={styles.adminRowTitle}>{t('새 답사 코스 등록')}</Text>
-              <Text style={styles.adminRowDesc}>{t('앱 안에서 코스와 스팟을 등록합니다.')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              const studioUrl = 'https://docent1.vercel.app/studio/';
-              if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                window.open(studioUrl, '_blank', 'noopener,noreferrer');
-              } else {
-                void Linking.openURL(studioUrl);
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t('TTS 스튜디오 열기, 새 창')}
-            style={({ pressed }) => [styles.adminRow, pressed && styles.pressed]}
-          >
-            <Ionicons name="mic-outline" size={20} color={THEME.primary} />
-            <View style={styles.adminRowText}>
-              <Text style={styles.adminRowTitle}>{t('코스 빌더 · TTS 스튜디오')}</Text>
-              <Text style={styles.adminRowDesc}>{t('어느 PC에서든 docent1.vercel.app/studio 로 접속할 수 있어요.')}</Text>
-            </View>
-            <Ionicons name="open-outline" size={18} color={THEME.inkMuted} />
-          </Pressable>
-        </Card>
-        )}
-        </>
-      )}
+      {activeTab === 'support' && <SupportVault />}
     </ScrollView>
 
       <Modal
