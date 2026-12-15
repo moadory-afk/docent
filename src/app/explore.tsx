@@ -119,6 +119,11 @@ export default function ExploreCoursesScreen() {
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   const [supportOnly, setSupportOnly] = useState(false);
   const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'dec' | 'next'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [travelFrom, setTravelFrom] = useState('');
+  const [travelTo, setTravelTo] = useState('');
+  const [applyFrom, setApplyFrom] = useState('');
+  const [applyTo, setApplyTo] = useState('');
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
     'region' | 'theme' | 'difficulty' | 'status' | 'support' | null
@@ -291,6 +296,15 @@ export default function ExploreCoursesScreen() {
         if (supportPeriod === 'open' && !(program?.closeDate && program.closeDate >= todayStr)) return false;
         if (supportPeriod === 'dec' && !(program?.travelEnd && program.travelEnd >= '2026-12-01' && program.travelEnd <= '2027-01-31')) return false;
         if (supportPeriod === 'next' && program) return false;
+        const overlaps = (a?: string, b?: string, from?: string, to?: string) => {
+          if (!from && !to) return true;
+          if (!a || !b) return false;
+          if (from && b < from) return false;
+          if (to && a > to) return false;
+          return true;
+        };
+        if (!overlaps(program?.travelStart, program?.travelEnd, travelFrom, travelTo)) return false;
+        if (!overlaps(program?.openDate || '2000-01-01', program?.closeDate, applyFrom, applyTo)) return false;
       }
       if (
         difficultyFilter !== '전체' &&
@@ -313,6 +327,10 @@ export default function ExploreCoursesScreen() {
     statusFilter,
     supportOnly,
     supportPeriod,
+    travelFrom,
+    travelTo,
+    applyFrom,
+    applyTo,
     themeFilter,
   ]);
 
@@ -559,10 +577,20 @@ export default function ExploreCoursesScreen() {
               <Ionicons name="chevron-back" size={22} color={THEME.ink} />
             </Pressable>
             <PageTitle title={t('답사 코스 고르기')} icon="route" />
+            <Pressable
+              onPress={() => setOpenFilter(openFilter === 'status' ? null : 'status')}
+              accessibilityRole="button"
+              accessibilityLabel={t('나의 코스')}
+              style={({ pressed }) => [styles.myCourseBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="bookmark-outline" size={16} color={THEME.primary} />
+              <Text style={styles.myCourseBtnText}>{t('나의코스')}</Text>
+            </Pressable>
           </View>
         </View>
 
-        {/* 검색 */}
+        {/* 검색: 탐색기 버튼을 눌렀을 때만 */}
+        {searchOpen ? (
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={18} color={THEME.inkMuted} />
           <TextInput
@@ -588,8 +616,9 @@ export default function ExploreCoursesScreen() {
             </Pressable>
           ) : null}
         </View>
+        ) : null}
 
-        {/* 지역·테마·걷는 강도·나의 코스 필터 (접이식 드롭다운) */}
+        {/* 지역·테마·강도 / 반값·나의코스·탐색기 한 줄에 3개씩 */}
         <View style={styles.dropdownWrap}>
           <View style={styles.dropdownRow}>
             <Pressable
@@ -799,6 +828,14 @@ export default function ExploreCoursesScreen() {
             />
             </View>
           </Pressable>
+          <Pressable
+            onPress={() => setSearchOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={t('검색 열기')}
+            style={({ pressed }) => [styles.searchToggleBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="search" size={18} color={THEME.primary} />
+          </Pressable>
           </View>
           {openFilter === 'region' ? (
             <View style={styles.dropdownPanel}>
@@ -865,6 +902,18 @@ export default function ExploreCoursesScreen() {
                   setOpenFilter(null);
                 }}
               />
+              <View style={styles.dateRow}>
+                <Text style={styles.dateLabel}>{t('여행기간')}</Text>
+                <TextInput value={travelFrom} onChangeText={(v) => { setTravelFrom(v); setSupportOnly(true); }} placeholder="2026-12-20" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <Text>~</Text>
+                <TextInput value={travelTo} onChangeText={(v) => { setTravelTo(v); setSupportOnly(true); }} placeholder="2026-12-31" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+              </View>
+              <View style={styles.dateRow}>
+                <Text style={styles.dateLabel}>{t('신청기간')}</Text>
+                <TextInput value={applyFrom} onChangeText={(v) => { setApplyFrom(v); setSupportOnly(true); }} placeholder="2026-12-01" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+                <Text>~</Text>
+                <TextInput value={applyTo} onChangeText={(v) => { setApplyTo(v); setSupportOnly(true); }} placeholder="2026-12-31" placeholderTextColor={THEME.inkMuted} style={styles.dateInput} {...({ type: 'date' } as any)} />
+              </View>
               {([
                 { value: 'all', label: '여행기간 전체' },
                 { value: 'open', label: '지금 신청 가능' },
@@ -1065,9 +1114,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dropdownWrap: { gap: SPACE.sm },
-  dropdownRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: 6 },
+  myCourseBtn: {
+    marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
+    borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
+  },
+  myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.primary },
+  searchToggleBtn: {
+    flexBasis: '31%', flexGrow: 1, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 10, borderRadius: 12,
+    borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
+  },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', marginTop: 6 },
+  dateLabel: { width: 64, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
+  dateInput: {
+    flex: 1, borderWidth: 1, borderColor: THEME.border, borderRadius: 10,
+    paddingHorizontal: 10, paddingVertical: 8, fontFamily: FONT.sans, color: THEME.ink,
+    backgroundColor: THEME.card,
+  },
+  dropdownRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dropdownBtn: {
-    flex: 1,
+    flexBasis: '31%',
+    flexGrow: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',

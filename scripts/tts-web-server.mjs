@@ -3360,7 +3360,8 @@ const HTML_UI = `<!doctype html>
       border-radius: 14px; padding: 16px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
     }
     .photo-editor-stage {
-      position: relative; width: 100%; aspect-ratio: 358 / 281; overflow: hidden;
+      position: relative; width: 100%; max-height: 62vh; margin: 0 auto;
+      aspect-ratio: 358 / 281; overflow: hidden;
       border-radius: 10px; border: 1px solid #94a3b8; background: #0f172a;
       cursor: grab; touch-action: none; user-select: none;
     }
@@ -6177,7 +6178,10 @@ async function openPhotoEditor(options) {
   photoEditorOverlay.classList.remove('hidden');
   const stage = photoEditorOverlay.querySelector('#photoEditorStage');
   // 모바일 표시 비율과 동일하게 크롭한다: 대표사진 히어로 358:281, 스팟 카드 330:132
-  stage.style.aspectRatio = options.ratio || (options.kind === 'spot' ? '330 / 132' : '358 / 281');
+  const ratioText = options.ratio || (options.kind === 'spot' ? '330 / 132' : '358 / 281');
+  stage.style.aspectRatio = ratioText;
+  const [rw, rh] = ratioText.split('/').map((v) => Number(v.trim()));
+  stage.style.width = rw && rh && rh > rw ? 'min(100%, calc(62vh * ' + rw + ' / ' + rh + '))' : '100%';
   const imgEl = photoEditorOverlay.querySelector('#photoEditorImg');
   imgEl.removeAttribute('src');
   try {
