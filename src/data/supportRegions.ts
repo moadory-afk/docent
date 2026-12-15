@@ -31,9 +31,9 @@ export type SupportProgram = {
 
 export const SUPPORT_PROGRAMS: SupportProgram[] = [
   { region: '화천', openDate: '2026-10-29', closeDate: '2026-12-31', travelStart: '2026-11-01', travelEnd: '2026-12-31', note: '출발 이틀 전 17시까지 신청' },
-  { region: '거창', closeDate: '2026-12-16', travelStart: '2026-12-01', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
+  { region: '거창', openDate: '2026-11-27', closeDate: '2026-12-16', travelStart: '2026-12-01', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
   { region: '강진', openDate: '2026-11-30', closeDate: '2027-01-02', travelStart: '2026-12-01', travelEnd: '2027-01-03', note: '출발 하루 전까지, 선착순' },
-  { region: '밀양', closeDate: '2026-12-18', travelStart: '2026-12-08', travelEnd: '2026-12-21', note: '출발 하루 전까지, 1,000팀 선착순' },
+  { region: '밀양', openDate: '2026-12-07', closeDate: '2026-12-18', travelStart: '2026-12-08', travelEnd: '2026-12-21', note: '출발 하루 전까지, 1,000팀 선착순' },
 ];
 
 export function supportProgramFor(region: string): SupportProgram | undefined {

@@ -3617,6 +3617,8 @@ const HTML_UI = `<!doctype html>
     }
     table.status-table td.status-number { font-weight: 800; color: #334155; }
     table.status-table td.status-number.done { color: #15803d; }
+    table.status-table td.status-number.tts-done { color: #1d4ed8; }
+    table.status-table td.status-number.script-only { color: #dc2626; }
     table.status-table td.status-number.partial { color: #b45309; }
     table.status-table td.status-number.miss { color: #b91c1c; }
     table.status-table th.status-divider, table.status-table td.status-divider { border-left: 2px solid #94a3b8; }
@@ -6392,11 +6394,16 @@ function statusBinaryCell(done, extraClass) {
 
 // 페르소나별 시나리오 수/TTS 수 한 칸 (예: 11/11).
 function statusPairCell(scriptDone, audioDone, total) {
-  const state = total > 0 && scriptDone === total && audioDone === total
-    ? 'done'
-    : (scriptDone === 0 && audioDone === 0 ? 'miss' : 'partial');
-  const cell = stEl('td', 'status-number ' + state,
-    scriptDone === 0 && audioDone === 0 ? '-' : scriptDone + '/' + audioDone);
+  // 시나리오·TTS 모두 완료: 숫자 하나, 파란색
+  // 시나리오만 완료: 숫자 하나, 붉은색
+  // 일부만: 시나리오/TTS 비율, 주황색
+  let state = 'partial';
+  let text = scriptDone + '/' + audioDone;
+  if (scriptDone === 0 && audioDone === 0) { state = 'miss'; text = '-'; }
+  else if (total > 0 && scriptDone === total && audioDone === total) { state = 'tts-done'; text = String(total); }
+  else if (total > 0 && scriptDone === total && audioDone === 0) { state = 'script-only'; text = String(total); }
+  else if (scriptDone === audioDone) { text = String(scriptDone); }
+  const cell = stEl('td', 'status-number ' + state, text);
   cell.title = '시나리오 ' + scriptDone + '개 · TTS ' + audioDone + '개 (인트로 포함 전체 ' + total + '개)';
   return cell;
 }

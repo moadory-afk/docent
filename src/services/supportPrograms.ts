@@ -24,12 +24,21 @@ export type SupportProgramInfo = {
 };
 
 const DEFAULT_CONDITIONS = [
-  '여행 전 사전신청 필수 (미신청 시 환급 불가)',
   '영수증 제출',
   '거주지 인접지역 신청 불가',
-  '예산 소진 시 조기 마감',
   '환급 지역화폐 사용기한 내 사용',
 ];
+
+const APPLY_DEADLINE: Record<string, string> = {
+  화천: '출발 이틀 전 17시까지 사전신청',
+  거창: '출발 3일 전까지 사전신청',
+  강진: '출발 하루 전까지 사전신청',
+  밀양: '출발 하루 전까지 사전신청',
+};
+
+const SELECTION_TEAMS: Record<string, string> = {
+  밀양: '1,000팀',
+};
 
 export function localSupportProgram(region: string): SupportProgramInfo {
   const program = supportProgramFor(region);
@@ -40,14 +49,17 @@ export function localSupportProgram(region: string): SupportProgramInfo {
     maxAmount: '최대 10만원 (2인 이상 20만원)',
     rate: '여행경비의 50% (청년 70%)',
     method: '모바일 지역사랑상품권',
-    applyMethod: '사전신청 후 여행, 사후 정산 신청',
-    selection: program?.note?.includes('선착순') ? program.note : '예산 소진 시 마감',
+    applyMethod: `${APPLY_DEADLINE[region] || '여행 전 사전신청'}, 여행 후 정산 신청`,
+    selection: SELECTION_TEAMS[region] || '',
     openDate: program?.openDate,
     closeDate: program?.closeDate,
     travelStart: program?.travelStart,
     travelEnd: program?.travelEnd,
     conditions: [
-      ...(SUPPORT_NOTES[region] ? [SUPPORT_NOTES[region]] : []),
+      ...(SUPPORT_NOTES[region] &&
+      !/선착순|사전신청|출발/.test(SUPPORT_NOTES[region])
+        ? [SUPPORT_NOTES[region]]
+        : []),
       ...DEFAULT_CONDITIONS,
     ],
   };
@@ -74,15 +86,17 @@ export async function fetchSupportProgram(
       maxAmount: data.max_amount || fallback.maxAmount,
       rate: data.rate || fallback.rate,
       method: data.method || fallback.method,
-      applyMethod: data.apply_method || fallback.applyMethod,
-      selection: data.selection || fallback.selection,
+      applyMethod: fallback.applyMethod,
+      selection: fallback.selection,
       openDate: data.open_date || fallback.openDate,
       closeDate: data.close_date || fallback.closeDate,
       travelStart: data.travel_start || fallback.travelStart,
       travelEnd: data.travel_end || fallback.travelEnd,
       conditions:
         Array.isArray(data.conditions) && data.conditions.length
-          ? data.conditions
+          ? data.conditions.filter(
+              (c: string) => !/선착순|사전신청|출발.*신청/.test(c)
+            )
           : fallback.conditions,
       applyUrl: data.apply_url || undefined,
     };

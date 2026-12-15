@@ -212,10 +212,6 @@ export default function CourseStartScreen() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
         <View style={styles.hero}>
           <CoverImage
             width={800}
@@ -285,6 +281,10 @@ export default function CourseStartScreen() {
           </Pressable>
         </View>
 
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         {introTab === 'intro' ? (
         <Card style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
@@ -384,12 +384,16 @@ export default function CourseStartScreen() {
                 [t('지원율'), info.rate],
                 [t('지원방법'), info.method],
                 [t('신청방법'), info.applyMethod],
-                [t('선착순'), info.selection],
+                ...(info.selection ? [[t('선착순'), info.selection] as [string, string]] : []),
                 [t('신청기간'), range(info.openDate, info.closeDate)],
                 [t('여행기간'), range(info.travelStart, info.travelEnd)],
                 ...info.conditions.map(
                   (c, i) => [i === 0 ? t('지원조건') : '', c] as [string, string]
                 ),
+                [t('필요서류'), t('신분증 (대표자·동행인)')],
+                [t(''), t('여행 계획 (일정·숙소)')],
+                [t(''), t('결제 영수증·카드 매출전표')],
+                [t(''), t('방문 인증 사진')],
               ];
               return (
                 <View style={styles.supportRows}>
@@ -546,7 +550,7 @@ export default function CourseStartScreen() {
       <View style={styles.supportActionBar}>
         {([
           {
-            label: reminderSaved ? t('알림 취소') : t('알림 예약'),
+            label: reminderSaved ? t('1일전 알림') : t('신청일 알림'),
             icon: 'notifications-outline' as const,
             onPress: async () => {
               const regionName = supportRegionName(course) || course.region;
@@ -605,7 +609,7 @@ export default function CourseStartScreen() {
             },
           },
           {
-            label: t('지원서류'),
+            label: t('신청서류'),
             icon: 'folder-outline' as const,
             onPress: () => router.push('/notes?tab=support'),
           },
@@ -614,10 +618,21 @@ export default function CourseStartScreen() {
             key={item.label}
             onPress={item.onPress}
             accessibilityRole="button"
-            style={({ pressed }) => [styles.supportActionBtn, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.supportActionBtn,
+              item.label === t('1일전 알림') && styles.supportActionBtnAlert,
+              pressed && styles.pressed,
+            ]}
           >
-            <Ionicons name={item.icon} size={20} color={THEME.primary} />
-            <Text style={styles.supportActionText}>{item.label}</Text>
+            <Ionicons
+              name={item.icon}
+              size={20}
+              color={item.label === t('1일전 알림') ? '#FFFFFF' : THEME.primary}
+            />
+            <Text style={[
+              styles.supportActionText,
+              item.label === t('1일전 알림') && styles.supportActionTextAlert,
+            ]}>{item.label}</Text>
           </Pressable>
         ))}
       </View>
@@ -642,7 +657,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: 300,
+    height: 240,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
     overflow: 'hidden',
@@ -708,6 +723,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg, backgroundColor: THEME.card,
     borderWidth: 1, borderColor: THEME.border,
   },
+  supportActionBtnAlert: { backgroundColor: '#C0392B', borderColor: '#C0392B' },
+  supportActionTextAlert: { color: '#FFFFFF' },
   supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.ink },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
