@@ -3162,7 +3162,7 @@ const HTML_UI = `<!doctype html>
     .photo-overlay-actions button.emerald:hover { background: rgba(4, 120, 87, 0.96); }
     .photo-overlay-actions button.secondary { background: rgba(51, 65, 85, 0.92); }
     .photo-overlay-actions button.secondary:hover { background: rgba(30, 41, 59, 0.96); }
-    .create-cover-photo { width: min(560px, 100%); height: 240px; margin-top: 8px; }
+    .create-cover-photo { width: min(560px, 100%); aspect-ratio: 358 / 281; margin-top: 8px; }
     /* 코스만들기: 스크롤 없이 한 화면에 표시 (실행 로그는 전용 메뉴에서만 표시) */
     #courseCreateView > .card {
       height: calc(100dvh - 148px); min-height: 580px; margin-bottom: 0;
@@ -3224,8 +3224,8 @@ const HTML_UI = `<!doctype html>
       .create-stamp-block { min-height: 220px; }
       .create-main-col { overflow-y: visible; }
     }
-    .manage-cover-photo { width: 300px; height: 232px; flex: 0 0 auto; }
-    .spot-photo-overlay { width: min(360px, 100%); height: 190px; margin-top: 8px; }
+    .manage-cover-photo { width: 300px; aspect-ratio: 358 / 281; flex: 0 0 auto; }
+    .spot-photo-overlay { width: min(360px, 100%); aspect-ratio: 330 / 132; margin-top: 8px; }
     /* 코스관리: 좌우 프레임 — 왼쪽 지도 고정, 오른쪽 기본정보 아래로 스팟 정보(오른쪽만 스크롤) */
     #courseManageView:has(#manageEditorFields:not(.hidden)) > .card {
       display: flex; flex-direction: column;
@@ -3295,7 +3295,7 @@ const HTML_UI = `<!doctype html>
       margin: 0; padding: 0; border: none; background: transparent;
     }
     .manage-right-frame .manage-course-summary { gap: 12px; padding: 12px; align-items: stretch; flex: 1; min-height: 0; }
-    .manage-right-frame .manage-cover-photo { width: 230px; height: 100%; min-height: 184px; }
+    .manage-right-frame .manage-cover-photo { width: 230px; aspect-ratio: 358 / 281; align-self: center; }
     .manage-right-frame .manage-course-visuals { align-self: stretch; }
     .manage-right-frame .manage-course-summary-text { display: flex; }
     .manage-right-frame .manage-course-fields { flex: 1; align-content: space-between; }
@@ -3348,7 +3348,7 @@ const HTML_UI = `<!doctype html>
       border-radius: 14px; padding: 16px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
     }
     .photo-editor-stage {
-      position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden;
+      position: relative; width: 100%; aspect-ratio: 358 / 281; overflow: hidden;
       border-radius: 10px; border: 1px solid #94a3b8; background: #0f172a;
       cursor: grab; touch-action: none; user-select: none;
     }
@@ -3375,14 +3375,14 @@ const HTML_UI = `<!doctype html>
       flex: 1; min-height: 0; max-height: none;
       grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     }
-    .photo-picker-panel .photo-candidate img { height: 110px; }
+    .photo-picker-panel .photo-candidate img { aspect-ratio: 358 / 281; height: auto; }
     .photo-candidate {
       border: 2px solid #cbd5e1; border-radius: 8px; background: #ffffff;
       padding: 4px; cursor: pointer; text-align: left;
     }
     .photo-candidate:hover { border-color: #2563eb; }
     .photo-candidate.selected { border-color: #059669; background: #ecfdf5; }
-    .photo-candidate img { width: 100%; height: 76px; object-fit: cover; border-radius: 6px; display: block; }
+    .photo-candidate img { width: 100%; aspect-ratio: 358 / 281; object-fit: cover; border-radius: 6px; display: block; }
     .photo-candidate-cap {
       margin-top: 4px; font-size: 0.72rem; color: #475569;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -3717,13 +3717,13 @@ const HTML_UI = `<!doctype html>
     .manage-spot-split { display: grid; grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
     .manage-spot-visual { min-width: 0; }
     .manage-spot-visual .photo-row { display: flex; flex-direction: column; gap: 7px; }
-    .manage-spot-visual .photo-overlay-wrap { width: 100%; height: 150px; }
+    .manage-spot-visual .photo-overlay-wrap { width: 100%; aspect-ratio: 330 / 132; }
     .manage-spot-visual .thumb { width: 100%; height: 100%; object-fit: cover; border-radius: 0; margin: 0; }
     .manage-spot-info { min-width: 0; }
     .manage-spot-info .photo-picker-wrap { margin-top: 10px; }
     .spot-header-actions { display: flex; align-items: center; gap: 7px; }
     .spot-insert-btn { padding: 7px 10px; }
-    @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .photo-overlay-wrap { height: 190px; } .manage-course-summary { flex-wrap: wrap; } .manage-cover-photo { width: min(100%, 320px); } }
+    @media (max-width: 760px) { .manage-spot-split { grid-template-columns: 1fr; } .manage-spot-visual .photo-overlay-wrap { aspect-ratio: 330 / 132; } .manage-course-summary { flex-wrap: wrap; } .manage-cover-photo { width: min(100%, 320px); } }
     .walk-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .meta { font-size: 0.78rem; color: #64748b; }
     .error-box { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 0.88rem; white-space: pre-wrap; }
@@ -6124,7 +6124,7 @@ async function applyPhotoEditor() {
     const scale = photoEditorScale();
     const canvas = document.createElement('canvas');
     canvas.width = 1200;
-    canvas.height = 750;
+    canvas.height = Math.round(1200 * st.stageH / st.stageW);
     const ctx = canvas.getContext('2d');
     ctx.drawImage(
       st.image,
@@ -6157,6 +6157,8 @@ async function openPhotoEditor(options) {
   titleEl.textContent = '사진 편집' + (options.title ? ' · ' + options.title : '');
   photoEditorOverlay.classList.remove('hidden');
   const stage = photoEditorOverlay.querySelector('#photoEditorStage');
+  // 모바일 표시 비율과 동일하게 크롭한다: 대표사진 히어로 358:281, 스팟 카드 330:132
+  stage.style.aspectRatio = options.kind === 'spot' ? '330 / 132' : '358 / 281';
   const imgEl = photoEditorOverlay.querySelector('#photoEditorImg');
   imgEl.removeAttribute('src');
   try {
@@ -7593,6 +7595,7 @@ createEditCoverBtn.addEventListener('click', () => {
   openPhotoEditor({
     url: createState.coverImageUrl,
     title: '코스 대표 사진',
+    kind: 'cover',
     folderPrefix: 'course-covers',
     fileName: 'course-cover-edited.jpg',
     onApply: selectCreateCoverUrl,
@@ -8005,6 +8008,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     openPhotoEditor({
       url: sp.imageUrl,
       title: (sp.name || ('스팟 ' + (idx + 1))).trim(),
+      kind: 'spot',
       folderPrefix: 'spot-photos',
       fileName: 'spot-' + (idx + 1) + '-edited.jpg',
       onApply: selectSpotPhotoUrl,
@@ -8412,6 +8416,7 @@ editEditCoverBtn.addEventListener('click', () => {
   openPhotoEditor({
     url: editingBundle.course.coverImageUrl,
     title: '코스 대표 사진',
+    kind: 'cover',
     folderPrefix: 'course-covers',
     fileName: 'course-cover-edited.jpg',
     onApply: selectEditCoverUrl,
