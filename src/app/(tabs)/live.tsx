@@ -685,16 +685,13 @@ function LiveDocentScreenInner() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header: 지도 모드에서는 반투명 종이색으로 지도 위에 얹히고,
-          포켓/코스 모드에서는 불투명 유지 (홈 버튼 없음) */}
+      {/* Top Header: 전 모드 반투명 종이색으로 얹혀, 지도·포켓 사진·
+          코스 본문 배경이 헤더 뒤 상단까지 확장돼 비친다 (홈 버튼 없음) */}
       <View
         style={[
           styles.customHeader,
           { paddingTop: insets.top + SPACE.sm },
-          mode === 'map' && styles.customHeaderTranslucent,
-          mode === 'map' &&
-            Platform.OS === 'web' &&
-            ({ backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' } as object),
+          styles.customHeaderTranslucent,
         ]}
       >
         {hasCourse ? (
@@ -1517,11 +1514,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
   },
-  // 지도 모드 전용: 반투명 종이 크림 (웹에서는 backdrop blur 추가)
-  // 0.82는 옅은 지도 타일 위에서 불투명하게 보여 0.64로 낮춰 윤곽이 비치게 한다
+  // 전 모드 공통: 거의 불투명한 종이 크림. blur 없이 선명하게 보이되
+  // 사진·지도·본문 배경이 헤더 뒤로 옅게 이어진다
   customHeaderTranslucent: {
-    backgroundColor: 'rgba(250, 246, 238, 0.64)',
-    borderBottomColor: 'rgba(231, 223, 206, 0.45)',
+    backgroundColor: 'rgba(250, 246, 238, 0.92)',
+    borderBottomColor: 'rgba(231, 223, 206, 0.9)',
   },
   // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 헤더 높이(61) 안에 들어가게 작게.
   headerCourse: {

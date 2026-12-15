@@ -812,7 +812,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE.xxl,
   },
   pageHeader: { gap: SPACE.xs },
-  pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  pageSubtitle: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '600', color: THEME.ink },
   cardGap: { gap: SPACE.md },
   cardHeading: { ...TYPE.title, fontFamily: FONT.serif, color: THEME.ink },
   bookHeader: { gap: 2 },
