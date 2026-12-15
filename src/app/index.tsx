@@ -17,6 +17,8 @@ import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
 import { isSupportCourse } from '@/data/supportRegions';
+import SupportBadge from '@/components/SupportBadge';
+import { dueSupportReminders, loadSupportReminders, type SupportReminder } from '@/services/supportReminder';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
@@ -147,7 +149,14 @@ const REGION_TILES: BrowseTile[] = [
 ];
 
 // 테마 타일은 새 테마 분류 8개. 옛 테마 코스는 정규화 매핑으로 잡힌다.
-const THEME_TILES: BrowseTile[] = (
+const THEME_TILES: BrowseTile[] = [
+  {
+    key: 'support-theme',
+    label: '여행지원금',
+    supportFilter: true,
+    matchScore: (course: CourseInfo) => (isSupportCourse(course) ? 100 : 0),
+  },
+  ...(
   [
     '사찰·신앙',
     '역사·유적',
@@ -164,7 +173,8 @@ const THEME_TILES: BrowseTile[] = (
   themeFilter: theme,
   matchScore: (course: CourseInfo) =>
     getCourseThemes(course).includes(theme) ? 100 : 0,
-}));
+})),
+];
 
 /**
  * 타일마다 대표 코스 이미지를 고른다.
@@ -198,10 +208,22 @@ function pickTileImages(
 export default function MainHomeScreen() {
   const t = useT();
   const [profileInitial, setProfileInitial] = useState('');
+  const [profileAvatar, setProfileAvatar] = useState('');
+  const [dueReminders, setDueReminders] = useState<SupportReminder[]>([]);
   useEffect(() => {
     getSignedInUser().then((u) => {
       const name = u?.displayName || u?.username || u?.email || '';
       setProfileInitial(name.trim().charAt(0).toUpperCase());
+      setProfileAvatar(u?.avatarUrl || '');
+    });
+    loadSupportReminders().then((list) => {
+      const due = dueSupportReminders(list);
+      setDueReminders(due);
+      if (due.length && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        due.forEach((r) => new Notification('반값여행 신청 알림', {
+          body: `${r.region} ${r.courseTitle} 신청일이 ${r.applyDate}예요. 사전신청을 확인하세요.`,
+        }));
+      }
     });
   }, []);
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
@@ -347,13 +369,29 @@ export default function MainHomeScreen() {
               accessibilityLabel={t('프로필')}
               style={({ pressed }) => [styles.profileCircle, pressed && styles.pressed]}
             >
-              {profileInitial ? (
+              {profileAvatar ? (
+                <Image source={{ uri: profileAvatar }} style={styles.profileAvatar} />
+              ) : profileInitial ? (
                 <Text style={styles.profileInitial}>{profileInitial}</Text>
               ) : (
                 <Ionicons name="person-outline" size={20} color={THEME.onPrimary} />
               )}
             </Pressable>
           </View>
+
+          {dueReminders.map((r) => (
+            <Pressable
+              key={r.courseId}
+              onPress={() => router.push({ pathname: '/course-start', params: { courseId: r.courseId } })}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.reminderBanner, pressed && styles.pressed]}
+            >
+              <Ionicons name="notifications-outline" size={20} color={THEME.accent} />
+              <Text style={styles.reminderBannerText}>
+                {t('{region} 반값여행 신청일이 {date}예요. 사전신청을 확인하세요.', { region: r.region, date: r.applyDate })}
+              </Text>
+            </Pressable>
+          ))}
 
           {allCourses.length === 0 && remoteCoursesError ? (
             <View style={styles.dataErrorCard}>
@@ -438,6 +476,7 @@ export default function MainHomeScreen() {
                     >
                       <View style={styles.featuredBg}>
                         <CoverImage width={800} source={{ uri: img }} />
+                        <SupportBadge course={c} style={{ top: 58, left: 16 }} />
                         <PhotoScrim height="58%" />
                         <View style={styles.featuredContent}>
                           <View style={styles.popularBadge}>
@@ -865,6 +904,13 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 2,
   },
   profileInitial: { color: THEME.onPrimary, fontSize: 18, fontWeight: '800', fontFamily: FONT.sans },
+  profileAvatar: { width: 42, height: 42, borderRadius: 21 },
+  reminderBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    marginHorizontal: SPACE.lg, marginBottom: SPACE.md, padding: SPACE.md,
+    backgroundColor: THEME.goldSoft, borderRadius: RADIUS.lg,
+  },
+  reminderBannerText: { flex: 1, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
   brandSub: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   dataErrorCard: {
     marginHorizontal: SPACE.lg,

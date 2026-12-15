@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import {
+  Linking,
   Modal,
   Platform,
   Share,
   Pressable,
   ScrollView,
+  TextInput,
   StyleSheet,
   Text,
   View,
@@ -19,6 +21,9 @@ import { getAvailablePersonas } from '@/data/courses';
 import { Coordinates, DocentPersona } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
+import SupportBadge from '@/components/SupportBadge';
+import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICIAL_URL } from '@/data/supportRegions';
+import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -92,6 +97,14 @@ export default function CourseStartScreen() {
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
+  const [applyDate, setApplyDate] = React.useState('');
+  const [reminderSaved, setReminderSaved] = React.useState(false);
+  React.useEffect(() => {
+    loadSupportReminders().then((list) => {
+      const found = list.find((r) => r.courseId === course.id);
+      if (found) { setApplyDate(found.applyDate); setReminderSaved(true); }
+    });
+  }, [course.id]);
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeStops = activeBundle.stops;
   const availablePersonas = getAvailablePersonas(activeBundle);
@@ -201,6 +214,7 @@ export default function CourseStartScreen() {
             accessibilityLabel={t('{title} 대표 사진', { title: course.title })}
           />
           <PhotoScrim height="52%" />
+          <SupportBadge course={course} style={{ top: insets.top + SPACE.md + 52 }} />
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
@@ -311,6 +325,113 @@ export default function CourseStartScreen() {
             })}
           </View>
         </Card>
+
+        {isSupportCourse(course) ? (
+          <Card style={styles.overviewCard}>
+            <View style={styles.overviewTitleRow}>
+              <TitleIcon name="map" />
+              <Text style={styles.overviewTitle}>{t('반값여행 지원 안내')}</Text>
+            </View>
+            <Text style={styles.supportText}>
+              {t('{region}은(는) 지역사랑 휴가지원 대상 지역이에요. 여행 경비의 50%(청년 70%)를 지역화폐로 돌려받을 수 있어요. 지역마다 환급 상한과 신청 기간이 다르니 사전신청을 먼저 확인하세요.', { region: supportRegionName(course) || course.region })}
+            </Text>
+            <Text style={styles.supportText}>
+              {t('신청 순서: ① 사전신청 ② 여행하며 영수증 챙기기 ③ 정산 신청. 영수증은 내 산책 지원금 보관함에 모아두면 합계와 예상 환급액을 바로 볼 수 있어요.')}
+            </Text>
+            {(() => {
+              const regionName = supportRegionName(course) || course.region;
+              const program = supportProgramFor(regionName);
+              const todayStr = new Date().toISOString().slice(0, 10);
+              const openFuture = program?.openDate && program.openDate > todayStr;
+              const reminderDate = openFuture ? program.openDate : program?.closeDate;
+              return (
+                <>
+                  <Text style={styles.supportText}>
+                    {program
+                      ? openFuture
+                        ? t('신청 오픈일: {date}', { date: program.openDate || '' })
+                        : t('신청 접수 중 · 마감 {date}{note}', {
+                            date: program.closeDate || '',
+                            note: program.note ? ` (${program.note})` : '',
+                          })
+                      : t('2027년 신청 일정은 아직 발표 전이에요. 공식 안내에서 지역별 일정을 확인하세요.')}
+                  </Text>
+                  <View style={styles.reminderRow}>
+                    <Pressable
+                      onPress={() => {
+                        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                          window.open(SUPPORT_OFFICIAL_URL, '_blank', 'noopener,noreferrer');
+                        } else {
+                          void Linking.openURL(SUPPORT_OFFICIAL_URL);
+                        }
+                      }}
+                      accessibilityRole="link"
+                      style={({ pressed }) => [styles.reminderButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.supportButtonText}>{t('공식 신청 페이지')}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={async () => {
+                        const text = `${regionName} 반값여행 신청 페이지`;
+                        try {
+                          if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+                            await navigator.share({ title: text, text, url: SUPPORT_OFFICIAL_URL });
+                          } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                            await navigator.clipboard.writeText(SUPPORT_OFFICIAL_URL);
+                          } else {
+                            await Share.share({ title: text, message: `${text}\n${SUPPORT_OFFICIAL_URL}`, url: SUPPORT_OFFICIAL_URL });
+                          }
+                        } catch {}
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.reminderOutlineButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.reminderOutlineText}>{t('PC로 링크 보내기')}</Text>
+                    </Pressable>
+                    {reminderDate ? (
+                      <Pressable
+                        onPress={async () => {
+                          if (reminderSaved) {
+                            await removeSupportReminder(course.id);
+                            setReminderSaved(false);
+                            return;
+                          }
+                          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                            await Notification.requestPermission().catch(() => {});
+                          }
+                          await saveSupportReminder({
+                            courseId: course.id,
+                            courseTitle: course.title,
+                            region: regionName,
+                            applyDate: reminderDate,
+                          });
+                          setReminderSaved(true);
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.reminderOutlineButton, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.reminderOutlineText}>
+                          {reminderSaved
+                            ? t('알림 예약됨 · 취소')
+                            : openFuture
+                              ? t('오픈 하루 전 알림')
+                              : t('마감 하루 전 알림')}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </>
+              );
+            })()}
+            <Pressable
+              onPress={() => router.push('/notes?tab=support')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.supportButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.supportButtonText}>{t('지원금 보관함 열기')}</Text>
+            </Pressable>
+          </Card>
+        ) : null}
       </ScrollView>
 
       <Modal
@@ -511,6 +632,29 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: '#FFFFFF',
   },
+  supportText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, lineHeight: 22, marginTop: SPACE.sm },
+  supportButton: {
+    marginTop: SPACE.md, backgroundColor: THEME.primary, borderRadius: RADIUS.pill,
+    paddingVertical: 12, alignItems: 'center',
+  },
+  supportButtonText: { color: THEME.onPrimary, fontWeight: '700', fontFamily: FONT.sans },
+  reminderRow: { flexDirection: 'row', gap: SPACE.sm, marginTop: SPACE.sm, alignItems: 'center' },
+  reminderInput: {
+    flex: 1, borderWidth: 1, borderColor: THEME.border, borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md, paddingVertical: 10, fontSize: 15,
+    fontFamily: FONT.sans, color: THEME.ink, backgroundColor: THEME.card,
+  },
+  reminderButton: {
+    backgroundColor: THEME.accent, borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md, paddingVertical: 12, alignItems: 'center',
+  },
+  reminderCancel: { paddingHorizontal: SPACE.sm, paddingVertical: 12 },
+  reminderCancelText: { color: THEME.inkMuted, fontWeight: '700', fontFamily: FONT.sans },
+  reminderOutlineButton: {
+    flex: 1, borderWidth: 1, borderColor: THEME.accent, borderRadius: RADIUS.md,
+    paddingHorizontal: SPACE.md, paddingVertical: 12, alignItems: 'center',
+  },
+  reminderOutlineText: { color: THEME.accent, fontWeight: '700', fontFamily: FONT.sans },
   overviewCard: {
     marginHorizontal: SPACE.lg,
     marginTop: SPACE.lg,

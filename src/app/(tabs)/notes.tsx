@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -47,7 +47,10 @@ function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
 export default function NotesAndSettingsScreen() {
   const { allCourses, stamps, notes, checkedItems, resetAllProgress, coursePlans, selectCourse } = useDocent();
   const { language, setLanguage, t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<'stampbook' | 'journal' | 'support'>('stampbook');
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab, setActiveTab] = useState<'stampbook' | 'support'>(
+    params.tab === 'support' ? 'support' : 'stampbook',
+  );
   const [manageTab, setManageTab] = useState<'language' | 'account'>('language');
   const contentScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   // 메뉴를 바꾸면 고정 메뉴 아래 내용만 맨 위부터 보여준다.
@@ -382,7 +385,6 @@ export default function NotesAndSettingsScreen() {
       <SegmentedControl
         options={[
           { value: 'stampbook', label: t('스탬프북') },
-          { value: 'journal', label: t('답사 기록') },
           { value: 'support', label: t('지원금') },
                   ]}
         value={activeTab}
@@ -513,75 +515,36 @@ export default function NotesAndSettingsScreen() {
               message={t('내 코스에 담은 코스가 이곳에 스탬프북으로 모입니다.')}
             />
           )}
-        <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>{t('기록 관리')}</Text>
-          <Text style={styles.helperText}>
-            {t('이 기기에 저장된 스탬프, 체크, 답사 메모를 관리합니다.')}
-          </Text>
-          <Pressable
-            onPress={() => setResetVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('스탬프, 체크, 메모 초기화')}
-            style={({ pressed }) => [styles.resetBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="trash-outline" size={18} color={THEME.danger} />
-            <Text style={styles.resetBtnText}>{t('스탬프 · 체크 · 메모 초기화')}</Text>
-          </Pressable>
-        </Card>
-        </>
-      )}
-
-      {activeTab === 'journal' && (
-        <Card style={styles.cardGap}>
-          <Text style={styles.cardHeading}>{t('답사 기록')}</Text>
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{stampedList.length}</Text>
-              <Text style={styles.statLabel}>{t('방문 스탬프')}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{checkedCount}</Text>
-              <Text style={styles.statLabel}>{t('감상 포인트')}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{notedList.length}</Text>
-              <Text style={styles.statLabel}>{t('답사 메모')}</Text>
-            </View>
+        {notedList.length > 0 ? (
+          <View style={styles.memoSection}>
+            <Text style={styles.cardHeading}>{t('답사 메모')}</Text>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.memoRow}
+            >
+              {notedList.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => router.push(`/heritage/${item.id}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('{name} 기록 보기', { name: item.name })}
+                  style={({ pressed }) => [styles.memoCard, pressed && styles.pressed]}
+                >
+                  <View style={styles.journalTop}>
+                    <Text style={styles.journalName}>{item.order}. {item.name}</Text>
+                    {stamps[item.id] ? (
+                      <Text style={styles.journalDate}>{formatStampDate(stamps[item.id])}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.journalNote} numberOfLines={6}>{notes[item.id]}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
-          {stampedList.length === 0 && notedList.length === 0 ? (
-            <EmptyState
-              icon="leaf-outline"
-              title={t('아직 남긴 기록이 없어요')}
-              message={t('코스를 걸으며 스탬프와 메모를 남겨 보세요.')}
-            />
-          ) : (
-            <View style={styles.journalList}>
-              {allStops
-                .filter((item) => stamps[item.id] || (notes[item.id] ?? '').trim())
-                .map((item) => (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => router.push(`/heritage/${item.id}`)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('{name} 기록 보기', { name: item.name })}
-                    style={({ pressed }) => [styles.journalItem, pressed && styles.pressed]}
-                  >
-                    <View style={styles.journalTop}>
-                      <Text style={styles.journalName}>
-                        {item.order}. {item.name}
-                      </Text>
-                      {stamps[item.id] ? (
-                        <Text style={styles.journalDate}>{formatStampDate(stamps[item.id])}</Text>
-                      ) : null}
-                    </View>
-                    {(notes[item.id] ?? '').trim().length > 0 && (
-                      <Text style={styles.journalNote}>{notes[item.id]}</Text>
-                    )}
-                  </Pressable>
-                ))}
-            </View>
-          )}
-        </Card>
+        ) : null}
+        </>
       )}
 
       {activeTab === 'support' && <SupportVault />}
@@ -1001,6 +964,12 @@ const styles = StyleSheet.create({
   },
   statLabel: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   journalList: { gap: SPACE.sm },
+  memoSection: { gap: SPACE.sm, marginTop: SPACE.md },
+  memoRow: { gap: SPACE.sm, paddingRight: SPACE.lg },
+  memoCard: {
+    width: 280, backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
+    borderRadius: RADIUS.lg, padding: SPACE.md, gap: SPACE.sm,
+  },
   journalItem: {
     minHeight: 44,
     backgroundColor: THEME.cardWarm,

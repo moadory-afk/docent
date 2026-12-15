@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Card, PageTitle } from '@/components/ui';
 import { LANGUAGE_OPTIONS, useLanguage, useT } from '@/i18n';
-import { getSignedInUser, signOutAccount, updateDisplayName, type SignedInUser } from '@/services/auth';
+import { getSignedInUser, signOutAccount, updateAvatarUrl, updateDisplayName, type SignedInUser } from '@/services/auth';
+import { useDocent } from '@/context/DocentContext';
 
 // 프로필: 닉네임·계정관리·언어·글꼴, 관리자에게만 관리자 메뉴.
 export default function ProfileScreen() {
   const t = useT();
   const { language, setLanguage } = useLanguage();
+  const { resetAllProgress } = useDocent();
+  const [confirmReset, setConfirmReset] = useState(false);
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [checked, setChecked] = useState(false);
   const [nickname, setNickname] = useState('');
@@ -42,6 +45,45 @@ export default function ProfileScreen() {
     }
   };
 
+  // 원 누르면 사진 업로드·편집(중앙 정사각 크롭). 카카오·구글 프로필 사진은 그대로 표시된다.
+  const pickAvatar = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      setMessage(t('프로필 사진은 웹에서 올릴 수 있어요.'));
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new window.Image();
+        img.onload = async () => {
+          const side = Math.min(img.width, img.height);
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          canvas.getContext('2d')?.drawImage(
+            img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256,
+          );
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          const result = await updateAvatarUrl(dataUrl);
+          if (result.ok) {
+            setUser((prev) => (prev ? { ...prev, avatarUrl: dataUrl } : prev));
+            setMessage(t('프로필 사진을 바꿨어요.'));
+          } else {
+            setMessage(t(result.messageKey || '프로필 사진 저장에 실패했어요.'));
+          }
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  };
+
   const handleSignOut = async () => {
     if (busy) return;
     setBusy(true);
@@ -54,18 +96,26 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.headerRow}>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('뒤로')} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color={THEME.ink} />
-          </Pressable>
-          <PageTitle title={t('프로필')} />
-        </View>
-
         <Card style={styles.card}>
           <View style={styles.profileHead}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{user ? initial : '?'}</Text>
-            </View>
+            <Pressable
+              onPress={pickAvatar}
+              disabled={!user}
+              accessibilityRole="button"
+              accessibilityLabel={t('프로필 사진 변경')}
+              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+            >
+              {user?.avatarUrl ? (
+                <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarText}>{user ? initial : '?'}</Text>
+              )}
+              {user ? (
+                <View style={styles.avatarBadge}>
+                  <Ionicons name="camera" size={12} color={THEME.onPrimary} />
+                </View>
+              ) : null}
+            </Pressable>
             <View style={styles.profileHeadText}>
               <Text style={styles.profileName}>{user ? name : t('게스트')}</Text>
               <Text style={styles.helper}>
@@ -120,6 +170,26 @@ export default function ProfileScreen() {
               </Pressable>
             </>
           )}
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={styles.cardHeading}>{t('기록 관리')}</Text>
+          <Text style={styles.helper}>{t('이 기기에 저장된 스탬프, 체크, 답사 메모를 관리합니다.')}</Text>
+          <Pressable
+            onPress={() => {
+              if (!confirmReset) { setConfirmReset(true); return; }
+              resetAllProgress();
+              setConfirmReset(false);
+              setMessage(t('기록을 초기화했어요.'));
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Ionicons name="trash-outline" size={20} color={THEME.danger} />
+            <Text style={[styles.rowTitle, { color: THEME.danger }]}>
+              {confirmReset ? t('정말 초기화할까요? 한 번 더 누르세요') : t('스탬프 · 체크 · 메모 초기화')}
+            </Text>
+          </Pressable>
         </Card>
 
         <Card style={styles.card}>
@@ -202,6 +272,12 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { color: THEME.onPrimary, fontSize: 24, fontWeight: '800', fontFamily: FONT.sans },
+  avatarImage: { width: 56, height: 56, borderRadius: 28 },
+  avatarBadge: {
+    position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: THEME.accent, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: THEME.card,
+  },
   profileHeadText: { flex: 1, gap: 2 },
   profileName: { ...TYPE.heading, fontFamily: FONT.sans, color: THEME.ink },
   cardHeading: { ...TYPE.heading, fontFamily: FONT.sans, color: THEME.ink },

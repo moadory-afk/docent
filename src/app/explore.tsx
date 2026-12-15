@@ -11,6 +11,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
+import SupportBadge from '@/components/SupportBadge';
 import { StaggerCard } from '@/components/BouncyMotion';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chip, EmptyState, PageTitle } from '@/components/ui';
@@ -356,6 +357,7 @@ export default function ExploreCoursesScreen() {
                 }
                 onPress={() => handleSelectCourse(course.id)}
               />
+              <SupportBadge course={course} />
               {isGrid && statusLabel ? (
                 <View style={styles.gridStatusPill}>
                   <Text style={styles.gridStatusText}>{t(statusLabel)}</Text>

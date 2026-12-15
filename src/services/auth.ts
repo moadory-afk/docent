@@ -22,6 +22,7 @@ export interface SignedInUser {
   displayName: string;
   username: string;
   isAdmin: boolean;
+  avatarUrl: string;
 }
 
 // 관리자 계정(이메일 기준). 관리자 메뉴는 이 계정으로 로그인했을 때만 보인다.
@@ -77,7 +78,9 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
         ? user.user_metadata.username
         : usernameFromEmail(email);
     // 아이디 가입 계정은 내부 이메일이라 화면에 이메일로 보여주지 않는다
-    return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()) };
+    const avatarUrl = [user.user_metadata?.avatar_url, user.user_metadata?.picture, user.user_metadata?.profile_image]
+      .find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+    return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()), avatarUrl: avatarUrl || '' };
   } catch {
     return null;
   }
@@ -173,6 +176,14 @@ export async function updateDisplayName(name: string): Promise<AuthResult> {
   if (!supabase) return { ok: false, messageKey: '로그인이 필요해요.' };
   const { error } = await supabase.auth.updateUser({ data: { display_name: name.trim() } });
   if (error) return { ok: false, messageKey: '닉네임 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.' };
+  return { ok: true };
+}
+
+export async function updateAvatarUrl(avatarUrl: string): Promise<AuthResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, messageKey: '로그인이 필요해요.' };
+  const { error } = await supabase.auth.updateUser({ data: { avatar_url: avatarUrl } });
+  if (error) return { ok: false, messageKey: '프로필 사진 저장에 실패했어요.' };
   return { ok: true };
 }
 
