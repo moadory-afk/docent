@@ -618,10 +618,10 @@ export default function ExploreCoursesScreen() {
               onPress={() => { setStatusFilter(statusFilter === 'saved' ? null : 'saved'); setOpenFilter(null); }}
               accessibilityRole="button"
               accessibilityLabel={t('나의 코스')}
-              style={({ pressed }) => [styles.myCourseBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.myCourseBtn, statusFilter === 'saved' && styles.myCourseBtnActive, pressed && styles.pressed]}
             >
-              <Ionicons name="bookmark-outline" size={16} color={THEME.primary} />
-              <Text style={styles.myCourseBtnText}>{t('나의코스')}</Text>
+              <Ionicons name={statusFilter === 'saved' ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter === 'saved' ? '#FFFFFF' : THEME.primary} />
+              <Text style={[styles.myCourseBtnText, statusFilter === 'saved' && styles.myCourseBtnTextActive]}>{t('나의코스')}</Text>
             </Pressable>
           </View>
         </View>
@@ -801,17 +801,16 @@ export default function ExploreCoursesScreen() {
               ]}
               numberOfLines={1}
             >
-              {supportOnly
-                ? t(
-                    supportPeriod === 'open'
-                      ? '신청중'
-                      : supportPeriod === 'nextMonth'
-                        ? '다음달 신청'
-                        : supportPeriod === 'preparing'
-                          ? '준비중'
-                          : '전체'
-                  )
-                : t('선택 안 함')}
+              {labelWithCount(
+                supportPeriod === 'open'
+                  ? '신청중'
+                  : supportPeriod === 'nextMonth'
+                    ? '다음달 신청'
+                    : supportPeriod === 'preparing'
+                      ? '준비중'
+                      : '전체',
+                supportPeriodCounts[supportPeriod]
+              )}
             </Text>
             <Ionicons
               name={openFilter === 'support' ? 'chevron-up' : 'chevron-down'}
@@ -856,7 +855,7 @@ export default function ExploreCoursesScreen() {
                       ?.label ?? '담긴 코스',
                     statusCounts[statusFilter]
                   )
-                : t('선택 안 함')}
+                : labelWithCount('전체', statusCounts.saved ?? 0)}
             </Text>
             <Ionicons
               name={openFilter === 'status' ? 'chevron-up' : 'chevron-down'}
@@ -1139,6 +1138,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
     borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
   },
+  myCourseBtnActive: { backgroundColor: '#C0392B', borderColor: '#C0392B' },
+  myCourseBtnTextActive: { color: '#FFFFFF' },
   myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.primary },
   searchToggleBtn: {
     flexBasis: '31%', flexGrow: 1, alignItems: 'center', justifyContent: 'center',
