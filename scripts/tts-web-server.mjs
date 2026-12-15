@@ -6999,7 +6999,7 @@ function renderStatusDashboard() {
         + (state === 'O' ? ' tts-done' : state === '△' ? ' partial' : ' script-only'),
         state);
       cell.title = '코스정보 · ' + lang.label + ' · '
-        + (state === 'O' ? '전 항목 번역 있음' : state === '△' ? '일부 항목 비어 있음' : '핵심 번역 없음');
+        + (state === 'O' ? '전 항목 번역 있음' : state === '△' ? '비어 있음: ' + missing.slice(0, 8).join(', ') : '핵심 번역 없음');
       row.appendChild(cell);
     });
     appendStatusMatrixCells(row, statusPersonaLangCounts(status));

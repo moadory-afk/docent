@@ -629,7 +629,7 @@ export default function NotesAndSettingsScreen() {
                     { fontFamily: option.serif, fontWeight: option.headingWeight },
                   ]}
                 >
-                  불국사 심층 도보 탐방
+                  불국사 심층 도보 답사
                 </Text>
                 <Text style={[styles.fontPreviewBody, { fontFamily: option.sans }]}>
                   천년 고찰의 돌계단 아래, 신라인의 시간을 천천히 걸어봅니다.

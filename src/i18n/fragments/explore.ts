@@ -83,7 +83,7 @@ const dict: TranslationDict = {
   "준비 중": { en: "Coming soon", ja: "準備中", zh: "准备中", fr: "Bientôt disponible" },
   "해설 속도": { en: "Guide speed", ja: "ガイドの速度", zh: "解说速度", fr: "Vitesse du guide" },
   "자동안내": { en: "Auto guide", ja: "自動ガイド", zh: "自动解说", fr: "Guide automatique" },
-  "이 설정으로 탐방 시작": { en: "Start tour with these settings", ja: "この設定で探訪を開始", zh: "使用此设置开始探访", fr: "Commencer la visite avec ces paramètres" },
+  "이 설정으로 답사 시작": { en: "Start tour with these settings", ja: "この設定で探訪を開始", zh: "使用此设置开始探访", fr: "Commencer la visite avec ces paramètres" },
   "간단한 답사 방법": { en: "How the tour works", ja: "簡単な探訪方法", zh: "简单的探访方法", fr: "Comment se déroule la visite" },
   "안내 닫기": { en: "Close guide", ja: "案内を閉じる", zh: "关闭指南", fr: "Fermer le guide" },
   "지도를 보며 다음 장소로 이동합니다.": { en: "Follow the map to the next place.", ja: "地図を見ながら次の場所へ移動します。", zh: "看着地图前往下一个地点。", fr: "Suivez la carte jusqu'au lieu suivant." },
@@ -91,7 +91,7 @@ const dict: TranslationDict = {
   "카드를 위로 올리면 체크리스트와 현장 담벼락을 사용할 수 있습니다.": { en: "Swipe the card up to use the checklist and on-site message wall.", ja: "カードを上に上げると、チェックリストと現地の掲示板を使えます。", zh: "将卡片上滑即可使用清单和现场留言墙。", fr: "Faites glisser la carte vers le haut pour utiliser la checklist et le mur de messages sur place." },
   "안내 멈추기": { en: "Stop guide", ja: "ガイドを止める", zh: "停止解说", fr: "Arrêter le guide" },
   "코스 안내 듣기": { en: "Listen to course intro", ja: "コース案内を聞く", zh: "听路线介绍", fr: "Écouter la présentation du parcours" },
-  "탐방 시작하기": { en: "Start tour", ja: "探訪を始める", zh: "开始探访", fr: "Commencer la visite" },
+  "답사 시작하기": { en: "Start tour", ja: "探訪を始める", zh: "开始探访", fr: "Commencer la visite" },
   "{label}({count})": { en: "{label}({count})", ja: "{label}({count})", zh: "{label}({count})", fr: "{label}({count})" },
 };
 

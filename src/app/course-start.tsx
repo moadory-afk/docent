@@ -26,6 +26,7 @@ import SupportBadge from '@/components/SupportBadge';
 import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
+import { getSignedInUser } from '@/services/auth';
 
 const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
 
@@ -134,6 +135,13 @@ export default function CourseStartScreen() {
   const currentGpsCheck = gpsCheck?.courseId === course.id ? gpsCheck : null;
   const gpsEligible = currentGpsCheck?.status === 'eligible';
 
+  // 비회원은 어떤 버튼을 눌러도 회원가입으로 안내한다.
+  const requireAuth = async (action: () => void) => {
+    const user = await getSignedInUser().catch(() => null);
+    if (!user) { router.push('/auth' as never); return; }
+    action();
+  };
+
   const openStartSettings = () => {
     setLocationMode('sim');
     setIsStartSettingsOpen(true);
@@ -232,7 +240,7 @@ export default function CourseStartScreen() {
             <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable
-            onPress={shareCourse}
+            onPress={() => void requireAuth(() => void shareCourse())}
             accessibilityRole="button"
             accessibilityLabel={t('코스 공유하기')}
             style={({ pressed }) => [styles.heroButton, styles.shareButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
@@ -240,7 +248,7 @@ export default function CourseStartScreen() {
             <Ionicons name="share-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable
-            onPress={() => setIsGuideOpen(true)}
+            onPress={() => void requireAuth(() => setIsGuideOpen(true))}
             accessibilityRole="button"
             accessibilityLabel={t('답사 방법 안내 열기')}
             style={({ pressed }) => [styles.heroButton, styles.guideButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
@@ -257,7 +265,7 @@ export default function CourseStartScreen() {
 
         <View style={styles.introTabs}>
           <Pressable
-            onPress={() => setIntroTab('intro')}
+            onPress={() => void requireAuth(() => setIntroTab('intro'))}
             accessibilityRole="tab"
             accessibilityState={{ selected: introTab === 'intro' }}
             style={({ pressed }) => [styles.introTab, introTab === 'intro' && styles.introTabActive, pressed && styles.pressed]}
@@ -265,7 +273,7 @@ export default function CourseStartScreen() {
             <Text style={[styles.introTabText, introTab === 'intro' && styles.introTabTextActive]}>{t('코스 소개')}</Text>
           </Pressable>
           <Pressable
-            onPress={() => { if (isSupportCourse(course)) setIntroTab('support'); }}
+            onPress={() => void requireAuth(() => { if (isSupportCourse(course)) setIntroTab('support'); })}
             disabled={!isSupportCourse(course)}
             accessibilityRole="tab"
             accessibilityState={{ selected: introTab === 'support', disabled: !isSupportCourse(course) }}
@@ -503,7 +511,7 @@ export default function CourseStartScreen() {
             </View>
 
             <Button
-              label={t('이 설정으로 탐방 시작')}
+              label={t('이 설정으로 답사 시작')}
               icon="play"
               variant="accent"
               onPress={() => {
@@ -620,7 +628,7 @@ export default function CourseStartScreen() {
         ]).map((item) => (
           <Pressable
             key={item.label}
-            onPress={item.onPress}
+            onPress={() => void requireAuth(item.onPress)}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.supportActionBtn,
@@ -644,10 +652,10 @@ export default function CourseStartScreen() {
       <View style={styles.actionBar}>
         <View style={styles.actionPrimary}>
           <Button
-            label={t('탐방 시작하기')}
+            label={t('답사 시작하기')}
             icon="play"
             variant="accent"
-            onPress={openStartSettings}
+            onPress={() => void requireAuth(openStartSettings)}
           />
         </View>
       </View>
