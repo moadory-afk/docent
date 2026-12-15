@@ -9,7 +9,6 @@ import {
   clampSealZoom,
   HeritageMapProps,
   SEAL_COURSE_MAX_SIZE,
-  SEAL_SPOT_MAX_SIZE,
   sealMarkerSizesForZoom,
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
@@ -655,7 +654,6 @@ export function HeritageMap({
   // 아이콘 모티프에서 사진으로 바뀌는 깜빡임을 줄인다.
   useEffect(() => {
     preloadSealImages([
-      ...items.map((item) => item.imageUrl || undefined),
       ...(courseMarkers ?? []).map((cm) => cm.imageUrl),
     ]);
   }, [items, courseMarkers]);
@@ -969,49 +967,38 @@ export function HeritageMap({
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
-      // 스팟 마커는 낙관 도장 모양으로 표시한다. 도장 안에는 글자 대신
-      // 스팟 사진을 넣고(없으면 지붕선+발자국 모티프), 순서는 우하단
-      // 작은 배지로 구분한다. 찍은 스팟은 테라코타 테두리+✓ 배지,
-      // 선택된 스팟은 딥그린 링과 스팟명 라벨을 함께 보여준다.
-      const sealBorder = isSimMode && isActive
-        ? THEME.danger
+      // 스팟 마커는 사진 없이 원형 번호 버튼만 표시한다. 찍은 스팟은
+      // 딥그린 채움+✓ 배지, 선택된 스팟은 테라코타 채움+링+스팟명 라벨.
+      const buttonSize = Math.round(Math.min(56, Math.max(38, sealSizes.spot * 0.5)));
+      const buttonWrap = buttonSize + 16;
+      const numberFont = Math.round(buttonSize * 0.44);
+      const checkSize = Math.max(16, Math.round(buttonSize * 0.42));
+      const buttonBg = isActive
+        ? (isSimMode ? THEME.danger : THEME.accent)
         : isStamped
-          ? THEME.accent
-          : isActive
-            ? THEME.primary
-            : THEME.accent;
-      const spotSize = sealSizes.spot;
-      const spotWrap = spotSize + 16;
-      // 스팟 숫자 폰트 2배: 배지도 함께 키워 최대 120px까지.
-      const badgeSize = Math.min(120, Math.max(32, Math.round(spotSize * 0.6)));
-      const badgeFont = Math.round(badgeSize * 0.6);
-      const badgeOffset = Math.max(14, Math.round(badgeSize * 0.23));
-      // 숫자 배지 색: 완료한 스팟은 딥그린, 현재 스팟은 테라코타, 그 외 먹색.
-      const orderBadgeBg = isStamped
-        ? THEME.primary
-        : isActive
-          ? THEME.accent
-          : THEME.ink;
-      const orderBadge = `<div style="position:absolute;right:-${badgeOffset}px;bottom:-${badgeOffset}px;min-width:${badgeSize}px;height:${badgeSize}px;padding:0 3px;box-sizing:border-box;border-radius:${Math.ceil(badgeSize / 2)}px;background:${orderBadgeBg};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">${item.order}</div>`;
+          ? THEME.primary
+          : '#FFFFFF';
+      const buttonColor = isActive || isStamped ? '#FFFFFF' : THEME.ink;
+      const buttonBorder = isActive
+        ? (isSimMode ? THEME.danger : THEME.accent)
+        : isStamped
+          ? THEME.primary
+          : THEME.accent;
       const stampedBadge = isStamped
-        ? `<div style="position:absolute;left:-${badgeOffset}px;top:-${badgeOffset}px;width:${badgeSize}px;height:${badgeSize}px;border-radius:${Math.ceil(badgeSize / 2)}px;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${badgeFont}px;font-weight:900;line-height:${badgeSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
+        ? `<div style="position:absolute;right:-${Math.round(checkSize * 0.3)}px;top:-${Math.round(checkSize * 0.3)}px;width:${checkSize}px;height:${checkSize}px;border-radius:50%;background:${THEME.accent};color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:${Math.round(checkSize * 0.62)}px;font-weight:900;line-height:${checkSize - 3}px;text-align:center;pointer-events:none;">✓</div>`
         : '';
-      const spotLabelBottom = Math.round(spotWrap / 2 + spotSize / 2 + 8);
-      const spotScale = isActive
-        ? Math.min(1.1, SEAL_SPOT_MAX_SIZE / spotSize)
-        : 1;
+      const spotLabelBottom = Math.round(buttonWrap / 2 + buttonSize / 2 + 8);
       const activeNameLabel = isActive
         ? `<div style="position:absolute;left:50%;bottom:${spotLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
         : '';
 
       const icon = L.divIcon({
         className: 'docent-stop-pin',
-        html: `<div style="position:relative;width:${spotWrap}px;height:${spotWrap}px;transform:translate(-50%,-50%);">
+        html: `<div style="position:relative;width:${buttonWrap}px;height:${buttonWrap}px;transform:translate(-50%,-50%);cursor:pointer;">
           ${activeNameLabel}
-          <div style="position:absolute;left:50%;top:50%;width:${spotSize}px;height:${spotSize}px;border-radius:${Math.round(spotSize * 0.22)}px;background:transparent;border:3px solid ${sealBorder};padding:0;box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%) rotate(-5deg) scale(${spotScale});">
-            ${sealPhotoHtml(item.imageUrl || undefined, `${Math.max(0, Math.round(spotSize * 0.22) - 3)}px`)}
+          <div style="position:absolute;left:50%;top:50%;width:${buttonSize}px;height:${buttonSize}px;border-radius:50%;background:${buttonBg};color:${buttonColor};border:2.5px solid ${buttonBorder};box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%)${isActive ? ' scale(1.12)' : ''};font-size:${numberFont}px;font-weight:900;line-height:${buttonSize - 5}px;text-align:center;">
+            ${item.order}
             ${stampedBadge}
-            ${orderBadge}
           </div>
         </div>`,
         iconSize: [0, 0],
