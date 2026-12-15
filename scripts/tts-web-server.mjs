@@ -8156,7 +8156,15 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   photoActions.append(searchBtn, upBtn, editBtn);
   const photoOverlay = document.createElement('div');
   photoOverlay.className = displayMode === 'manage' ? 'photo-overlay-wrap' : 'photo-overlay-wrap spot-photo-overlay';
-  photoOverlay.append(previewImg, photoActions);
+  photoOverlay.append(previewImg);
+  const searchFrame = spotRatioPreviews.querySelector('.ratio-preview.search .photo-overlay-wrap');
+  if (searchFrame) {
+    photoActions.addEventListener('click', (e) => e.stopPropagation());
+    searchFrame.appendChild(photoActions);
+  } else {
+    photoOverlay.append(photoActions);
+  }
+  if (displayMode === 'manage') photoOverlay.style.display = 'none';
   photoRow.append(spotRatioPreviews);
   photoRow.append(fileInp);
   if (displayMode === 'manage') {
@@ -8506,10 +8514,7 @@ function ensureEditCoverRatioPreviews() {
   const host = document.getElementById('editCoverRatioPreviews');
   if (!host) return;
   editCoverRatioPreviewsEl = makeRatioPreviews(
-    [
-      { key: 'hero', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl },
-      { key: 'search', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl },
-    ],
+    [{ key: 'hero', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl }],
     () => ({
       title: '코스 대표 사진 (히어로 카드)',
       kind: 'cover',
@@ -8519,6 +8524,13 @@ function ensureEditCoverRatioPreviews() {
     }),
   );
   host.appendChild(editCoverRatioPreviewsEl);
+  const frame = editCoverRatioPreviewsEl.querySelector('.photo-overlay-wrap');
+  const actions = document.querySelector('.cover-photo-actions');
+  if (frame && actions) {
+    actions.classList.add('photo-overlay-actions');
+    actions.addEventListener('click', (e) => e.stopPropagation());
+    frame.appendChild(actions);
+  }
 }
 
 async function loadMoreEditCoverCandidates() {
