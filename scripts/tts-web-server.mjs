@@ -3175,9 +3175,9 @@ const HTML_UI = `<!doctype html>
     .ratio-preview .photo-overlay-wrap { width: 100%; }
     .ratio-preview figcaption { text-align: center; font-size: 0.7rem; font-weight: 700; color: #475569; margin-top: 3px; }
     .ratio-preview.hero { width: 200px; max-width: 100%; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
-    .ratio-preview.scenery { width: 100%; flex-basis: 100%; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
-    .ratio-preview.pocket { width: 52px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
-    .ratio-preview.search { width: 130px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
+    .ratio-preview.scenery { width: 50%; flex-basis: 50%; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
+    .ratio-preview.pocket { width: 104px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
+    .ratio-preview.search { width: 195px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
     .ratio-preview:hover .photo-overlay-wrap { outline: 2px solid #2563eb; }
     .cover-photo-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
     .cover-photo-actions button { padding: 7px 8px; font-size: 0.78rem; }
