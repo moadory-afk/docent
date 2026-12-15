@@ -2,6 +2,7 @@
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://haahkptfgfkqyhazoqmu.supabase.co';
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_V45drvESg44_5ZMtkt4X-Q_P5IB3hGI';
 
+const SUPPORT_REGIONS = ['평창','영월','횡성','화천','제천','서천','태안','고창','강진','영광','해남','고흥','완도','영암','장흥','안동','영천','밀양','하동','합천','거창','남해','고성','산청','함양'];
 const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 module.exports = async (req, res) => {
@@ -33,8 +34,13 @@ module.exports = async (req, res) => {
         const duration = mins >= 60
           ? `${Math.floor(mins / 60)}시간${mins % 60 ? ` ${mins % 60}분` : ''} 동안`
           : mins ? `${mins}분 동안` : '';
+        const isSupport = SUPPORT_REGIONS.some(
+          (r) => String(c.title || '').includes(r) || String(c.region || '').includes(r));
         const visit = [duration, spotCount ? `${spotCount}곳 방문` : ''].filter(Boolean).join(' ');
-        desc = [c.subtitle, visit ? `${visit} 어때요?` : ''].filter(Boolean).join(' ') || desc;
+        const ending = isSupport && spotCount
+          ? `${duration ? duration + ' ' : ''}${spotCount}곳 방문하고 지원금도 받아요!`
+          : visit ? `${visit} 어때요?` : '';
+        desc = [c.subtitle, ending].filter(Boolean).join(' ') || desc;
         if (c.cover_image_url) image = c.cover_image_url;
       }
     } catch {}

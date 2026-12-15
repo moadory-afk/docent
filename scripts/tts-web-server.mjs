@@ -6664,7 +6664,7 @@ function buildStatusMatrixHead(frontCols, withCourseInfo = false) {
     koTh.title = '코스정보 · 한국어';
     personaRow.appendChild(koTh);
     STATUS_LANGS.forEach((lang) => {
-      const th = stEl('th', 'status-group' + (langIdx === 0 ? ' status-divider' : ''), lang.shortLabel);
+      const th = stEl('th', 'status-group', lang.label.slice(0, 1));
       th.rowSpan = 2;
       th.title = '코스정보 · ' + lang.label;
       personaRow.appendChild(th);
@@ -6968,12 +6968,9 @@ function renderStatusDashboard() {
     koCell.title = '코스정보 · 한국어 · 원문 있음';
     row.appendChild(koCell);
     STATUS_LANGS.forEach((lang) => {
-      const states = bundle
-        ? [pointCourseInfoState(bundle.intro || {}, true, lang.key),
-           ...(bundle.stops || []).map((sp) => pointCourseInfoState(sp, false, lang.key))]
-        : ['X'];
-      const state = states.every((x) => x === 'O') ? 'O'
-        : states.some((x) => x !== 'X') ? '△' : 'X';
+      const missing = bundle ? courseInfoMissingFields(bundle, lang.key) : ['x'];
+      const hasCore = Boolean(bundle?.course?.translations?.[lang.key]?.title);
+      const state = missing.length === 0 ? 'O' : hasCore ? '△' : 'X';
       const cell = stEl('td',
         'status-number'
         + (state === 'O' ? ' tts-done' : state === '△' ? ' partial' : ' script-only'),
