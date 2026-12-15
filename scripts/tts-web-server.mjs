@@ -8052,7 +8052,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
         getOriginal: () => sp._origPocketUrl,
         onApply: (url) => { sp.pocketImageUrl = url; sp.pocketOriginalImageUrl = sp._origPocketUrl || url; spotRatioPreviews.sync(); },
       },
-      { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
+      { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: (url) => { sp.imageUrl = url; if (!url.includes('-edited')) { sp._origImageUrl = url; sp.originalImageUrl = url; } else if (sp._origImageUrl) sp.originalImageUrl = sp._origImageUrl; spotRatioPreviews.sync(); } },
     ],
     () => ({
       title: (sp.name || ('스팟 ' + (idx + 1))).trim(),
@@ -8063,14 +8063,16 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     }),
   );
   function selectSpotPhotoUrl(chosenUrl) {
-    // 눈여겨볼 풍경만 바꿀 때 포켓모드 사진이 따라 바뀌지 않도록,
-    // 포켓 사진이 비어 있으면 기존 풍경 사진으로 고정해 둔다.
-    if (!sp.pocketImageUrl && sp.imageUrl && sp.imageUrl !== chosenUrl) {
-      sp.pocketImageUrl = sp.imageUrl;
-    }
+    // 기본사진(검색·업로드 선택)이 정해지면 코스검색·풍경·포켓 모두
+    // 그 사진을 기본으로 삼고, 각 비율 편집(리사이징)만 따로 적용한다.
+    sp.searchImageUrl = chosenUrl;
     sp.imageUrl = chosenUrl;
-    if (!chosenUrl.includes('-edited')) { sp._origImageUrl = chosenUrl; sp.originalImageUrl = chosenUrl; }
-    else if (sp._origImageUrl) sp.originalImageUrl = sp._origImageUrl;
+    sp.pocketImageUrl = chosenUrl;
+    if (!chosenUrl.includes('-edited')) {
+      sp._origSearchUrl = chosenUrl; sp.searchOriginalImageUrl = chosenUrl;
+      sp._origImageUrl = chosenUrl; sp.originalImageUrl = chosenUrl;
+      sp._origPocketUrl = chosenUrl; sp.pocketOriginalImageUrl = chosenUrl;
+    }
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
     spotRatioPreviews.sync();
   }
