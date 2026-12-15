@@ -3156,6 +3156,7 @@ const HTML_UI = `<!doctype html>
     .ratio-preview.hero { width: 200px; max-width: 100%; } .ratio-preview.hero .photo-overlay-wrap { aspect-ratio: 358 / 281; }
     .ratio-preview.scenery { width: 170px; max-width: 100%; } .ratio-preview.scenery .photo-overlay-wrap { aspect-ratio: 330 / 132; }
     .ratio-preview.pocket { width: 64px; } .ratio-preview.pocket .photo-overlay-wrap { aspect-ratio: 390 / 720; }
+    .ratio-preview.search { width: 170px; max-width: 100%; } .ratio-preview.search .photo-overlay-wrap { aspect-ratio: 1 / 1; }
     .ratio-preview:hover .photo-overlay-wrap { outline: 2px solid #2563eb; }
     .cover-photo-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
     .cover-photo-actions button { padding: 7px 8px; font-size: 0.78rem; }
@@ -6235,6 +6236,7 @@ const RATIO_PREVIEWS = {
   hero: { label: '히어로 카드', ratio: '358 / 281' },
   scenery: { label: '눈여겨볼 풍경', ratio: '330 / 132' },
   pocket: { label: '포켓모드', ratio: '390 / 720' },
+  search: { label: '코스검색', ratio: '1 / 1' },
 };
 // items: [{key, getUrl, onApply}] — 프레임 클릭 시 그 모드 비율로 크롭 편집
 function makeRatioPreviews(items, editorBase) {
@@ -8019,6 +8021,7 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   if (sp._origPocketUrl === undefined) sp._origPocketUrl = sp.pocketImageUrl || sp.imageUrl || '';
   const spotRatioPreviews = makeRatioPreviews(
     [
+      { key: 'search', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
       { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
       {
         key: 'pocket',
@@ -8503,7 +8506,10 @@ function ensureEditCoverRatioPreviews() {
   const host = document.getElementById('editCoverRatioPreviews');
   if (!host) return;
   editCoverRatioPreviewsEl = makeRatioPreviews(
-    [{ key: 'hero', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl }],
+    [
+      { key: 'hero', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl },
+      { key: 'search', getUrl: () => editingBundle?.course.coverImageUrl || '', onApply: selectEditCoverUrl },
+    ],
     () => ({
       title: '코스 대표 사진 (히어로 카드)',
       kind: 'cover',
