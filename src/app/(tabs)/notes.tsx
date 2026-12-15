@@ -10,6 +10,7 @@ import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 import SupportVault from '@/components/SupportVault';
+import ProfileButton from '@/components/ProfileButton';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -509,9 +510,12 @@ export default function NotesAndSettingsScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
     {/* 메뉴바 위(제목·상단 탭)는 고정하고, 아래 내용만 스크롤한다. */}
     <View style={styles.fixedHeader}>
-      <View style={styles.pageHeader}>
-        <PageTitle title={t('내 산책')} icon="notebook" />
-        <Text style={styles.pageSubtitle}>{t('걸어온 길과 남긴 스탬프를 모아 봅니다.')}</Text>
+      <View style={[styles.pageHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }]}>
+        <View style={{ flex: 1 }}>
+          <PageTitle title={t('내 산책')} icon="notebook" />
+          <Text style={styles.pageSubtitle}>{t('걸어온 길과 남긴 스탬프를 모아 봅니다.')}</Text>
+        </View>
+        <ProfileButton />
       </View>
 
       <SegmentedControl

@@ -387,7 +387,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
 
   // Start in GPS mode so the map behaves like a navigation app. If permission is denied, the watcher falls back to simulation coordinates.
-  const [locationMode, setLocationModeState] = useState<LocationMode>('gps');
+  const [locationMode, setLocationModeState] = useState<LocationMode>('sim');
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<Coordinates | null>(null);

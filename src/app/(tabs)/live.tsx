@@ -38,6 +38,7 @@ import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
 import { getDisplayScriptBody } from '@/i18n/content';
 import SpotWall from '@/components/SpotWall';
+import ProfileButton from '@/components/ProfileButton';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -750,40 +751,7 @@ function LiveDocentScreenInner() {
             <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
           </Pressable>
         )}
-        <Pressable
-          onPress={() =>
-            setLocationMode(locationMode === 'gps' ? 'sim' : 'gps')
-          }
-          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-          style={({ pressed }) => [
-            styles.gpsChip,
-            locationMode === 'gps' ? styles.gpsChipGps : styles.gpsChipSim,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            locationMode === 'gps'
-              ? t('GPS 모드, 눌러서 가상 모드로 전환')
-              : t('가상 모드, 눌러서 GPS 모드로 전환')
-          }
-          accessibilityState={{ selected: locationMode === 'gps' }}
-        >
-          <DocentIcon
-            name="gps"
-            size={20}
-            filled={locationMode === 'gps'}
-            color={locationMode === 'gps' ? THEME.onPrimary : THEME.accent}
-            accentColor={locationMode === 'gps' ? THEME.accentSoft : THEME.primary}
-          />
-          <Text
-            style={[
-              styles.gpsChipText,
-              locationMode === 'gps' && styles.gpsChipTextGps,
-            ]}
-          >
-            {locationMode === 'gps' ? 'GPS' : t('가상')}
-          </Text>
-        </Pressable>
+        <ProfileButton />
       </View>
 
       {/* Main Stage: 헤더 뒤까지 채워 지도 모드에서 지도가 헤더 아래로 비친다 */}
@@ -811,6 +779,7 @@ function LiveDocentScreenInner() {
             userHeading={gpsHeading}
             onSelectHeritage={(item) => router.push(`/heritage/${item.id}`)}
             onSimMoveToCoords={setCustomSimCoords}
+            onRequestLocationMode={setLocationMode}
           />
         </View>
         {courseMode ? (

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
@@ -436,6 +436,7 @@ export function HeritageMap({
   onSelectCourseMarker,
   onSelectHeritage,
   onSimMoveToCoords,
+  onRequestLocationMode,
 }: HeritageMapProps) {
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -464,7 +465,7 @@ export function HeritageMap({
   const lastFitSignatureRef = useRef('');
   const wasFollowingGpsRef = useRef(false);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
-  const [rotateMap, setRotateMap] = useState(true);
+  const [rotateMap, setRotateMap] = useState(false);
   const [smoothMapHeading, setSmoothMapHeading] = useState(0);
   const mapHeadingRef = useRef<number | null>(null);
   const mapLibraryRef = useRef<LeafletGlobal | null>(null);
@@ -1480,6 +1481,32 @@ export function HeritageMap({
     }
   };
 
+  // 나침반 순환: 기본 가상 → 1번 GPS(따라가기) → 2번 방향(지도 회전) → 3번 가상
+  const compassPhase: 'sim' | 'gps' | 'heading' = isSimMode
+    ? 'sim'
+    : rotateMap
+      ? 'heading'
+      : 'gps';
+  const handleCompassCycle = () => {
+    flushPinchSnap();
+    if (compassPhase === 'sim') {
+      setRotateMap(false);
+      setFollowUser(true);
+      onRequestLocationMode?.('gps');
+      const DevOrient = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (typeof DevOrient?.requestPermission === 'function') {
+        void DevOrient.requestPermission().catch(() => {});
+      }
+    } else if (compassPhase === 'gps') {
+      setRotateMap(true);
+    } else {
+      setRotateMap(false);
+      onRequestLocationMode?.('sim');
+    }
+  };
+
   const handleCenterOnUser = () => {
     flushPinchSnap();
     setFollowUser(true);
@@ -1560,21 +1587,45 @@ export function HeritageMap({
         >
           <Ionicons name="remove" size={18} color={THEME.ink} />
         </Pressable>
-        {/* 가상 모드에서는 방향 회전 버튼을 숨긴다 */}
-        {!isSimMode ? (
-          <Pressable
-            onPress={() => setRotateMap((value) => !value)}
-            style={[styles.zoomBtn, rotateMap && styles.zoomBtnActive]}
-            hitSlop={8}
-            accessibilityLabel={t('지도 방향 회전')}
+        {/* 나침반: 가상 → GPS → 방향 → 가상 순환 */}
+        <Pressable
+          onPress={handleCompassCycle}
+          style={[
+            styles.zoomBtn,
+            compassPhase === 'gps' && styles.zoomBtnActive,
+            compassPhase === 'heading' && styles.zoomBtnHeading,
+          ]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t(
+            compassPhase === 'sim'
+              ? '가상 모드, 눌러서 GPS로 전환'
+              : compassPhase === 'gps'
+                ? 'GPS 모드, 눌러서 방향 회전'
+                : '방향 회전 중, 눌러서 가상 모드로 복귀'
+          )}
+          accessibilityState={{ selected: compassPhase !== 'sim' }}
+        >
+          <Ionicons
+            name="compass-outline"
+            size={24}
+            color={compassPhase === 'sim' ? THEME.primary : '#FFFFFF'}
+          />
+          <Text
+            style={[
+              styles.compassLabel,
+              compassPhase !== 'sim' && styles.compassLabelActive,
+            ]}
           >
-            <Ionicons
-              name="compass-outline"
-              size={27}
-              color={rotateMap ? '#FFFFFF' : THEME.primary}
-            />
-          </Pressable>
-        ) : null}
+            {t(
+              compassPhase === 'sim'
+                ? '가상'
+                : compassPhase === 'gps'
+                  ? 'GPS'
+                  : '방향'
+            )}
+          </Text>
+        </Pressable>
         <Pressable
           onPress={handleCenterOnUser}
           style={({ pressed }) => [
@@ -1637,6 +1688,17 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     borderColor: THEME.primary,
   },
+  zoomBtnHeading: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  compassLabel: {
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: '800',
+    color: THEME.primary,
+  },
+  compassLabelActive: { color: '#FFFFFF' },
   legendBadge: {
     position: 'absolute',
     bottom: 10,

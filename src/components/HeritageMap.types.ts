@@ -71,4 +71,6 @@ export interface HeritageMapProps {
   onSelectCourseMarker?: (courseId: string) => void;
   onSelectHeritage: (heritage: HeritagePoint) => void;
   onSimMoveToCoords?: (coords: Coordinates) => void;
+  /** 나침반 순환(가상→GPS→방향→가상)에서 위치 모드 전환 요청 */
+  onRequestLocationMode?: (mode: 'sim' | 'gps') => void;
 }
