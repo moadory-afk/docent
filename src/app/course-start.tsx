@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+  Dimensions,
   Linking,
   Modal,
   Platform,
@@ -25,6 +26,8 @@ import SupportBadge from '@/components/SupportBadge';
 import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
+
+const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
 
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -659,7 +662,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: 264,
+    height: HERO_HEIGHT,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
     overflow: 'hidden',

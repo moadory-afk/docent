@@ -281,7 +281,7 @@ export default function ExploreCoursesScreen() {
       const now = new Date();
       const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
       const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
-      if (program?.travelStart && program?.travelEnd && program.travelStart <= nmEnd && program.travelEnd >= nmStart) counts.nextMonth += 1;
+      if (program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd) counts.nextMonth += 1;
       if (!program || (program.openDate && program.openDate > todayStr)) counts.preparing += 1;
     }
     return counts;
@@ -330,7 +330,7 @@ export default function ExploreCoursesScreen() {
           const now = new Date();
           const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
           const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
-          if (!(program?.travelStart && program?.travelEnd && program.travelStart <= nmEnd && program.travelEnd >= nmStart)) return false;
+          if (!(program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd)) return false;
         }
         if (supportPeriod === 'preparing' && program && !(program.openDate && program.openDate > todayStr)) return false;
         const overlaps = (a?: string, b?: string, from?: string, to?: string) => {
@@ -806,7 +806,7 @@ export default function ExploreCoursesScreen() {
                     supportPeriod === 'open'
                       ? '신청중'
                       : supportPeriod === 'nextMonth'
-                        ? '다음달'
+                        ? '다음달 신청'
                         : supportPeriod === 'preparing'
                           ? '준비중'
                           : '전체'
@@ -933,7 +933,7 @@ export default function ExploreCoursesScreen() {
               {([
                 { value: 'all', label: '전체' },
                 { value: 'open', label: '신청중' },
-                { value: 'nextMonth', label: '다음달' },
+                { value: 'nextMonth', label: '다음달 신청' },
                 { value: 'preparing', label: '준비중' },
               ] as const).map((item) => (
                 <Chip
@@ -950,18 +950,6 @@ export default function ExploreCoursesScreen() {
                   }}
                 />
               ))}
-              <View style={styles.dateRow}>
-                <Text style={styles.dateLabel}>{t('여행기간')}</Text>
-                <DateField value={travelFrom} onChange={(v) => { setTravelFrom(v); setSupportOnly(true); }} />
-                <Text>~</Text>
-                <DateField value={travelTo} onChange={(v) => { setTravelTo(v); setSupportOnly(true); }} />
-              </View>
-              <View style={styles.dateRow}>
-                <Text style={styles.dateLabel}>{t('신청기간')}</Text>
-                <DateField value={applyFrom} onChange={(v) => { setApplyFrom(v); setSupportOnly(true); }} />
-                <Text>~</Text>
-                <DateField value={applyTo} onChange={(v) => { setApplyTo(v); setSupportOnly(true); }} />
-              </View>
             </View>
           ) : null}
           {openFilter === 'status' ? (
@@ -1183,8 +1171,8 @@ const styles = StyleSheet.create({
   dropdownBtnOpen: { borderColor: THEME.primary },
   dropdownLabel: {
     flexShrink: 0,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 15,
+    lineHeight: 19,
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
@@ -1198,7 +1186,7 @@ const styles = StyleSheet.create({
   },
   dropdownValue: {
     ...TYPE.caption,
-    fontSize: 12,
+    fontSize: 14,
     flex: 1,
     minWidth: 0,
     fontWeight: '700',
