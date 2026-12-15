@@ -24,6 +24,7 @@ import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
 import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
+import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
 
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -98,6 +99,13 @@ export default function CourseStartScreen() {
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const [introTab, setIntroTab] = React.useState<'intro' | 'support'>('intro');
+  const [supportInfo, setSupportInfo] = React.useState<SupportProgramInfo | null>(null);
+  React.useEffect(() => {
+    const regionName = supportRegionName(course);
+    if (!regionName) { setSupportInfo(null); return; }
+    setSupportInfo(localSupportProgram(regionName));
+    fetchSupportProgram(regionName).then(setSupportInfo).catch(() => {});
+  }, [course.id]);
   const [applyDate, setApplyDate] = React.useState('');
   const [reminderSaved, setReminderSaved] = React.useState(false);
   React.useEffect(() => {
@@ -366,42 +374,22 @@ export default function CourseStartScreen() {
             {(() => {
               const regionName = supportRegionName(course) || course.region;
               const program = supportProgramFor(regionName);
+              const info = supportInfo || localSupportProgram(regionName);
+              const fmt = (d?: string) => (d ? d.slice(5).replace('-', '.') : '');
+              const range = (a?: string, b?: string) =>
+                a && b ? `${fmt(a)}~${fmt(b)}` : b ? `~${fmt(b)}` : t('2027년 일정 발표 전');
               const rows: [string, string][] = [
-                [t('지원처'), SUPPORT_OFFICE[regionName] || regionName],
-                [t('지원금'), t('여행경비의 50% (청년 70%, 1인 최대 10만원·2인 이상 20만원)')],
-                [t('지원방법'), t('모바일 지역사랑상품권(지역화폐) 환급')],
-                [t('신청방법'), t('여행 전 사전신청 → 여행 후 영수증 정산 신청')],
-                [
-                  t('신청'),
-                  (() => {
-                    const fmt = (d?: string) => (d ? d.slice(5).replace('-', '.') : '');
-                    const today = new Date().toISOString().slice(0, 10);
-                    if (!program) return t('준비중 (2027년 일정 발표 전)');
-                    const range = program.openDate
-                      ? `${fmt(program.openDate)}~${fmt(program.closeDate)}`
-                      : `~${fmt(program.closeDate)}`;
-                    if (program.openDate && program.openDate > today) return t('준비중 ({range})', { range });
-                    if (program.closeDate && program.closeDate < today) return t('마감 ({range})', { range });
-                    return t('접수중 ({range}){note}', {
-                      range,
-                      note: program.note ? ` · ${program.note}` : '',
-                    });
-                  })(),
-                ],
-                [
-                  t('여행기간'),
-                  program?.travelStart && program?.travelEnd
-                    ? `${program.travelStart.slice(5).replace('-', '.')}~${program.travelEnd.slice(5).replace('-', '.')}`
-                    : t('2027년 일정 발표 전'),
-                ],
-                [t('문의전화'), SUPPORT_PHONES[regionName] || '1660-3609'],
-                [t('지원조건'), t('거주지(주민등록상) 인접 지역 신청 제한')],
-                [t(''), t('여행 전 사전신청 필수 (미신청 시 환급 불가)')],
-                ...(SUPPORT_NOTES[regionName]
-                  ? [[t(''), SUPPORT_NOTES[regionName]] as [string, string]]
-                  : []),
-                [t(''), t('예산 소진 시 조기 마감')],
-                [t(''), t('환급 지역화폐 사용기한 내 사용')],
+                [t('지원처'), `${info.office} (${info.phone})`],
+                [t('지원금'), info.maxAmount],
+                [t('지원율'), info.rate],
+                [t('지원방법'), info.method],
+                [t('신청방법'), info.applyMethod],
+                [t('선착순'), info.selection],
+                [t('신청기간'), range(info.openDate, info.closeDate)],
+                [t('여행기간'), range(info.travelStart, info.travelEnd)],
+                ...info.conditions.map(
+                  (c, i) => [i === 0 ? t('지원조건') : '', c] as [string, string]
+                ),
               ];
               return (
                 <View style={styles.supportRows}>
@@ -636,15 +624,8 @@ export default function CourseStartScreen() {
         </View>
       </Modal>
 
+      {introTab === 'intro' ? (
       <View style={styles.actionBar}>
-        <View style={styles.actionSecondary}>
-          <Button
-            label={isPlayingIntro ? t('안내 멈추기') : t('코스 안내 듣기')}
-            icon={isPlayingIntro ? 'stop-circle-outline' : 'headset-outline'}
-            variant="outline"
-            onPress={() => speakHeritage(activeBundle.intro)}
-          />
-        </View>
         <View style={styles.actionPrimary}>
           <Button
             label={t('탐방 시작하기')}
@@ -654,6 +635,7 @@ export default function CourseStartScreen() {
           />
         </View>
       </View>
+      ) : null}
     </View>
   );
 }
