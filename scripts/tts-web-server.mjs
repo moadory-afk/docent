@@ -7118,12 +7118,7 @@ function courseInfoTranslationSource(bundle) {
         question: faq?.question || '',
         answer: faq?.answer || '',
       })),
-      scriptTitles: {
-        story: scripts.story?.title || '',
-        kids: scripts.kids?.title || '',
-        architecture: scripts.architecture?.title || '',
-        travelogue: scripts.travelogue?.title || '',
-      },
+      scriptTitles: {},
       walkingTitle: point?.walkingInterlude?.title || '',
     };
   };
