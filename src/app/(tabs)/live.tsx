@@ -180,6 +180,7 @@ function LiveDocentScreenInner() {
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
     // 선택지 펼침은 메뉴 페이드아웃을 기다리지 않고 함께 닫는다.
     setExpandedKey(null);
+    expandAnim.stopAnimation();
     expandAnim.setValue(0);
     Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => { setMenuOpen(false); });
   }, [menuAnims, expandAnim]);
@@ -194,6 +195,17 @@ function LiveDocentScreenInner() {
     if (menuCloseTimer.current) clearTimeout(menuCloseTimer.current);
     menuCloseTimer.current = setTimeout(closeMenu, 700);
   }, [closeMenu]);
+  // 펼침 애니메이션은 새 세부 메뉴가 마운트된 뒤 시작한다. 클릭 핸들러에서
+  // 바로 시작하면 이전 펼침이 쓰던 공유 Animated.Value와 겹쳐 새 메뉴가
+  // 투명한 채로 남고, 두세 번 눌러야 보이는 문제가 있었다.
+  useEffect(() => {
+    if (!expandedKey) return;
+    expandAnim.stopAnimation();
+    expandAnim.setValue(0);
+    const anim = Animated.timing(expandAnim, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [expandedKey, expandAnim]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
@@ -982,7 +994,7 @@ function LiveDocentScreenInner() {
               {t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
             </Text>
             <Text style={styles.hamburgerBtnSep}>·</Text>
-            <Ionicons name={PERSONA_META[persona].icon as never} size={16} color={THEME.onPrimary} />
+            <Ionicons name="person-outline" size={16} color={THEME.onPrimary} />
             <Text style={styles.hamburgerBtnText} numberOfLines={1}>
               {t(PERSONA_META[persona].shortLabel)}
             </Text>
@@ -1002,19 +1014,19 @@ function LiveDocentScreenInner() {
                   label: t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드'),
                   active: expandedKey === 'mode',
                   options: ([
-                    { key: 'map', icon: 'map-outline', label: t('지도'), selected: mode === 'map', onSelect: () => setMode('map') },
-                    { key: 'pocket', icon: 'headset-outline', label: t('포켓'), selected: mode === 'pocket', onSelect: () => setMode('pocket') },
-                    { key: 'course', icon: 'list-outline', label: t('코스'), selected: mode === 'course', onSelect: () => setMode('course') },
+                    { key: 'map', icon: null, label: t('지도'), selected: mode === 'map', onSelect: () => setMode('map') },
+                    { key: 'pocket', icon: null, label: t('포켓'), selected: mode === 'pocket', onSelect: () => setMode('pocket') },
+                    { key: 'course', icon: null, label: t('코스'), selected: mode === 'course', onSelect: () => setMode('course') },
                   ]),
                 },
                 {
                   key: 'persona' as const,
-                  icon: PERSONA_META[persona].icon,
+                  icon: 'person-outline',
                   label: t(PERSONA_META[persona].shortLabel),
                   active: expandedKey === 'persona',
                   options: (availablePersonas.length ? availablePersonas : PERSONA_ORDER).map((pp) => ({
                     key: pp,
-                    icon: PERSONA_META[pp].icon,
+                    icon: null,
                     label: t(PERSONA_META[pp].shortLabel),
                     selected: persona === pp,
                     onSelect: () => setPersona(pp),
@@ -1045,11 +1057,11 @@ function LiveDocentScreenInner() {
                   <View style={styles.hamburgerRow}>
                     <Pressable
                       onPress={() => {
-                        if (expandedKey === item.key) { setExpandedKey(null); return; }
                         if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
-                        setExpandedKey(item.key);
-                        expandAnim.setValue(0);
-                        Animated.timing(expandAnim, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+                        // 다른 항목이면 이전 펼침을 즉시 교체해 새 세부 메뉴가
+                        // 첫 탭에 바로 열린다(애니메이션은 위 useEffect가 담당).
+                        expandAnim.stopAnimation();
+                        setExpandedKey(expandedKey === item.key ? null : item.key);
                       }}
                       style={({ pressed }) => [styles.hamburgerItem, item.active && styles.leftControlBtnActive, pressed && styles.pressed]}
                       accessibilityRole="button"
@@ -1061,6 +1073,7 @@ function LiveDocentScreenInner() {
                     </Pressable>
                     {expandedKey === item.key ? (
                       <Animated.View
+                        key={`expand-${item.key}`}
                         style={{
                           opacity: expandAnim,
                           transform: [{ translateX: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
