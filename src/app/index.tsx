@@ -16,7 +16,7 @@ import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, 
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
-import { isSupportCourse } from '@/data/supportRegions';
+import { isSupportCourse, SUPPORT_PROGRAMS } from '@/data/supportRegions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { dueSupportReminders, loadSupportReminders, type SupportReminder } from '@/services/supportReminder';
@@ -476,7 +476,7 @@ export default function MainHomeScreen() {
                       </View>
                       <View style={styles.featuredBottom}>
                         <Text style={[styles.featuredTitle, { color: '#9E472A' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
+                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{`현재 ${SUPPORT_PROGRAMS.filter((p) => { const today = new Date().toISOString().slice(0, 10); return (!p.openDate || p.openDate <= today) && (!p.closeDate || p.closeDate >= today); }).length}곳 접수중 · 바로가기`}</Text>
                       </View>
                     </View>
                   </View>
