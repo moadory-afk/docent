@@ -172,11 +172,13 @@ function LiveDocentScreenInner() {
   const [expanded, setExpanded] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [modeExpanded, setModeExpanded] = useState(false);
+  const modeExpandAnim = useRef(new Animated.Value(0)).current;
   const menuAnims = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   const menuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeMenu = useCallback(() => {
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
-    Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => setMenuOpen(false));
+    Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => { setMenuOpen(false); setModeExpanded(false); modeExpandAnim.setValue(0); });
   }, [menuAnims]);
   const toggleMenu = useCallback(() => {
     if (menuOpen) { closeMenu(); return; }
@@ -968,7 +970,13 @@ function LiveDocentScreenInner() {
                   icon: mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline',
                   label: t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드'),
                   active: true,
-                  onPress: () => { setMode(mode === 'map' ? 'pocket' : mode === 'pocket' ? 'course' : 'map'); scheduleMenuClose(); },
+                  onPress: () => {
+                    if (modeExpanded) { setModeExpanded(false); return; }
+                    if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
+                    setModeExpanded(true);
+                    modeExpandAnim.setValue(0);
+                    Animated.timing(modeExpandAnim, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+                  },
                 },
                 {
                   key: 'persona',
@@ -994,10 +1002,11 @@ function LiveDocentScreenInner() {
                   },
                 },
               ].map((item, i) => (
+                <React.Fragment key={item.key}>
                 <Animated.View
-                  key={item.key}
                   style={{
                     opacity: menuAnims[i],
+                    alignSelf: 'flex-start',
                     transform: [{ translateY: menuAnims[i].interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }],
                   }}
                 >
@@ -1011,6 +1020,36 @@ function LiveDocentScreenInner() {
                     <Text style={[styles.leftControlText, item.active && styles.leftControlTextActive]} numberOfLines={1}>{item.label}</Text>
                   </Pressable>
                 </Animated.View>
+                {item.key === 'mode' && modeExpanded ? (
+                  <Animated.View
+                    style={{
+                      opacity: modeExpandAnim,
+                      transform: [{ translateX: modeExpandAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    <View style={styles.modeExpandRow}>
+                      {([
+                        { key: 'map', icon: 'map-outline', label: t('지도 모드') },
+                        { key: 'pocket', icon: 'headset-outline', label: t('포켓 모드') },
+                        { key: 'course', icon: 'list-outline', label: t('코스 모드') },
+                      ] as const).map((m) => (
+                        <Pressable
+                          key={m.key}
+                          onPress={() => { setMode(m.key); setModeExpanded(false); scheduleMenuClose(); }}
+                          style={({ pressed }) => [styles.hamburgerItem, mode === m.key && styles.leftControlBtnActive, pressed && styles.pressed]}
+                          accessibilityRole="button"
+                          accessibilityLabel={m.label}
+                          accessibilityState={{ selected: mode === m.key }}
+                        >
+                          <Ionicons name={m.icon} size={16} color={mode === m.key ? THEME.onPrimary : THEME.primary} />
+                          <Text style={[styles.leftControlText, mode === m.key && styles.leftControlTextActive]} numberOfLines={1}>{m.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </Animated.View>
+                ) : null}
+                </React.Fragment>
               ))}
             </View>
           ) : null}
@@ -1826,9 +1865,10 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: THEME.primary, ...SHADOW.card,
   },
-  hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start' },
+  hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start', alignSelf: 'flex-start' },
+  modeExpandRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'flex-start', alignSelf: 'flex-start' },
   hamburgerItem: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44, minWidth: 150,
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44, alignSelf: 'flex-start',
     paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, backgroundColor: THEME.card,
     borderWidth: 1, borderColor: THEME.border, ...SHADOW.card,
   },
