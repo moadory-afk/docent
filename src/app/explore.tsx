@@ -95,6 +95,8 @@ function DateField({ value, onChange }: { value: string; onChange: (v: string) =
     return React.createElement('input', {
       type: 'date',
       value,
+      className: 'nagildong-date-field',
+      onClick: (e: any) => { try { e.currentTarget.showPicker(); } catch {} },
       onChange: (e: any) => onChange(e.target.value),
       style: {
         flex: 1, minWidth: 0, border: '1px solid #d8cfc0', borderRadius: 10,
@@ -111,6 +113,15 @@ function DateField({ value, onChange }: { value: string; onChange: (v: string) =
       style={styles.dateInput}
     />
   );
+}
+
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('nagildong-date-style')) {
+  const styleEl = document.createElement('style');
+  styleEl.id = 'nagildong-date-style';
+  styleEl.textContent =
+    '.nagildong-date-field::-webkit-calendar-picker-indicator{opacity:0;position:absolute;right:0;width:100%;height:100%;cursor:pointer}' +
+    '.nagildong-date-field{position:relative;cursor:pointer}';
+  document.head.appendChild(styleEl);
 }
 
 export default function ExploreCoursesScreen() {
@@ -919,27 +930,6 @@ export default function ExploreCoursesScreen() {
           ) : null}
           {openFilter === 'support' ? (
             <View style={styles.dropdownPanel}>
-              <Chip
-                label={t('선택 안 함')}
-                selected={!supportOnly}
-                onPress={() => {
-                  setSupportOnly(false);
-                  setSupportPeriod('all');
-                  setOpenFilter(null);
-                }}
-              />
-              <View style={styles.dateRow}>
-                <Text style={styles.dateLabel}>{t('여행기간')}</Text>
-                <DateField value={travelFrom} onChange={(v) => { setTravelFrom(v); setSupportOnly(true); }} />
-                <Text>~</Text>
-                <DateField value={travelTo} onChange={(v) => { setTravelTo(v); setSupportOnly(true); }} />
-              </View>
-              <View style={styles.dateRow}>
-                <Text style={styles.dateLabel}>{t('신청기간')}</Text>
-                <DateField value={applyFrom} onChange={(v) => { setApplyFrom(v); setSupportOnly(true); }} />
-                <Text>~</Text>
-                <DateField value={applyTo} onChange={(v) => { setApplyTo(v); setSupportOnly(true); }} />
-              </View>
               {([
                 { value: 'all', label: '전체' },
                 { value: 'open', label: '신청중' },
@@ -953,9 +943,25 @@ export default function ExploreCoursesScreen() {
                     supportPeriodCounts[item.value]
                   )}
                   selected={supportOnly && supportPeriod === item.value}
-                  onPress={() => { setSupportOnly(true); setSupportPeriod(item.value); }}
+                  onPress={() => {
+                    setSupportOnly(true);
+                    setSupportPeriod(item.value);
+                    setOpenFilter(null);
+                  }}
                 />
               ))}
+              <View style={styles.dateRow}>
+                <Text style={styles.dateLabel}>{t('여행기간')}</Text>
+                <DateField value={travelFrom} onChange={(v) => { setTravelFrom(v); setSupportOnly(true); }} />
+                <Text>~</Text>
+                <DateField value={travelTo} onChange={(v) => { setTravelTo(v); setSupportOnly(true); }} />
+              </View>
+              <View style={styles.dateRow}>
+                <Text style={styles.dateLabel}>{t('신청기간')}</Text>
+                <DateField value={applyFrom} onChange={(v) => { setApplyFrom(v); setSupportOnly(true); }} />
+                <Text>~</Text>
+                <DateField value={applyTo} onChange={(v) => { setApplyTo(v); setSupportOnly(true); }} />
+              </View>
             </View>
           ) : null}
           {openFilter === 'status' ? (
