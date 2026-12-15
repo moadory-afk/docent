@@ -475,8 +475,8 @@ export default function MainHomeScreen() {
                         <Text style={styles.popularBadgeText}>{t('✦ 반값')}</Text>
                       </View>
                       <View style={styles.featuredBottom}>
-                        <Text style={styles.featuredTitle} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={styles.featuredMeta} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
+                        <Text style={[styles.featuredTitle, { color: '#123B5C' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
+                        <Text style={[styles.featuredMeta, { color: '#123B5C' }]} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
                       </View>
                     </View>
                   </View>
