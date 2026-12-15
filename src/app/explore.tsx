@@ -140,9 +140,10 @@ export default function ExploreCoursesScreen() {
     theme?: string;
     status?: string;
     support?: string;
+    period?: string;
   }>();
 
-  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}|${params.support ?? ''}`;
+  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}|${params.support ?? ''}|${params.period ?? ''}`;
   const [lastParamKey, setLastParamKey] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter | null>(null);
@@ -194,6 +195,7 @@ export default function ExploreCoursesScreen() {
     setLastParamKey(paramKey);
     if (params.region || params.theme || params.status || params.support) {
       setSupportOnly(params.support === '1');
+      if (params.period === 'open' || params.period === 'nextMonth' || params.period === 'preparing' || params.period === 'all') setSupportPeriod(params.period);
       setStatusFilter(
         params.status === 'saved' ||
           params.status === 'planned' ||

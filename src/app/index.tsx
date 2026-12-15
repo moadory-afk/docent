@@ -461,7 +461,7 @@ export default function MainHomeScreen() {
               >
                 <Pressable
                   key="support-hero"
-                  onPress={() => router.navigate('/explore?support=1' as never)}
+                  onPress={() => router.navigate('/explore?support=1&period=open' as never)}
                   onPressIn={pauseHero}
                   accessibilityRole="button"
                   accessibilityLabel={t('대한민국 반값여행 코스 검색')}
@@ -475,8 +475,8 @@ export default function MainHomeScreen() {
                         <Text style={styles.popularBadgeText}>{t('✦ 반값')}</Text>
                       </View>
                       <View style={styles.featuredBottom}>
-                        <Text style={[styles.featuredTitle, { color: '#123B5C' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={[styles.featuredMeta, { color: '#123B5C' }]} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
+                        <Text style={[styles.featuredTitle, { color: '#9E472A' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
+                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{t('여행경비 50% 지원 · 대상 코스 보기')}</Text>
                       </View>
                     </View>
                   </View>
