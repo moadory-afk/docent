@@ -24,23 +24,29 @@ module.exports = async (req, res) => {
         let spotCount = 0;
         try {
           const sr = await fetch(
-            `${SUPABASE_URL}/rest/v1/heritage_spots?course_id=eq.${encodeURIComponent(courseId)}&select=id`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, Prefer: 'count=exact', Range: '0-0' } },
+            `${SUPABASE_URL}/rest/v1/heritage_spots?course_id=eq.${encodeURIComponent(courseId)}&select=name,order_num&order=order_num.asc`,
+            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
           );
-          const range = sr.headers.get('content-range') || '';
-          spotCount = Number(range.split('/')[1]) || 0;
+          const spots = await sr.json();
+          if (Array.isArray(spots)) {
+            spotCount = spots.length;
+            if (spots[0]?.name && spots[spots.length - 1]?.name) {
+              c.subtitle = `${spots[0].name}에서 ${spots[spots.length - 1].name}까지`;
+            }
+          }
         } catch {}
         const mins = Number(c.total_walk_minutes) || 0;
         const duration = mins >= 60
-          ? `${Math.floor(mins / 60)}시간${mins % 60 ? ` ${mins % 60}분` : ''} 동안`
-          : mins ? `${mins}분 동안` : '';
+          ? `${Math.floor(mins / 60)}시간${mins % 60 ? ` ${mins % 60}분` : ''}`
+          : mins ? `${mins}분` : '';
         const isSupport = SUPPORT_REGIONS.some(
           (r) => String(c.title || '').includes(r) || String(c.region || '').includes(r));
-        const visit = [duration, spotCount ? `${spotCount}곳 방문` : ''].filter(Boolean).join(' ');
+        const visit = [duration, spotCount ? `${spotCount}곳` : ''].filter(Boolean).join('·');
         const ending = isSupport && spotCount
-          ? `${duration ? duration + ' ' : ''}${spotCount}곳 방문하고 지원금도 받아요!`
-          : visit ? `${visit} 어때요?` : '';
-        desc = [c.subtitle, ending].filter(Boolean).join(' ') || desc;
+          ? '여행도 하고 지원금도 받아요!'
+          : '함께 여행해요!';
+        const shortSub = c.subtitle && c.subtitle.length > 22 ? c.subtitle.slice(0, 22) + '…' : c.subtitle;
+        desc = [shortSub, ending].filter(Boolean).join(' ') || desc;
         if (c.cover_image_url) image = c.cover_image_url;
       }
     } catch {}
