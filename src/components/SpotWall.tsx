@@ -18,9 +18,8 @@ function dateLabel(iso: string): string {
   return `${d.getMonth() + 1}.${d.getDate()}`;
 }
 
-export default function SpotWall({ courseId, spotId }: { courseId: string; spotId: string }) {
+export default function SpotWall({ courseId, spotId, sort = 'latest' }: { courseId: string; spotId: string; sort?: MemoSort }) {
   const t = useT();
-  const [sort, setSort] = useState<MemoSort>('latest');
   const [memos, setMemos] = useState<SpotMemo[]>([]);
   const [me, setMe] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -67,21 +66,6 @@ export default function SpotWall({ courseId, spotId }: { courseId: string; spotI
 
   return (
     <View>
-      <View style={styles.sortRow}>
-        {(['latest', 'best'] as MemoSort[]).map((key) => (
-          <Pressable
-            key={key}
-            onPress={() => setSort(key)}
-            style={[styles.sortBtn, sort === key && styles.sortBtnActive]}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.sortText, sort === key && styles.sortTextActive]}>
-              {t(key === 'latest' ? '최신' : '베스트')}
-            </Text>
-          </Pressable>
-        ))}
-        <Text style={styles.count}>{t('{n}개', { n: memos.length })}</Text>
-      </View>
 
       <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator={false}>
         {memos.length === 0 ? (

@@ -174,6 +174,7 @@ function LiveDocentScreenInner() {
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
+  const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
@@ -1392,10 +1393,15 @@ function LiveDocentScreenInner() {
             >
               <TitleIcon name="chat" />
               <Text style={styles.fieldSectionTitle}>{t('현장 담벼락')}</Text>
+              {openSection === 'wall' ? (['latest', 'best'] as const).map((key) => (
+                <Pressable key={key} onPress={(e) => { e.stopPropagation?.(); setWallSort(key); }} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: wallSort === key ? THEME.primary : 'transparent', borderWidth: 1, borderColor: THEME.primary }}>
+                  <Text style={{ color: wallSort === key ? '#fff' : THEME.primary, fontSize: 12, fontWeight: '700' }}>{t(key === 'latest' ? '최신' : '베스트')}</Text>
+                </Pressable>
+              )) : null}
               <Ionicons name={openSection === 'wall' ? 'chevron-up' : 'chevron-down'} size={18} color={THEME.inkMuted} />
             </Pressable>
             {openSection === 'wall' ? (
-              <SpotWall courseId={activeCourse.id} spotId={focusHeritage.id} />
+              <SpotWall courseId={activeCourse.id} spotId={focusHeritage.id} sort={wallSort} />
             ) : null}
           </View>
         </ScrollView>
