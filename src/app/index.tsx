@@ -16,6 +16,7 @@ import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, 
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
+import { isSupportCourse } from '@/data/supportRegions';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
@@ -53,6 +54,7 @@ type BrowseTile = {
   label: string;
   regionFilter?: '서울·경기' | '경상' | '전라' | '해외';
   themeFilter?: CourseInfo['theme'];
+  supportFilter?: boolean;
   // 실제 코스와의 일치도. 0이면 해당 지역·테마 코스가 아니다.
   matchScore: (course: CourseInfo) => number;
 };
@@ -68,6 +70,12 @@ function includesAny(haystack: string, aliases: string[]) {
 // 타일 사진은 정적 이미지를 쓰지 않는다. 불러온 실제 코스 중
 // 해당 지역·테마를 대표하는 코스의 coverImageUrl을 골라 쓴다.
 const REGION_TILES: BrowseTile[] = [
+  {
+    key: 'support',
+    label: '지원대상',
+    supportFilter: true,
+    matchScore: (course) => (isSupportCourse(course) ? 100 : 0),
+  },
   {
     key: 'seoul',
     label: '서울·경기',
@@ -558,9 +566,11 @@ export default function MainHomeScreen() {
                   onPress={() =>
                     router.push({
                       pathname: '/explore',
-                      params: tile.regionFilter
-                        ? { region: tile.regionFilter }
-                        : { theme: tile.themeFilter },
+                      params: tile.supportFilter
+                        ? { support: '1' }
+                        : tile.regionFilter
+                          ? { region: tile.regionFilter }
+                          : { theme: tile.themeFilter },
                     })
                   }
                   accessibilityRole="button"

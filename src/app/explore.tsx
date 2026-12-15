@@ -24,6 +24,7 @@ import {
   THEME_FILTERS,
 } from '@/data/courses';
 import { useT } from '@/i18n';
+import { isSupportCourse } from '@/data/supportRegions';
 import type {
   CourseInfo,
   CourseRegionCategory,
@@ -102,9 +103,10 @@ export default function ExploreCoursesScreen() {
     region?: string;
     theme?: string;
     status?: string;
+    support?: string;
   }>();
 
-  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}`;
+  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}|${params.support ?? ''}`;
   const [lastParamKey, setLastParamKey] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter | null>(null);
@@ -114,6 +116,7 @@ export default function ExploreCoursesScreen() {
     '전체' | CourseRegionCategory
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
+  const [supportOnly, setSupportOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
     'region' | 'theme' | 'difficulty' | 'status' | null
@@ -126,7 +129,8 @@ export default function ExploreCoursesScreen() {
     regionFilter !== '전체' ||
     themeFilter !== '전체' ||
     difficultyFilter !== '전체' ||
-    statusFilter !== null;
+    statusFilter !== null ||
+    supportOnly;
   const innerWidth = Math.min(windowWidth - SPACE.lg * 2, 640);
   const gridGap = SPACE.md;
   const gridCardWidth = (innerWidth - gridGap) / 2;
@@ -139,14 +143,15 @@ export default function ExploreCoursesScreen() {
   );
 
   // 필터 조건이 바뀌면 슬라이드를 첫 카드로 되돌린다.
-  const filterKey = `${regionFilter}|${themeFilter}|${difficultyFilter}|${statusFilter}`;
+  const filterKey = `${regionFilter}|${themeFilter}|${difficultyFilter}|${statusFilter}|${supportOnly}`;
   const activeSlide = slideState.key === filterKey ? slideState.index : 0;
   const setActiveSlide = (index: number) =>
     setSlideState({ key: filterKey, index });
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
-    if (params.region || params.theme || params.status) {
+    if (params.region || params.theme || params.status || params.support) {
+      setSupportOnly(params.support === '1');
       setStatusFilter(
         params.status === 'saved' ||
           params.status === 'planned' ||
@@ -255,6 +260,7 @@ export default function ExploreCoursesScreen() {
       ) {
         return false;
       }
+      if (supportOnly && !isSupportCourse(course)) return false;
       if (
         difficultyFilter !== '전체' &&
         course.difficulty !== difficultyFilter
@@ -274,6 +280,7 @@ export default function ExploreCoursesScreen() {
     regionFilter,
     stamps,
     statusFilter,
+    supportOnly,
     themeFilter,
   ]);
 
@@ -287,6 +294,7 @@ export default function ExploreCoursesScreen() {
     setDifficultyFilter('전체');
     setRegionFilter('전체');
     setThemeFilter('전체');
+    setSupportOnly(false);
     setQuery('');
   };
 

@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import {
   Modal,
+  Platform,
+  Share,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -159,6 +161,20 @@ export default function CourseStartScreen() {
     }
   };
 
+  const shareCourse = async () => {
+    const url = `https://docent1.vercel.app/share/${course.id}`;
+    const text = `${course.title} - 나길동 오디오 도슨트`;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: text, text, url });
+      } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        await Share.share({ title: text, message: `${text}\n${url}`, url });
+      }
+    } catch {}
+  };
+
   const metaItems: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
     { icon: 'location-outline', label: t('{n}개 스팟', { n: activeBundle.stops.length }) },
   ];
@@ -192,6 +208,14 @@ export default function CourseStartScreen() {
             style={({ pressed }) => [styles.heroButton, styles.backButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Pressable
+            onPress={shareCourse}
+            accessibilityRole="button"
+            accessibilityLabel={t('코스 공유하기')}
+            style={({ pressed }) => [styles.heroButton, styles.shareButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
+          >
+            <Ionicons name="share-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable
             onPress={() => setIsGuideOpen(true)}
@@ -471,6 +495,7 @@ const styles = StyleSheet.create({
   },
   backButton: { left: SPACE.lg },
   guideButton: { right: SPACE.lg },
+  shareButton: { right: SPACE.lg + 52 },
   heroText: {
     zIndex: 2,
     paddingHorizontal: SPACE.xl,

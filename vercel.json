@@ -3,6 +3,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/share/(.*)",
+      "destination": "/api/share?courseId=$1"
+    },
+    {
       "source": "/studio",
       "destination": "/api/studio"
     },
