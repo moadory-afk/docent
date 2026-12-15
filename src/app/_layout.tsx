@@ -46,7 +46,7 @@ function useWebFonts() {
         'https://hangeul.pstatic.net/hangeul_static/css/maru-buri.css',
       ],
     };
-    const urls = FONT_CSS[CURRENT_FONT.id] ?? FONT_CSS.pretendard;
+    const urls = [...(FONT_CSS[CURRENT_FONT.id] ?? FONT_CSS.pretendard), 'https://fonts.googleapis.com/css2?family=East+Sea+Dokdo&display=swap'];
     // index.html 주입 스크립트가 이미 글꼴 CSS를 <link>로 받았으면
     // @import로 다시 받지 않는다(순차 체인·FOUT 방지).
     const alreadyLinked = document.querySelector('link[data-docent-font]');
