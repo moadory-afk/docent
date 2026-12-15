@@ -24,15 +24,16 @@ export type SupportProgram = {
   region: string;
   openDate?: string; // 신청 오픈일 YYYY-MM-DD
   closeDate?: string; // 신청 마감일
+  travelStart?: string;
   travelEnd?: string;
   note?: string;
 };
 
 export const SUPPORT_PROGRAMS: SupportProgram[] = [
-  { region: '화천', closeDate: '2026-12-31', travelEnd: '2026-12-31', note: '출발 이틀 전 17시까지 신청' },
-  { region: '거창', closeDate: '2026-12-16', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
-  { region: '강진', openDate: '2026-11-30', closeDate: '2027-01-02', travelEnd: '2027-01-03', note: '출발 하루 전까지, 선착순' },
-  { region: '밀양', closeDate: '2026-12-18', travelEnd: '2026-12-21', note: '출발 하루 전까지, 1,000팀 선착순' },
+  { region: '화천', openDate: '2026-10-29', closeDate: '2026-12-31', travelStart: '2026-11-01', travelEnd: '2026-12-31', note: '출발 이틀 전 17시까지 신청' },
+  { region: '거창', closeDate: '2026-12-16', travelStart: '2026-12-01', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
+  { region: '강진', openDate: '2026-11-30', closeDate: '2027-01-02', travelStart: '2026-12-01', travelEnd: '2027-01-03', note: '출발 하루 전까지, 선착순' },
+  { region: '밀양', closeDate: '2026-12-18', travelStart: '2026-12-08', travelEnd: '2026-12-21', note: '출발 하루 전까지, 1,000팀 선착순' },
 ];
 
 export function supportProgramFor(region: string): SupportProgram | undefined {
@@ -48,4 +49,23 @@ export const SUPPORT_OFFICE: Record<string, string> = {
   영천: '영천시', 밀양: '밀양시', 하동: '하동군', 합천: '합천군',
   거창: '거창군', 남해: '남해군', 고성: '고성군', 산청: '산청군',
   함양: '함양군',
+};
+
+// 지역별 반값여행 문의전화 (한국관광공사 공식 안내 기준, 2026-12-15 확인)
+export const SUPPORT_PHONES: Record<string, string> = {
+  평창: '033-333-0252', 영월: '1660-3609', 횡성: '033-340-5975', 화천: '1660-1738',
+  제천: '043-647-2187', 서천: '1660-1746', 태안: '1660-1726', 고창: '1660-3062',
+  강진: '061-433-3349', 영광: '061-350-6796', 해남: '061-535-6290', 고흥: '061-830-5305',
+  완도: '1660-3061', 영암: '061-470-2492', 장흥: '1660-3064', 안동: '1660-1748',
+  영천: '1660-1745', 밀양: '055-359-5785', 하동: '070-5217-2408', 합천: '1660-3067',
+  거창: '1660-3042', 남해: '055-860-8606', 고성: '055-670-2806', 산청: '1660-1749',
+  함양: '1660-1736',
+};
+
+// 지역별 특이사항 (확인된 것만)
+export const SUPPORT_NOTES: Record<string, string> = {
+  화천: '최소 7만원 이상 사용, 대표자 명의 카드 1장으로 결제',
+  거창: 'AI 상담센터 24시간 운영',
+  강진: '개인 최소 3만원 이상 사용',
+  밀양: '1,000팀 선착순',
 };

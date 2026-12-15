@@ -22,7 +22,7 @@ import { Coordinates, DocentPersona } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
-import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL } from '@/data/supportRegions';
+import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 
 const FALLBACK_IMAGE =
@@ -372,17 +372,36 @@ export default function CourseStartScreen() {
                 [t('지원방법'), t('모바일 지역사랑상품권(지역화폐) 환급')],
                 [t('신청방법'), t('여행 전 사전신청 → 여행 후 영수증 정산 신청')],
                 [
-                  t('신청기간'),
-                  program
-                    ? program.openDate && program.openDate > new Date().toISOString().slice(0, 10)
-                      ? t('{date} 오픈', { date: program.openDate })
-                      : t('접수 중 · {date} 마감{note}', {
-                          date: program.closeDate || '',
-                          note: program.note ? ` (${program.note})` : '',
-                        })
+                  t('신청'),
+                  (() => {
+                    const fmt = (d?: string) => (d ? d.slice(5).replace('-', '.') : '');
+                    const today = new Date().toISOString().slice(0, 10);
+                    if (!program) return t('준비중 (2027년 일정 발표 전)');
+                    const range = program.openDate
+                      ? `${fmt(program.openDate)}~${fmt(program.closeDate)}`
+                      : `~${fmt(program.closeDate)}`;
+                    if (program.openDate && program.openDate > today) return t('준비중 ({range})', { range });
+                    if (program.closeDate && program.closeDate < today) return t('마감 ({range})', { range });
+                    return t('접수중 ({range}){note}', {
+                      range,
+                      note: program.note ? ` · ${program.note}` : '',
+                    });
+                  })(),
+                ],
+                [
+                  t('여행기간'),
+                  program?.travelStart && program?.travelEnd
+                    ? `${program.travelStart.slice(5).replace('-', '.')}~${program.travelEnd.slice(5).replace('-', '.')}`
                     : t('2027년 일정 발표 전'),
                 ],
-                [t('유의사항'), t('거주지 인접 지역은 신청 제한 · 예산 소진 시 조기 마감')],
+                [t('문의전화'), SUPPORT_PHONES[regionName] || '1660-3609'],
+                [t('지원조건'), t('거주지(주민등록상) 인접 지역 신청 제한')],
+                [t(''), t('여행 전 사전신청 필수 (미신청 시 환급 불가)')],
+                ...(SUPPORT_NOTES[regionName]
+                  ? [[t(''), SUPPORT_NOTES[regionName]] as [string, string]]
+                  : []),
+                [t(''), t('예산 소진 시 조기 마감')],
+                [t(''), t('환급 지역화폐 사용기한 내 사용')],
               ];
               return (
                 <View style={styles.supportRows}>
