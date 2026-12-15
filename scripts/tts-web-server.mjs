@@ -5982,7 +5982,8 @@ async function uploadImageFileToServer(file, folderPrefix) {
     reader.onload = async () => {
       try {
         const data = await postJson('api/image/upload', {
-          fileName: file.name,
+          fileName: String(file.name || 'photo.jpg')
+            .replace(/(\.[a-z0-9]+)?$/i, '-' + Date.now().toString(36) + '$1'),
           mimeType: file.type || 'image/jpeg',
           dataUrl: reader.result,
           folderPrefix: folderPrefix || 'images',
@@ -5999,8 +6000,12 @@ async function uploadImageFileToServer(file, folderPrefix) {
 
 
 async function uploadDataUrlToServer(dataUrl, fileName, folderPrefix) {
+  // 같은 파일명으로 덮어쓰면 앱·브라우저 캐시가 옛 사진을 계속 보여준다.
+  // 매번 고유 파일명으로 올려 새 URL이 되게 한다.
+  const uniqueName = String(fileName || 'edited-photo.jpg')
+    .replace(/(\.[a-z0-9]+)?$/i, '-' + Date.now().toString(36) + '.jpg');
   const data = await postJson('api/image/upload', {
-    fileName: fileName || 'edited-photo.jpg',
+    fileName: uniqueName,
     mimeType: 'image/jpeg',
     dataUrl,
     folderPrefix: folderPrefix || 'images',

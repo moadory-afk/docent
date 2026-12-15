@@ -394,6 +394,8 @@ export default function CourseStartScreen() {
                 [t(''), t('여행 계획 (일정·숙소)')],
                 [t(''), t('결제 영수증·카드 매출전표')],
                 [t(''), t('방문 인증 사진')],
+                [t('기타'), t('환급 지역화폐 사용기한 내 사용')],
+                [t(''), t('거주지 인접지역 신청 불가')],
               ];
               return (
                 <View style={styles.supportRows}>
@@ -657,7 +659,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: 240,
+    height: 264,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
     overflow: 'hidden',

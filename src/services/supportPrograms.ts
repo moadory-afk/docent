@@ -24,9 +24,8 @@ export type SupportProgramInfo = {
 };
 
 const DEFAULT_CONDITIONS = [
-  '영수증 제출',
-  '거주지 인접지역 신청 불가',
-  '환급 지역화폐 사용기한 내 사용',
+  '관광지 2곳 이상 방문 인증 사진 제출',
+  '숙박·당일 여행 모두 가능',
 ];
 
 const APPLY_DEADLINE: Record<string, string> = {
