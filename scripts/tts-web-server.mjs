@@ -6051,8 +6051,14 @@ function ensurePhotoEditor() {
   photoEditorOverlay.querySelector('#photoEditorZoomOutBtn').addEventListener('click', () => {
     if (photoEditorState) setPhotoEditorZoom(photoEditorState.zoom / 1.2);
   });
-  photoEditorOverlay.querySelector('#photoEditorResetBtn').addEventListener('click', () => {
+  photoEditorOverlay.querySelector('#photoEditorResetBtn').addEventListener('click', async () => {
     if (!photoEditorState) return;
+    // 편집 전 원본이 있으면 원본 사진으로 되돌린다(크롭본에서 다시 여는 경우 포함).
+    const original = photoEditorState.originalUrl;
+    if (original && original !== photoEditorState.sourceUrl) {
+      await openPhotoEditor({ ...photoEditorState.options, url: original });
+      return;
+    }
     photoEditorState.zoom = 1;
     centerPhotoEditorImage();
     renderPhotoEditor();
@@ -6189,6 +6195,9 @@ async function openPhotoEditor(options) {
     });
     imgEl.src = src;
     photoEditorState = {
+      options,
+      sourceUrl: url,
+      originalUrl: options.originalUrl || url,
       image,
       naturalW: image.naturalWidth,
       naturalH: image.naturalHeight,
@@ -6235,7 +6244,7 @@ function makeRatioPreviews(items, editorBase) {
     cap.textContent = meta.label + ' · 편집';
     fig.append(frame, cap);
     fig.addEventListener('click', () => openPhotoEditor({
-      ...editorBase(), url: item.getUrl(), ratio: meta.ratio, onApply: item.onApply,
+      ...editorBase(), url: item.getUrl(), originalUrl: item.getOriginal ? item.getOriginal() : item.getUrl(), ratio: meta.ratio, onApply: item.onApply,
     }));
     syncers.push(() => updatePreviewImage(img, item.getUrl(), editorBase().fallback));
     wrap.appendChild(fig);
@@ -7957,12 +7966,15 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
   const pickerWrap = document.createElement('div');
   pickerWrap.className = 'photo-picker-wrap hidden';
 
+  if (sp._origImageUrl === undefined) sp._origImageUrl = sp.imageUrl || '';
+  if (sp._origPocketUrl === undefined) sp._origPocketUrl = sp.pocketImageUrl || sp.imageUrl || '';
   const spotRatioPreviews = makeRatioPreviews(
     [
-      { key: 'scenery', getUrl: () => sp.imageUrl, onApply: selectSpotPhotoUrl },
+      { key: 'scenery', getUrl: () => sp.imageUrl, getOriginal: () => sp._origImageUrl, onApply: selectSpotPhotoUrl },
       {
         key: 'pocket',
         getUrl: () => sp.pocketImageUrl || sp.imageUrl,
+        getOriginal: () => sp._origPocketUrl,
         onApply: (url) => { sp.pocketImageUrl = url; spotRatioPreviews.sync(); },
       },
     ],
@@ -7975,6 +7987,11 @@ function createSpotEditorRow(sp, idx, spotsArray, regionContext, onRemove, onCoo
     }),
   );
   function selectSpotPhotoUrl(chosenUrl) {
+    // 눈여겨볼 풍경만 바꿀 때 포켓모드 사진이 따라 바뀌지 않도록,
+    // 포켓 사진이 비어 있으면 기존 풍경 사진으로 고정해 둔다.
+    if (!sp.pocketImageUrl && sp.imageUrl && sp.imageUrl !== chosenUrl) {
+      sp.pocketImageUrl = sp.imageUrl;
+    }
     sp.imageUrl = chosenUrl;
     updatePreviewImage(previewImg, chosenUrl, makeDefaultSpotPhoto(idx, sp.name));
     spotRatioPreviews.sync();

@@ -17,7 +17,7 @@ export default function SupportBadge({
   return (
     <View style={[styles.badge, style]}>
       <Text style={styles.star}>✦</Text>
-      <Text style={styles.text}>{t('반값여행 지원')}</Text>
+      <Text style={styles.text}>{t('반값')}</Text>
     </View>
   );
 }

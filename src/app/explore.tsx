@@ -121,7 +121,7 @@ export default function ExploreCoursesScreen() {
   const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'dec' | 'next'>('all');
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
-    'region' | 'theme' | 'difficulty' | 'status' | null
+    'region' | 'theme' | 'difficulty' | 'status' | 'support' | null
   >(null);
   const [slideState, setSlideState] = useState({ key: '', index: 0 });
   const { width: windowWidth } = useWindowDimensions();
@@ -715,6 +715,47 @@ export default function ExploreCoursesScreen() {
           </Pressable>
           <Pressable
             onPress={() =>
+              setOpenFilter(openFilter === 'support' ? null : 'support')
+            }
+            accessibilityRole="button"
+            accessibilityLabel={t('반값여행 선택')}
+            accessibilityState={{ expanded: openFilter === 'support' }}
+            style={({ pressed }) => [
+              styles.dropdownBtn,
+              openFilter === 'support' && styles.dropdownBtnOpen,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.dropdownLabel}>{t('반값')}</Text>
+            <View style={styles.dropdownValueRow}>
+            <Text
+              style={[
+                styles.dropdownValue,
+                supportOnly && styles.dropdownValueActive,
+              ]}
+              numberOfLines={1}
+            >
+              {supportOnly
+                ? t(
+                    supportPeriod === 'open'
+                      ? '지금 신청 가능'
+                      : supportPeriod === 'dec'
+                        ? '12월 여행'
+                        : supportPeriod === 'next'
+                          ? '2027 일정 대기'
+                          : '전체'
+                  )
+                : t('선택 안 함')}
+            </Text>
+            <Ionicons
+              name={openFilter === 'support' ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={THEME.inkMuted}
+            />
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() =>
               setOpenFilter(openFilter === 'status' ? null : 'status')
             }
             accessibilityRole="button"
@@ -813,8 +854,17 @@ export default function ExploreCoursesScreen() {
               ))}
             </View>
           ) : null}
-          {supportOnly ? (
+          {openFilter === 'support' ? (
             <View style={styles.dropdownPanel}>
+              <Chip
+                label={t('선택 안 함')}
+                selected={!supportOnly}
+                onPress={() => {
+                  setSupportOnly(false);
+                  setSupportPeriod('all');
+                  setOpenFilter(null);
+                }}
+              />
               {([
                 { value: 'all', label: '여행기간 전체' },
                 { value: 'open', label: '지금 신청 가능' },
