@@ -104,6 +104,7 @@ export function HeritageMap({
   const [centerOverride, setCenterOverride] = useState<boolean | null>(null);
   const centerOnUser = centerOverride !== null && centerOverride === fitAllMarkers;
   const hasCenteredOnUserRef = useRef(false);
+  const lastFitSignatureRef = useRef('');
   const wasFollowingGpsRef = useRef(false);
   // 사용자가 맞춰 둔 줌을 따라가기 중에도 유지한다.
   const regionDeltaRef = useRef({ latitudeDelta: 0.0038, longitudeDelta: 0.0038 });
@@ -123,12 +124,24 @@ export function HeritageMap({
 
   const initialTarget = isNearCourse ? currentCoords : trailheadCoords;
 
+  // 가상 모드 전체 보기: 진입/코스 변경 시에만 맞추고,
+  // 이후 사용자가 확대/이동하면 다시 맞추지 않는다.
   useEffect(() => {
-    if (!mapRef.current || !fitAllMarkers || centerOnUser || items.length === 0) return;
-    mapRef.current.fitToCoordinates(
-      [trailheadCoords, ...items.map((item) => item.coords)],
-      { edgePadding: { top: 42, right: 42, bottom: 42, left: 42 }, animated: false }
-    );
+    if (!fitAllMarkers) {
+      lastFitSignatureRef.current = '';
+      return;
+    }
+    if (!mapRef.current || centerOnUser || items.length === 0) return;
+    const coords = [trailheadCoords, ...items.map((item) => item.coords)];
+    const signature = coords
+      .map((coord) => `${coord.latitude.toFixed(6)},${coord.longitude.toFixed(6)}`)
+      .join('|');
+    if (signature === lastFitSignatureRef.current) return;
+    lastFitSignatureRef.current = signature;
+    mapRef.current.fitToCoordinates(coords, {
+      edgePadding: { top: 120, right: 72, bottom: 150, left: 48 },
+      animated: false,
+    });
   }, [fitAllMarkers, centerOnUser, items, trailheadCoords]);
 
   // GPS 위치를 처음 받거나 GPS 모드로 돌아오면 따라가기를 다시 켠다.

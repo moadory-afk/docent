@@ -51,11 +51,13 @@ interface NaverMapInstance {
   getMaxZoom?: () => number;
   panTo: (center: unknown) => void;
   panBy: (offset: unknown) => void;
+  fitBounds: (bounds: unknown, margin?: { top: number; right: number; bottom: number; left: number }) => void;
   setOptions: (options: Record<string, unknown>) => void;
 }
 interface NaverMapsApi {
   maps: {
     LatLng: new (lat: number, lng: number) => unknown;
+    LatLngBounds: new (sw: unknown, ne: unknown) => unknown;
     Map: new (el: HTMLElement, options: Record<string, unknown>) => NaverMapInstance;
     Polyline: new (options: Record<string, unknown>) => NaverOverlay;
     Circle: new (options: Record<string, unknown>) => NaverOverlay;
@@ -75,6 +77,15 @@ interface LeafletLatLng {
 }
 
 interface LeafletMap {
+  fitBounds?: (
+    bounds: [[number, number], [number, number]],
+    options?: {
+      paddingTopLeft?: [number, number];
+      paddingBottomRight?: [number, number];
+      maxZoom?: number;
+      animate?: boolean;
+    }
+  ) => void;
   setView: (center: [number, number], zoom?: number, options?: { animate?: boolean }) => void;
   panBy?: (offset: [number, number], options?: { animate?: boolean }) => void;
   setDraggable?: (enabled: boolean) => void;
@@ -291,6 +302,24 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
           if (typeof zoom === 'number') instance.setZoom(zoom);
         },
         panBy: ([x, y]) => instance.panBy(new maps.Point(x, y)),
+        fitBounds: (bounds, options) => {
+          const [[south, west], [north, east]] = bounds;
+          instance.fitBounds(
+            new maps.LatLngBounds(point([south, west]), point([north, east])),
+            {
+              top: options?.paddingTopLeft?.[1] ?? 48,
+              left: options?.paddingTopLeft?.[0] ?? 48,
+              bottom: options?.paddingBottomRight?.[1] ?? 48,
+              right: options?.paddingBottomRight?.[0] ?? 48,
+            }
+          );
+          // 네이버 fitBounds는 maxZoom 옵션이 없어, 좁은 코스에서
+          // 과하게 확대되면 상한으로 되돌린다.
+          const maxZoom = options?.maxZoom;
+          if (typeof maxZoom === 'number' && instance.getZoom() > maxZoom) {
+            instance.setZoom(maxZoom);
+          }
+        },
         setDraggable: (enabled) => instance.setOptions({ draggable: enabled }),
         zoomIn: () => instance.setZoom(instance.getZoom() + 1, true),
         zoomOut: () => instance.setZoom(instance.getZoom() - 1, true),
@@ -430,6 +459,9 @@ export function HeritageMap({
   const [centerOverride, setCenterOverride] = useState<boolean | null>(null);
   const centerOnUser = centerOverride !== null && centerOverride === fitAllMarkers;
   const hasCenteredOnUserRef = useRef(false);
+  // 가상 모드 전체 보기(fitBounds)를 마지막으로 적용한 코스 좌표 서명.
+  // 같은 코스에서는 다시 맞추지 않아 사용자가 확대/이동한 화면을 방해하지 않는다.
+  const lastFitSignatureRef = useRef('');
   const wasFollowingGpsRef = useRef(false);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [rotateMap, setRotateMap] = useState(true);
@@ -1034,24 +1066,55 @@ export function HeritageMap({
     };
   }, [mapReady, sealZoom, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode, t]);
 
+  // 가상 모드: 코스 스팟 전체가 화면 안에 들어오는 범위에서
+  // fitBounds로 최대한 확대해 보여준다. 진입 시와 코스가 바뀔 때만
+  // 적용하고, 이후 사용자가 확대/이동하면 다시 맞추지 않는다.
   useEffect(() => {
+    if (!fitAllMarkers) {
+      lastFitSignatureRef.current = '';
+      return;
+    }
     const map = mapRef.current;
-    if (!mapReady || !fitAllMarkers || centerOnUser || !map || items.length === 0) return;
+    if (!mapReady || centerOnUser || !map || items.length === 0) return;
     const coords = [
       trailheadCoords,
       ...items.map((item) => item.coords),
       ...routePoints.map((point) => point.coords),
-    ];
+    ].filter(
+      (coord) =>
+        Number.isFinite(coord.latitude) && Number.isFinite(coord.longitude)
+    );
+    if (coords.length === 0) return;
+    const signature = coords
+      .map((coord) => `${coord.latitude.toFixed(6)},${coord.longitude.toFixed(6)}`)
+      .join('|');
+    if (signature === lastFitSignatureRef.current) return;
+    lastFitSignatureRef.current = signature;
     const lats = coords.map((coord) => coord.latitude);
     const lngs = coords.map((coord) => coord.longitude);
-    const latSpan = Math.max(...lats) - Math.min(...lats);
-    const lngSpan = Math.max(...lngs) - Math.min(...lngs);
-    const span = Math.max(latSpan, lngSpan);
-    const zoom = span > 0.08 ? 11 : span > 0.04 ? 12 : span > 0.02 ? 13 : span > 0.01 ? 14 : 15;
-    map.setView([
-      (Math.min(...lats) + Math.max(...lats)) / 2,
-      (Math.min(...lngs) + Math.max(...lngs)) / 2,
-    ], zoom, { animate: false });
+    const bounds: [[number, number], [number, number]] = [
+      [Math.min(...lats), Math.min(...lngs)],
+      [Math.max(...lats), Math.max(...lngs)],
+    ];
+    if (map.fitBounds) {
+      map.fitBounds(bounds, {
+        // 상단 설정 버튼·우측 지도 컨트롤·하단 스팟 카드에
+        // 마커가 가리지 않을 만큼만 여백을 둔다.
+        paddingTopLeft: [48, 120],
+        paddingBottomRight: [72, 150],
+        maxZoom: 18,
+        animate: false,
+      });
+    } else {
+      map.setView(
+        [
+          (bounds[0][0] + bounds[1][0]) / 2,
+          (bounds[0][1] + bounds[1][1]) / 2,
+        ],
+        16,
+        { animate: false }
+      );
+    }
   }, [fitAllMarkers, centerOnUser, items, routePoints, mapReady, trailheadCoords]);
 
   // Update real-time user location marker (반경 음영 원은 그리지 않는다)
