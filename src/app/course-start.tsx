@@ -89,6 +89,7 @@ export default function CourseStartScreen() {
     speakHeritage,
     selectCourse,
     ensureCourseDetail,
+    toggleCoursePlanned,
   } = useDocent();
 
   useEffect(() => {
@@ -246,6 +247,14 @@ export default function CourseStartScreen() {
             style={({ pressed }) => [styles.heroButton, styles.shareButton, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
             <Ionicons name="share-outline" size={22} color="#FFFFFF" />
+          </Pressable>
+          <Pressable
+            onPress={() => void requireAuth(() => toggleCoursePlanned(course.id))}
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? t('담기 취소') : t('내 코스에 담기')}
+            style={({ pressed }) => [styles.heroButton, { right: SPACE.lg + 52 }, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
+          >
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable
             onPress={() => void requireAuth(() => setIsGuideOpen(true))}
@@ -687,7 +696,7 @@ const styles = StyleSheet.create({
   },
   backButton: { left: SPACE.lg },
   guideButton: { right: SPACE.lg },
-  shareButton: { right: SPACE.lg + 52 },
+  shareButton: { right: SPACE.lg + 104 },
   heroText: {
     zIndex: 2,
     paddingHorizontal: SPACE.xl,

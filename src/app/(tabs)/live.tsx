@@ -170,8 +170,6 @@ function LiveDocentScreenInner() {
   const windowWidth = useWindowDimensions().width;
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
   const [expanded, setExpanded] = useState(false);
-  const [showPersonaMenu, setShowPersonaMenu] = useState(false);
-  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
@@ -648,11 +646,6 @@ function LiveDocentScreenInner() {
 
   const insets = useSafeAreaInsets();
   const headerHeight = insets.top + HEADER_HEIGHT;
-  const menuOpen = showPersonaMenu || showSpeedMenu;
-  const closeMenus = () => {
-    setShowPersonaMenu(false);
-    setShowSpeedMenu(false);
-  };
 
   return (
     <View style={styles.screen}>
@@ -915,306 +908,62 @@ function LiveDocentScreenInner() {
         ) : null}
 
         {/* 팝업 바깥 탭으로 닫기: 컨트롤(zIndex 1000) 아래, 지도 위에 깐다 */}
-        {menuOpen ? (
-          <Pressable
-            style={styles.menuBackdrop}
-            onPress={closeMenus}
-            accessibilityRole="button"
-            accessibilityLabel={t('메뉴 닫기')}
-          />
-        ) : null}
 
-        {/* Floating Mode Switch (지도/포켓/코스) + Horizontal Controls (이야기 | 속도 | 해설보기) — 전 모드 공통 */}
+        {/* 상단 한 줄 토글: 모드·페르소나·속도·해설보기 (누르면 순환) */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
-          <View style={styles.topSwitchPill} accessibilityRole="tablist">
-            <Pressable
-              onPress={() => setMode('map')}
-              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-              style={({ pressed }) => [
-                styles.topSwitchBtn,
-                mode === 'map' && styles.topSwitchBtnActive,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="tab"
-              accessibilityLabel={t('지도 모드')}
-              accessibilityState={{ selected: mode === 'map' }}
-            >
-              <Ionicons
-                name="map-outline"
-                size={16}
-                color={mode === 'map' ? THEME.onPrimary : THEME.inkMuted}
-              />
-              <Text
-                style={[
-                  styles.topSwitchText,
-                  mode === 'map' && styles.topSwitchTextActive,
-                ]}
-              >
-                {t('지도 모드')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setMode('pocket')}
-              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-              style={({ pressed }) => [
-                styles.topSwitchBtn,
-                pocketMode && styles.topSwitchBtnActive,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="tab"
-              accessibilityLabel={t('포켓 모드')}
-              accessibilityState={{ selected: pocketMode }}
-            >
-              <Ionicons
-                name="headset-outline"
-                size={16}
-                color={pocketMode ? THEME.onPrimary : THEME.inkMuted}
-              />
-              <Text
-                style={[
-                  styles.topSwitchText,
-                  pocketMode && styles.topSwitchTextActive,
-                ]}
-              >
-                {t('포켓 모드')}
-              </Text>
-            </Pressable>
-<Pressable
-              onPress={() => setMode('course')}
-              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-              style={({ pressed }) => [
-                styles.topSwitchBtn,
-                courseMode && styles.topSwitchBtnActive,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="tab"
-              accessibilityLabel={t('코스 모드')}
-              accessibilityState={{ selected: courseMode }}
-            >
-              <Ionicons
-                name="list-outline"
-                size={16}
-                color={courseMode ? THEME.onPrimary : THEME.inkMuted}
-              />
-              <Text
-                style={[
-                  styles.topSwitchText,
-                  courseMode && styles.topSwitchTextActive,
-                ]}
-              >
-                {t('코스 모드')}
-              </Text>
-            </Pressable>
-          </View>
           <View style={styles.horizontalControlsRow}>
-            <View style={styles.controlWrap}>
-              <Pressable
-                onPress={() => {
-                  setShowPersonaMenu((v) => !v);
-                  setShowSpeedMenu(false);
-                }}
-                style={({ pressed }) => [
-                  styles.leftControlBtn,
-                  showPersonaMenu && styles.leftControlBtnActive,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-                accessibilityLabel={t('해설 스타일 {label}, 눌러서 변경', {
-                  label: t(PERSONA_META[persona].label),
-                })}
-                accessibilityState={{ expanded: showPersonaMenu }}
-              >
-                <Ionicons
-                  name={PERSONA_META[persona].icon}
-                  size={16}
-                  color={showPersonaMenu ? THEME.onPrimary : THEME.primary}
-                />
-                <Text
-                  style={[
-                    styles.leftControlText,
-                    showPersonaMenu && styles.leftControlTextActive,
-                  ]}
-                >
-                  {t(PERSONA_META[persona].shortLabel)}
-                </Text>
-                <Ionicons
-                  name={showPersonaMenu ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={showPersonaMenu ? THEME.onPrimary : THEME.inkMuted}
-                />
-              </Pressable>
-              {showPersonaMenu ? (
-                <View style={styles.popupMenu}>
-                  {PERSONA_ORDER.map((p) => {
-                    const disabled = !availablePersonas.includes(p);
-                    return (
-                    <Pressable
-                      key={p}
-                      disabled={disabled}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      onPress={() => {
-                        setPersona(p);
-                        setShowPersonaMenu(false);
-                      }}
-                      style={({ pressed }) => [
-                        styles.popupItem,
-                        persona === p && !disabled && styles.popupItemActive,
-                        disabled && styles.popupItemDisabled,
-                        pressed && !disabled && styles.pressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        disabled
-                          ? t('{label}, 해설 준비 중', {
-                              label: t(PERSONA_META[p].label),
-                            })
-                          : t(PERSONA_META[p].label)
-                      }
-                      accessibilityState={{
-                        selected: persona === p && !disabled,
-                        disabled,
-                      }}
-                    >
-                      <Ionicons
-                        name={PERSONA_META[p].icon}
-                        size={16}
-                        color={
-                          persona === p && !disabled
-                            ? THEME.primary
-                            : THEME.inkMuted
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.popupItemText,
-                          persona === p && !disabled && styles.popupItemTextActive,
-                        ]}
-                      >
-                        {t(PERSONA_META[p].shortLabel)}
-                      </Text>
-                      {disabled ? (
-                        <Text style={styles.popupItemDisabledReason}>{t('준비 중')}</Text>
-                      ) : persona === p ? (
-                        <Ionicons name="checkmark" size={15} color={THEME.primary} />
-                      ) : null}
-                    </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.controlWrap}>
-              <Pressable
-                onPress={() => {
-                  setShowSpeedMenu((v) => !v);
-                  setShowPersonaMenu(false);
-                }}
-                style={({ pressed }) => [
-                  styles.leftControlBtn,
-                  showSpeedMenu && styles.leftControlBtnActive,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-                accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', {
-                  rate: speechRate.toFixed(1),
-                })}
-                accessibilityState={{ expanded: showSpeedMenu }}
-              >
-                <Ionicons
-                  name="speedometer-outline"
-                  size={16}
-                  color={showSpeedMenu ? THEME.onPrimary : THEME.primary}
-                />
-                <Text
-                  style={[
-                    styles.leftControlText,
-                    showSpeedMenu && styles.leftControlTextActive,
-                  ]}
-                >
-                  {speechRate.toFixed(1)}x
-                </Text>
-                <Ionicons
-                  name={showSpeedMenu ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={showSpeedMenu ? THEME.onPrimary : THEME.inkMuted}
-                />
-              </Pressable>
-              {showSpeedMenu ? (
-                <View style={styles.popupMenu}>
-                  {SPEED_OPTIONS.map((spd) => {
-                    const selected = Math.abs(speechRate - spd) < 0.05;
-                    return (
-                      <Pressable
-                        key={spd}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        onPress={() => {
-                          setSpeechRate(spd);
-                          setShowSpeedMenu(false);
-                        }}
-                        style={({ pressed }) => [
-                          styles.popupItem,
-                          selected && styles.popupItemActive,
-                          pressed && styles.pressed,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('재생 속도 {rate}배', {
-                          rate: spd.toFixed(1),
-                        })}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            styles.popupItemText,
-                            selected && styles.popupItemTextActive,
-                          ]}
-                        >
-                          {spd.toFixed(1)}x
-                        </Text>
-                        {selected ? (
-                          <Ionicons name="checkmark" size={15} color={THEME.primary} />
-                        ) : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-            </View>
-
+            <Pressable
+              onPress={() => setMode(mode === 'map' ? 'pocket' : mode === 'pocket' ? 'course' : 'map')}
+              style={({ pressed }) => [styles.leftControlBtn, styles.leftControlBtnActive, { flex: 1.3, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
+            >
+              <Ionicons name={mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline'} size={16} color={THEME.onPrimary} />
+              <Text style={[styles.leftControlText, styles.leftControlTextActive]} numberOfLines={1}>
+                {t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드')}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                const list = availablePersonas.length ? availablePersonas : PERSONA_ORDER;
+                const idx = list.indexOf(persona);
+                setPersona(list[(idx + 1) % list.length]);
+              }}
+              style={({ pressed }) => [styles.leftControlBtn, { flex: 1, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t('해설 스타일 {label}, 눌러서 변경', { label: t(PERSONA_META[persona].label) })}
+            >
+              <Ionicons name={PERSONA_META[persona].icon} size={16} color={THEME.primary} />
+              <Text style={styles.leftControlText} numberOfLines={1}>{t(PERSONA_META[persona].shortLabel)}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                const idx = SPEED_OPTIONS.findIndex((spd) => Math.abs(speechRate - spd) < 0.05);
+                setSpeechRate(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
+              }}
+              style={({ pressed }) => [styles.leftControlBtn, { flex: 0.8, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t('재생 속도 {rate}배, 눌러서 변경', { rate: speechRate.toFixed(1) })}
+            >
+              <Ionicons name="speedometer-outline" size={16} color={THEME.primary} />
+              <Text style={styles.leftControlText} numberOfLines={1}>{speechRate.toFixed(1)}x</Text>
+            </Pressable>
             <Pressable
               onPress={() => setShowLyrics((v) => !v)}
-              style={({ pressed }) => [
-                styles.leftControlBtn,
-                showLyrics && styles.leftControlBtnActive,
-                pressed && styles.pressed,
-              ]}
+              style={({ pressed }) => [styles.leftControlBtn, showLyrics && styles.leftControlBtnActive, { flex: 0.9, justifyContent: 'center', paddingHorizontal: SPACE.sm }, pressed && styles.pressed]}
               accessibilityRole="button"
-              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               accessibilityLabel={showLyrics ? t('해설 글 닫기') : t('해설 글 보기')}
               accessibilityState={{ selected: showLyrics }}
             >
-              <Ionicons
-                name="document-text-outline"
-                size={16}
-                color={showLyrics ? THEME.onPrimary : THEME.primary}
-              />
-              <Text
-                style={[
-                  styles.leftControlText,
-                  showLyrics && styles.leftControlTextActive,
-                ]}
-              >
-                {t('해설보기')}
-              </Text>
+              <Ionicons name="document-text-outline" size={16} color={showLyrics ? THEME.onPrimary : THEME.primary} />
+              <Text style={[styles.leftControlText, showLyrics && styles.leftControlTextActive]} numberOfLines={1}>{t('해설보기')}</Text>
             </Pressable>
           </View>
         </View>
 
         {/* 해설 글 오버레이 */}
         {showLyrics ? (
-          <View style={[styles.lyricsOverlay, { top: 128 + headerHeight }]}>
+          <View style={[styles.lyricsOverlay, { top: 72 + headerHeight }]}>
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
                 {getPersonaScript(focusHeritage, persona).title}
