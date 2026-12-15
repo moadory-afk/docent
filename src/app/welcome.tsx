@@ -13,7 +13,7 @@ export default function WelcomeScreen() {
   const t = useT();
   const { language, setLanguage } = useLanguage();
   const [entering, setEntering] = useState(false);
-  // 로그인 정보가 있어도 이 화면은 먼저 보인다. 대신 시작하기가 바로 홈으로 간다.
+  // 로그인 정보가 있으면 화면을 잠시만 보여주고 시작하기 없이 바로 홈으로 넘어간다.
   const [checkingSession, setCheckingSession] = useState(true);
   const [signedInUser, setSignedInUser] = useState<SignedInUser | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -24,6 +24,10 @@ export default function WelcomeScreen() {
       if (cancelled) return;
       setSignedInUser(user);
       setCheckingSession(false);
+      if (user) {
+        // 로그인된 상태: 잠시 보여준 뒤 자동으로 홈으로
+        setTimeout(() => { if (!cancelled) enterHome(); }, 900);
+      }
     });
     return () => {
       cancelled = true;
@@ -80,30 +84,21 @@ export default function WelcomeScreen() {
               })}
             </Text>
           ) : null}
-          <Pressable
-            style={({ pressed }) => [
-              styles.primaryButton,
-              (pressed || checkingSession) && styles.pressed,
-            ]}
-            onPress={handleStart}
-            disabled={checkingSession}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: checkingSession }}
-          >
-            <Text style={styles.primaryButtonText}>{t('시작하기')}</Text>
-          </Pressable>
-          {signedInUser ? (
+          {signedInUser ? null : (
             <Pressable
-              style={({ pressed }) => [styles.loginButton, pressed && styles.pressed]}
-              onPress={handleSignOut}
-              disabled={signingOut}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                (pressed || checkingSession) && styles.pressed,
+              ]}
+              onPress={handleStart}
+              disabled={checkingSession}
               accessibilityRole="button"
+              accessibilityState={{ disabled: checkingSession }}
             >
-              <Text style={styles.loginButtonText}>
-                {signingOut ? t('로그아웃 중…') : t('로그아웃')}
-              </Text>
+              <Text style={styles.primaryButtonText}>{t('시작하기')}</Text>
             </Pressable>
-          ) : (
+          )}
+          {signedInUser ? null : (
             <>
               <Pressable
                 style={({ pressed }) => [styles.loginButton, pressed && styles.pressed]}
