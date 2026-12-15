@@ -22,7 +22,7 @@ import { Coordinates, DocentPersona } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
-import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICIAL_URL } from '@/data/supportRegions';
+import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 
 const FALLBACK_IMAGE =
@@ -97,6 +97,7 @@ export default function CourseStartScreen() {
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
+  const [introTab, setIntroTab] = React.useState<'intro' | 'support'>('intro');
   const [applyDate, setApplyDate] = React.useState('');
   const [reminderSaved, setReminderSaved] = React.useState(false);
   React.useEffect(() => {
@@ -247,6 +248,36 @@ export default function CourseStartScreen() {
           </View>
         </View>
 
+        <View style={styles.introTabs}>
+          <Pressable
+            onPress={() => setIntroTab('intro')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: introTab === 'intro' }}
+            style={({ pressed }) => [styles.introTab, introTab === 'intro' && styles.introTabActive, pressed && styles.pressed]}
+          >
+            <Text style={[styles.introTabText, introTab === 'intro' && styles.introTabTextActive]}>{t('코스 소개')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { if (isSupportCourse(course)) setIntroTab('support'); }}
+            disabled={!isSupportCourse(course)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: introTab === 'support', disabled: !isSupportCourse(course) }}
+            style={({ pressed }) => [
+              styles.introTab,
+              introTab === 'support' && styles.introTabActive,
+              !isSupportCourse(course) && styles.introTabDisabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[
+              styles.introTabText,
+              introTab === 'support' && styles.introTabTextActive,
+              !isSupportCourse(course) && styles.introTabTextDisabled,
+            ]}>{t('반값여행')}</Text>
+          </Pressable>
+        </View>
+
+        {introTab === 'intro' ? (
         <Card style={styles.overviewCard}>
           <View style={styles.overviewHeader}>
             <View style={styles.overviewTitleRow}>
@@ -326,18 +357,44 @@ export default function CourseStartScreen() {
           </View>
         </Card>
 
-        {isSupportCourse(course) ? (
+        ) : isSupportCourse(course) ? (
           <Card style={styles.overviewCard}>
             <View style={styles.overviewTitleRow}>
               <TitleIcon name="map" />
               <Text style={styles.overviewTitle}>{t('반값여행 지원 안내')}</Text>
             </View>
-            <Text style={styles.supportText}>
-              {t('{region}은(는) 지역사랑 휴가지원 대상 지역이에요. 여행 경비의 50%(청년 70%)를 지역화폐로 돌려받을 수 있어요. 지역마다 환급 상한과 신청 기간이 다르니 사전신청을 먼저 확인하세요.', { region: supportRegionName(course) || course.region })}
-            </Text>
-            <Text style={styles.supportText}>
-              {t('신청 순서: ① 사전신청 ② 여행하며 영수증 챙기기 ③ 정산 신청. 영수증은 내 산책 지원금 보관함에 모아두면 합계와 예상 환급액을 바로 볼 수 있어요.')}
-            </Text>
+            {(() => {
+              const regionName = supportRegionName(course) || course.region;
+              const program = supportProgramFor(regionName);
+              const rows: [string, string][] = [
+                [t('지원처'), SUPPORT_OFFICE[regionName] || regionName],
+                [t('지원금'), t('여행경비의 50% (청년 70%, 1인 최대 10만원·2인 이상 20만원)')],
+                [t('지원방법'), t('모바일 지역사랑상품권(지역화폐) 환급')],
+                [t('신청방법'), t('여행 전 사전신청 → 여행 후 영수증 정산 신청')],
+                [
+                  t('신청기간'),
+                  program
+                    ? program.openDate && program.openDate > new Date().toISOString().slice(0, 10)
+                      ? t('{date} 오픈', { date: program.openDate })
+                      : t('접수 중 · {date} 마감{note}', {
+                          date: program.closeDate || '',
+                          note: program.note ? ` (${program.note})` : '',
+                        })
+                    : t('2027년 일정 발표 전'),
+                ],
+                [t('유의사항'), t('거주지 인접 지역은 신청 제한 · 예산 소진 시 조기 마감')],
+              ];
+              return (
+                <View style={styles.supportRows}>
+                  {rows.map(([label, value]) => (
+                    <View key={label} style={styles.supportRow}>
+                      <Text style={styles.supportRowLabel}>{label}</Text>
+                      <Text style={styles.supportRowValue}>{value}</Text>
+                    </View>
+                  ))}
+                </View>
+              );
+            })()}
             {(() => {
               const regionName = supportRegionName(course) || course.region;
               const program = supportProgramFor(regionName);
@@ -346,16 +403,6 @@ export default function CourseStartScreen() {
               const reminderDate = openFuture ? program.openDate : program?.closeDate;
               return (
                 <>
-                  <Text style={styles.supportText}>
-                    {program
-                      ? openFuture
-                        ? t('신청 오픈일: {date}', { date: program.openDate || '' })
-                        : t('신청 접수 중 · 마감 {date}{note}', {
-                            date: program.closeDate || '',
-                            note: program.note ? ` (${program.note})` : '',
-                          })
-                      : t('2027년 신청 일정은 아직 발표 전이에요. 공식 안내에서 지역별 일정을 확인하세요.')}
-                  </Text>
                   <View style={styles.reminderRow}>
                     <Pressable
                       onPress={() => {
@@ -638,6 +685,24 @@ const styles = StyleSheet.create({
     paddingVertical: 12, alignItems: 'center',
   },
   supportButtonText: { color: THEME.onPrimary, fontWeight: '700', fontFamily: FONT.sans },
+  introTabs: {
+    flexDirection: 'row', gap: SPACE.sm,
+    marginHorizontal: SPACE.lg, marginTop: SPACE.lg,
+  },
+  introTab: {
+    flex: 1, alignItems: 'center', paddingVertical: 12,
+    borderRadius: RADIUS.lg, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border,
+  },
+  introTabActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  introTabDisabled: { opacity: 0.45 },
+  introTabText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
+  introTabTextActive: { color: THEME.onPrimary },
+  introTabTextDisabled: { color: THEME.inkMuted },
+  supportRows: { marginTop: SPACE.sm, gap: 6 },
+  supportRow: { flexDirection: 'row', gap: SPACE.md },
+  supportRowLabel: { width: 72, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
+  supportRowValue: { flex: 1, fontFamily: FONT.sans, color: THEME.ink },
   reminderRow: { flexDirection: 'row', gap: SPACE.sm, marginTop: SPACE.sm, alignItems: 'center' },
   reminderInput: {
     flex: 1, borderWidth: 1, borderColor: THEME.border, borderRadius: RADIUS.md,

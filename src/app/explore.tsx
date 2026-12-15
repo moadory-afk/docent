@@ -228,6 +228,28 @@ export default function ExploreCoursesScreen() {
     return { region, theme, difficulty };
   }, [allCourses]);
 
+  // 여행지원금 기간별 개수도 칩에 같이 보여준다. 지금 신청 가능한 지역의
+  // 코스가 아직 없으면 0으로 보여, 눌러서 빈 화면을 만나는 일을 줄인다.
+  const supportPeriodCounts = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const counts = { all: 0, open: 0, dec: 0, next: 0 };
+    for (const { course } of allCourses) {
+      if (!isSupportCourse(course)) continue;
+      counts.all += 1;
+      const program = supportProgramFor(supportRegionName(course));
+      if (program?.closeDate && program.closeDate >= todayStr) counts.open += 1;
+      if (
+        program?.travelEnd &&
+        program.travelEnd >= '2026-12-01' &&
+        program.travelEnd <= '2027-01-31'
+      ) {
+        counts.dec += 1;
+      }
+      if (!program) counts.next += 1;
+    }
+    return counts;
+  }, [allCourses]);
+
   const labelWithCount = (label: string, count: number) =>
     t('{label}({count})', { label: t(label), count });
 
@@ -801,7 +823,10 @@ export default function ExploreCoursesScreen() {
               ] as const).map((item) => (
                 <Chip
                   key={item.value}
-                  label={t(item.label)}
+                  label={labelWithCount(
+                    item.label,
+                    supportPeriodCounts[item.value]
+                  )}
                   selected={supportPeriod === item.value}
                   onPress={() => setSupportPeriod(item.value)}
                 />
@@ -848,6 +873,16 @@ export default function ExploreCoursesScreen() {
               message={t('마음에 드는 코스의 담기를 눌러 나의 코스에 모아 보세요.')}
               actionLabel={t('전체 코스 보기')}
               onAction={resetFilters}
+            />
+          ) : supportOnly && supportPeriod !== 'all' ? (
+            <EmptyState
+              icon="ticket-outline"
+              title={t('이 기간에 맞는 지원금 코스가 아직 없습니다')}
+              message={t(
+                '지금 신청 가능한 지역 코스를 준비 중입니다. 전체 기간으로 보면 지원대상 코스를 모두 볼 수 있어요.'
+              )}
+              actionLabel={t('여행기간 전체 보기')}
+              onAction={() => setSupportPeriod('all')}
             />
           ) : (
             <EmptyState

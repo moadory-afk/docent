@@ -38,3 +38,14 @@ export const SUPPORT_PROGRAMS: SupportProgram[] = [
 export function supportProgramFor(region: string): SupportProgram | undefined {
   return SUPPORT_PROGRAMS.find((p) => p.region === region);
 }
+
+// 지원처 표기(시·군)
+export const SUPPORT_OFFICE: Record<string, string> = {
+  평창: '평창군', 영월: '영월군', 횡성: '횡성군', 화천: '화천군',
+  제천: '제천시', 서천: '서천군', 태안: '태안군', 고창: '고창군',
+  강진: '강진군', 영광: '영광군', 해남: '해남군', 고흥: '고흥군',
+  완도: '완도군', 영암: '영암군', 장흥: '장흥군', 안동: '안동시',
+  영천: '영천시', 밀양: '밀양시', 하동: '하동군', 합천: '합천군',
+  거창: '거창군', 남해: '남해군', 고성: '고성군', 산청: '산청군',
+  함양: '함양군',
+};
