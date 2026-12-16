@@ -26,7 +26,7 @@ import {
   THEME_FILTERS,
 } from '@/data/courses';
 import { useT } from '@/i18n';
-import { isSupportCourse, supportProgramFor, supportRegionName } from '@/data/supportRegions';
+import { isSupportCourse, supportPeriodFor, supportProgramFor, supportRegionName } from '@/data/supportRegions';
 import type {
   CourseInfo,
   CourseRegionCategory,
@@ -53,7 +53,6 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
 // 구분은 담긴 코스·예정·진행 중·완료만 두고, 아무것도 고르지 않은
 // 상태(null)에서는 전체 코스를 보여준다.
 const STATUS_FILTERS: { value: CourseStatusFilter; label: string }[] = [
-  { value: 'saved', label: '담긴 코스' },
   { value: 'planned', label: '예정' },
   { value: 'in_progress', label: '진행 중' },
   { value: 'completed', label: '완료' },
@@ -162,7 +161,7 @@ export default function ExploreCoursesScreen() {
   const [applyTo, setApplyTo] = useState('');
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
-    'region' | 'theme' | 'difficulty' | 'status' | 'support' | null
+    'region' | 'theme' | 'difficulty' | 'support' | null
   >(null);
   const [slideState, setSlideState] = useState({ key: '', index: 0 });
   const { width: windowWidth } = useWindowDimensions();
@@ -209,19 +208,6 @@ export default function ExploreCoursesScreen() {
     }
   }
 
-  const getEffectiveStatus = (
-    courseId: string,
-    stampedCount: number,
-    totalStops: number
-  ): { isCompleted: boolean; isInProgress: boolean; isPlanned: boolean } => {
-    const manual = coursePlans[courseId];
-    const isCompleted =
-      manual === 'completed' || (totalStops > 0 && stampedCount >= totalStops);
-    const isInProgress = !isCompleted && stampedCount > 0;
-    const isPlanned = !isCompleted && manual === 'planned';
-    return { isCompleted, isInProgress, isPlanned };
-  };
-
   const statusCounts = useMemo(() => {
     let saved = 0;
     let planned = 0;
@@ -247,51 +233,6 @@ export default function ExploreCoursesScreen() {
       completed,
     };
   }, [allCourses, coursePlans, stamps]);
-
-  // 필터 버튼 숫자는 전체 코스 기준으로 센다. 테마는 중복 지정 코스를
-  // 지정된 테마마다 각각 센다.
-  const filterCounts = useMemo(() => {
-    const region: Record<string, number> = { 전체: allCourses.length };
-    const theme: Record<string, number> = { 전체: allCourses.length };
-    const difficulty: Record<string, number> = { 전체: allCourses.length };
-    for (const { course } of allCourses) {
-      const regionKey = normalizeRegionCategory(
-        course.regionCategory,
-        course.region,
-        course.title
-      );
-      region[regionKey] = (region[regionKey] ?? 0) + 1;
-      for (const themeKey of getCourseThemes(course)) {
-        theme[themeKey] = (theme[themeKey] ?? 0) + 1;
-      }
-      difficulty[course.difficulty] =
-        (difficulty[course.difficulty] ?? 0) + 1;
-    }
-    return { region, theme, difficulty };
-  }, [allCourses]);
-
-  // 여행지원금 기간별 개수도 칩에 같이 보여준다. 지금 신청 가능한 지역의
-  // 코스가 아직 없으면 0으로 보여, 눌러서 빈 화면을 만나는 일을 줄인다.
-  const supportPeriodCounts = useMemo(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const sets = { all: new Set<string>(), open: new Set<string>(), nextMonth: new Set<string>(), preparing: new Set<string>() };
-    for (const { course } of allCourses) {
-      if (!isSupportCourse(course)) continue;
-      const region = supportRegionName(course) || course.id;
-      sets.all.add(region);
-      const program = supportProgramFor(supportRegionName(course));
-      if (program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr)) sets.open.add(region);
-      const now = new Date();
-      const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
-      const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
-      if (program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd) sets.nextMonth.add(region);
-      if (!program || (program.openDate && program.openDate > todayStr)) sets.preparing.add(region);
-    }
-    return { all: sets.all.size, open: sets.open.size, nextMonth: sets.nextMonth.size, preparing: sets.preparing.size };
-  }, [allCourses]);
-
-  const labelWithCount = (label: string, count: number) =>
-    t('{label}({count})', { label: t(label), count });
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -327,15 +268,7 @@ export default function ExploreCoursesScreen() {
       if (supportOnly && !isSupportCourse(course)) return false;
       if (supportOnly) {
         const program = supportProgramFor(supportRegionName(course));
-        const todayStr = new Date().toISOString().slice(0, 10);
-        if (supportPeriod === 'open' && !(program?.closeDate && program.closeDate >= todayStr && (!program.openDate || program.openDate <= todayStr))) return false;
-        if (supportPeriod === 'nextMonth') {
-          const now = new Date();
-          const nmStart = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10);
-          const nmEnd = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString().slice(0, 10);
-          if (!(program?.openDate && program.openDate >= nmStart && program.openDate <= nmEnd)) return false;
-        }
-        if (supportPeriod === 'preparing' && program && !(program.openDate && program.openDate > todayStr)) return false;
+        if (supportPeriod !== 'all' && supportPeriodFor(supportRegionName(course)) !== supportPeriod) return false;
         const overlaps = (a?: string, b?: string, from?: string, to?: string) => {
           if (!from && !to) return true;
           if (!a || !b) return false;
@@ -389,6 +322,55 @@ export default function ExploreCoursesScreen() {
     setQuery('');
   };
 
+  // 한 줄 필터 칩: 미선택이면 이름만, 선택되면 값만 보여준다(개수 없음).
+  const supportPeriodLabel =
+    supportPeriod === 'open'
+      ? '신청중'
+      : supportPeriod === 'nextMonth'
+        ? '다음달 신청'
+        : supportPeriod === 'preparing'
+          ? '준비중'
+          : '반값 전체';
+  const filterChips: {
+    key: 'support' | 'region' | 'theme' | 'difficulty';
+    label: string;
+    selected: boolean;
+    value: string;
+    clear: () => void;
+  }[] = [
+    {
+      key: 'support',
+      label: '반값',
+      selected: supportOnly,
+      value: supportPeriodLabel,
+      clear: () => {
+        setSupportOnly(false);
+        setSupportPeriod('all');
+      },
+    },
+    {
+      key: 'region',
+      label: '지역',
+      selected: regionFilter !== '전체',
+      value: regionFilter,
+      clear: () => setRegionFilter('전체'),
+    },
+    {
+      key: 'theme',
+      label: '테마',
+      selected: themeFilter !== '전체',
+      value: themeFilter,
+      clear: () => setThemeFilter('전체'),
+    },
+    {
+      key: 'difficulty',
+      label: '강도',
+      selected: difficultyFilter !== '전체',
+      value: difficultyFilter,
+      clear: () => setDifficultyFilter('전체'),
+    },
+  ];
+
 
   const renderCourseCard = (
     bundle: (typeof allCourses)[number],
@@ -399,27 +381,12 @@ export default function ExploreCoursesScreen() {
     const isGrid = variant === 'grid';
     const cardWidth = isGrid ? gridCardWidth : carouselCardWidth;
     const isSelected = activeBundle.course.id === course.id;
-    const stampedCount = stops.filter((s) => stamps[s.id]).length;
-    const { isCompleted, isInProgress, isPlanned } = getEffectiveStatus(
-      course.id,
-      stampedCount,
-      stops.length
-    );
     const isSaved = coursePlans[course.id] === 'planned';
     const regionLabel = normalizeRegionCategory(
       course.regionCategory,
       course.region,
       course.title
     );
-    const statusLabel = isCompleted
-      ? '완료'
-      : isInProgress
-        ? '진행 중'
-        : isPlanned
-          ? '예정'
-          : isSelected
-            ? '선택됨'
-            : null;
 
     return (
       <View key={course.id} style={{ width: cardWidth }}>
@@ -439,7 +406,7 @@ export default function ExploreCoursesScreen() {
             <View style={styles.photoWrap}>
               <SpotPhotoCard
                 imageUrl={course.coverImageUrl}
-                caption={`${course.region} · ${getCourseThemes(course).map((theme) => t(theme)).join(', ')}`}
+                caption=""
                 height={
                   isGrid
                     ? gridCardWidth - SPACE.sm * 2
@@ -448,11 +415,6 @@ export default function ExploreCoursesScreen() {
                 onPress={() => handleSelectCourse(course.id)}
               />
               <SupportBadge course={course} />
-              {isGrid && statusLabel ? (
-                <View style={styles.gridStatusPill}>
-                  <Text style={styles.gridStatusText}>{t(statusLabel)}</Text>
-                </View>
-              ) : null}
               <Pressable
                 onPress={(e) => {
                   e.stopPropagation();
@@ -481,120 +443,24 @@ export default function ExploreCoursesScreen() {
                     isSaved && styles.saveBtnTextActive,
                   ]}
                 >
-                  {isGrid
-                    ? isSaved
-                      ? t('담김')
-                      : t('담기')
-                    : isSaved
-                      ? t('나의 코스에 담김')
-                      : t('나의 코스에 담기')}
+                  {isSaved ? t('담김') : t('담기')}
                 </Text>
               </Pressable>
             </View>
 
-            {isGrid ? (
-              <View style={styles.courseTextCol}>
-                <Text style={styles.gridCourseTitle} numberOfLines={2}>
-                  {course.title}
-                </Text>
-                <Text style={styles.gridCourseInfo} numberOfLines={1}>
-                  {t('{region} · {minutes}분 · 스팟 {stamped}/{total}', {
-                    region: t(regionLabel),
-                    minutes: course.totalWalkMinutes,
-                    stamped: stampedCount,
-                    total: stops.length,
-                  })}
-                </Text>
-              </View>
-            ) : (
-              <>
-                <View style={styles.badgesRow}>
-                  <View style={styles.tagPill}>
-                    <Text style={styles.tagText}>{t(regionLabel)}</Text>
-                  </View>
-                  <View style={styles.tagPillWarm}>
-                    <Text style={styles.tagTextWarm}>{t(course.difficulty)}</Text>
-                  </View>
-                  {isCompleted ? (
-                    <View style={styles.statusPillDone}>
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={14}
-                        color={THEME.primary}
-                      />
-                      <Text style={styles.statusPillDoneText}>{t('완료')}</Text>
-                    </View>
-                  ) : isInProgress ? (
-                    <View style={styles.statusPillProgress}>
-                      <Ionicons
-                        name="walk-outline"
-                        size={14}
-                        color={THEME.accent}
-                      />
-                      <Text style={styles.statusPillProgressText}>
-                        {t('진행 중')}
-                      </Text>
-                    </View>
-                  ) : isPlanned ? (
-                    <View style={styles.statusPillPlanned}>
-                      <Ionicons
-                        name="bookmark"
-                        size={13}
-                        color={THEME.accent}
-                      />
-                      <Text style={styles.statusPillPlannedText}>{t('예정')}</Text>
-                    </View>
-                  ) : null}
-                  {isSelected ? (
-                    <View style={styles.selectedPill}>
-                      <Text style={styles.selectedText}>{t('선택됨')}</Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                <View style={styles.courseTextCol}>
-                  <Text style={styles.courseTitle} numberOfLines={2}>
-                    {course.title}
-                  </Text>
-                  <Text style={styles.courseSub} numberOfLines={2}>
-                    {course.subtitle}
-                  </Text>
-                </View>
-
-                <View style={styles.metaRow}>
-                  <View style={styles.metaItem}>
-                    <Ionicons
-                      name="time-outline"
-                      size={15}
-                      color={THEME.inkMuted}
-                    />
-                    <Text style={styles.metaText}>
-                      {t('{minutes}분', { minutes: course.totalWalkMinutes })}
-                    </Text>
-                  </View>
-                  <View style={styles.metaItem}>
-                    <Ionicons
-                      name="headset-outline"
-                      size={15}
-                      color={THEME.inkMuted}
-                    />
-                    <Text style={styles.metaText}>
-                      {t('{n}개 스팟', { n: stops.length })}
-                    </Text>
-                  </View>
-                  <View style={styles.metaItem}>
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={15}
-                      color={THEME.inkMuted}
-                    />
-                    <Text style={styles.metaText}>
-                      {stampedCount}/{stops.length}
-                    </Text>
-                  </View>
-                </View>
-              </>
-            )}
+            <View style={styles.courseTextCol}>
+              <Text
+                style={isGrid ? styles.gridCourseTitle : styles.courseTitle}
+                numberOfLines={2}
+              >
+                {course.title}
+              </Text>
+              <Text style={styles.gridCourseInfo} numberOfLines={1}>
+                {t(regionLabel)} ·{' '}
+                {t('{minutes}분', { minutes: course.totalWalkMinutes })} ·{' '}
+                {t('{n}개 스팟', { n: stops.length })}
+              </Text>
+            </View>
           </Pressable>
         </StaggerCard>
       </View>
@@ -618,13 +484,23 @@ export default function ExploreCoursesScreen() {
             </Pressable>
             <PageTitle title={t('코스 검색')} icon="route" />
             <Pressable
-              onPress={() => { setStatusFilter(statusFilter === 'saved' ? null : 'saved'); setOpenFilter(null); }}
+              onPress={() => setSearchOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={t('검색 열기')}
+              accessibilityState={{ expanded: searchOpen }}
+              style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="search" size={20} color={searchOpen ? THEME.accent : THEME.primary} />
+            </Pressable>
+            <Pressable
+              onPress={() => { setStatusFilter(statusFilter !== null ? null : 'saved'); setOpenFilter(null); }}
               accessibilityRole="button"
               accessibilityLabel={t('나의 코스')}
-              style={({ pressed }) => [styles.myCourseBtn, statusFilter === 'saved' && styles.myCourseBtnActive, pressed && styles.pressed]}
+              accessibilityState={{ selected: statusFilter !== null }}
+              style={({ pressed }) => [styles.myCourseBtn, pressed && styles.pressed]}
             >
-              <Ionicons name={statusFilter === 'saved' ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter === 'saved' ? '#FFFFFF' : THEME.primary} />
-              <Text style={[styles.myCourseBtnText, statusFilter === 'saved' && styles.myCourseBtnTextActive]}>{t('나의코스')}</Text>
+              <Ionicons name={statusFilter !== null ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter !== null ? THEME.accent : THEME.primary} />
+              <Text style={styles.myCourseBtnText}>{t('나의코스')}</Text>
             </Pressable>
           </View>
         </View>
@@ -658,233 +534,99 @@ export default function ExploreCoursesScreen() {
         </View>
         ) : null}
 
-        {/* 지역·테마·강도 / 반값·나의코스·탐색기 한 줄에 3개씩 */}
+        {/* 반값·지역·테마·강도 한 줄 칩 */}
         <View style={styles.dropdownWrap}>
-          <View style={styles.dropdownRow}>
-            <Pressable
-              onPress={() =>
-                setOpenFilter(openFilter === 'region' ? null : 'region')
-              }
-              accessibilityRole="button"
-              accessibilityLabel={t('지역별 선택, 현재 {value}', {
-                value: labelWithCount(
-                  regionFilter,
-                  filterCounts.region[regionFilter] ?? 0
-                ),
-              })}
-              accessibilityState={{ expanded: openFilter === 'region' }}
-              style={({ pressed }) => [
-                styles.dropdownBtn,
-                openFilter === 'region' && styles.dropdownBtnOpen,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.dropdownLabel}>{t('지역')}</Text>
-              <View style={styles.dropdownValueRow}>
-              <Text
-                style={[
-                  styles.dropdownValue,
-                  regionFilter !== '전체' && styles.dropdownValueActive,
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterChipRow}
+          >
+            {filterChips.map((chip) => (
+              <Pressable
+                key={chip.key}
+                onPress={() =>
+                  setOpenFilter(openFilter === chip.key ? null : chip.key)
+                }
+                accessibilityRole="button"
+                accessibilityLabel={t('{label} 선택', { label: t(chip.label) })}
+                accessibilityState={{ expanded: openFilter === chip.key, selected: chip.selected }}
+                style={({ pressed }) => [
+                  styles.filterChip,
+                  chip.selected && styles.filterChipSelected,
+                  openFilter === chip.key && styles.dropdownBtnOpen,
+                  pressed && styles.pressed,
                 ]}
-                numberOfLines={1}
               >
-                {labelWithCount(
-                  regionFilter,
-                  filterCounts.region[regionFilter] ?? 0
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    chip.selected && styles.filterChipTextSelected,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {chip.selected ? t(chip.value) : t(chip.label)}
+                </Text>
+                {chip.selected ? (
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      chip.clear();
+                      if (openFilter === chip.key) setOpenFilter(null);
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('{label} 필터 해제', { label: t(chip.label) })}
+                    style={({ pressed }) => [styles.filterChipClear, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="close" size={14} color={THEME.accent} />
+                  </Pressable>
+                ) : (
+                  <Ionicons
+                    name={openFilter === chip.key ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color={THEME.inkMuted}
+                  />
                 )}
-              </Text>
-              <Ionicons
-                name={openFilter === 'region' ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={THEME.inkMuted}
-              />
-              </View>
-            </Pressable>
-            <Pressable
-              onPress={() =>
-                setOpenFilter(openFilter === 'theme' ? null : 'theme')
-              }
-              accessibilityRole="button"
-              accessibilityLabel={t('테마별 선택, 현재 {value}', {
-                value: labelWithCount(
-                  themeFilter,
-                  filterCounts.theme[themeFilter] ?? 0
-                ),
-              })}
-              accessibilityState={{ expanded: openFilter === 'theme' }}
-              style={({ pressed }) => [
-                styles.dropdownBtn,
-                openFilter === 'theme' && styles.dropdownBtnOpen,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.dropdownLabel}>{t('테마')}</Text>
-              <View style={styles.dropdownValueRow}>
-              <Text
-                style={[
-                  styles.dropdownValue,
-                  themeFilter !== '전체' && styles.dropdownValueActive,
-                ]}
-                numberOfLines={1}
-              >
-                {labelWithCount(
-                  themeFilter,
-                  filterCounts.theme[themeFilter] ?? 0
-                )}
-              </Text>
-              <Ionicons
-                name={openFilter === 'theme' ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={THEME.inkMuted}
-              />
-              </View>
-            </Pressable>
-          <Pressable
-            onPress={() =>
-              setOpenFilter(
-                openFilter === 'difficulty' ? null : 'difficulty'
-              )
-            }
-            accessibilityRole="button"
-            accessibilityLabel={t('걷는 강도 선택, 현재 {value}', {
-              value: labelWithCount(
-                difficultyFilter,
-                filterCounts.difficulty[difficultyFilter] ?? 0
-              ),
-            })}
-            accessibilityState={{ expanded: openFilter === 'difficulty' }}
-            style={({ pressed }) => [
-              styles.dropdownBtn,
-              openFilter === 'difficulty' && styles.dropdownBtnOpen,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.dropdownLabel}>{t('강도')}</Text>
-            <View style={styles.dropdownValueRow}>
-            <Text
-              style={[
-                styles.dropdownValue,
-                difficultyFilter !== '전체' && styles.dropdownValueActive,
-              ]}
-              numberOfLines={1}
-            >
-              {labelWithCount(
-                difficultyFilter,
-                filterCounts.difficulty[difficultyFilter] ?? 0
-              )}
-            </Text>
-            <Ionicons
-              name={
-                openFilter === 'difficulty' ? 'chevron-up' : 'chevron-down'
-              }
-              size={16}
-              color={THEME.inkMuted}
-            />
+              </Pressable>
+            ))}
+          </ScrollView>
+          {statusFilter !== null ? (
+            <View style={styles.myStatusRow}>
+              {STATUS_FILTERS.map((status) => (
+                <Pressable
+                  key={status.value}
+                  onPress={() =>
+                    setStatusFilter(
+                      statusFilter === status.value ? 'saved' : status.value
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={t(status.label)}
+                  accessibilityState={{ selected: statusFilter === status.value }}
+                  style={({ pressed }) => [
+                    styles.myStatusChip,
+                    statusFilter === status.value && styles.myStatusChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.myStatusChipText,
+                      statusFilter === status.value && styles.myStatusChipTextActive,
+                    ]}
+                  >
+                    {t(status.label)}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              setOpenFilter(openFilter === 'support' ? null : 'support')
-            }
-            accessibilityRole="button"
-            accessibilityLabel={t('반값여행 선택')}
-            accessibilityState={{ expanded: openFilter === 'support' }}
-            style={({ pressed }) => [
-              styles.dropdownBtn,
-              openFilter === 'support' && styles.dropdownBtnOpen,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.dropdownLabel}>{t('반값')}</Text>
-            <View style={styles.dropdownValueRow}>
-            <Text
-              style={[
-                styles.dropdownValue,
-                supportOnly && styles.dropdownValueActive,
-              ]}
-              numberOfLines={1}
-            >
-              {labelWithCount(
-                supportPeriod === 'open'
-                  ? '신청중'
-                  : supportPeriod === 'nextMonth'
-                    ? '다음달 신청'
-                    : supportPeriod === 'preparing'
-                      ? '준비중'
-                      : '전체',
-                supportPeriodCounts[supportPeriod]
-              )}
-            </Text>
-            <Ionicons
-              name={openFilter === 'support' ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color={THEME.inkMuted}
-            />
-            </View>
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              setOpenFilter(openFilter === 'status' ? null : 'status')
-            }
-            accessibilityRole="button"
-            accessibilityLabel={t('나의 코스 선택, 현재 {value}', {
-              value: statusFilter
-                ? labelWithCount(
-                    STATUS_FILTERS.find((s) => s.value === statusFilter)
-                      ?.label ?? '담긴 코스',
-                    statusCounts[statusFilter]
-                  )
-                : t('선택 안 함'),
-            })}
-            accessibilityState={{ expanded: openFilter === 'status' }}
-            style={({ pressed }) => [
-              styles.dropdownBtn,
-              openFilter === 'status' && styles.dropdownBtnOpen,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.dropdownLabel}>{t('나의 코스')}</Text>
-            <View style={styles.dropdownValueRow}>
-            <Text
-              style={[
-                styles.dropdownValue,
-                statusFilter !== null && styles.dropdownValueActive,
-              ]}
-              numberOfLines={1}
-            >
-              {statusFilter
-                ? labelWithCount(
-                    STATUS_FILTERS.find((s) => s.value === statusFilter)
-                      ?.label ?? '담긴 코스',
-                    statusCounts[statusFilter]
-                  )
-                : labelWithCount('전체', statusCounts.saved ?? 0)}
-            </Text>
-            <Ionicons
-              name={openFilter === 'status' ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color={THEME.inkMuted}
-            />
-            </View>
-          </Pressable>
-          <Pressable
-            onPress={() => setSearchOpen((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel={t('검색 열기')}
-            style={({ pressed }) => [styles.searchToggleBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="search" size={18} color={THEME.primary} />
-          </Pressable>
-          </View>
+          ) : null}
           {openFilter === 'region' ? (
             <View style={styles.dropdownPanel}>
               {REGION_FILTERS.map((region) => (
                 <Chip
                   key={region}
-                  label={labelWithCount(
-                    region,
-                    filterCounts.region[region] ?? 0
-                  )}
+                  label={t(region)}
                   selected={regionFilter === region}
                   onPress={() => {
                     setRegionFilter(region);
@@ -899,10 +641,7 @@ export default function ExploreCoursesScreen() {
               {THEME_FILTERS.map((theme) => (
                 <Chip
                   key={theme}
-                  label={labelWithCount(
-                    theme,
-                    filterCounts.theme[theme] ?? 0
-                  )}
+                  label={t(theme)}
                   selected={themeFilter === theme}
                   onPress={() => {
                     setThemeFilter(theme);
@@ -917,10 +656,7 @@ export default function ExploreCoursesScreen() {
               {DIFFICULTY_FILTERS.map((difficulty) => (
                 <Chip
                   key={difficulty}
-                  label={labelWithCount(
-                    difficulty,
-                    filterCounts.difficulty[difficulty] ?? 0
-                  )}
+                  label={t(difficulty)}
                   selected={difficultyFilter === difficulty}
                   onPress={() => {
                     setDifficultyFilter(difficulty);
@@ -940,35 +676,11 @@ export default function ExploreCoursesScreen() {
               ] as const).map((item) => (
                 <Chip
                   key={item.value}
-                  label={labelWithCount(
-                    item.label,
-                    supportPeriodCounts[item.value]
-                  )}
+                  label={t(item.label)}
                   selected={supportOnly && supportPeriod === item.value}
                   onPress={() => {
                     setSupportOnly(true);
                     setSupportPeriod(item.value);
-                    setOpenFilter(null);
-                  }}
-                />
-              ))}
-            </View>
-          ) : null}
-          {openFilter === 'status' ? (
-            <View style={styles.dropdownPanel}>
-              {STATUS_FILTERS.map((status) => (
-                <Chip
-                  key={status.value}
-                  label={labelWithCount(
-                    status.label,
-                    statusCounts[status.value]
-                  )}
-                  selected={statusFilter === status.value}
-                  onPress={() => {
-                    // 고른 구분을 다시 누르면 선택을 풀어 전체 코스를 본다.
-                    setStatusFilter(
-                      statusFilter === status.value ? null : status.value
-                    );
                     setOpenFilter(null);
                   }}
                 />
@@ -985,6 +697,9 @@ export default function ExploreCoursesScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.inner}>
+        <Text style={styles.resultCount}>
+          {t('{n}개 코스', { n: filtered.length })}
+        </Text>
         {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
         {filtered.length === 0 ? (
           statusFilter !== null && statusCounts.saved === 0 ? (
@@ -1136,18 +851,41 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dropdownWrap: { gap: SPACE.sm },
-  myCourseBtn: {
-    marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4,
+  myCourseBtn: { flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
     borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
   },
-  myCourseBtnActive: { backgroundColor: '#C0392B', borderColor: '#C0392B' },
-  myCourseBtnTextActive: { color: '#FFFFFF' },
   myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.primary },
-  searchToggleBtn: {
-    flexBasis: '31%', flexGrow: 1, alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 10, borderRadius: 12,
-    borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
+  headerIconBtn: {
+    marginLeft: 'auto', width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 999, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
+  },
+  filterChipRow: { flexDirection: 'row', gap: 6, paddingRight: SPACE.sm },
+  filterChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 36,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.pill,
+    backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
+  },
+  filterChipSelected: { borderColor: THEME.accent, backgroundColor: THEME.accentSoft },
+  filterChipText: {
+    fontSize: 14, fontWeight: '600', fontFamily: FONT.sans, color: THEME.ink,
+  },
+  filterChipTextSelected: { color: THEME.accent, fontWeight: '700' },
+  filterChipClear: { alignItems: 'center', justifyContent: 'center' },
+  myStatusRow: { flexDirection: 'row', gap: 6 },
+  myStatusChip: {
+    minHeight: 30, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: RADIUS.pill, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border,
+  },
+  myStatusChipActive: { borderColor: THEME.accent, backgroundColor: THEME.accentSoft },
+  myStatusChipText: {
+    ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.inkMuted,
+  },
+  myStatusChipTextActive: { color: THEME.accent, fontWeight: '700' },
+  resultCount: {
+    ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans,
+    color: THEME.inkMuted, marginBottom: -SPACE.sm,
   },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', marginTop: 6 },
   dateLabel: { width: 56, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },

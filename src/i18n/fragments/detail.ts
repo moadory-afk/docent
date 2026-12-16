@@ -2,6 +2,25 @@ import type { TranslationDict } from '../types';
 
 // 스팟 상세(heritage/[id]) · 코스 편집(course-edit) · 코스 등록 관리자(admin/add-course) 문구.
 const dict: TranslationDict = {
+  // ── 코스 소개 · 반값여행 ──
+  '⚠ 2026년 기준 안내입니다. 2027년 일정과 지원조건은 발표 후 달라질 수 있어요.': {
+    en: '⚠ This information is based on 2026. The 2027 schedule and eligibility may change once announced.',
+    ja: '⚠ 2026年基準の案内です。2027年の日程と支援条件は発表後に変わる場合があります。',
+    zh: '⚠ 本信息以2026年为准。2027年的日程和支持条件公布后可能会有所变化。',
+    fr: "⚠ Ces informations sont basées sur 2026. Le calendrier et les conditions de 2027 pourront changer après leur annonce.",
+  },
+  '신청일 알림': {
+    en: 'Application alert',
+    ja: '申請日通知',
+    zh: '申请日提醒',
+    fr: "Alerte d'inscription",
+  },
+  '알림 예정': {
+    en: 'Alert set',
+    ja: '通知予定',
+    zh: '已设提醒',
+    fr: 'Alerte programmée',
+  },
   // ── 스팟 상세 ──
   '문화유산 정보를 찾을 수 없습니다': {
     en: 'Heritage site not found',

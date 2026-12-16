@@ -16,7 +16,7 @@ import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, 
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
-import { isSupportCourse, SUPPORT_PROGRAMS } from '@/data/supportRegions';
+import { isSupportCourse, supportPeriodFor, SUPPORT_REGIONS } from '@/data/supportRegions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { dueSupportReminders, loadSupportReminders, type SupportReminder } from '@/services/supportReminder';
@@ -24,7 +24,7 @@ import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
 import { getSignedInUser } from '@/services/auth';
-import type { CourseInfo } from '@/types/heritage';
+import type { CourseInfo, HeritageCourseBundle } from '@/types/heritage';
 
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -51,7 +51,7 @@ const RECOMMEND_BADGES = [
   '오래 머무는 길',
 ];
 
-const PHOTO_SPOT_LABELS = ['오늘의 문화유산', '눈여겨볼 풍경', '사진으로 남길 자리'];
+const PHOTO_SPOT_LABELS = ['오늘의 풍경', '오늘의 문화유산', '사진으로 남길 자리'];
 
 type BrowseTile = {
   key: string;
@@ -206,6 +206,146 @@ function pickTileImages(
   return result;
 }
 
+type PhotoSpotEntry = {
+  courseId: string;
+  courseTitle: string;
+  regionKey: string;
+  spot: HeritageCourseBundle['stops'][number];
+};
+
+/** 오늘 날짜(KST 기준, YYYY-MM-DD). 시간대 변환이 안 되면 기기 로컬 날짜로 폴백. */
+function getKstDateKey(now = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const get = (type: string) =>
+      parts.find((part) => part.type === type)?.value ?? '';
+    const key = `${get('year')}-${get('month')}-${get('day')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return key;
+  } catch {
+    // 아래 로컬 날짜 폴백으로 진행
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** 문자열 시드 해시(FNV-1a). 같은 날짜면 항상 같은 값이라 하루 동안 고정된다. */
+function hashSeed(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** 결정적 의사난수(mulberry32). 날짜 시드가 같으면 섞인 순서도 같다. */
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle<T>(items: T[], rand: () => number): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+/**
+ * '오늘의 풍경' 6개 선택.
+ * - 사진 있는 스팟만 후보, 같은 스팟 중복 제외
+ * - 날짜(KST)를 시드로 결정적 셔플: 같은 날 고정, 날짜가 바뀌면 교체
+ * - 지역 분류별로 나눠 라운드로빈으로 뽑아 한 지역에 몰리지 않게 한다
+ * - 같은 코스에서는 최대 1개(후보가 부족하면 단계적으로 완화),
+ *   같은 사진 재사용도 먼저 피하고 부족할 때만 허용
+ */
+function pickDailyPhotoSpots(
+  bundles: HeritageCourseBundle[],
+  dateKey: string,
+  count = 6
+): PhotoSpotEntry[] {
+  const seenSpotIds = new Set<string>();
+  const candidates: PhotoSpotEntry[] = [];
+  for (const bundle of bundles) {
+    const regionKey = normalizeRegionCategory(
+      bundle.course.regionCategory,
+      bundle.course.region,
+      bundle.course.title
+    );
+    for (const spot of bundle.stops) {
+      if (!spot.imageUrl?.trim() || seenSpotIds.has(spot.id)) continue;
+      seenSpotIds.add(spot.id);
+      candidates.push({
+        courseId: bundle.course.id,
+        courseTitle: bundle.course.title,
+        regionKey,
+        spot,
+      });
+    }
+  }
+  if (candidates.length <= count) return candidates;
+
+  const rand = mulberry32(hashSeed(`daily-photo-spots:${dateKey}`));
+  const byRegion = new Map<string, PhotoSpotEntry[]>();
+  for (const entry of candidates) {
+    const group = byRegion.get(entry.regionKey) ?? [];
+    group.push(entry);
+    byRegion.set(entry.regionKey, group);
+  }
+  // 지역 순서와 지역 안 순서를 모두 날짜 시드로 섞는다.
+  const queues = seededShuffle([...byRegion.keys()], rand).map((key) =>
+    seededShuffle(byRegion.get(key) ?? [], rand)
+  );
+
+  const picked: PhotoSpotEntry[] = [];
+  const usedSpotIds = new Set<string>();
+  const usedCourseIds = new Set<string>();
+  const usedImageUrls = new Set<string>();
+  const passes = [
+    { uniqueCourse: true, uniqueImage: true },
+    { uniqueCourse: true, uniqueImage: false },
+    { uniqueCourse: false, uniqueImage: false },
+  ];
+  for (const pass of passes) {
+    let progressed = true;
+    while (picked.length < count && progressed) {
+      progressed = false;
+      // 지역마다 한 바퀴에 1개씩 뽑아 지역이 고르게 섞이게 한다.
+      for (const queue of queues) {
+        if (picked.length >= count) break;
+        const index = queue.findIndex(
+          (entry) =>
+            !usedSpotIds.has(entry.spot.id) &&
+            (!pass.uniqueCourse || !usedCourseIds.has(entry.courseId)) &&
+            (!pass.uniqueImage || !usedImageUrls.has(entry.spot.imageUrl))
+        );
+        if (index < 0) continue;
+        const [entry] = queue.splice(index, 1);
+        picked.push(entry);
+        usedSpotIds.add(entry.spot.id);
+        usedCourseIds.add(entry.courseId);
+        usedImageUrls.add(entry.spot.imageUrl);
+        progressed = true;
+      }
+    }
+    if (picked.length >= count) break;
+  }
+  return picked;
+}
+
 export default function MainHomeScreen() {
   const t = useT();
   const [profileInitial, setProfileInitial] = useState('');
@@ -302,10 +442,12 @@ export default function MainHomeScreen() {
       ? formatDistance(getDistanceMeters(currentCoords, nextSpot.coords))
       : null;
 
-  const allSpotsFlat = allCourses.flatMap((b) =>
-    b.stops.map((spot) => ({ courseTitle: b.course.title, spot }))
+  // 오늘의 풍경: 날짜(KST) 시드로 매일 바뀌고 같은 날엔 고정되는 스팟 6개.
+  const todayKey = getKstDateKey();
+  const photoSpots = useMemo(
+    () => pickDailyPhotoSpots(allCourses, todayKey),
+    [allCourses, todayKey]
   );
-  const photoSpots = allSpotsFlat.slice(0, 6);
 
   useEffect(() => {
     if (photoSpots.length < 2) return;
@@ -476,7 +618,7 @@ export default function MainHomeScreen() {
                       </View>
                       <View style={styles.featuredBottom}>
                         <Text style={[styles.featuredTitle, { color: '#9E472A' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{`현재 ${SUPPORT_PROGRAMS.filter((p) => { const today = new Date().toISOString().slice(0, 10); return (!p.openDate || p.openDate <= today) && (!p.closeDate || p.closeDate >= today); }).length}곳 접수중 · 바로가기`}</Text>
+                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{`현재 ${SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length}곳 접수중 · 바로가기`}</Text>
                       </View>
                     </View>
                   </View>
@@ -808,11 +950,11 @@ export default function MainHomeScreen() {
             )}
           </View>
 
-          {/* 눈여겨볼 풍경 */}
+          {/* 오늘의 풍경 */}
           {photoSpots.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionPad}>
-                <SectionTitle title={t('눈여겨볼 풍경')} icon="landscape" />
+                <SectionTitle title={t('오늘의 풍경')} icon="landscape" />
               </View>
               <View style={styles.photoSpotWrap}>
               <ScrollView

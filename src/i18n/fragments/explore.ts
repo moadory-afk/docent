@@ -93,6 +93,16 @@ const dict: TranslationDict = {
   "코스 안내 듣기": { en: "Listen to course intro", ja: "コース案内を聞く", zh: "听路线介绍", fr: "Écouter la présentation du parcours" },
   "답사 시작하기": { en: "Start tour", ja: "探訪を始める", zh: "开始探访", fr: "Commencer la visite" },
   "{label}({count})": { en: "{label}({count})", ja: "{label}({count})", zh: "{label}({count})", fr: "{label}({count})" },
+  "반값": { en: "Half-price", ja: "半額", zh: "半价", fr: "Moitié prix" },
+  "반값 전체": { en: "All half-price", ja: "半額すべて", zh: "全部半价", fr: "Tout moitié prix" },
+  "신청중": { en: "Open now", ja: "申込受付中", zh: "申请中", fr: "Inscriptions ouvertes" },
+  "다음달 신청": { en: "Opens next month", ja: "来月申込開始", zh: "下月申请", fr: "Ouverture le mois prochain" },
+  "준비중": { en: "Coming soon", ja: "準備中", zh: "准备中", fr: "Bientôt disponible" },
+  "나의코스": { en: "My courses", ja: "マイコース", zh: "我的路线", fr: "Mes parcours" },
+  "검색 열기": { en: "Open search", ja: "検索を開く", zh: "打开搜索", fr: "Ouvrir la recherche" },
+  "{n}개 코스": { en: "{n} courses", ja: "{n}コース", zh: "{n}条路线", fr: "{n} parcours" },
+  "{label} 선택": { en: "Choose {label}", ja: "{label}を選択", zh: "选择{label}", fr: "Choisir {label}" },
+  "{label} 필터 해제": { en: "Clear {label} filter", ja: "{label}フィルターを解除", zh: "清除{label}筛选", fr: "Effacer le filtre {label}" },
 };
 
 export default dict;

@@ -40,6 +40,25 @@ export function supportProgramFor(region: string): SupportProgram | undefined {
   return SUPPORT_PROGRAMS.find((p) => p.region === region);
 }
 
+export type SupportPeriod = 'open' | 'nextMonth' | 'preparing';
+
+// 반값 구분은 지역마다 셋 중 하나에만 속한다(전체 = 신청중+다음달+준비중).
+// 마감된 지역과 일정 미정·먼 미래 오픈 지역은 준비중으로 본다.
+export function supportPeriodFor(region: string, todayStr = new Date().toISOString().slice(0, 10)): SupportPeriod {
+  const program = supportProgramFor(region);
+  if (program && (!program.openDate || program.openDate <= todayStr) && (!program.closeDate || program.closeDate >= todayStr)) {
+    return 'open';
+  }
+  if (program?.openDate && program.openDate > todayStr) {
+    const [y, m] = todayStr.split('-').map(Number);
+    const nmStart = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`;
+    const nmEndDate = new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 0));
+    const nmEnd = nmEndDate.toISOString().slice(0, 10);
+    if (program.openDate >= nmStart && program.openDate <= nmEnd) return 'nextMonth';
+  }
+  return 'preparing';
+}
+
 // 지원처 표기(시·군)
 export const SUPPORT_OFFICE: Record<string, string> = {
   평창: '평창군', 영월: '영월군', 횡성: '횡성군', 화천: '화천군',

@@ -254,7 +254,7 @@ export default function CourseStartScreen() {
             accessibilityLabel={isSaved ? t('담기 취소') : t('내 코스에 담기')}
             style={({ pressed }) => [styles.heroButton, { right: SPACE.lg + 52 }, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
-            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={22} color="#FFFFFF" />
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={22} color={isSaved ? THEME.accent : '#FFFFFF'} />
           </Pressable>
           <Pressable
             onPress={() => void requireAuth(() => setIsGuideOpen(true))}
@@ -388,6 +388,11 @@ export default function CourseStartScreen() {
             <View style={styles.overviewTitleRow}>
               <TitleIcon name="map" />
               <Text style={styles.overviewTitle}>{t('반값여행 지원 안내')}</Text>
+            </View>
+            <View style={styles.supportNoticeBanner}>
+              <Text style={styles.supportNoticeText}>
+                {t('⚠ 2026년 기준 안내입니다. 2027년 일정과 지원조건은 발표 후 달라질 수 있어요.')}
+              </Text>
             </View>
             {(() => {
               const regionName = supportRegionName(course) || course.region;
@@ -569,7 +574,7 @@ export default function CourseStartScreen() {
       <View style={styles.supportActionBar}>
         {([
           {
-            label: reminderSaved ? t('1일전 알림') : t('신청일 알림'),
+            label: reminderSaved ? t('알림 예정') : t('신청일 알림'),
             icon: 'notifications-outline' as const,
             onPress: async () => {
               const regionName = supportRegionName(course) || course.region;
@@ -578,13 +583,15 @@ export default function CourseStartScreen() {
               const reminderDate =
                 program?.openDate && program.openDate > todayStr
                   ? program.openDate
-                  : program?.closeDate;
-              if (!reminderDate) return;
+                  : program?.closeDate && program.closeDate >= todayStr
+                    ? program.closeDate
+                    : undefined;
               if (reminderSaved) {
                 await removeSupportReminder(course.id);
                 setReminderSaved(false);
                 return;
               }
+              if (!reminderDate) return;
               if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
                 await Notification.requestPermission().catch(() => {});
               }
@@ -639,18 +646,18 @@ export default function CourseStartScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.supportActionBtn,
-              item.label === t('1일전 알림') && styles.supportActionBtnAlert,
+              item.label === t('알림 예정') && styles.supportActionBtnAlert,
               pressed && styles.pressed,
             ]}
           >
             <Ionicons
               name={item.icon}
               size={20}
-              color={item.label === t('1일전 알림') ? '#FFFFFF' : THEME.primary}
+              color={item.label === t('알림 예정') ? '#FFFFFF' : THEME.primary}
             />
             <Text style={[
               styles.supportActionText,
-              item.label === t('1일전 알림') && styles.supportActionTextAlert,
+              item.label === t('알림 예정') && styles.supportActionTextAlert,
             ]}>{item.label}</Text>
           </Pressable>
         ))}
@@ -742,9 +749,15 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg, backgroundColor: THEME.card,
     borderWidth: 1, borderColor: THEME.border,
   },
-  supportActionBtnAlert: { backgroundColor: '#C0392B', borderColor: '#C0392B' },
+  supportActionBtnAlert: { backgroundColor: THEME.accent, borderColor: THEME.accent },
   supportActionTextAlert: { color: '#FFFFFF' },
   supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.ink },
+  supportNoticeBanner: {
+    marginTop: SPACE.sm, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md, backgroundColor: THEME.accentSoft,
+    borderWidth: 1, borderColor: THEME.accent,
+  },
+  supportNoticeText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, lineHeight: 19, color: THEME.accent },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
   supportRowLabel: { width: 96, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
