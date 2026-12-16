@@ -58,6 +58,32 @@ function usernameFromEmail(email: string): string {
   return email.toLowerCase().endsWith(suffix) ? email.slice(0, -suffix.length) : '';
 }
 
+// 회원가입(소셜 로그인) 때 가져온 기본 프로필 사진.
+// avatar_url은 사용자가 사진을 바꾸면 덮어써지므로, 제공자 identity에 남은
+// 원본(avatar_url/picture/profile_image 등)을 따로 챙겨 이력에서 사라지지 않게 한다.
+function socialAvatarUrls(user: {
+  identities?: { identity_data?: Record<string, unknown> }[] | null;
+}): string[] {
+  const urls: string[] = [];
+  for (const identity of user.identities ?? []) {
+    const data = identity.identity_data ?? {};
+    for (const key of ['avatar_url', 'picture', 'profile_image', 'profile_image_url', 'thumbnail_image', 'image']) {
+      const value = data[key];
+      if (typeof value === 'string' && value.trim().length > 0) urls.push(value.trim());
+    }
+  }
+  return [...new Set(urls)];
+}
+
+function avatarUrlsFromMeta(meta: Record<string, unknown> | undefined): string[] {
+  return [
+    meta?.avatar_url,
+    ...(Array.isArray(meta?.avatar_history) ? meta.avatar_history : []),
+    meta?.picture,
+    meta?.profile_image,
+  ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+}
+
 export async function getSignedInUser(): Promise<SignedInUser | null> {
   const supabase = getSupabase();
   if (!supabase) return null;
@@ -80,13 +106,11 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
         ? user.user_metadata.username
         : usernameFromEmail(email);
     // 아이디 가입 계정은 내부 이메일이라 화면에 이메일로 보여주지 않는다
-    const avatarCandidates = [
-      user.user_metadata?.avatar_url,
-      user.user_metadata?.picture,
-      user.user_metadata?.profile_image,
-      ...(Array.isArray(user.user_metadata?.avatar_history) ? user.user_metadata.avatar_history : []),
-    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-    const avatarHistory = [...new Set(avatarCandidates)];
+    // 현재 사진·등록 이력 뒤에 소셜 기본 사진을 붙여, 사진을 바꾼 뒤에도
+    // 가입 때 가져온 기본 사진을 이력에서 다시 고를 수 있게 한다.
+    const avatarHistory = [
+      ...new Set([...avatarUrlsFromMeta(user.user_metadata), ...socialAvatarUrls(user)]),
+    ];
     return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()), avatarUrl: avatarHistory[0] || '', avatarHistory };
   } catch {
     return null;
@@ -192,14 +216,12 @@ export async function updateAvatarUrl(avatarUrl: string): Promise<AuthResult> {
   // 이전 사진을 지우지 않고 이력에 남겨, 프로필에서 다시 골라 쓸 수 있게 한다.
   // 업로드 사진은 data URL이라 메타데이터가 커지므로 최근 8장까지만 보관한다.
   const { data } = await supabase.auth.getSession();
-  const meta = data.session?.user?.user_metadata;
-  const previous = [
-    meta?.avatar_url,
-    meta?.picture,
-    meta?.profile_image,
-    ...(Array.isArray(meta?.avatar_history) ? meta.avatar_history : []),
-  ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  const avatarHistory = [...new Set([avatarUrl, ...previous])].slice(0, 8);
+  const sessionUser = data.session?.user;
+  const previous = avatarUrlsFromMeta(sessionUser?.user_metadata);
+  const social = sessionUser ? socialAvatarUrls(sessionUser) : [];
+  // 최근 8장까지만 보관하되, 소셜 기본 사진은 개수 제한에 밀려 사라지지 않게 남긴다.
+  const recent = [...new Set([avatarUrl, ...previous])].filter((v) => !social.includes(v));
+  const avatarHistory = [...recent.slice(0, Math.max(0, 8 - social.length)), ...social];
   const { error } = await supabase.auth.updateUser({
     data: { avatar_url: avatarUrl, avatar_history: avatarHistory },
   });

@@ -73,7 +73,8 @@ export default function ProfileScreen() {
           const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
           const result = await updateAvatarUrl(dataUrl);
           if (result.ok) {
-            setUser((prev) => (prev ? { ...prev, avatarUrl: dataUrl, avatarHistory: [dataUrl, ...prev.avatarHistory.filter((v) => v !== dataUrl)].slice(0, 8) } : prev));
+            // 소셜 기본 사진이 목록 끝에서 잘려 나가지 않게 로컬에서는 자르지 않는다(서버 이력은 8장 제한).
+            setUser((prev) => (prev ? { ...prev, avatarUrl: dataUrl, avatarHistory: [dataUrl, ...prev.avatarHistory.filter((v) => v !== dataUrl)] } : prev));
             setMessage(t('프로필 사진을 바꿨어요.'));
           } else {
             setMessage(t(result.messageKey || '프로필 사진 저장에 실패했어요.'));
@@ -105,12 +106,12 @@ export default function ProfileScreen() {
   // 초대하기: 앱 링크를 공유 시트로 보내고, 웹에서 공유가 안 되면 링크를 복사한다.
   const invite = async () => {
     const url = 'https://docent1.vercel.app/';
-    const text = t('나길동과 함께 걸어요. 문화유산 오디오 도슨트 앱이에요.');
+    const text = t('우리 같이 걸을래요? 길동무가 들려주는 문화유산 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요.');
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ title: t('나길동 초대'), text, url });
       } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(`${text}\n${url}`);
         setMessage(t('초대 링크를 복사했어요.'));
       } else {
         await Share.share({ title: t('나길동 초대'), message: `${text}\n${url}`, url });
@@ -225,7 +226,7 @@ export default function ProfileScreen() {
                   <Ionicons name="camera-outline" size={20} color={THEME.primary} />
                 </Pressable>
               </View>
-              <Text style={styles.helper}>{t('예전에 등록한 사진을 눌러 다시 쓸 수 있어요.')}</Text>
+              <Text style={styles.helper}>{t('예전에 등록한 사진과 가입 때 가져온 기본 사진을 눌러 다시 쓸 수 있어요.')}</Text>
               <Pressable onPress={() => void invite()} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
                 <Ionicons name="person-add-outline" size={20} color={THEME.accent} />
                 <View style={styles.rowText}>

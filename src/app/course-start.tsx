@@ -351,9 +351,7 @@ export default function CourseStartScreen() {
                   style={styles.timelineItem}
                   accessible
                   accessibilityLabel={
-                    done
-                      ? `${index + 1}. ${stop.name}, ${t('완료')}`
-                      : `${index + 1}. ${stop.name}`
+                    done ? `${stop.name}, ${t('완료')}` : stop.name
                   }
                 >
                   <View style={styles.timelineStop}>

@@ -1262,8 +1262,7 @@ function LiveDocentScreenInner() {
           style={[styles.stampToast, { top: headerHeight + SPACE.sm }]}
           accessibilityRole="button"
           accessibilityLiveRegion="polite"
-          accessibilityLabel={t('{order}. {name}, 스탬프를 찍었어요. 스탬프 {stamped}/{total}', {
-            order: lastStampEvent.order,
+          accessibilityLabel={t('{name}, 스탬프를 찍었어요. 스탬프 {stamped}/{total}', {
             name: lastStampEvent.name,
             stamped: stampedCount,
             total: activeStops.length,
@@ -1274,7 +1273,7 @@ function LiveDocentScreenInner() {
           </View>
           <View style={styles.stampToastText}>
             <Text style={styles.stampToastTitle} numberOfLines={1}>
-              {`${lastStampEvent.order}. ${lastStampEvent.name}`}
+              {lastStampEvent.name}
             </Text>
             <Text style={styles.stampToastSub} numberOfLines={1}>
               {t('스탬프를 찍었어요 · {stamped}/{total}', {

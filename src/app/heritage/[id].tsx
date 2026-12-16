@@ -201,7 +201,7 @@ function HeritageDetailContent({
           </View>
 
           <View style={styles.titleBlock}>
-            <PageTitle title={`${heritage.order}. ${heritage.name}`} icon="pin" />
+            <PageTitle title={heritage.name} icon="pin" />
             {subMeta ? <Text style={styles.subMeta}>{subMeta}</Text> : null}
           </View>
 
@@ -447,13 +447,13 @@ function HeritageDetailContent({
           <Pressable
             onPress={() => router.replace(`/heritage/${nextItem.id}`)}
             accessibilityRole="button"
-            accessibilityLabel={t('다음 답사 동선 {order}. {name}', { order: nextItem.order, name: nextItem.name })}
+            accessibilityLabel={t('다음 답사 동선 {name}', { name: nextItem.name })}
             style={({ pressed }) => [styles.nextStopCard, pressed && styles.pressed]}
           >
             <View style={styles.nextStopCol}>
               <Text style={styles.nextStopLabel}>{t('다음 답사 동선')}</Text>
               <Text style={styles.nextStopTitle}>
-                {nextItem.order}. {nextItem.name}
+                {nextItem.name}
               </Text>
             </View>
             <Ionicons name="arrow-forward-circle" size={28} color={THEME.onPrimary} />

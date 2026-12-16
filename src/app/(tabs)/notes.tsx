@@ -106,7 +106,7 @@ function RouteMiniMap({
 
   return (
     <View
-      accessibilityLabel={`${first.order} ${first.name}에서 ${last.order} ${last.name}까지 동선`}
+      accessibilityLabel={`${first.name}에서 ${last.name}까지 동선`}
     >
       <View style={[styles.routeMiniMap, { width, height }]}>
         {points.slice(1).map((point, index) => {
@@ -170,7 +170,7 @@ function RouteMiniMap({
         })}
       </View>
       <Text style={styles.routeMiniMapCaption} numberOfLines={1}>
-        {`${first.order} ${first.name} → ${last.order} ${last.name}`}
+        {`${first.name} → ${last.name}`}
       </Text>
     </View>
   );
@@ -708,7 +708,7 @@ export default function NotesAndSettingsScreen() {
                   >
                     <View style={styles.journalTop}>
                       <Text style={styles.journalName} numberOfLines={1}>
-                        {spot ? `${spot.order}. ${spot.name}` : course?.title || t('현장 담벼락')}
+                        {spot ? spot.name : course?.title || t('현장 담벼락')}
                       </Text>
                       <Text style={styles.journalDate}>{formatStampDate(memo.createdAt)}</Text>
                     </View>
@@ -747,7 +747,7 @@ export default function NotesAndSettingsScreen() {
                   style={({ pressed }) => [styles.memoCard, pressed && styles.pressed]}
                 >
                   <View style={styles.journalTop}>
-                    <Text style={styles.journalName}>{item.order}. {item.name}</Text>
+                    <Text style={styles.journalName}>{item.name}</Text>
                     {stamps[item.id] ? (
                       <Text style={styles.journalDate}>{formatStampDate(stamps[item.id])}</Text>
                     ) : null}
