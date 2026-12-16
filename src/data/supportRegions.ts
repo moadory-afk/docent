@@ -42,9 +42,14 @@ export function supportProgramFor(region: string): SupportProgram | undefined {
 
 export type SupportPeriod = 'open' | 'nextMonth' | 'preparing';
 
+// 반값 날짜 판정은 한국시간 날짜 기준(UTC 날짜를 쓰면 자정~오전 9시 사이 하루 어긋난다).
+export function kstTodayStr(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
 // 반값 구분은 지역마다 셋 중 하나에만 속한다(전체 = 신청중+다음달+준비중).
 // 마감된 지역과 일정 미정·먼 미래 오픈 지역은 준비중으로 본다.
-export function supportPeriodFor(region: string, todayStr = new Date().toISOString().slice(0, 10)): SupportPeriod {
+export function supportPeriodFor(region: string, todayStr = kstTodayStr()): SupportPeriod {
   const program = supportProgramFor(region);
   if (program && (!program.openDate || program.openDate <= todayStr) && (!program.closeDate || program.closeDate >= todayStr)) {
     return 'open';
@@ -52,8 +57,10 @@ export function supportPeriodFor(region: string, todayStr = new Date().toISOStri
   if (program?.openDate && program.openDate > todayStr) {
     const [y, m] = todayStr.split('-').map(Number);
     const nmStart = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`;
-    const nmEndDate = new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 0));
-    const nmEnd = nmEndDate.toISOString().slice(0, 10);
+    const nmYear = m === 12 ? y + 1 : y;
+    const nmMonth = m === 12 ? 1 : m + 1;
+    const nmLastDay = [31, nmYear % 4 === 0 && (nmYear % 100 !== 0 || nmYear % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][nmMonth - 1];
+    const nmEnd = `${nmYear}-${String(nmMonth).padStart(2, '0')}-${nmLastDay}`;
     if (program.openDate >= nmStart && program.openDate <= nmEnd) return 'nextMonth';
   }
   return 'preparing';

@@ -24,7 +24,7 @@ import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
 import SupportHelper from '@/components/SupportHelper';
-import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
+import { isSupportCourse, kstTodayStr, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
 import { getSignedInUser } from '@/services/auth';
@@ -590,7 +590,7 @@ export default function CourseStartScreen() {
             onPress: async () => {
               const regionName = supportRegionName(course) || course.region;
               const program = supportProgramFor(regionName);
-              const todayStr = new Date().toISOString().slice(0, 10);
+              const todayStr = kstTodayStr();
               const reminderDate =
                 program?.openDate && program.openDate > todayStr
                   ? program.openDate
