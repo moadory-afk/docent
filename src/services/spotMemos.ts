@@ -21,6 +21,13 @@ export async function currentUserId(): Promise<string | null> {
   return data.session?.user?.id ?? null;
 }
 
+// 스팟별 메모리 캐시: 담벼락을 다시 열 때 네트워크(왕복 약 1초)를 기다리지
+// 않고 직전 목록을 먼저 보여준 뒤 최신으로 교체한다.
+const memoCache = new Map<string, SpotMemo[]>();
+export function getCachedMemos(courseId: string, spotId: string, sort: MemoSort): SpotMemo[] {
+  return memoCache.get(`${courseId}|${spotId}|${sort}`) ?? [];
+}
+
 export async function fetchMemos(
   courseId: string,
   spotId: string,
@@ -28,39 +35,40 @@ export async function fetchMemos(
 ): Promise<SpotMemo[]> {
   const supabase = getSupabase();
   if (!supabase) return [];
+  const me = await currentUserId();
+  // 좋아요 여부를 임베드로 함께 받아 왕복을 2회 -> 1회로 줄인다.
+  // 내 좋아요만 필요하므로 임베드 행을 내 user_id로 거른다.
   let query = supabase
     .from('spot_memos')
-    .select('id,course_id,spot_id,user_id,nickname,body,like_count,created_at')
+    .select(
+      'id,course_id,spot_id,user_id,nickname,body,like_count,created_at,spot_memo_likes(user_id)'
+    )
     .eq('course_id', courseId)
     .eq('spot_id', spotId)
-    .limit(100);
+    .limit(50);
+  if (me) query = query.eq('spot_memo_likes.user_id', me);
   query =
     sort === 'best'
       ? query.order('like_count', { ascending: false }).order('created_at', { ascending: false })
       : query.order('created_at', { ascending: false });
   const { data, error } = await query;
-  if (error || !data) return [];
-  const me = await currentUserId();
-  let liked = new Set<string>();
-  if (me && data.length) {
-    const { data: likes } = await supabase
-      .from('spot_memo_likes')
-      .select('memo_id')
-      .eq('user_id', me)
-      .in('memo_id', data.map((r) => r.id));
-    liked = new Set((likes ?? []).map((r) => r.memo_id as string));
-  }
-  return data.map((r) => ({
-    id: r.id,
-    courseId: r.course_id,
-    spotId: r.spot_id,
-    userId: r.user_id,
-    nickname: r.nickname || '길동무',
-    body: r.body,
-    likeCount: r.like_count ?? 0,
-    likedByMe: liked.has(r.id),
-    createdAt: r.created_at,
-  }));
+  if (error || !data) return getCachedMemos(courseId, spotId, sort);
+  const list = data.map((r) => {
+    const row = r as typeof r & { spot_memo_likes?: { user_id: string }[] };
+    return {
+      id: r.id,
+      courseId: r.course_id,
+      spotId: r.spot_id,
+      userId: r.user_id,
+      nickname: r.nickname || '길동무',
+      body: r.body,
+      likeCount: r.like_count ?? 0,
+      likedByMe: Boolean(me && row.spot_memo_likes?.length),
+      createdAt: r.created_at,
+    };
+  });
+  memoCache.set(`${courseId}|${spotId}|${sort}`, list);
+  return list;
 }
 
 export async function postMemo(

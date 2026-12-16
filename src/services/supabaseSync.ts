@@ -40,7 +40,8 @@ interface CourseRow {
   intro_summary: string | null;
   intro_image_url: string | null;
   intro_route_points: unknown;
-  intro_translations: SpotTranslations | null;
+  intro_translations?: SpotTranslations | null;
+  [key: string]: unknown;
   stamp_json: CourseStamp | null;
   translations_json?: CourseTranslations | null;
   address?: string | null;
@@ -66,6 +67,7 @@ interface SpotRow {
   next_id: string | null;
   translations_json?: SpotTranslations | null;
   address?: string | null;
+  [key: string]: unknown;
 }
 
 // 코스 진입 시에만 받는 무거운 필드(대본·걷기 해설·오디오·체크리스트·FAQ).
@@ -132,6 +134,39 @@ function orderSpotsByRoute(spots: HeritagePoint[]): HeritagePoint[] {
   return [...ordered, ...remaining];
 }
 
+// 목록 번역은 표시 필드만 언어별로 뽑는다. translations_json 전체를 받으면
+// scriptBodies(해설 대본 번역)까지 딸려 와 전 스팟 기준 약 6.2MB가 되고,
+// 대본은 코스 진입 시 fetchCourseDetail이 다시 받으므로 목록에선 낭비다.
+const TRANSLATION_LANGS = ['en', 'ja', 'zh', 'fr'] as const;
+const SPOT_TRANSLATION_FIELDS = [
+  'name', 'address', 'designation', 'era', 'summary', 'approachCue', 'imageCaption',
+] as const;
+function lightTranslationColumns(prefix: string, jsonPath: string): string {
+  return TRANSLATION_LANGS.flatMap((lang) => [
+    ...SPOT_TRANSLATION_FIELDS.map(
+      (f) => `${prefix}_${lang}_${f}:${jsonPath}->${lang}->>${f}`
+    ),
+    `${prefix}_${lang}_aliases:${jsonPath}->${lang}->aliases`,
+  ]).join(', ');
+}
+function lightTranslations(
+  row: Record<string, unknown>,
+  prefix: string
+): SpotTranslations | undefined {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const lang of TRANSLATION_LANGS) {
+    const entry: Record<string, unknown> = {};
+    for (const f of SPOT_TRANSLATION_FIELDS) {
+      const v = row[`${prefix}_${lang}_${f}`];
+      if (typeof v === 'string' && v) entry[f] = v;
+    }
+    const aliases = row[`${prefix}_${lang}_aliases`];
+    if (Array.isArray(aliases) && aliases.length) entry.aliases = aliases;
+    if (Object.keys(entry).length) out[lang] = entry;
+  }
+  return Object.keys(out).length ? (out as SpotTranslations) : undefined;
+}
+
 const COURSE_LIST_COLUMNS_BASE =
   'id, title, subtitle, region, region_category, theme, difficulty, ' +
   'cover_image_url, total_walk_minutes, reference_book, trailhead_name, ' +
@@ -139,7 +174,7 @@ const COURSE_LIST_COLUMNS_BASE =
   'intro_id:intro_json->>id, intro_name:intro_json->>name, ' +
   'intro_summary:intro_json->>summary, intro_image_url:intro_json->>imageUrl, ' +
   'intro_route_points:intro_json->routePoints, ' +
-  'intro_translations:intro_json->translations';
+  lightTranslationColumns('intro_tr', 'intro_json->translations');
 // translations_json 컬럼(마이그레이션 20261213) 적용 전 DB에서도 목록이
 // 깨지지 않게, 컬럼이 없으면 빼고 다시 조회한다.
 const COURSE_LIST_COLUMNS = COURSE_LIST_COLUMNS_BASE + ', translations_json, address';
@@ -148,7 +183,9 @@ const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
   'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
   'image_url, image_caption, aliases, next_id';
-const SPOT_LIST_COLUMNS = SPOT_LIST_COLUMNS_BASE + ', translations_json, address, pocket_image_url';
+const SPOT_LIST_COLUMNS =
+  SPOT_LIST_COLUMNS_BASE + ', address, pocket_image_url, ' +
+  lightTranslationColumns('tr', 'translations_json');
 
 function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
   return Boolean(error?.message && /translations_json|address|pocket_image_url/.test(error.message));
@@ -265,7 +302,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       checklist: [],
       faqs: [],
       nextId: row.next_id ?? undefined,
-      translations: row.translations_json ?? undefined,
+      translations: lightTranslations(row, 'tr'),
     };
 
     const arr = spotsByCourse.get(row.course_id) ?? [];
@@ -285,7 +322,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       name: c.intro_name ?? c.trailhead_name ?? '답사 출발점',
       summary: c.intro_summary ?? '',
       imageUrl: c.intro_image_url ?? c.cover_image_url ?? '',
-      translations: c.intro_translations ?? undefined,
+      translations: lightTranslations(c, 'intro_tr'),
       routePoints: c.intro_route_points,
     } as unknown as HeritagePoint;
 
