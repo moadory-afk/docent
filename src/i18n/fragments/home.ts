@@ -3,11 +3,11 @@ import type { TranslationDict } from '../types';
 // 홈(src/app/index.tsx) · 주변(src/app/nearby.tsx) · 지도(HeritageMap) 문구.
 const dict: TranslationDict = {
   // 홈 머리글·상태
-  '나의 길동무 · 문화유산 답사 도슨트': {
-    en: 'Your walking companion · Cultural heritage docent',
-    ja: 'あなたの道連れ · 文化遺産ガイド',
-    zh: '您的同行伙伴 · 文化遗产导览',
-    fr: 'Votre compagnon de route · Guide du patrimoine culturel',
+  '길동무가 들려주는 여행 이야기': {
+    en: 'Travel stories told by your walking companion',
+    ja: '道連れが語る旅の物語',
+    zh: '旅伴讲述的旅行故事',
+    fr: 'Des histoires de voyage racontées par votre compagnon de route',
   },
   '답사 코스를 불러오지 못했습니다': {
     en: "Couldn't load the tour courses",
@@ -287,7 +287,13 @@ const dict: TranslationDict = {
     fr: 'Choisissez un parcours qui vous plaît et commencez votre première visite',
   },
 
-  // 눈여겨볼 풍경
+  // 오늘의 풍경 (날짜마다 바뀌는 스팟 사진)
+  '오늘의 풍경': {
+    en: "Today's scenery",
+    ja: '今日の風景',
+    zh: '今日风景',
+    fr: 'Le paysage du jour',
+  },
   '눈여겨볼 풍경': {
     en: 'Scenery to look out for',
     ja: '見どころの風景',

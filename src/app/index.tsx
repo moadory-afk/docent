@@ -541,7 +541,7 @@ export default function MainHomeScreen() {
           <View style={styles.topHeader}>
             <View style={styles.topHeaderText}>
               <PageTitle title="나길동" icon="home" />
-              <Text style={styles.brandSub}>{t('나의 길동무 · 문화유산 답사 도슨트')}</Text>
+              <Text style={styles.brandSub}>{t('길동무가 들려주는 여행 이야기')}</Text>
             </View>
             <Pressable
               onPress={() => router.push('/profile')}

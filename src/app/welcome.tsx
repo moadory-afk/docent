@@ -69,11 +69,7 @@ export default function WelcomeScreen() {
             accessibilityLabel={t('나길동 앱 아이콘')}
           />
           <Text style={styles.title}>나길동</Text>
-          <Text style={styles.subtitle}>
-            {t('나의 길동무와 떠나는 답사')}
-            {'\n'}
-            {t('옛길을 걷고, 이야기를 듣습니다')}
-          </Text>
+          <Text style={styles.subtitle}>{t('길동무가 들려주는 여행 이야기')}</Text>
         </View>
 
         <View style={styles.actions}>

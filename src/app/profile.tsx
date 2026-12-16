@@ -106,7 +106,7 @@ export default function ProfileScreen() {
   // 초대하기: 앱 링크를 공유 시트로 보내고, 웹에서 공유가 안 되면 링크를 복사한다.
   const invite = async () => {
     const url = 'https://docent1.vercel.app/invite?v=2'; // 근정전 사진 카드 미리보기(OG)가 붙는 초대 링크
-    const text = t('우리 같이 걸을래요? 길동무가 들려주는 문화유산 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요.');
+    const text = t('우리 같이 걸을래요? 길동무가 들려주는 여행 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요.');
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ title: t('나길동 초대'), text, url });

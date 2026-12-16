@@ -8,18 +8,6 @@ const dict: TranslationDict = {
     zh: '나길동 应用图标',
     fr: "Icône de l'application 나길동",
   },
-  '나의 길동무와 떠나는 답사': {
-    en: 'Heritage walks with your travel companion',
-    ja: '旅の道連れと出かける踏査',
-    zh: '与您的旅伴一起探访',
-    fr: 'Des visites du patrimoine avec votre compagnon de route',
-  },
-  '옛길을 걷고, 이야기를 듣습니다': {
-    en: 'Walk old paths, listen to their stories',
-    ja: '古い道を歩き、物語を聴きます',
-    zh: '走过古道，聆听故事',
-    fr: 'Marchez sur les anciens chemins, écoutez leurs histoires',
-  },
   '시작하기': { en: 'Get started', ja: 'はじめる', zh: '开始', fr: 'Commencer' },
   '이미 계정이 있어요': {
     en: 'I already have an account',
