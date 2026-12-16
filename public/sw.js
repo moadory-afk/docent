@@ -348,3 +348,71 @@ self.addEventListener('fetch', (event) => {
   }
   // Supabase/Gemini API와 오디오는 캐시하지 않고 그대로 통과시킨다.
 });
+
+// --- 웹푸시 ---
+// 서버(api/push/send-due.js)가 보낸 반값여행 알림을 표시한다.
+// 페이로드는 { title, body, tag, url } JSON. 태그가 기기 알림과 같아
+// 같은 날 겹쳐도 알림이 쌓이지 않고 교체된다.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || '나길동 반값여행 알림';
+  const options = {
+    body: payload.body || '반값여행 신청·정산 일정을 확인하세요.',
+    tag: payload.tag || 'nagildong-support',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: payload.url || '/' },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(
+    (event.notification.data && event.notification.data.url) || '/',
+    self.location.origin
+  ).href;
+  event.waitUntil(
+    (async () => {
+      const clients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      for (const client of clients) {
+        if (new URL(client.url).origin === self.location.origin) {
+          await client.focus();
+          if ('navigate' in client) {
+            try {
+              await client.navigate(target);
+            } catch {
+              // 이동이 막히면 열린 화면 그대로 둔다.
+            }
+          }
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })()
+  );
+});
+
+// 브라우저가 구독을 교체하면 같은 VAPID 키로 다시 구독한다.
+// 새 구독의 서버 저장은 다음에 알림 버튼을 누르거나 앱에서
+// 구독을 확인할 때 이뤄진다(서비스워커는 로그인 세션을 모른다).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const key =
+    event.oldSubscription &&
+    event.oldSubscription.options &&
+    event.oldSubscription.options.applicationServerKey;
+  if (!key) return;
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      .catch(() => undefined)
+  );
+});

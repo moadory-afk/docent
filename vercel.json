@@ -111,5 +111,11 @@
       "image/webp"
     ],
     "minimumCacheTTL": 2592000
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/push/send-due",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }

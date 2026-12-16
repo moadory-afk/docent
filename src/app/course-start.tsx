@@ -26,6 +26,7 @@ import SupportBadge from '@/components/SupportBadge';
 import SupportHelper from '@/components/SupportHelper';
 import { isSupportCourse, kstTodayStr, supportApplyUrlFor, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
+import { ensureWebPushSubscription } from '@/services/webPush';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
 import { getSignedInUser } from '@/services/auth';
 
@@ -623,15 +624,11 @@ export default function CourseStartScreen() {
                 setApplyDate('');
                 return;
               }
-              // 알림 권한 요청은 저장보다 먼저, 그러나 기다리지 않는다.
-              // (iOS 사파리는 requestPermission이 Promise를 안 돌려줄 수 있어
-              //  await 하면 예외로 저장이 통째로 막혔다)
-              try {
-                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-                  const p = Notification.requestPermission() as unknown as Promise<unknown> | undefined;
-                  p?.catch?.(() => {});
-                }
-              } catch { /* 권한 요청 실패해도 예약은 저장한다 */ }
+              // 알림 권한 요청 + 웹푸시 구독은 저장보다 먼저 시작하되 기다리지 않는다.
+              // (iOS는 사용자 동작 안에서 권한을 물어야 하고, 구독/서버 저장이
+              //  실패해도 기기 예약 자체는 저장돼야 한다. 서버 VAPID 키가
+              //  아직 없으면 구독만 건너뛰고 기기 알림으로 동작한다)
+              void ensureWebPushSubscription().catch(() => {});
               // 일정이 아직 발표 안 된 지역(대부분)은 날짜가 없다.
               // 그래도 예약 자체는 저장해 버튼이 반응하게 하고,
               // 일정이 앱 데이터에 들어오면 그 날짜로 알림이 동작한다.

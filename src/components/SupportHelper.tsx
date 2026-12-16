@@ -10,6 +10,7 @@ import {
   type SupportApplicant, type SupportReceipt, type SupportTrip,
 } from '@/services/supportHelper';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
+import { ensureWebPushSubscription } from '@/services/webPush';
 
 type Stage = 1 | 2 | 3;
 
@@ -186,9 +187,9 @@ export default function SupportHelper({
       return;
     }
     if (!settleDeadline) { setMessage(t('여행 날짜를 먼저 입력해 주세요.')); return; }
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      await Notification.requestPermission().catch(() => {});
-    }
+    // 권한 요청 + 웹푸시 구독. 기다리면 iOS에서 Promise가 아닌 반환값에
+    // 걸려 저장이 막힐 수 있어 시작만 하고 예약 저장을 먼저 끝낸다.
+    void ensureWebPushSubscription().catch(() => {});
     await saveSupportReminder({ courseId, courseTitle, region, applyDate: settleDeadline, kind: 'settle' });
     setReminders({ settle: true });
     setMessage(t('정산 마감 이틀 전 알림을 예약했어요.'));

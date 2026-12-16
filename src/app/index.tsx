@@ -19,7 +19,8 @@ import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
 import { isSupportCourse, supportPeriodFor, SUPPORT_REGIONS } from '@/data/supportRegions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
-import { dueSupportReminders, loadSupportReminders, type SupportReminder } from '@/services/supportReminder';
+import { claimDueSupportRemindersForNotification, dueSupportReminders, loadSupportReminders, supportNotificationTag, type SupportReminder } from '@/services/supportReminder';
+import { ensureWebPushSubscription, fetchServerNotifiedToday, markServerNotified, serverNotifiedKey, syncSupportReminderToServer } from '@/services/webPush';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
@@ -358,13 +359,48 @@ export default function MainHomeScreen() {
       setProfileAvatar(u?.avatarUrl || '');
     });
     loadSupportReminders().then((list) => {
-      const due = dueSupportReminders(list);
-      setDueReminders(due);
-      if (due.length && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        due.forEach((r) => new Notification('반값여행 신청 알림', {
-          body: r.kind === 'settle' ? `${r.region} 반값여행 정산 마감일이 ${r.applyDate}예요. 정산 신청을 확인하세요.` : `${r.region} ${r.courseTitle} 신청일이 ${r.applyDate}예요. 사전신청을 확인하세요.`,
-        }));
+      // 배너는 기한 구간 내내 보여주되, OS 알림은 하루 한 번만 띄운다.
+      // 예전에는 표시 기록이 없어 앱을 열 때마다 푸시가 다시 떴다.
+      setDueReminders(dueSupportReminders(list));
+      // 웹푸시 도입 전에 만든 예약도 서버로 옮긴다. 권한이 이미 있으면
+      // 구독도 조용히 확인한다(권한 요청은 여기서 하지 않는다).
+      if (list.length) {
+        list.forEach((r) => void syncSupportReminderToServer(r).catch(() => {}));
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          void ensureWebPushSubscription().catch(() => {});
+        }
       }
+      if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      void (async () => {
+        const todayStr = getKstDateKey();
+        const claimed = await claimDueSupportRemindersForNotification(todayStr);
+        if (claimed.length === 0) return;
+        // 서버 크론이 오늘 이미 보낸 건 기기에서 또 띄우지 않는다.
+        const serverNotified = await fetchServerNotifiedToday(todayStr);
+        const toShow = claimed.filter((r) => !serverNotified.has(serverNotifiedKey(r)));
+        for (const r of toShow) {
+          const title = r.kind === 'settle' ? '반값여행 정산 알림' : '반값여행 신청 알림';
+          const options: NotificationOptions = {
+            body: r.kind === 'settle' ? `${r.region} 반값여행 정산 마감일이 ${r.applyDate}예요. 정산 신청을 확인하세요.` : `${r.region} ${r.courseTitle} 신청일이 ${r.applyDate}예요. 사전신청을 확인하세요.`,
+            // 서버 푸시와 같은 태그라 겹쳐도 쌓이지 않고 교체된다.
+            tag: supportNotificationTag(r),
+            icon: '/icon-192.png',
+            data: { url: `/course-start?courseId=${encodeURIComponent(r.courseId)}` },
+          };
+          try {
+            // 설치형 PWA(iOS 포함)는 서비스워커를 거쳐야 알림이 뜬다.
+            const registration = 'serviceWorker' in navigator
+              ? await navigator.serviceWorker.getRegistration()
+              : undefined;
+            if (registration) await registration.showNotification(title, options);
+            else new Notification(title, options);
+          } catch {
+            try { new Notification(title, options); } catch { /* 배너로 대신 보인다 */ }
+          }
+        }
+        // 기기에서 먼저 띄웠으면 서버에도 표시해 크론 중복 발송을 막는다.
+        if (toShow.length) void markServerNotified(toShow, todayStr);
+      })().catch(() => {});
     });
   }, []);
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
@@ -525,14 +561,16 @@ export default function MainHomeScreen() {
 
           {dueReminders.map((r) => (
             <Pressable
-              key={r.courseId}
+              key={`${r.courseId}-${r.kind || 'apply'}`}
               onPress={() => router.push({ pathname: '/course-start', params: { courseId: r.courseId } })}
               accessibilityRole="button"
               style={({ pressed }) => [styles.reminderBanner, pressed && styles.pressed]}
             >
               <Ionicons name="notifications-outline" size={20} color={THEME.accent} />
               <Text style={styles.reminderBannerText}>
-                {t('{region} 반값여행 신청일이 {date}예요. 사전신청을 확인하세요.', { region: r.region, date: r.applyDate })}
+                {r.kind === 'settle'
+                  ? t('{region} 반값여행 정산 마감일이 {date}예요. 정산 신청을 확인하세요.', { region: r.region, date: r.applyDate })
+                  : t('{region} 반값여행 신청일이 {date}예요. 사전신청을 확인하세요.', { region: r.region, date: r.applyDate })}
               </Text>
             </Pressable>
           ))}
