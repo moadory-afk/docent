@@ -252,9 +252,9 @@ export default function CourseStartScreen() {
             onPress={() => void requireAuth(() => toggleCoursePlanned(course.id))}
             accessibilityRole="button"
             accessibilityLabel={isSaved ? t('담기 취소') : t('내 코스에 담기')}
-            style={({ pressed }) => [styles.heroButton, { right: SPACE.lg + 52 }, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.heroButton, styles.saveHeroButton, isSaved && styles.saveHeroButtonActive, { right: SPACE.lg + 52 }, { top: insets.top + SPACE.md }, pressed && styles.pressed]}
           >
-            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={22} color={isSaved ? THEME.accent : '#FFFFFF'} />
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={22} color={isSaved ? THEME.onAccent : THEME.accent} />
           </Pressable>
           <Pressable
             onPress={() => void requireAuth(() => setIsGuideOpen(true))}
@@ -698,6 +698,15 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.scrim,
     zIndex: 20,
     elevation: 20,
+  },
+  saveHeroButton: {
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  saveHeroButtonActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
   },
   backButton: { left: SPACE.lg },
   guideButton: { right: SPACE.lg },

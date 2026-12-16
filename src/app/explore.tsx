@@ -163,32 +163,12 @@ export default function ExploreCoursesScreen() {
   const [openFilter, setOpenFilter] = useState<
     'region' | 'theme' | 'difficulty' | 'support' | null
   >(null);
-  const [slideState, setSlideState] = useState({ key: '', index: 0 });
   const { width: windowWidth } = useWindowDimensions();
 
-  // 필터가 하나라도 걸리면 가로 슬라이드, 없으면 작은 카드 2열 그리드.
-  const hasFilter =
-    regionFilter !== '전체' ||
-    themeFilter !== '전체' ||
-    difficultyFilter !== '전체' ||
-    statusFilter !== null ||
-    supportOnly;
+  // 필터 유무와 관계없이 항상 2열 그리드로 보여준다.
   const innerWidth = Math.min(windowWidth - SPACE.lg * 2, 640);
   const gridGap = SPACE.md;
   const gridCardWidth = (innerWidth - gridGap) / 2;
-  const carouselGap = SPACE.md;
-  const carouselCardWidth = Math.round(innerWidth * 0.78);
-  const carouselInterval = carouselCardWidth + carouselGap;
-  const carouselSidePadding = Math.max(
-    0,
-    (innerWidth - carouselCardWidth) / 2
-  );
-
-  // 필터 조건이 바뀌면 슬라이드를 첫 카드로 되돌린다.
-  const filterKey = `${regionFilter}|${themeFilter}|${difficultyFilter}|${statusFilter}|${supportOnly}`;
-  const activeSlide = slideState.key === filterKey ? slideState.index : 0;
-  const setActiveSlide = (index: number) =>
-    setSlideState({ key: filterKey, index });
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
@@ -374,12 +354,10 @@ export default function ExploreCoursesScreen() {
 
   const renderCourseCard = (
     bundle: (typeof allCourses)[number],
-    idx: number,
-    variant: 'grid' | 'carousel'
+    idx: number
   ) => {
     const { course, stops } = bundle;
-    const isGrid = variant === 'grid';
-    const cardWidth = isGrid ? gridCardWidth : carouselCardWidth;
+    const cardWidth = gridCardWidth;
     const isSelected = activeBundle.course.id === course.id;
     const isSaved = coursePlans[course.id] === 'planned';
     const regionLabel = normalizeRegionCategory(
@@ -397,9 +375,8 @@ export default function ExploreCoursesScreen() {
             accessibilityLabel={t('{title} 코스 열기', { title: course.title })}
             style={({ pressed }) => [
               styles.courseCard,
-              isGrid && styles.courseCardGrid,
+              styles.courseCardGrid,
               isSelected && styles.courseCardActive,
-              !isGrid && idx !== activeSlide && styles.courseCardDimmed,
               pressed && styles.pressed,
             ]}
           >
@@ -407,11 +384,7 @@ export default function ExploreCoursesScreen() {
               <SpotPhotoCard
                 imageUrl={course.coverImageUrl}
                 caption=""
-                height={
-                  isGrid
-                    ? gridCardWidth - SPACE.sm * 2
-                    : carouselCardWidth - SPACE.lg * 2
-                }
+                height={gridCardWidth - SPACE.sm * 2}
                 onPress={() => handleSelectCourse(course.id)}
               />
               <SupportBadge course={course} />
@@ -427,7 +400,7 @@ export default function ExploreCoursesScreen() {
                 accessibilityState={{ selected: isSaved }}
                 style={({ pressed }) => [
                   styles.saveBtn,
-                  isGrid && styles.saveBtnGrid,
+                  styles.saveBtnGrid,
                   isSaved && styles.saveBtnActive,
                   pressed && styles.pressed,
                 ]}
@@ -450,7 +423,7 @@ export default function ExploreCoursesScreen() {
 
             <View style={styles.courseTextCol}>
               <Text
-                style={isGrid ? styles.gridCourseTitle : styles.courseTitle}
+                style={styles.gridCourseTitle}
                 numberOfLines={2}
               >
                 {course.title}
@@ -497,10 +470,10 @@ export default function ExploreCoursesScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('나의 코스')}
               accessibilityState={{ selected: statusFilter !== null }}
-              style={({ pressed }) => [styles.myCourseBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.myCourseBtn, statusFilter !== null && styles.myCourseBtnActive, pressed && styles.pressed]}
             >
-              <Ionicons name={statusFilter !== null ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter !== null ? THEME.accent : THEME.primary} />
-              <Text style={styles.myCourseBtnText}>{t('나의코스')}</Text>
+              <Ionicons name={statusFilter !== null ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter !== null ? THEME.onAccent : THEME.accent} />
+              <Text style={[styles.myCourseBtnText, statusFilter !== null && styles.myCourseBtnTextActive]}>{t('나의코스')}</Text>
             </Pressable>
           </View>
         </View>
@@ -700,7 +673,7 @@ export default function ExploreCoursesScreen() {
         <Text style={styles.resultCount}>
           {t('{n}개 코스', { n: filtered.length })}
         </Text>
-        {/* 코스 목록: 필터 없으면 2열 그리드, 필터 걸리면 가로 슬라이드 */}
+        {/* 코스 목록: 필터 유무와 관계없이 2열 그리드 */}
         {filtered.length === 0 ? (
           statusFilter !== null && statusCounts.saved === 0 ? (
             <EmptyState
@@ -729,64 +702,9 @@ export default function ExploreCoursesScreen() {
               onAction={resetFilters}
             />
           )
-        ) : hasFilter ? (
-          <View key={filterKey} style={styles.carouselWrap}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              snapToInterval={carouselInterval}
-              decelerationRate="fast"
-              scrollEventThrottle={16}
-              contentContainerStyle={[
-                styles.carouselContent,
-                { paddingHorizontal: carouselSidePadding },
-              ]}
-              onScroll={(e) => {
-                const idx = Math.round(
-                  e.nativeEvent.contentOffset.x / carouselInterval
-                );
-                const clamped = Math.max(
-                  0,
-                  Math.min(filtered.length - 1, idx)
-                );
-                if (clamped !== activeSlide) setActiveSlide(clamped);
-              }}
-              onMomentumScrollEnd={(e) => {
-                const idx = Math.round(
-                  e.nativeEvent.contentOffset.x / carouselInterval
-                );
-                setActiveSlide(
-                  Math.max(0, Math.min(filtered.length - 1, idx))
-                );
-              }}
-            >
-              {filtered.map((bundle, idx) =>
-                renderCourseCard(bundle, idx, 'carousel')
-              )}
-            </ScrollView>
-            <View style={styles.carouselIndicator} pointerEvents="none">
-              {filtered.length <= 12 ? (
-                filtered.map((bundle, i) => (
-                  <View
-                    key={bundle.course.id}
-                    style={[
-                      styles.carouselDot,
-                      i === activeSlide && styles.carouselDotActive,
-                    ]}
-                  />
-                ))
-              ) : (
-                <Text style={styles.carouselCount}>
-                  {activeSlide + 1} / {filtered.length}
-                </Text>
-              )}
-            </View>
-          </View>
         ) : (
           <View style={styles.gridList}>
-            {filtered.map((bundle, idx) =>
-              renderCourseCard(bundle, idx, 'grid')
-            )}
+            {filtered.map((bundle, idx) => renderCourseCard(bundle, idx))}
           </View>
         )}
       </View>
@@ -853,9 +771,11 @@ const styles = StyleSheet.create({
   dropdownWrap: { gap: SPACE.sm },
   myCourseBtn: { flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
-    borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border, backgroundColor: 'rgba(255,253,248,0.92)',
   },
-  myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.primary },
+  myCourseBtnActive: { backgroundColor: THEME.accent, borderColor: THEME.accent },
+  myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
+  myCourseBtnTextActive: { color: THEME.onAccent },
   headerIconBtn: {
     marginLeft: 'auto', width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
     borderRadius: 999, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
@@ -951,31 +871,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: SPACE.md,
   },
-  carouselWrap: { gap: SPACE.md },
-  carouselContent: { gap: SPACE.md },
-  carouselIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 18,
-  },
-  carouselDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: THEME.border,
-  },
-  carouselDotActive: {
-    width: 16,
-    backgroundColor: THEME.primary,
-  },
-  carouselCount: {
-    ...TYPE.caption,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
-  },
   courseCard: {
     backgroundColor: THEME.card,
     borderRadius: RADIUS.lg,
@@ -987,7 +882,6 @@ const styles = StyleSheet.create({
   },
   courseCardActive: { borderColor: THEME.primary, borderWidth: 2 },
   courseCardGrid: { padding: SPACE.sm, gap: SPACE.sm },
-  courseCardDimmed: { opacity: 0.72 },
   gridStatusPill: {
     position: 'absolute',
     top: SPACE.sm,
