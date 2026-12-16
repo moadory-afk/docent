@@ -5,9 +5,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Card, EmptyState, PlayButton } from '@/components/ui';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { isGeminiSpeechCached } from '@/services/narrationTts';
+import {
+  hasPlayableNarrationAudio,
+  isGeminiSpeechCached,
+} from '@/services/narrationTts';
 import { formatDistance } from '@/utils/geo';
-import { useT } from '@/i18n';
+import { useLanguage, useT } from '@/i18n';
 
 /**
  * 투어 플레이 '코스 모드' 패널.
@@ -27,6 +30,7 @@ export function CourseModePanel({
   topInset?: number;
 }) {
   const t = useT();
+  const { language } = useLanguage();
   const {
     activeBundle,
     distancesById,
@@ -35,6 +39,7 @@ export function CourseModePanel({
     audioLoadingId,
     speakHeritage,
     persona,
+    geminiApiKey,
   } = useDocent();
 
   const activeStops = activeBundle.stops;
@@ -65,6 +70,14 @@ export function CourseModePanel({
           const isStamped = Boolean(stamps[item.id]);
           const dist = distancesById[item.id];
           const isSpeaking = speakingId === item.id;
+          const isAudioLoading = audioLoadingId === item.id;
+          const ttsUnavailable =
+            hasPlayableNarrationAudio(
+              item,
+              persona,
+              language,
+              Boolean(geminiApiKey.trim())
+            ) === false;
           const isAudioCached = isGeminiSpeechCached(item.id, persona);
           const isCurrent = item.id === currentStopId;
           // 데이터가 없거나 0인 값은 더미 표기 대신 생략한다
@@ -131,17 +144,20 @@ export function CourseModePanel({
 
                 <PlayButton
                   playing={isSpeaking}
-                  loading={audioLoadingId === item.id}
+                  loading={isAudioLoading}
+                  unavailable={ttsUnavailable}
                   onPress={(e) => {
                     e.stopPropagation();
                     speakHeritage(item);
                   }}
                   accessibilityLabel={
-                    audioLoadingId === item.id
+                    isAudioLoading
                       ? t('{name} 해설 불러오는 중, 눌러서 취소', { name: item.name })
                       : isSpeaking
                         ? t('{name} 해설 정지', { name: item.name })
-                        : t('{name} 해설 재생', { name: item.name })
+                        : ttsUnavailable
+                          ? t('{name} 음성 해설 없음', { name: item.name })
+                          : t('{name} 해설 재생', { name: item.name })
                   }
                 />
               </View>

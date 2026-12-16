@@ -35,8 +35,9 @@ import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/courses';
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
-import { useT } from '@/i18n';
+import { useLanguage, useT } from '@/i18n';
 import { getDisplayScriptBody } from '@/i18n/content';
+import { hasPlayableNarrationAudio } from '@/services/narrationTts';
 import SpotWall from '@/components/SpotWall';
 import ProfileButton from '@/components/ProfileButton';
 
@@ -130,6 +131,7 @@ function TopGradientScrim({ height }: { height: number }) {
 
 function LiveDocentScreenInner() {
   const t = useT();
+  const { language } = useLanguage();
   const {
     activeBundle,
     locationMode,
@@ -153,6 +155,7 @@ function LiveDocentScreenInner() {
     stopSpeech,
     persona,
     setPersona,
+    geminiApiKey,
     speechRate,
     setSpeechRate,
     notes,
@@ -317,6 +320,15 @@ function LiveDocentScreenInner() {
     ? activeIntro
     : (activeZoneHeritage ?? nearestHeritage);
 
+  // 현재 페르소나·언어의 준비된 음성 데이터가 없으면 재생 버튼을
+  // A안 슬래시 비활성으로 표시한다. 상세 로딩 전(null)에는 판정을 미룬다.
+  const ttsUnavailable =
+    hasPlayableNarrationAudio(
+      focusHeritage,
+      persona,
+      language,
+      Boolean(geminiApiKey.trim())
+    ) === false;
 
   // 가상 모드에서 해설 재생 중에 스팟을 옮기면, 기존 해설을 멈추고
   // 이동한 스팟 해설을 자동 재생한다. 재생 중이 아니었으면 자동
@@ -355,14 +367,17 @@ function LiveDocentScreenInner() {
     if (pendingAutoPlayId) {
       clearPendingAutoPlay();
       if (pendingAutoPlayId === focusHeritage.id) {
-        speakHeritage(focusHeritage);
+        // 음성 데이터가 없는 스팟은 버튼 비활성과 맞춰 자동재생도 하지 않는다.
+        if (!ttsUnavailable) speakHeritage(focusHeritage);
         return;
       }
     }
     if (mode === 'course') return;
     if (speakingId || audioLoadingId) {
       stopSpeech();
-      if (locationMode === 'sim') speakHeritage(focusHeritage);
+      if (locationMode === 'sim' && !ttsUnavailable) {
+        speakHeritage(focusHeritage);
+      }
     }
   }, [
     focusHeritage,
@@ -373,6 +388,7 @@ function LiveDocentScreenInner() {
     stopSpeech,
     speakHeritage,
     clearPendingAutoPlay,
+    ttsUnavailable,
   ]);
 
   const stopNarrationOnMove = React.useCallback(
@@ -697,7 +713,9 @@ function LiveDocentScreenInner() {
     ? t('해설 불러오는 중, 눌러서 취소')
     : isSpeaking
       ? t('해설 정지')
-      : t('현재 스팟 해설 재생');
+      : ttsUnavailable
+        ? t('음성 해설 없음')
+        : t('현재 스팟 해설 재생');
 
   // 헤더: 코스명 + 스탬프 진행. 코스가 없으면 「투어 플레이」 폴백.
   const hasCourse = activeStops.length > 0 && !!activeCourse.title;
@@ -924,6 +942,7 @@ function LiveDocentScreenInner() {
                           size={36}
                           playing={isSpeaking}
                           loading={isAudioLoading}
+                          unavailable={ttsUnavailable}
                           onPress={() => speakHeritage(focusHeritage)}
                           accessibilityLabel={playLabel}
                         />
@@ -966,6 +985,7 @@ function LiveDocentScreenInner() {
                 size={36}
                 playing={isSpeaking}
                 loading={isAudioLoading}
+                unavailable={ttsUnavailable}
                 onPress={() => speakHeritage(focusHeritage)}
                 accessibilityLabel={playLabel}
               />

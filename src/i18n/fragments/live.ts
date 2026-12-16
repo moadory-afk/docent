@@ -57,6 +57,12 @@ const dict: TranslationDict = {
     zh: '播放当前景点讲解',
     fr: 'Lire le commentaire de cet arrêt',
   },
+  '음성 해설 없음': {
+    en: 'No audio narration available',
+    ja: '音声解説はありません',
+    zh: '没有语音讲解',
+    fr: 'Aucun commentaire audio disponible',
+  },
   '{title}, 스탬프 {stamped}/{total}': {
     en: '{title}, stamps {stamped}/{total}',
     ja: '{title}、スタンプ {stamped}/{total}',
@@ -542,6 +548,12 @@ const dict: TranslationDict = {
     ja: '{name} の解説を再生',
     zh: '播放{name}的讲解',
     fr: 'Lire le commentaire de {name}',
+  },
+  '{name} 음성 해설 없음': {
+    en: 'No audio narration available for {name}',
+    ja: '{name} の音声解説はありません',
+    zh: '{name}没有语音讲解',
+    fr: 'Aucun commentaire audio disponible pour {name}',
   },
   '이전 지점 도보 약 {minutes}분': {
     en: 'About {minutes} min walk from the previous spot',

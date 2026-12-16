@@ -75,16 +75,21 @@ export function Button({
  * 48px 원형, 대기=딥그린+재생 삼각형, 재생 중=테라코타 채움+
  * 이퀄라이저 막대 애니메이션+맥동 링으로 "재생되고 있음"을 표시한다.
  * 로딩 중=테라코타+스피너. 다시 누르면 정지하는 토글 전제.
+ * 음성 데이터가 없으면 A안(회색 원+연한 삼각형+테라코타 슬래시)으로
+ * 재생할 수 없음을 표시하고 누를 수 없게 한다.
  */
 export function PlayButton({
   playing,
   loading,
+  unavailable,
   onPress,
   accessibilityLabel,
   size = 48,
 }: {
   playing?: boolean;
   loading?: boolean;
+  /** 준비된 음성 데이터가 없어 재생할 수 없음 */
+  unavailable?: boolean;
   onPress?: (event: any) => void;
   accessibilityLabel: string;
   /** 원형 지름. 스팟명 옆에서는 글자 크기와 같은 높이로 줄여 쓴다. */
@@ -139,19 +144,27 @@ export function PlayButton({
   }, [playing, bars, ring]);
 
   const active = playing || loading;
+  // 재생·로딩 중이면 정지/취소할 수 있게 비활성 표시를 덮지 않는다.
+  const disabled = !!unavailable && !active;
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       // 작게 표시해도 터치 영역은 hitSlop으로 확보한다
       hitSlop={Math.max(10, Math.round((52 - size) / 2))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ busy: !!loading, selected: !!playing }}
+      accessibilityState={{
+        busy: !!loading,
+        selected: !!playing,
+        disabled,
+      }}
       style={({ pressed }) => [
         styles.playBtn,
         { width: size, height: size },
         active && styles.playBtnActive,
-        pressed && styles.pressed,
+        disabled && styles.playBtnUnavailable,
+        pressed && !disabled && styles.pressed,
       ]}
     >
       {playing ? (
@@ -194,6 +207,31 @@ export function PlayButton({
             />
           ))}
         </View>
+      ) : disabled ? (
+        <>
+          <View style={styles.playIconOffset}>
+            <DocentIcon
+              name="play"
+              size={Math.round(size * 0.46)}
+              color="#B8BBB3"
+              filled
+            />
+          </View>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.playUnavailableSlash,
+              {
+                width: Math.round(size * 0.84),
+                height: Math.max(3, Math.round(size * 0.08)),
+                left: Math.round((size - size * 0.84) / 2),
+                top: Math.round(
+                  (size - Math.max(3, Math.round(size * 0.08))) / 2
+                ),
+              },
+            ]}
+          />
+        </>
       ) : (
         <View style={styles.playIconOffset}>
           <DocentIcon name="play" size={Math.round(size * 0.46)} color={THEME.onPrimary} filled />
@@ -669,6 +707,18 @@ const styles = StyleSheet.create({
   },
   // 재생 중/로딩 = 테라코타 (진행 상태)
   playBtnActive: { backgroundColor: THEME.accent },
+  // 음성 없음(A안) = 회색 원, 그림자 없이 가라앉혀 비활성으로 읽히게 한다
+  playBtnUnavailable: {
+    backgroundColor: '#E1E2DC',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  playUnavailableSlash: {
+    position: 'absolute',
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.accent,
+    transform: [{ rotate: '-45deg' }],
+  },
   playRing: {
     position: 'absolute',
     top: 0,
