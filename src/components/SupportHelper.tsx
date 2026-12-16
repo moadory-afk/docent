@@ -13,6 +13,17 @@ import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from
 
 type Stage = 1 | 2 | 3;
 
+// 웹 날짜 입력은 달력 아이콘뿐 아니라 입력 칸 어디를 눌러도 달력이 열리게 한다.
+// (explore.tsx와 같은 방식 — 이미 스타일이 있으면 다시 넣지 않는다)
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('nagildong-date-style')) {
+  const styleEl = document.createElement('style');
+  styleEl.id = 'nagildong-date-style';
+  styleEl.textContent =
+    '.nagildong-date-field::-webkit-calendar-picker-indicator{opacity:0;position:absolute;right:0;width:100%;height:100%;cursor:pointer}' +
+    '.nagildong-date-field{position:relative;cursor:pointer}';
+  document.head.appendChild(styleEl);
+}
+
 export default function SupportHelper({
   visible, onClose, region, courseId, courseTitle, applyUrl,
 }: {
@@ -204,6 +215,33 @@ export default function SupportHelper({
     />
   );
 
+  // 여행 날짜는 직접 타이핑하지 않고 달력에서 고른다. 웹에서는 입력 칸
+  // 어디를 눌러도(showPicker + 달력 아이콘 영역을 칸 전체로 확장) 달력이 열린다.
+  const dateInput = (value: string, onChange: (v: string) => void, label: string) => (
+    <View style={styles.flex}>
+      <Text style={styles.dateLabel}>{label}</Text>
+      {Platform.OS === 'web' ? React.createElement('input', {
+        type: 'date',
+        value,
+        'aria-label': label,
+        className: 'nagildong-date-field',
+        onClick: (e: any) => { try { e.currentTarget.showPicker(); } catch {} },
+        onChange: (e: any) => onChange(e.target.value),
+        style: {
+          width: '100%', boxSizing: 'border-box', minWidth: 0,
+          border: `1px solid ${THEME.border}`, borderRadius: RADIUS.md,
+          padding: '10px 12px', fontSize: 15, fontFamily: 'inherit',
+          background: THEME.card, color: THEME.ink, cursor: 'pointer',
+        },
+      }) : (
+        <TextInput
+          value={value} onChangeText={onChange} placeholder="2026-12-20"
+          placeholderTextColor={THEME.inkMuted} style={styles.input}
+        />
+      )}
+    </View>
+  );
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -259,8 +297,8 @@ export default function SupportHelper({
                   </Pressable>
                 </View>
                 <View style={styles.row2}>
-                  <View style={styles.flex}>{input(trip.startDate, (v) => updateTrip({ startDate: v }), t('시작일 2026-12-20'))}</View>
-                  <View style={styles.flex}>{input(trip.endDate, (v) => updateTrip({ endDate: v }), t('종료일 2026-12-21'))}</View>
+                  {dateInput(trip.startDate, (v) => updateTrip({ startDate: v }), t('시작일'))}
+                  {dateInput(trip.endDate, (v) => updateTrip({ endDate: v }), t('종료일'))}
                 </View>
                 {dateOrderBad ? <Text style={styles.warn}>{t('종료일이 시작일보다 빨라요.')}</Text> : null}
                 {applyDeadline ? (
@@ -403,6 +441,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.md, paddingVertical: 10, fontSize: 15,
     fontFamily: FONT.sans, color: THEME.ink, backgroundColor: THEME.card,
   },
+  dateLabel: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '700', color: THEME.inkMuted, marginBottom: 4 },
   row2: { flexDirection: 'row', gap: SPACE.sm },
   flex: { flex: 1 },
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, paddingVertical: 6 },

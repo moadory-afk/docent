@@ -115,12 +115,32 @@ export default function CourseStartScreen() {
   }, [course.id]);
   const [applyDate, setApplyDate] = React.useState('');
   const [reminderSaved, setReminderSaved] = React.useState(false);
+  const reminderRegion = supportRegionName(course) || course.region;
   React.useEffect(() => {
+    let alive = true;
     loadSupportReminders().then((list) => {
-      const found = list.find((r) => r.courseId === course.id);
-      if (found) { setApplyDate(found.applyDate); setReminderSaved(true); }
-    });
-  }, [course.id]);
+      if (!alive) return;
+      const found = list.find((r) => r.courseId === course.id && (r.kind || 'apply') === 'apply');
+      setApplyDate(found?.applyDate || '');
+      setReminderSaved(!!found);
+      // 일정 발표 전에 예약해 날짜가 비어 있으면, 지금 일정이 생겼을 때 채워 넣는다.
+      if (found && !found.applyDate) {
+        const program = supportProgramFor(reminderRegion);
+        const todayStr = kstTodayStr();
+        const date =
+          program?.openDate && program.openDate > todayStr
+            ? program.openDate
+            : program?.closeDate && program.closeDate >= todayStr
+              ? program.closeDate
+              : undefined;
+        if (date) {
+          setApplyDate(date);
+          void saveSupportReminder({ ...found, applyDate: date }).catch(() => {});
+        }
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [course.id, reminderRegion]);
   const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeStops = activeBundle.stops;
   const availablePersonas = getAvailablePersonas(activeBundle);
@@ -600,18 +620,28 @@ export default function CourseStartScreen() {
               if (reminderSaved) {
                 await removeSupportReminder(course.id);
                 setReminderSaved(false);
+                setApplyDate('');
                 return;
               }
-              if (!reminderDate) return;
-              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-                await Notification.requestPermission().catch(() => {});
-              }
+              // 알림 권한 요청은 저장보다 먼저, 그러나 기다리지 않는다.
+              // (iOS 사파리는 requestPermission이 Promise를 안 돌려줄 수 있어
+              //  await 하면 예외로 저장이 통째로 막혔다)
+              try {
+                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                  const p = Notification.requestPermission() as unknown as Promise<unknown> | undefined;
+                  p?.catch?.(() => {});
+                }
+              } catch { /* 권한 요청 실패해도 예약은 저장한다 */ }
+              // 일정이 아직 발표 안 된 지역(대부분)은 날짜가 없다.
+              // 그래도 예약 자체는 저장해 버튼이 반응하게 하고,
+              // 일정이 앱 데이터에 들어오면 그 날짜로 알림이 동작한다.
               await saveSupportReminder({
                 courseId: course.id,
                 courseTitle: course.title,
                 region: regionName,
-                applyDate: reminderDate,
+                applyDate: reminderDate || '',
               });
+              setApplyDate(reminderDate || '');
               setReminderSaved(true);
             },
           },

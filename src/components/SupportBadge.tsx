@@ -25,7 +25,7 @@ export default function SupportBadge({
   }
   return (
     <View style={[styles.badge, style]}>
-      <Text style={styles.star}>✦</Text>
+      <Text style={styles.percent}>%</Text>
       <Text style={styles.text}>{t('반값')}</Text>
     </View>
   );
@@ -34,16 +34,18 @@ export default function SupportBadge({
 const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 8,
+    left: 8,
     zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: THEME.goldSoft,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    minHeight: 32,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 999,
+    paddingHorizontal: 8,
   },
   circleBadge: {
     position: 'absolute',
@@ -56,6 +58,6 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   circleText: { color: '#FFFFFF', fontSize: 19, lineHeight: 22, textAlign: 'center', fontFamily: "'East Sea Dokdo', " + FONT.sans },
-  text: { color: '#7A5A12', fontSize: 12, fontWeight: '800', fontFamily: FONT.sans },
-  star: { color: THEME.gold, fontSize: 12, fontWeight: '800' },
+  text: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', fontFamily: FONT.sans },
+  percent: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '800', fontFamily: FONT.sans },
 });
