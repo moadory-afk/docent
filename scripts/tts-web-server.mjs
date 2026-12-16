@@ -6613,7 +6613,7 @@ function computeCourseStatus(bundle) {
   };
 }
 
-// 코스현황 매트릭스: 페르소나(이야기/KIDS/심층/답사기) 아래 한·영·일·중·프,
+// 코스현황 매트릭스: 언어(한·영·일·중·프) 아래 페르소나(이야기/KIDS/심층/답사기),
 // 칸마다 시나리오 수/TTS 수 (인트로 포함).
 const STATUS_ALL_LANGS = [
   { key: 'ko', label: '한국어', shortLabel: '한' },
@@ -6624,16 +6624,17 @@ const STATUS_ALL_LANGS = [
 ];
 
 function statusPersonaLangCounts(status) {
-  return STATUS_PERSONAS.map((persona) => ({
-    key: persona.key,
-    label: persona.label,
-    langs: STATUS_ALL_LANGS.map((lang) => {
+  return STATUS_ALL_LANGS.map((lang) => ({
+    key: lang.key,
+    label: lang.label,
+    shortLabel: lang.shortLabel,
+    personas: STATUS_PERSONAS.map((persona) => {
       const row = lang.key === 'ko'
         ? status.byPersona.find((x) => x.key === persona.key)
         : (status.byLangPersona[lang.key] || []).find((x) => x.key === persona.key);
       return {
-        key: lang.key,
-        label: lang.label,
+        key: persona.key,
+        label: persona.label,
         scriptDone: row ? row.scriptDone : 0,
         audioDone: row ? row.audioDone : 0,
         total: row ? row.total : status.points.length,
@@ -6642,18 +6643,19 @@ function statusPersonaLangCounts(status) {
   }));
 }
 
-// 스팟 한 곳의 페르소나·언어별 시나리오/TTS 여부 (각 0/1).
+// 스팟 한 곳의 언어·페르소나별 시나리오/TTS 여부 (각 0/1).
 function statusPointPersonaLangCounts(pointStatus) {
-  return STATUS_PERSONAS.map((persona) => ({
-    key: persona.key,
-    label: persona.label,
-    langs: STATUS_ALL_LANGS.map((lang) => {
+  return STATUS_ALL_LANGS.map((lang) => ({
+    key: lang.key,
+    label: lang.label,
+    shortLabel: lang.shortLabel,
+    personas: STATUS_PERSONAS.map((persona) => {
       const row = lang.key === 'ko'
         ? pointStatus.personas.find((x) => x.key === persona.key)
         : (pointStatus.langPersonas[lang.key] || []).find((x) => x.key === persona.key);
       return {
-        key: lang.key,
-        label: lang.label,
+        key: persona.key,
+        label: persona.label,
         scriptDone: row && row.scriptDone ? 1 : 0,
         audioDone: row && row.audioDone ? 1 : 0,
         total: 1,
@@ -6662,7 +6664,7 @@ function statusPointPersonaLangCounts(pointStatus) {
   }));
 }
 
-// 매트릭스 헤더: 앞 열(세로 병합) + 시나리오/TTS 수 그룹 + 페르소나 그룹 + 언어 열.
+// 매트릭스 헤더: 앞 열(세로 병합) + 시나리오/TTS 수 그룹 + 언어 그룹 + 페르소나 열.
 function buildStatusMatrixHead(frontCols, withCourseInfo = false) {
   const thead = stEl('thead');
   const groupRow = stEl('tr');
@@ -6677,47 +6679,48 @@ function buildStatusMatrixHead(frontCols, withCourseInfo = false) {
     groupRow.appendChild(infoTh);
   }
   const countTh = stEl('th', 'status-group status-divider', '시나리오/TTS 수');
-  countTh.colSpan = STATUS_PERSONAS.length * STATUS_ALL_LANGS.length;
+  countTh.colSpan = STATUS_ALL_LANGS.length * STATUS_PERSONAS.length;
   groupRow.appendChild(countTh);
   thead.appendChild(groupRow);
-  const personaRow = stEl('tr');
+  const langRow = stEl('tr');
   if (withCourseInfo) {
     const koTh = stEl('th', 'status-group status-divider', '한');
     koTh.rowSpan = 2;
     koTh.title = '코스정보 · 한국어';
-    personaRow.appendChild(koTh);
+    langRow.appendChild(koTh);
     STATUS_LANGS.forEach((lang) => {
       const th = stEl('th', 'status-group', lang.label.slice(0, 1));
       th.rowSpan = 2;
       th.title = '코스정보 · ' + lang.label;
-      personaRow.appendChild(th);
-    });
-  }
-  STATUS_PERSONAS.forEach((persona) => {
-    const th = stEl('th', 'status-group status-divider', persona.label);
-    th.colSpan = STATUS_ALL_LANGS.length;
-    personaRow.appendChild(th);
-  });
-  thead.appendChild(personaRow);
-  const langRow = stEl('tr');
-  STATUS_PERSONAS.forEach((persona) => {
-    STATUS_ALL_LANGS.forEach((lang, langIdx) => {
-      const th = stEl('th',
-        'status-number-head' + (langIdx === 0 ? ' status-divider' : ''), lang.shortLabel);
-      th.title = persona.label + ' · ' + lang.label;
       langRow.appendChild(th);
     });
+  }
+  STATUS_ALL_LANGS.forEach((lang) => {
+    const th = stEl('th', 'status-group status-divider', lang.shortLabel);
+    th.colSpan = STATUS_PERSONAS.length;
+    th.title = lang.label;
+    langRow.appendChild(th);
   });
   thead.appendChild(langRow);
+  const personaRow = stEl('tr');
+  STATUS_ALL_LANGS.forEach((lang) => {
+    STATUS_PERSONAS.forEach((persona, personaIdx) => {
+      const th = stEl('th',
+        'status-number-head' + (personaIdx === 0 ? ' status-divider' : ''), persona.label);
+      th.title = lang.label + ' · ' + persona.label;
+      personaRow.appendChild(th);
+    });
+  });
+  thead.appendChild(personaRow);
   return thead;
 }
 
-function appendStatusMatrixCells(row, personaLangs) {
-  personaLangs.forEach((persona) => {
-    persona.langs.forEach((lang, langIdx) => {
-      const cell = statusPairCell(lang.scriptDone, lang.audioDone, lang.total);
-      if (langIdx === 0) cell.className += ' status-divider';
-      cell.title = persona.label + ' · ' + lang.label + ' · ' + cell.title;
+function appendStatusMatrixCells(row, langPersonas) {
+  langPersonas.forEach((lang) => {
+    lang.personas.forEach((persona, personaIdx) => {
+      const cell = statusPairCell(persona.scriptDone, persona.audioDone, persona.total);
+      if (personaIdx === 0) cell.className += ' status-divider';
+      cell.title = lang.label + ' · ' + persona.label + ' · ' + cell.title;
       row.appendChild(cell);
     });
   });
