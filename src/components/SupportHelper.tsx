@@ -5,8 +5,8 @@ import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { SUPPORT_OFFICIAL_URL, paymentMatchesRule, supportRuleFor } from '@/data/supportRegions';
 import {
-  addDays, diffDays, loadApplicant, loadReceipts, loadTrip, partySize,
-  saveApplicant, saveTrip, todayStr,
+  addDays, assignReceiptTrips, diffDays, emptyTrip, loadApplicant, loadReceipts, loadTrips, partySize, pickTripForRegion,
+  saveApplicant, saveReceipts, saveTrip, saveTrips, todayStr,
   type SupportApplicant, type SupportReceipt, type SupportTrip,
 } from '@/services/supportHelper';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
@@ -27,18 +27,29 @@ export default function SupportHelper({
   const rule = useMemo(() => supportRuleFor(region), [region]);
   const [stage, setStage] = useState<Stage>(1);
   const [applicant, setApplicant] = useState<SupportApplicant>({ name: '', phone: '', residence: '', companions: '' });
-  const [trip, setTrip] = useState<SupportTrip>({ region, startDate: '', endDate: '', approvalNo: '', checks: {}, settleChecks: {} });
+  const [trip, setTrip] = useState<SupportTrip>(() => emptyTrip(region));
   const [receipts, setReceipts] = useState<SupportReceipt[]>([]);
   const [message, setMessage] = useState('');
-  const [reminders, setReminders] = useState<{ apply: boolean; settle: boolean }>({ apply: false, settle: false });
+  const [copied, setCopied] = useState(false);
+  const [manualCopyText, setManualCopyText] = useState('');
+  const [reminders, setReminders] = useState<{ settle: boolean }>({ settle: false });
 
   useEffect(() => {
     if (!visible) return;
     loadApplicant().then(setApplicant);
-    loadTrip(region).then(setTrip);
-    loadReceipts().then((all) => setReceipts(all.filter((r) => r.region === region)));
+    // 보관함과 같은 여행 단위로 본다. 기존 지역 단위 서류는 여행에 연결한다.
+    (async () => {
+      const [trips, all] = await Promise.all([loadTrips(), loadReceipts()]);
+      const assigned = assignReceiptTrips(trips, all);
+      if (assigned.changed) {
+        await Promise.all([saveTrips(assigned.trips), saveReceipts(assigned.receipts)]);
+      }
+      const current = pickTripForRegion(assigned.trips, region);
+      setTrip(current);
+      setReceipts(assigned.receipts.filter((r) =>
+        r.tripId === current.id || (!r.tripId && r.region === region)));
+    })().catch(() => {});
     loadSupportReminders().then((list) => setReminders({
-      apply: list.some((r) => r.courseId === courseId && (r.kind || 'apply') === 'apply'),
       settle: list.some((r) => r.courseId === courseId && r.kind === 'settle'),
     }));
   }, [visible, region, courseId]);
@@ -65,21 +76,31 @@ export default function SupportHelper({
   const dateOrderBad = trip.startDate && trip.endDate && (diffDays(trip.startDate, trip.endDate) as number) < 0;
   const settleLeft = settleDeadline ? diffDays(today, settleDeadline) : null;
 
-  const spent = receipts.reduce((sum, r) => sum + r.amount, 0);
+  // 보관함 항목 중 금액·환급 계산은 영수증만, 인증사진·숙박확인서는 챙긴 장수만 센다.
+  const expenseReceipts = receipts.filter((r) => !r.kind || r.kind === 'receipt');
+  const photoDocs = receipts.filter((r) => r.kind === 'photo');
+  const lodgingDocs = receipts.filter((r) => r.kind === 'lodging');
+  const spent = expenseReceipts.reduce((sum, r) => sum + r.amount, 0);
   const expectedRefund = Math.min(cap, Math.round(spent * rule.refundRate));
-  const badReceipts = receipts.filter((r) => !paymentMatchesRule(rule, r.payment));
+  const badReceipts = expenseReceipts.filter((r) => !paymentMatchesRule(rule, r.payment));
 
+  // 신청 단계 제출물은 정보·날짜·신분증뿐이다. 결제수단·인증사진·소비액은
+  // 신청 때 계획서를 내는 게 아니라 여행 중에 지키고 챙기는 조건이라 2단계에 둔다.
   const checklist: { id: string; label: string }[] = [
+    { id: 'info', label: t('신청 정보 확인 — 대표자·동반자·개인정보 동의') },
+    { id: 'dates', label: t('여행 날짜 확정') },
     { id: 'id', label: `${t('신분증 준비')} — ${rule.documents}` },
-    { id: 'payment', label: `${t('결제수단 준비')} — ${rule.paymentLabel}` },
-    { id: 'photo', label: t('지정 관광지 {n}곳 인증사진 계획 (전원 얼굴이 보이게)', { n: rule.photoCount }) },
-    { id: 'minspend', label: t('최소 소비액 {amount}원 이상 사용 계획', { amount: minSpend.toLocaleString() }) },
-    { id: 'consent', label: t('개인정보 동의와 대표자 명의 결제 확인') },
+  ];
+  const travelList: { id: string; label: string }[] = [
+    { id: 'photo', label: t('지정 관광지 {n}곳 인증사진 찍어 보관함에 넣기 (전원 얼굴이 보이게)', { n: rule.photoCount }) },
+    { id: 'receipts', label: `${t('영수증 보관함에 넣기')} — ${rule.paymentLabel}` },
+    { id: 'minspend', label: t('최소 소비액 {amount}원 이상 사용하기', { amount: minSpend.toLocaleString() }) },
+    { id: 'lodging', label: t('숙박 시 숙박확인서 받아 보관함에 넣기') },
   ];
   const settleList: { id: string; label: string }[] = [
-    { id: 'photos', label: t('인증사진 {n}장 준비', { n: rule.photoCount }) },
-    { id: 'receipts', label: t('영수증·결제내역 준비') },
-    { id: 'lodging', label: t('숙박 시 숙박확인서·결제 영수증 준비') },
+    { id: 'photos', label: t('보관함 인증사진 {n}장 제출', { n: rule.photoCount }) },
+    { id: 'receipts', label: t('보관함 영수증·결제내역 제출') },
+    { id: 'lodging', label: t('숙박 시 숙박확인서·결제 영수증 제출') },
     { id: 'submit', label: t('정산 신청 1회만 가능 — 빠진 것 없는지 확인') },
   ];
 
@@ -94,14 +115,51 @@ export default function SupportHelper({
       trip.startDate ? `여행기간: ${trip.startDate} ~ ${trip.endDate || trip.startDate}` : '',
       trip.approvalNo ? `승인번호: ${trip.approvalNo}` : '',
     ].filter(Boolean).join('\n');
+    const done = () => {
+      setCopied(true);
+      setManualCopyText('');
+      setMessage(t('입력값을 복사했어요. 공식 신청 페이지에 붙여넣으세요.'));
+      setTimeout(() => setCopied(false), 2500);
+    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      // iOS 사파리는 비동기 대기 후에는 사용자 동작 권한이 풀려 복사가 막힌다.
+      // 그래서 동기 방식(execCommand)을 먼저, 클릭 동작 안에서 바로 시도한다.
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = lines;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.opacity = '0';
+        ta.style.fontSize = '16px'; // iOS 자동 확대 방지
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, lines.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) { done(); return; }
+      } catch {}
+      // 클립보드 API 폴백 (권한 거부·비보안 컨텍스트면 실패할 수 있다)
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(lines);
+          done();
+          return;
+        }
+      } catch {}
+      // 그래도 안 되면 조용히 실패하지 않고 직접 복사할 수 있게 내용을 보여준다.
+      setManualCopyText(lines);
+      setMessage(t('자동 복사가 안 됐어요. 아래 내용을 길게 눌러 복사해 주세요.'));
+      return;
+    }
     try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(lines);
-        setMessage(t('입력값을 복사했어요. 공식 신청 페이지에 붙여넣으세요.'));
-      } else {
-        await Share.share({ message: lines });
-      }
-    } catch {}
+      await Share.share({ message: lines });
+    } catch {
+      setManualCopyText(lines);
+      setMessage(t('자동 복사가 안 됐어요. 아래 내용을 길게 눌러 복사해 주세요.'));
+    }
   };
 
   const openOfficial = () => {
@@ -110,20 +168,19 @@ export default function SupportHelper({
     else void Linking.openURL(url);
   };
 
-  const toggleReminder = async (kind: 'apply' | 'settle') => {
-    const date = kind === 'apply' ? applyDeadline : settleDeadline;
-    if (reminders[kind]) {
-      await removeSupportReminder(courseId, kind);
-      setReminders({ ...reminders, [kind]: false });
+  const toggleSettleReminder = async () => {
+    if (reminders.settle) {
+      await removeSupportReminder(courseId, 'settle');
+      setReminders({ settle: false });
       return;
     }
-    if (!date) { setMessage(t('여행 날짜를 먼저 입력해 주세요.')); return; }
+    if (!settleDeadline) { setMessage(t('여행 날짜를 먼저 입력해 주세요.')); return; }
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       await Notification.requestPermission().catch(() => {});
     }
-    await saveSupportReminder({ courseId, courseTitle, region, applyDate: date, kind });
-    setReminders({ ...reminders, [kind]: true });
-    setMessage(kind === 'apply' ? t('신청 마감 하루 전 알림을 예약했어요.') : t('정산 마감 이틀 전 알림을 예약했어요.'));
+    await saveSupportReminder({ courseId, courseTitle, region, applyDate: settleDeadline, kind: 'settle' });
+    setReminders({ settle: true });
+    setMessage(t('정산 마감 이틀 전 알림을 예약했어요.'));
   };
 
   const checkRow = (
@@ -158,7 +215,7 @@ export default function SupportHelper({
             </Pressable>
           </View>
           <View style={styles.stageRow}>
-            {([t('1 신청 준비'), t('2 여행 중'), t('3 정산')] as const).map((label, i) => (
+            {([t('1 신청'), t('2 여행 중'), t('3 정산 제출')] as const).map((label, i) => (
               <Pressable
                 key={label} onPress={() => setStage((i + 1) as Stage)}
                 accessibilityRole="tab" accessibilityState={{ selected: stage === i + 1 }}
@@ -191,7 +248,16 @@ export default function SupportHelper({
                     : t('개인 (1인) · 최소 {min}원 · 최대 {cap}원 환급', { min: minSpend.toLocaleString(), cap: cap.toLocaleString() })}
                 </Text>
 
-                <Text style={styles.section}>{t('여행 날짜')}</Text>
+                <View style={styles.row2}>
+                  <Text style={[styles.section, styles.flex]}>{t('여행 날짜')}</Text>
+                  <Pressable
+                    onPress={() => { setTrip(emptyTrip(region)); setReceipts([]); setMessage(t('새 여행으로 시작해요. 날짜를 입력하면 보관함에 별도 여행으로 나타나요.')); }}
+                    accessibilityRole="button"
+                    style={styles.newTripBtn}
+                  >
+                    <Text style={styles.newTripText}>+ {t('새 여행')}</Text>
+                  </Pressable>
+                </View>
                 <View style={styles.row2}>
                   <View style={styles.flex}>{input(trip.startDate, (v) => updateTrip({ startDate: v }), t('시작일 2026-12-20'))}</View>
                   <View style={styles.flex}>{input(trip.endDate, (v) => updateTrip({ endDate: v }), t('종료일 2026-12-21'))}</View>
@@ -204,23 +270,22 @@ export default function SupportHelper({
                   </Text>
                 ) : null}
 
-                <Text style={styles.section}>{t('지역별 체크리스트')}</Text>
+                <Text style={styles.section}>{t('신청 체크리스트')}</Text>
+                <Text style={styles.helper}>
+                  {t('신청 때는 정보·날짜·신분증만 내요. 인증사진·영수증·숙박확인서는 여행 중에 챙겨 보관함에 넣어두고 정산 때 제출해요.')}
+                </Text>
                 {checklist.map((item) => checkRow(item, !!trip.checks[item.id], () =>
                   updateTrip({ checks: { ...trip.checks, [item.id]: !trip.checks[item.id] } })))}
 
-                <View style={styles.row2}>
-                  <Pressable onPress={openOfficial} accessibilityRole="button" style={[styles.primaryBtn, styles.flex]}>
-                    <Text style={styles.primaryBtnText}>{t('공식 신청 페이지 열기')}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => void copySummary()} accessibilityRole="button" style={[styles.outlineBtn, styles.flex]}>
-                    <Text style={styles.outlineBtnText}>{t('입력값 복사하기')}</Text>
-                  </Pressable>
-                </View>
-                <Pressable onPress={() => void toggleReminder('apply')} accessibilityRole="button" style={styles.outlineBtn}>
-                  <Text style={styles.outlineBtnText}>
-                    {reminders.apply ? t('신청 마감 알림 예약됨 (누르면 취소)') : t('신청 마감 하루 전 알림 예약')}
-                  </Text>
+                <Pressable onPress={() => void copySummary()} accessibilityRole="button" style={styles.outlineBtn}>
+                  <Text style={styles.outlineBtnText}>{copied ? `✓ ${t('복사됨')}` : t('입력값 복사하기')}</Text>
                 </Pressable>
+                {manualCopyText ? (
+                  <TextInput
+                    value={manualCopyText} editable={false} multiline selectTextOnFocus
+                    style={[styles.input, styles.manualCopy]}
+                  />
+                ) : null}
 
                 <Text style={styles.section}>{t('승인번호')}</Text>
                 {input(trip.approvalNo, (v) => updateTrip({ approvalNo: v }), t('승인 문자·알림톡의 승인번호'))}
@@ -229,6 +294,15 @@ export default function SupportHelper({
 
             {stage === 2 ? (
               <>
+                <Text style={styles.section}>{t('여행 중 챙기기')}</Text>
+                <Text style={styles.helper}>
+                  {t('인증사진·영수증·숙박확인서는 신청 때 내는 게 아니에요. 여행 중에 챙겨 내 산책의 지원금 보관함에 넣어두세요.')}
+                </Text>
+                {travelList.map((item) => checkRow(item, !!trip.travelChecks[item.id], () =>
+                  updateTrip({ travelChecks: { ...trip.travelChecks, [item.id]: !trip.travelChecks[item.id] } })))}
+                <Text style={styles.helper}>
+                  {t('보관함 현황')}: {t('인증사진')} {photoDocs.length}{t('장')} · {t('영수증')} {expenseReceipts.length}{t('건')} · {t('숙박확인서')} {lodgingDocs.length}{t('건')}
+                </Text>
                 <Text style={styles.section}>{t('소비 현황')}</Text>
                 <View style={styles.totalBox}>
                   <Text style={styles.totalLine}>{t('누적 소비')} {spent.toLocaleString()}{t('원')}</Text>
@@ -247,7 +321,7 @@ export default function SupportHelper({
                     {t('결제수단이 지역 규칙과 다른 영수증이 {n}건 있어요. 인정되지 않을 수 있어요.', { n: badReceipts.length })}
                   </Text>
                 ) : null}
-                {receipts.map((r) => (
+                {expenseReceipts.map((r) => (
                   <View key={r.id} style={styles.receiptRow}>
                     <Text style={styles.flex}>{r.title} · {r.date}</Text>
                     <Text style={!paymentMatchesRule(rule, r.payment) ? styles.warn : undefined}>
@@ -255,7 +329,7 @@ export default function SupportHelper({
                     </Text>
                   </View>
                 ))}
-                {receipts.length === 0 ? (
+                {expenseReceipts.length === 0 ? (
                   <Text style={styles.helper}>{t('아직 영수증이 없어요. 내 산책의 지원금 보관함에서 영수증을 추가하세요.')}</Text>
                 ) : null}
               </>
@@ -263,7 +337,10 @@ export default function SupportHelper({
 
             {stage === 3 ? (
               <>
-                <Text style={styles.section}>{t('정산 준비')}</Text>
+                <Text style={styles.section}>{t('정산 제출')}</Text>
+                <Text style={styles.helper}>
+                  {t('여행 중에 보관함에 챙겨둔 인증사진·영수증·숙박확인서를 여기서 제출해요.')}
+                </Text>
                 {settleDeadline ? (
                   <Text style={settleLeft !== null && settleLeft < 0 ? styles.warn : styles.helper}>
                     {t('정산 마감: {date} (여행 종료 후 {n}일 이내)', { date: settleDeadline, n: rule.settleDays })}
@@ -282,7 +359,7 @@ export default function SupportHelper({
                 <Pressable onPress={openOfficial} accessibilityRole="button" style={styles.primaryBtn}>
                   <Text style={styles.primaryBtnText}>{t('공식 정산·신청 페이지 열기')}</Text>
                 </Pressable>
-                <Pressable onPress={() => void toggleReminder('settle')} accessibilityRole="button" style={styles.outlineBtn}>
+                <Pressable onPress={() => void toggleSettleReminder()} accessibilityRole="button" style={styles.outlineBtn}>
                   <Text style={styles.outlineBtnText}>
                     {reminders.settle ? t('정산 마감 알림 예약됨 (누르면 취소)') : t('정산 마감 이틀 전 알림 예약')}
                   </Text>
@@ -339,4 +416,7 @@ const styles = StyleSheet.create({
   totalLine: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.ink },
   grandTotal: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.primary },
   receiptRow: { flexDirection: 'row', gap: SPACE.sm, paddingVertical: 4 },
+  manualCopy: { minHeight: 120, textAlignVertical: 'top', lineHeight: 21 },
+  newTripBtn: { alignSelf: 'center', borderWidth: 1, borderColor: THEME.primary, borderRadius: RADIUS.pill, paddingHorizontal: 12, paddingVertical: 6 },
+  newTripText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.primary },
 });

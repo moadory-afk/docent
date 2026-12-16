@@ -396,14 +396,6 @@ export default function CourseStartScreen() {
                 {t('⚠ 2026년 기준 안내입니다. 2027년 일정과 지원조건은 발표 후 달라질 수 있어요.')}
               </Text>
             </View>
-            <Pressable
-              onPress={() => void requireAuth(() => setIsHelperOpen(true))}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.helperButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="clipboard-outline" size={18} color={THEME.onAccent} />
-              <Text style={styles.helperButtonText}>{t('신청 도우미')}</Text>
-            </Pressable>
             {(() => {
               const regionName = supportRegionName(course) || course.region;
               const program = supportProgramFor(regionName);
@@ -636,22 +628,9 @@ export default function CourseStartScreen() {
             },
           },
           {
-            label: t('링크보내기'),
-            icon: 'share-outline' as const,
-            onPress: async () => {
-              const regionName = supportRegionName(course) || course.region;
-              const url = supportInfo?.applyUrl || SUPPORT_OFFICIAL_URL;
-              const text = `${regionName} 반값여행 신청 페이지`;
-              try {
-                if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
-                  await navigator.share({ title: text, text, url });
-                } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-                  await navigator.clipboard.writeText(url);
-                } else {
-                  await Share.share({ title: text, message: `${text}\n${url}`, url });
-                }
-              } catch {}
-            },
+            label: t('신청 도우미'),
+            icon: 'clipboard-outline' as const,
+            onPress: () => setIsHelperOpen(true),
           },
           {
             label: t('신청서류'),
@@ -785,11 +764,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md, backgroundColor: THEME.accentSoft,
     borderWidth: 1, borderColor: THEME.accent,
   },
-  helperButton: {
-    marginTop: SPACE.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: THEME.accent, borderRadius: RADIUS.md, paddingVertical: 13,
-  },
-  helperButtonText: { color: THEME.onAccent, fontWeight: '700', fontFamily: FONT.sans, fontSize: 15 },
   supportNoticeText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, lineHeight: 19, color: THEME.accent },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
