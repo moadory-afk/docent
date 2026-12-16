@@ -88,3 +88,65 @@ export const SUPPORT_NOTES: Record<string, string> = {
   강진: '개인 최소 3만원 이상 사용',
   밀양: '1,000팀 선착순',
 };
+
+// ── 신청 도우미용 지역 규칙 (2026년 공고 기준, 확인된 지역만 명시) ──
+// 명시 안 된 지역은 공통 기본값으로 표시하고 2026년 기준 주의 문구를 유지한다.
+export type SupportPayment = 'zeropay' | 'chak' | 'card' | 'designated';
+
+export type SupportRule = {
+  payment: SupportPayment;
+  paymentLabel: string;
+  applyLeadDays: number; // 출발 며칠 전까지 신청
+  photoCount: number; // 지정 관광지 인증사진 장수
+  minSpendPersonal: number;
+  minSpendTeam: number;
+  refundCapPersonal: number;
+  refundCapTeam: number;
+  refundRate: number; // 0.5
+  settleDays: number; // 여행 종료 후 정산 신청 기한(일)
+  documents: string;
+  confirmed: boolean; // 지역 공고로 확인된 규칙인지
+};
+
+const DEFAULT_RULE: SupportRule = {
+  payment: 'designated',
+  paymentLabel: '지자체 지정 결제수단 (제로페이 정책발행용·착·카드 중 지역별 상이)',
+  applyLeadDays: 1,
+  photoCount: 2,
+  minSpendPersonal: 30000,
+  minSpendTeam: 50000,
+  refundCapPersonal: 100000,
+  refundCapTeam: 200000,
+  refundRate: 0.5,
+  settleDays: 7,
+  documents: '신분증 사본 (주민번호 뒷자리 가림, 관외 거주 확인)',
+  confirmed: false,
+};
+
+const ZEROPAY_LABEL = '제로페이 정책발행용 상품권 (숙박만 카드 예외)';
+const SUPPORT_RULES: Record<string, Partial<SupportRule>> = {
+  밀양: { payment: 'zeropay', paymentLabel: ZEROPAY_LABEL, photoCount: 2, settleDays: 10, documents: '참여자 전원 신분증 앞뒷면 (미성년자는 주민등록등본)', confirmed: true },
+  고성: { payment: 'zeropay', paymentLabel: ZEROPAY_LABEL, settleDays: 10, confirmed: true },
+  하동: { payment: 'zeropay', paymentLabel: ZEROPAY_LABEL, settleDays: 10, confirmed: true },
+  강진: { payment: 'chak', paymentLabel: '착(Chak) 모바일 상품권', photoCount: 2, minSpendPersonal: 30000, settleDays: 7, confirmed: true },
+  횡성: { payment: 'card', paymentLabel: '대표자 명의 카드 1장', photoCount: 1, settleDays: 7, confirmed: true },
+  화천: { payment: 'card', paymentLabel: '대표자 명의 카드 1장', applyLeadDays: 2, minSpendPersonal: 70000, minSpendTeam: 70000, confirmed: true },
+  거창: { applyLeadDays: 3, confirmed: true },
+};
+
+export function supportRuleFor(region: string): SupportRule {
+  return { ...DEFAULT_RULE, ...(SUPPORT_RULES[region] || {}) };
+}
+
+export const SUPPORT_PAYMENT_OPTIONS: { value: SupportPayment | 'cash'; label: string }[] = [
+  { value: 'zeropay', label: '제로페이 정책발행용' },
+  { value: 'chak', label: '착(Chak)' },
+  { value: 'card', label: '카드' },
+  { value: 'cash', label: '현금·기타' },
+];
+
+// 영수증 결제수단이 지역 규칙과 맞는지. 지정(designated) 지역은 판정하지 않는다.
+export function paymentMatchesRule(rule: SupportRule, payment?: string): boolean {
+  if (!payment || rule.payment === 'designated') return true;
+  return payment === rule.payment;
+}

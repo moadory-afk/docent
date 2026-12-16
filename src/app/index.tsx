@@ -362,7 +362,7 @@ export default function MainHomeScreen() {
       setDueReminders(due);
       if (due.length && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         due.forEach((r) => new Notification('반값여행 신청 알림', {
-          body: `${r.region} ${r.courseTitle} 신청일이 ${r.applyDate}예요. 사전신청을 확인하세요.`,
+          body: r.kind === 'settle' ? `${r.region} 반값여행 정산 마감일이 ${r.applyDate}예요. 정산 신청을 확인하세요.` : `${r.region} ${r.courseTitle} 신청일이 ${r.applyDate}예요. 사전신청을 확인하세요.`,
         }));
       }
     });

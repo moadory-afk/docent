@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Card } from '@/components/ui';
-import { SUPPORT_REGIONS } from '@/data/supportRegions';
+import { SUPPORT_PAYMENT_OPTIONS, SUPPORT_REGIONS, paymentMatchesRule, supportRuleFor } from '@/data/supportRegions';
 import { useT } from '@/i18n';
 
 // 지자체 여행지원(지역사랑 휴가지원 등) 신청 서류 보관함.
@@ -16,6 +16,7 @@ type Receipt = {
   amount: number;
   date: string;
   memo: string;
+  payment?: string;
   photoDataUrl?: string;
 };
 
@@ -35,6 +36,7 @@ export default function SupportVault() {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
   const [memo, setMemo] = useState('');
+  const [payment, setPayment] = useState('card');
   const [photoDataUrl, setPhotoDataUrl] = useState('');
   const [message, setMessage] = useState('');
 
@@ -95,6 +97,7 @@ export default function SupportVault() {
         amount: value,
         date: date || today(),
         memo: memo.trim(),
+        payment,
         photoDataUrl: photoDataUrl || undefined,
       },
       ...receipts,
@@ -155,6 +158,23 @@ export default function SupportVault() {
           <TextInput value={date} onChangeText={setDate} placeholder="2026-12-15" placeholderTextColor={THEME.inkMuted} style={[styles.input, styles.flex]} />
         </View>
         <TextInput value={memo} onChangeText={setMemo} placeholder={t('메모 (선택)')} placeholderTextColor={THEME.inkMuted} style={styles.input} />
+        <Text style={styles.helper}>{t('결제수단')}</Text>
+        <View style={styles.chipRowWrap}>
+          {SUPPORT_PAYMENT_OPTIONS.map((option) => (
+            <Pressable
+              key={option.value}
+              onPress={() => setPayment(option.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: payment === option.value }}
+              style={[styles.chip, payment === option.value && styles.chipSelected]}
+            >
+              <Text style={[styles.chipText, payment === option.value && styles.chipTextSelected]}>{t(option.label)}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {!paymentMatchesRule(supportRuleFor(region), payment) ? (
+          <Text style={styles.warn}>{t('이 지역은 {label} 결제만 인정돼요. 다른 결제수단은 환급에서 빠질 수 있어요.', { label: supportRuleFor(region).paymentLabel })}</Text>
+        ) : null}
         <View style={styles.row2}>
           <Pressable onPress={pickPhoto} accessibilityRole="button" style={({ pressed }) => [styles.photoBtn, pressed && styles.pressed]}>
             <Ionicons name="camera-outline" size={18} color={THEME.primary} />
@@ -173,7 +193,7 @@ export default function SupportVault() {
           <View style={styles.receiptHead}>
             <View style={styles.flex}>
               <Text style={styles.receiptTitle}>{r.region} · {r.title}</Text>
-              <Text style={styles.helper}>{r.date} · {r.amount.toLocaleString()}{t('원')}{r.memo ? ` · ${r.memo}` : ''}</Text>
+              <Text style={styles.helper}>{r.date} · {r.amount.toLocaleString()}{t('원')}{r.memo ? ` · ${r.memo}` : ''}{r.payment && !paymentMatchesRule(supportRuleFor(r.region), r.payment) ? ` · ${t('결제수단 주의')}` : ''}</Text>
             </View>
             <Pressable
               onPress={() => persist(receipts.filter((item) => item.id !== r.id))}
@@ -203,6 +223,8 @@ const styles = StyleSheet.create({
   totalLine: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.ink },
   grandTotal: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.primary },
   chipRow: { gap: 6, paddingVertical: 2 },
+  chipRowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  warn: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.danger, fontWeight: '700', lineHeight: 18 },
   chip: {
     borderWidth: 1, borderColor: THEME.border, borderRadius: RADIUS.pill,
     paddingHorizontal: 12, paddingVertical: 6, backgroundColor: THEME.card,

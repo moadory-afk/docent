@@ -23,6 +23,7 @@ import { Coordinates, DocentPersona } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
+import SupportHelper from '@/components/SupportHelper';
 import { isSupportCourse, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
@@ -103,6 +104,7 @@ export default function CourseStartScreen() {
   const isSaved = coursePlans[course.id] === 'planned';
   const isPlayingIntro = speakingId === activeBundle.intro.id;
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
+  const [isHelperOpen, setIsHelperOpen] = React.useState(false);
   const [introTab, setIntroTab] = React.useState<'intro' | 'support'>('intro');
   const [supportInfo, setSupportInfo] = React.useState<SupportProgramInfo | null>(null);
   React.useEffect(() => {
@@ -394,6 +396,14 @@ export default function CourseStartScreen() {
                 {t('⚠ 2026년 기준 안내입니다. 2027년 일정과 지원조건은 발표 후 달라질 수 있어요.')}
               </Text>
             </View>
+            <Pressable
+              onPress={() => void requireAuth(() => setIsHelperOpen(true))}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.helperButton, pressed && styles.pressed]}
+            >
+              <Ionicons name="clipboard-outline" size={18} color={THEME.onAccent} />
+              <Text style={styles.helperButtonText}>{t('신청 도우미')}</Text>
+            </Pressable>
             {(() => {
               const regionName = supportRegionName(course) || course.region;
               const program = supportProgramFor(regionName);
@@ -569,6 +579,15 @@ export default function CourseStartScreen() {
           </View>
         </View>
       </Modal>
+
+      <SupportHelper
+        visible={isHelperOpen}
+        onClose={() => setIsHelperOpen(false)}
+        region={supportRegionName(course) || course.region}
+        courseId={course.id}
+        courseTitle={course.title}
+        applyUrl={supportInfo?.applyUrl}
+      />
 
       {introTab === 'support' && isSupportCourse(course) ? (
       <View style={styles.supportActionBar}>
@@ -766,6 +785,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md, backgroundColor: THEME.accentSoft,
     borderWidth: 1, borderColor: THEME.accent,
   },
+  helperButton: {
+    marginTop: SPACE.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: THEME.accent, borderRadius: RADIUS.md, paddingVertical: 13,
+  },
+  helperButtonText: { color: THEME.onAccent, fontWeight: '700', fontFamily: FONT.sans, fontSize: 15 },
   supportNoticeText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, lineHeight: 19, color: THEME.accent },
   supportRows: { marginTop: SPACE.sm, gap: 6 },
   supportRow: { flexDirection: 'row', gap: SPACE.md },
