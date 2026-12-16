@@ -7,10 +7,12 @@ const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 module.exports = async (req, res) => {
   const courseId = String((req.query && req.query.courseId) || '').slice(0, 80);
-  let title = '나길동 - 문화유산 오디오 도슨트';
-  let desc = '나의 길동무, 위치 기반으로 작동하는 대한민국 문화유산 답사 도슨트 앱';
-  let image = 'https://docent1.vercel.app/icon-512.png';
-  if (courseId) {
+  // 초대/홈 공유: 경복궁 근정전 사진 카드가 미리보기로 뜬다.
+  const INVITE_IMAGE = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Front_view_of_the_Imperial_Throne_Hall_Geunjeongjeon_at_Gyeongbokgung_Palace_with_blue_sky_in_Seoul.jpg/1200px-Front_view_of_the_Imperial_Throne_Hall_Geunjeongjeon_at_Gyeongbokgung_Palace_with_blue_sky_in_Seoul.jpg';
+  let title = '우리 같이 걸을래요? · 나길동';
+  let desc = '길동무가 들려주는 문화유산 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요.';
+  let image = INVITE_IMAGE;
+  if (courseId && courseId !== 'invite') {
     try {
       const r = await fetch(
         `${SUPABASE_URL}/rest/v1/courses?id=eq.${encodeURIComponent(courseId)}&select=title,subtitle,cover_image_url,region,difficulty,total_walk_minutes`,
@@ -52,7 +54,7 @@ module.exports = async (req, res) => {
       }
     } catch {}
   }
-  const target = courseId ? `/course-start?courseId=${encodeURIComponent(courseId)}` : '/';
+  const target = courseId && courseId !== 'invite' ? `/course-start?courseId=${encodeURIComponent(courseId)}` : '/';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.status(200).send(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
@@ -63,7 +65,9 @@ module.exports = async (req, res) => {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(image)}">
-<meta property="og:url" content="https://docent1.vercel.app/share/${esc(courseId)}">
+<meta property="og:url" content="https://docent1.vercel.app/${courseId === 'invite' ? 'invite' : `share/${esc(courseId)}`}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:alt" content="경복궁 근정전">
 <meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0;url=${esc(target)}">
 </head><body><script>location.replace(${JSON.stringify(target)});</script>

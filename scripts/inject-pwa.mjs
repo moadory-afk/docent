@@ -19,6 +19,15 @@ html = html.replace('<html lang="en">', '<html lang="ko">');
 html = html.replace(/<title>[^<]*<\/title>/i, '<title>나길동 · 문화유산 답사 도슨트</title>');
 
 const pwaHead = `
+    <meta name="description" content="길동무가 들려주는 문화유산 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="나길동" />
+    <meta property="og:title" content="우리 같이 걸을래요? · 나길동" />
+    <meta property="og:description" content="길동무가 들려주는 문화유산 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요." />
+    <meta property="og:image" content="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Front_view_of_the_Imperial_Throne_Hall_Geunjeongjeon_at_Gyeongbokgung_Palace_with_blue_sky_in_Seoul.jpg/1200px-Front_view_of_the_Imperial_Throne_Hall_Geunjeongjeon_at_Gyeongbokgung_Palace_with_blue_sky_in_Seoul.jpg" />
+    <meta property="og:image:alt" content="경복궁 근정전" />
+    <meta property="og:url" content="https://docent1.vercel.app/invite" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
