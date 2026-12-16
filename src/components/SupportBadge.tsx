@@ -19,7 +19,8 @@ export default function SupportBadge({
   if (variant === 'circle') {
     return (
       <View style={[styles.circleBadge, style]}>
-        <Text style={styles.circleText}>{t('반값')}</Text>
+        <Text style={styles.circlePercent}>%</Text>
+        <Text style={styles.circleText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{t('반값')}</Text>
       </View>
     );
   }
@@ -54,10 +55,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: THEME.accent,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1.5,
+    borderColor: THEME.accent,
     zIndex: 20,
   },
-  circleText: { color: '#FFFFFF', fontSize: 19, lineHeight: 22, textAlign: 'center', fontFamily: "'East Sea Dokdo', " + FONT.sans },
+  circlePercent: { color: THEME.accent, fontSize: 13, lineHeight: 15, fontWeight: '800', textAlign: 'center', fontFamily: FONT.sans },
+  circleText: { color: THEME.accent, fontSize: 12, lineHeight: 15, fontWeight: '700', textAlign: 'center', fontFamily: FONT.sans, maxWidth: 38 },
   text: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', fontFamily: FONT.sans },
   percent: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '800', fontFamily: FONT.sans },
 });

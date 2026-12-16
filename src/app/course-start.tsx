@@ -24,7 +24,7 @@ import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
 import SupportHelper from '@/components/SupportHelper';
-import { isSupportCourse, kstTodayStr, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_OFFICIAL_URL, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
+import { isSupportCourse, kstTodayStr, supportApplyUrlFor, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
 import { getSignedInUser } from '@/services/auth';
@@ -598,7 +598,7 @@ export default function CourseStartScreen() {
         region={supportRegionName(course) || course.region}
         courseId={course.id}
         courseTitle={course.title}
-        applyUrl={supportInfo?.applyUrl}
+        applyUrl={supportInfo?.applyUrl || supportApplyUrlFor(supportRegionName(course) || course.region)}
       />
 
       {introTab === 'support' && isSupportCourse(course) ? (
@@ -646,10 +646,10 @@ export default function CourseStartScreen() {
             },
           },
           {
-            label: t('홈페이지'),
+            label: t('신청페이지'),
             icon: 'globe-outline' as const,
             onPress: () => {
-              const url = supportInfo?.applyUrl || SUPPORT_OFFICIAL_URL;
+              const url = supportApplyUrlFor(supportRegionName(course) || course.region);
               if (Platform.OS === 'web' && typeof window !== 'undefined') {
                 window.open(url, '_blank', 'noopener,noreferrer');
               } else {

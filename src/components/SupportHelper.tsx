@@ -3,7 +3,7 @@ import { Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Tex
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useT } from '@/i18n';
-import { SUPPORT_OFFICIAL_URL, paymentMatchesRule, supportRuleFor } from '@/data/supportRegions';
+import { paymentMatchesRule, supportApplyUrlFor, supportRuleFor } from '@/data/supportRegions';
 import {
   addDays, assignReceiptTrips, diffDays, emptyTrip, loadApplicant, loadReceipts, loadTrips, partySize, pickTripForRegion,
   saveApplicant, saveReceipts, saveTrip, saveTrips, todayStr,
@@ -174,7 +174,7 @@ export default function SupportHelper({
   };
 
   const openOfficial = () => {
-    const url = applyUrl || SUPPORT_OFFICIAL_URL;
+    const url = applyUrl && !applyUrl.includes('visitkorea') ? applyUrl : supportApplyUrlFor(region);
     if (Platform.OS === 'web' && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
     else void Linking.openURL(url);
   };

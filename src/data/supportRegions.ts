@@ -20,6 +20,40 @@ export function supportRegionName(course: { title: string; region: string; id: s
 // 지역별 신청 페이지로 이동한다.
 export const SUPPORT_OFFICIAL_URL = 'https://m.visitkorea.or.kr/dgtourcard/tour50.do';
 
+// 지역별 지자체 반값여행 신청 화면 (2026-12-16 지자체 공고·전용 누리집 확인).
+// 홈페이지 버튼은 포털이 아니라 해당 지역 신청 화면으로 바로 연결한다.
+export const SUPPORT_APPLY_URLS: Record<string, string> = {
+  평창: 'https://pc.halftrip.kr/',
+  영월: 'https://halftour.kr',
+  횡성: 'https://hs.halftrip.kr',
+  화천: 'https://ihctour.kr/',
+  제천: 'http://www.jctour.kr',
+  서천: 'https://seocheontour.kr/',
+  태안: 'https://taeantour.kr',
+  고창: 'https://gochangtrip.co.kr/',
+  강진: 'https://www.gangjintour.com/',
+  영광: 'https://www.yeonggwang.go.kr/travel',
+  해남: 'https://www.haenam50.kr',
+  고흥: 'https://tour.goheung.go.kr/front/M0000361/content/view.do',
+  완도: 'https://www.wandotrip.kr',
+  영암: 'https://www.yeongam.go.kr/oneplusone',
+  장흥: 'https://www.jangheung.go.kr/travel',
+  안동: 'https://andonghalftour.kr',
+  영천: 'https://yctour.kr',
+  밀양: 'https://mybanhada.com/',
+  하동: 'https://hadongtrip.kr',
+  합천: 'https://hctour.kr/intro/1',
+  거창: 'https://www.geochangtour.kr/',
+  남해: 'https://www.namhae.go.kr/tour/01057/01059.web',
+  고성: 'https://healinggoseong.kr/',
+  산청: 'https://sancheongtour.kr/',
+  함양: 'https://hytour.kr',
+};
+
+export function supportApplyUrlFor(region: string): string {
+  return SUPPORT_APPLY_URLS[region] || SUPPORT_OFFICIAL_URL;
+}
+
 export type SupportProgram = {
   region: string;
   openDate?: string; // 신청 오픈일 YYYY-MM-DD

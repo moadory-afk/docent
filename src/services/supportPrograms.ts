@@ -3,6 +3,7 @@ import {
   SUPPORT_NOTES,
   SUPPORT_OFFICE,
   SUPPORT_PHONES,
+  supportApplyUrlFor,
   supportProgramFor,
 } from '@/data/supportRegions';
 
@@ -54,6 +55,7 @@ export function localSupportProgram(region: string): SupportProgramInfo {
     closeDate: program?.closeDate,
     travelStart: program?.travelStart,
     travelEnd: program?.travelEnd,
+    applyUrl: supportApplyUrlFor(region),
     conditions: [
       ...(SUPPORT_NOTES[region] &&
       !/선착순|사전신청|출발/.test(SUPPORT_NOTES[region])
@@ -97,7 +99,8 @@ export async function fetchSupportProgram(
               (c: string) => !/선착순|사전신청|출발.*신청/.test(c)
             )
           : fallback.conditions,
-      applyUrl: data.apply_url || undefined,
+      // DB에 포털 주소가 들어 있어도 지자체 신청 화면을 우선한다.
+      applyUrl: supportApplyUrlFor(region),
     };
   } catch {
     return fallback;

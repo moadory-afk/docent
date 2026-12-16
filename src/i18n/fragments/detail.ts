@@ -136,6 +136,12 @@ const dict: TranslationDict = {
     zh: '支付方式',
     fr: 'Moyen de paiement',
   },
+  '신청페이지': {
+    en: 'Apply',
+    ja: '申請ページ',
+    zh: '申请页面',
+    fr: 'Demande',
+  },
   '공식 신청 페이지 열기': {
     en: 'Open official application page',
     ja: '公式申請ページを開く',
