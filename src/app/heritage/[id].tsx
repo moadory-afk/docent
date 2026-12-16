@@ -1,30 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { AudioGuideBar } from '@/components/AudioGuideBar';
 import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import { Button, Card, EmptyState, PageTitle, SectionTitle } from '@/components/ui';
-import { FONT, PERSONA_META, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
+import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
-import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaScript, getPersonaWalk } from '@/data/courses';
-import { askHeritageDocent } from '@/services/geminiDocent';
+import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaWalk } from '@/data/courses';
+import { getSignedInUser } from '@/services/auth';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { useLanguage, useT } from '@/i18n';
-import { formatDurationLabel, getDisplayScriptBody, getDisplayWalkBody } from '@/i18n/content';
+import { formatDurationLabel, getDisplayWalkBody } from '@/i18n/content';
 
-const SPEECH_RATES = [0.85, 1.0, 1.15, 1.3];
 
 export default function HeritageDetailScreen() {
   const t = useT();
@@ -66,8 +60,6 @@ function HeritageDetailContent({
   const { language } = useLanguage();
   const {
     persona,
-    speechRate,
-    setSpeechRate,
     locationMode,
     gpsStatus,
     currentCoords,
@@ -76,28 +68,16 @@ function HeritageDetailContent({
     claimStamp,
     checkedItems,
     toggleChecklistItem,
-    notes,
-    saveNote,
     speakingId,
     audioLoadingId,
-    speakHeritage,
     speakWalkingInterlude,
-    geminiApiKey,
     ensureCourseDetail,
+    selectCourse,
+    coursePlans,
+    toggleCoursePlanned,
   } = useDocent();
 
-  const [noteDraft, setNoteDraft] = useState(() => notes[heritage.id] ?? '');
-  const [noteSavedFeedback, setNoteSavedFeedback] = useState(false);
-
-  const [question, setQuestion] = useState('');
-  const [qaLoading, setQaLoading] = useState(false);
-  const [qaReply, setQaReply] = useState<{
-    question: string;
-    answer: string;
-    source: 'gemini' | 'offline';
-  } | null>(null);
-
-  // 상세 화면 진입 시 대본·체크리스트·FAQ를 불러온다.
+  // 상세 화면 진입 시 체크리스트 등을 불러온다.
   const hasScript = Object.values(heritage.scripts ?? {}).some((s) =>
     s?.body?.trim()
   );
@@ -119,14 +99,7 @@ function HeritageDetailContent({
     gpsDistance <= heritage.triggerRadiusMeters;
   const stampButtonLabel = isStamped
     ? t('현장 답사 스탬프 획득 완료')
-    : canClaimStamp
-      ? t('이 장소 답사 스탬프 찍기')
-      : locationMode === 'sim'
-        ? t('가상 모드에서는 스탬프를 찍을 수 없어요')
-        : gpsStatus !== 'active'
-          ? t('GPS 위치를 확인하면 스탬프를 찍을 수 있어요')
-          : t('가까이 가면 스탬프가 자동으로 찍혀요');
-  const script = getPersonaScript(heritage, persona);
+    : t('이 장소 답사 스탬프 찍기');
   const nextItem = heritage.nextId
     ? findHeritageInBundle(bundle, heritage.nextId)
     : undefined;
@@ -135,49 +108,34 @@ function HeritageDetailContent({
   const isWalkSpeaking = speakingId === walkSpeechId;
   const isWalkLoading = audioLoadingId === walkSpeechId;
   const subMeta = [heritage.hanja, heritage.era, heritage.address].filter(Boolean).join(' · ');
-
-  const cycleSpeechRate = () => {
-    const idx = SPEECH_RATES.findIndex((r) => Math.abs(r - speechRate) < 0.05);
-    setSpeechRate(SPEECH_RATES[(idx + 1) % SPEECH_RATES.length]);
-  };
-
-  const handleAsk = async (customQ?: string) => {
-    const q = (customQ ?? question).trim();
-    if (!q || qaLoading) return;
-    setQaLoading(true);
-    try {
-      const result = await askHeritageDocent({
-        heritage,
-        persona,
-        question: q,
-        language,
-        apiKey: geminiApiKey,
-      });
-      setQaReply({
-        question: q,
-        answer: result.answer,
-        source: result.source,
-      });
-      if (!customQ) {
-        setQuestion('');
-      }
-    } finally {
-      setQaLoading(false);
+  // 코스 맥락: 풍경 사진 등에서 바로 들어와도 어느 코스 소속인지 알 수 있게 한다.
+  const courseMeta = [
+    bundle.course.region ? t(bundle.course.region) : '',
+    t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes || 60 }),
+    t('스팟 {count}개', { count: bundle.stops.length }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const handleOpenCourse = () => {
+    if (bundle.course.id && bundle.course.id !== 'loading') {
+      selectCourse(bundle.course.id);
     }
+    router.push({
+      pathname: '/course-start',
+      params: { courseId: bundle.course.id },
+    });
   };
 
-  const handleSaveNote = () => {
-    saveNote(heritage.id, noteDraft.trim());
-    setNoteSavedFeedback(true);
-    setTimeout(() => setNoteSavedFeedback(false), 1800);
+  const isCourseSaved = coursePlans[bundle.course.id] === 'planned';
+  const handleToggleSaveCourse = async () => {
+    const user = await getSignedInUser().catch(() => null);
+    if (!user) { router.push('/auth' as never); return; }
+    toggleCoursePlanned(bundle.course.id);
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <Stack.Screen options={{ title: '' }} />
+    <View style={styles.flex}>
+      <Stack.Screen options={{ title: heritage.name }} />
 
       <ScrollView
         style={styles.screen}
@@ -213,6 +171,49 @@ function HeritageDetailContent({
             height={210}
           />
 
+          {/* 소속 코스 맥락 */}
+          <View style={styles.courseContextBox}>
+            <View style={styles.courseContextText}>
+              <Text style={styles.courseContextLabel}>
+                {t('이 스팟이 속한 코스')}
+              </Text>
+              <Text style={styles.courseContextTitle} numberOfLines={2}>
+                {bundle.course.title}
+              </Text>
+              <Text style={styles.courseContextMeta} numberOfLines={1}>
+                {courseMeta}
+              </Text>
+            </View>
+            <View style={styles.courseActionRow}>
+              <Pressable
+                onPress={() => void handleToggleSaveCourse()}
+                accessibilityRole="button"
+                accessibilityLabel={isCourseSaved ? t('담기 취소') : t('이 스팟의 코스를 담기')}
+                accessibilityState={{ selected: isCourseSaved }}
+                style={({ pressed }) => [
+                  styles.saveCourseBtn,
+                  isCourseSaved && styles.saveCourseBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={isCourseSaved ? 'bookmark' : 'bookmark-outline'}
+                  size={18}
+                  color={isCourseSaved ? THEME.onAccent : THEME.accent}
+                />
+                <Text style={[styles.saveCourseText, isCourseSaved && styles.saveCourseTextActive]}>
+                  {isCourseSaved ? t('담았어요') : t('이 스팟의 코스를 담기')}
+                </Text>
+              </Pressable>
+              <Button
+                label={t('이 코스 소개 보기')}
+                icon="map-outline"
+                variant="outline"
+                onPress={handleOpenCourse}
+              />
+            </View>
+          </View>
+
           {heritage.approachCue ? (
             <View style={styles.approachBox}>
               <Ionicons name="eye-outline" size={18} color={THEME.accent} />
@@ -220,7 +221,7 @@ function HeritageDetailContent({
             </View>
           ) : null}
 
-          {!isIntroSpot ? (
+          {!isIntroSpot && (isStamped || canClaimStamp) ? (
             <Pressable
               onPress={() => claimStamp(heritage, 'manual')}
               disabled={!canClaimStamp}
@@ -255,30 +256,6 @@ function HeritageDetailContent({
               </Text>
             </Pressable>
           ) : null}
-        </Card>
-
-        {/* Docent Mode + Audio + Script */}
-        <Card style={styles.cardGap}>
-          <View>
-            <SectionTitle title={t('도슨트 해설')} icon="tour" />
-            <Text style={styles.personaDesc}>
-              {t(PERSONA_META[persona].label)} · {t(PERSONA_META[persona].description)}
-            </Text>
-          </View>
-
-          <AudioGuideBar
-            heritage={heritage}
-            persona={persona}
-            speechRate={speechRate}
-            isSpeaking={speakingId === heritage.id}
-            onToggleSpeak={() => speakHeritage(heritage, persona)}
-            onCycleRate={cycleSpeechRate}
-          />
-
-          <View style={styles.scriptBlock}>
-            <Text style={styles.scriptTitle}>{script.title}</Text>
-            <Text style={styles.scriptBody}>{getDisplayScriptBody(heritage, persona)}</Text>
-          </View>
         </Card>
 
         {/* Checklist */}
@@ -318,98 +295,6 @@ function HeritageDetailContent({
             })}
           </View>
         </Card>
-
-        {/* Q&A */}
-        <Card style={styles.cardGap}>
-          <SectionTitle title={t('도슨트에게 바로 질문하기')} icon="chat" />
-
-          <View style={styles.faqChips}>
-            {heritage.faqs.map((faq) => (
-              <Pressable
-                key={faq.question}
-                onPress={() => handleAsk(faq.question)}
-                accessibilityRole="button"
-                accessibilityLabel={faq.question}
-                style={({ pressed }) => [styles.faqChip, pressed && styles.pressed]}
-              >
-                <Ionicons name="chatbubble-outline" size={16} color={THEME.primary} />
-                <Text style={styles.faqChipText}>{faq.question}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={styles.askRow}>
-            <TextInput
-              value={question}
-              onChangeText={setQuestion}
-              placeholder={t('궁금한 점을 자유롭게 물어보세요')}
-              placeholderTextColor={THEME.inkMuted}
-              style={styles.askInput}
-              onSubmitEditing={() => handleAsk()}
-              accessibilityLabel={t('도슨트에게 질문 입력')}
-              returnKeyType="send"
-            />
-            <Pressable
-              onPress={() => handleAsk()}
-              disabled={qaLoading || !question.trim()}
-              accessibilityRole="button"
-              accessibilityLabel={t('질문 보내기')}
-              accessibilityState={{ disabled: qaLoading || !question.trim() }}
-              style={({ pressed }) => [
-                styles.askBtn,
-                (!question.trim() || qaLoading) && styles.askBtnDisabled,
-                pressed && styles.pressed,
-              ]}
-            >
-              {qaLoading ? (
-                <ActivityIndicator size="small" color={THEME.onPrimary} />
-              ) : (
-                <Ionicons name="send" size={18} color={THEME.onPrimary} />
-              )}
-            </Pressable>
-          </View>
-
-          {qaReply && (
-            <View style={styles.replyBox}>
-              <Text style={styles.replyQuestion}>Q. {qaReply.question}</Text>
-              <Text style={styles.replyAnswer}>{qaReply.answer}</Text>
-              <View style={styles.replyMetaRow}>
-                <Ionicons
-                  name={qaReply.source === 'gemini' ? 'sparkles-outline' : 'book-outline'}
-                  size={14}
-                  color={THEME.inkMuted}
-                />
-                <Text style={styles.replyMeta}>
-                  {qaReply.source === 'gemini' ? t('도슨트 답변') : t('현장 안내 답변')}
-                </Text>
-              </View>
-            </View>
-          )}
-        </Card>
-
-        {/* Personal Note — 본문 카드보다 가벼운 메모지 위계 */}
-        <View style={styles.noteCard}>
-          <View style={styles.noteHeader}>
-            <Ionicons name="create-outline" size={18} color={THEME.accent} />
-            <Text style={styles.noteTitle}>{t('내 한 줄 답사 메모')}</Text>
-          </View>
-          <TextInput
-            value={noteDraft}
-            onChangeText={setNoteDraft}
-            placeholder={t('현장에서 느낀 점이나 기억하고 싶은 장면을 적어 보세요')}
-            placeholderTextColor={THEME.inkMuted}
-            multiline
-            numberOfLines={3}
-            style={styles.noteInput}
-            accessibilityLabel={t('답사 메모 입력')}
-          />
-          <Button
-            label={noteSavedFeedback ? t('메모가 저장되었습니다') : t('답사 메모 저장')}
-            icon={noteSavedFeedback ? 'checkmark' : undefined}
-            variant="outline"
-            onPress={handleSaveNote}
-          />
-        </View>
 
         {/* Walking Interlude */}
         {getPersonaWalk(heritage, persona) ? (
@@ -460,7 +345,7 @@ function HeritageDetailContent({
           </Pressable>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -532,6 +417,41 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.ink,
   },
+  courseContextBox: {
+    gap: SPACE.md,
+    backgroundColor: THEME.primarySoft,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  courseContextText: { gap: SPACE.xs },
+  courseContextLabel: {
+    ...TYPE.caption,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.accent,
+  },
+  courseContextTitle: {
+    ...TYPE.title,
+    fontFamily: FONT.serif,
+    fontWeight: '700',
+    color: THEME.ink,
+  },
+  courseContextMeta: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  courseActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, alignItems: 'center' },
+  saveCourseBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    minHeight: 44, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.md,
+    borderWidth: 1, borderColor: THEME.accent, backgroundColor: THEME.card,
+  },
+  saveCourseBtnActive: { backgroundColor: THEME.accent },
+  saveCourseText: { ...TYPE.bodyStrong, fontFamily: FONT.sans, color: THEME.accent },
+  saveCourseTextActive: { color: THEME.onAccent },
   stampWideBtn: {
     flexDirection: 'row',
     alignItems: 'center',

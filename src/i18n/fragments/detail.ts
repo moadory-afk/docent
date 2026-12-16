@@ -21,6 +21,42 @@ const dict: TranslationDict = {
     zh: '返回',
     fr: 'Retour',
   },
+  '이 스팟이 속한 코스': {
+    en: 'The course this spot belongs to',
+    ja: 'このスポットが属するコース',
+    zh: '此景点所属的路线',
+    fr: 'Le parcours auquel appartient ce lieu',
+  },
+  '이 코스 소개 보기': {
+    en: 'View this course',
+    ja: 'このコースの紹介を見る',
+    zh: '查看这条路线介绍',
+    fr: 'Voir la présentation de ce parcours',
+  },
+  '이 스팟의 코스를 담기': {
+    en: "Save this spot's course",
+    ja: 'このスポットのコースを追加',
+    zh: '加入此景点所属路线',
+    fr: 'Ajouter le parcours de ce lieu',
+  },
+  담았어요: {
+    en: 'Saved',
+    ja: '追加しました',
+    zh: '已加入',
+    fr: 'Ajouté',
+  },
+  '담기 취소': {
+    en: 'Remove from saved',
+    ja: '追加を取り消す',
+    zh: '取消加入',
+    fr: "Retirer de l'enregistrement",
+  },
+  '스팟 {count}개': {
+    en: '{count} spots',
+    ja: 'スポット{count}か所',
+    zh: '{count} 个景点',
+    fr: '{count} lieux',
+  },
   '현재 위치에서 {distance}': {
     en: '{distance} from your current location',
     ja: '現在地から{distance}',
