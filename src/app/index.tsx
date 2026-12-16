@@ -926,9 +926,10 @@ const styles = StyleSheet.create({
   profileCircle: {
     width: 42, height: 42, borderRadius: 21, backgroundColor: THEME.primary,
     alignItems: 'center', justifyContent: 'center', marginTop: 2,
+    borderWidth: 2.5, borderColor: THEME.accent, overflow: 'hidden',
   },
   profileInitial: { color: THEME.onPrimary, fontSize: 18, fontWeight: '800', fontFamily: FONT.sans },
-  profileAvatar: { width: 42, height: 42, borderRadius: 21 },
+  profileAvatar: { width: 37, height: 37, borderRadius: 18.5 },
   reminderBanner: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
     marginHorizontal: SPACE.lg, marginBottom: SPACE.md, padding: SPACE.md,

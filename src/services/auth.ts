@@ -23,6 +23,8 @@ export interface SignedInUser {
   username: string;
   isAdmin: boolean;
   avatarUrl: string;
+  // 예전에 등록한 프로필 사진들(현재 사진·소셜 사진 포함, 최신순).
+  avatarHistory: string[];
 }
 
 // 관리자 계정(이메일 기준). 관리자 메뉴는 이 계정으로 로그인했을 때만 보인다.
@@ -78,9 +80,14 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
         ? user.user_metadata.username
         : usernameFromEmail(email);
     // 아이디 가입 계정은 내부 이메일이라 화면에 이메일로 보여주지 않는다
-    const avatarUrl = [user.user_metadata?.avatar_url, user.user_metadata?.picture, user.user_metadata?.profile_image]
-      .find((v) => typeof v === 'string' && v.trim()) as string | undefined;
-    return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()), avatarUrl: avatarUrl || '' };
+    const avatarCandidates = [
+      user.user_metadata?.avatar_url,
+      user.user_metadata?.picture,
+      user.user_metadata?.profile_image,
+      ...(Array.isArray(user.user_metadata?.avatar_history) ? user.user_metadata.avatar_history : []),
+    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+    const avatarHistory = [...new Set(avatarCandidates)];
+    return { email: username ? '' : email, displayName: metaName, username, isAdmin: ADMIN_EMAILS.includes(email.toLowerCase()), avatarUrl: avatarHistory[0] || '', avatarHistory };
   } catch {
     return null;
   }
@@ -182,7 +189,20 @@ export async function updateDisplayName(name: string): Promise<AuthResult> {
 export async function updateAvatarUrl(avatarUrl: string): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, messageKey: '로그인이 필요해요.' };
-  const { error } = await supabase.auth.updateUser({ data: { avatar_url: avatarUrl } });
+  // 이전 사진을 지우지 않고 이력에 남겨, 프로필에서 다시 골라 쓸 수 있게 한다.
+  // 업로드 사진은 data URL이라 메타데이터가 커지므로 최근 8장까지만 보관한다.
+  const { data } = await supabase.auth.getSession();
+  const meta = data.session?.user?.user_metadata;
+  const previous = [
+    meta?.avatar_url,
+    meta?.picture,
+    meta?.profile_image,
+    ...(Array.isArray(meta?.avatar_history) ? meta.avatar_history : []),
+  ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  const avatarHistory = [...new Set([avatarUrl, ...previous])].slice(0, 8);
+  const { error } = await supabase.auth.updateUser({
+    data: { avatar_url: avatarUrl, avatar_history: avatarHistory },
+  });
   if (error) return { ok: false, messageKey: '프로필 사진 저장에 실패했어요.' };
   return { ok: true };
 }

@@ -190,6 +190,12 @@ function LiveDocentScreenInner() {
     if (menuCloseTimer.current) clearTimeout(menuCloseTimer.current);
     menuCloseTimer.current = setTimeout(closeMenu, 700);
   }, [closeMenu]);
+  // 설정 메뉴는 열어 둔 채 일정 시간(5초)이 지나면 저절로 사라진다.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const timer = setTimeout(closeMenu, 5000);
+    return () => clearTimeout(timer);
+  }, [menuOpen, closeMenu]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
@@ -1062,6 +1068,27 @@ function LiveDocentScreenInner() {
 
       </View>
 
+      {/* 메뉴가 열려 있으면 헤더·하단 시트 어디를 눌러도 메뉴가 사라진다.
+          본문 영역은 stage 안 menuBackdrop이 이미 덮는다. */}
+      {menuOpen ? (
+        <>
+          <Pressable
+            style={[styles.menuTapCloseHeader, { height: headerHeight + SPACE.sm }]}
+            onPress={closeMenu}
+            accessibilityRole="button"
+            accessibilityLabel={t('메뉴 닫기')}
+          />
+          <Animated.View style={[styles.menuTapCloseSheet, { height: sheetHeight }]}>
+            <Pressable
+              style={{ flex: 1 }}
+              onPress={closeMenu}
+              accessibilityRole="button"
+              accessibilityLabel={t('메뉴 닫기')}
+            />
+          </Animated.View>
+        </>
+      ) : null}
+
       {/* Swipe-up Bottom Sheet for Current Spot Info (지도/포켓/코스 공통) */}
       <Animated.View style={[styles.sheet, { height: sheetHeight }]}>
         {/* 통합 바: 이전 | 제목 | 다음. 손잡이·제목 영역만
@@ -1487,7 +1514,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: 'rgba(231, 223, 206, 0.85)',
-    backgroundColor: 'rgba(250, 246, 238, 0.9)',
+    backgroundColor: 'rgba(250, 246, 238, 0.8)',
     ...SHADOW.card,
   },
   // 프로필 원 자체가 딥그린이라 사진 위에서도 보이지만, 밝은 사진에서
@@ -1804,6 +1831,20 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 900,
   },
+  menuTapCloseHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 990,
+  },
+  menuTapCloseSheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 990,
+  },
   floatingTopStack: {
     position: 'absolute',
     left: SPACE.md,
@@ -1983,9 +2024,9 @@ const styles = StyleSheet.create({
   },
   lyricsBody: {
     ...TYPE.body,
-    // 해설 본문은 기본 본문(14/22)의 2배 크기로 보여준다.
-    fontSize: TYPE.body.fontSize * 2,
-    lineHeight: TYPE.body.lineHeight * 2,
+    // 해설 본문은 기본 본문(14/22)의 1.5배 크기로 보여준다.
+    fontSize: TYPE.body.fontSize * 1.5,
+    lineHeight: TYPE.body.lineHeight * 1.5,
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
   },

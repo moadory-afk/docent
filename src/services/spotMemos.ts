@@ -98,3 +98,28 @@ export async function toggleLike(memo: SpotMemo): Promise<boolean> {
     .from('spot_memo_likes').insert({ memo_id: memo.id, user_id: me });
   return !error;
 }
+
+// 스탬프북 하단용: 내가 현장 담벼락에 남긴 메모 전체(최신순).
+export async function fetchMyMemos(limit = 50): Promise<SpotMemo[]> {
+  const supabase = getSupabase();
+  const me = await currentUserId();
+  if (!supabase || !me) return [];
+  const { data, error } = await supabase
+    .from('spot_memos')
+    .select('id,course_id,spot_id,user_id,nickname,body,like_count,created_at')
+    .eq('user_id', me)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+  return data.map((r) => ({
+    id: r.id,
+    courseId: r.course_id,
+    spotId: r.spot_id,
+    userId: r.user_id,
+    nickname: r.nickname || '길동무',
+    body: r.body,
+    likeCount: r.like_count ?? 0,
+    likedByMe: false,
+    createdAt: r.created_at,
+  }));
+}

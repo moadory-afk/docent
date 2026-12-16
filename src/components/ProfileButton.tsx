@@ -41,8 +41,10 @@ const styles = StyleSheet.create({
   circle: {
     width: 42, height: 42, borderRadius: 21, backgroundColor: THEME.primary,
     alignItems: 'center', justifyContent: 'center',
+    // 프로필 원 테두리는 앱 붉은색(테라코타 낙관색) 계통으로 그린다.
+    borderWidth: 2.5, borderColor: THEME.accent, overflow: 'hidden',
   },
   pressed: { opacity: 0.8 },
   initial: { color: THEME.onPrimary, fontSize: 18, fontWeight: '800', fontFamily: FONT.sans },
-  avatar: { width: 42, height: 42, borderRadius: 21 },
+  avatar: { width: 37, height: 37, borderRadius: 18.5 },
 });

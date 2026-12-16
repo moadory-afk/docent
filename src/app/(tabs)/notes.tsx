@@ -11,6 +11,7 @@ import { optimizedImageUrl } from '@/utils/imageProxy';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 import SupportVault from '@/components/SupportVault';
 import ProfileButton from '@/components/ProfileButton';
+import { fetchMyMemos, type SpotMemo } from '@/services/spotMemos';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -237,6 +238,21 @@ export default function NotesAndSettingsScreen() {
     router.replace('/welcome');
   };
   const [bookPageIndex, setBookPageIndex] = useState(0);
+  // 스탬프북 하단 현장 담벼락 메모: 내가 남긴 메모를 항상 보여준다(없으면 빈 안내).
+  const [wallMemos, setWallMemos] = useState<SpotMemo[]>([]);
+  const [wallLoaded, setWallLoaded] = useState(false);
+  const [wallGuest, setWallGuest] = useState(false);
+  useEffect(() => {
+    if (activeTab !== 'stampbook') return;
+    let cancelled = false;
+    Promise.all([fetchMyMemos(), getSignedInUser()]).then(([list, user]) => {
+      if (cancelled) return;
+      setWallMemos(list);
+      setWallGuest(!user);
+      setWallLoaded(true);
+    }).catch(() => { if (!cancelled) setWallLoaded(true); });
+    return () => { cancelled = true; };
+  }, [activeTab]);
   const [flipping, setFlipping] = useState<{ dir: 1 | -1; from: number; to: number } | null>(null);
   const flippingRef = useRef<{ dir: 1 | -1; from: number; to: number } | null>(null);
   const [flipProgress] = useState(() => new Animated.Value(0));
@@ -670,6 +686,49 @@ export default function NotesAndSettingsScreen() {
               message={t('내 코스에 담은 코스가 이곳에 스탬프북으로 모입니다.')}
             />
           )}
+        <View style={styles.memoSection}>
+          <Text style={styles.cardHeading}>{t('현장 담벼락 메모')}</Text>
+          {wallMemos.length > 0 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.memoRow}
+            >
+              {wallMemos.map((memo) => {
+                const spot = allStops.find((item) => item.id === memo.spotId);
+                const course = allCourses.find((bundle) => bundle.course.id === memo.courseId)?.course;
+                return (
+                  <Pressable
+                    key={memo.id}
+                    onPress={() => router.push(`/heritage/${memo.spotId}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('{name} 기록 보기', { name: spot?.name || memo.spotId })}
+                    style={({ pressed }) => [styles.memoCard, pressed && styles.pressed]}
+                  >
+                    <View style={styles.journalTop}>
+                      <Text style={styles.journalName} numberOfLines={1}>
+                        {spot ? `${spot.order}. ${spot.name}` : course?.title || t('현장 담벼락')}
+                      </Text>
+                      <Text style={styles.journalDate}>{formatStampDate(memo.createdAt)}</Text>
+                    </View>
+                    {course ? <Text style={styles.helperText} numberOfLines={1}>{course.title}</Text> : null}
+                    <Text style={styles.journalNote} numberOfLines={6}>{memo.body}</Text>
+                    <Text style={styles.helperText}>{`♥ ${memo.likeCount}`}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Text style={styles.helperText}>
+              {!wallLoaded
+                ? t('담벼락 메모를 불러오고 있어요.')
+                : wallGuest
+                  ? t('로그인하면 내가 담벼락에 남긴 메모가 여기에 모여요.')
+                  : t('아직 담벼락에 남긴 메모가 없어요. 투어 플레이에서 스팟마다 메모를 남기면 여기에 모여요.')}
+            </Text>
+          )}
+        </View>
         {notedList.length > 0 ? (
           <View style={styles.memoSection}>
             <Text style={styles.cardHeading}>{t('답사 메모')}</Text>

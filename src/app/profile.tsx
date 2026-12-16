@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ export default function ProfileScreen() {
   const [nickname, setNickname] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editingNickname, setEditingNickname] = useState(false);
 
   useEffect(() => {
     getSignedInUser().then((u) => {
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
     setBusy(false);
     if (result.ok) {
       setUser((prev) => (prev ? { ...prev, displayName: nickname.trim() } : prev));
+      setEditingNickname(false);
       setMessage(t('닉네임을 저장했어요.'));
     } else {
       setMessage(t(result.messageKey || '닉네임 저장에 실패했어요.'));
@@ -71,7 +73,7 @@ export default function ProfileScreen() {
           const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
           const result = await updateAvatarUrl(dataUrl);
           if (result.ok) {
-            setUser((prev) => (prev ? { ...prev, avatarUrl: dataUrl } : prev));
+            setUser((prev) => (prev ? { ...prev, avatarUrl: dataUrl, avatarHistory: [dataUrl, ...prev.avatarHistory.filter((v) => v !== dataUrl)].slice(0, 8) } : prev));
             setMessage(t('프로필 사진을 바꿨어요.'));
           } else {
             setMessage(t(result.messageKey || '프로필 사진 저장에 실패했어요.'));
@@ -82,6 +84,40 @@ export default function ProfileScreen() {
       reader.readAsDataURL(file);
     };
     input.click();
+  };
+
+  // 예전에 등록한 사진(소셜 사진 포함)을 골라 다시 프로필 사진으로 쓴다.
+  const selectAvatar = async (url: string) => {
+    if (busy || !user || url === user.avatarUrl) return;
+    setBusy(true);
+    const result = await updateAvatarUrl(url);
+    setBusy(false);
+    if (result.ok) {
+      setUser((prev) => (prev
+        ? { ...prev, avatarUrl: url, avatarHistory: [url, ...prev.avatarHistory.filter((v) => v !== url)] }
+        : prev));
+      setMessage(t('프로필 사진을 바꿨어요.'));
+    } else {
+      setMessage(t(result.messageKey || '프로필 사진 저장에 실패했어요.'));
+    }
+  };
+
+  // 초대하기: 앱 링크를 공유 시트로 보내고, 웹에서 공유가 안 되면 링크를 복사한다.
+  const invite = async () => {
+    const url = 'https://docent1.vercel.app/';
+    const text = t('나길동과 함께 걸어요. 문화유산 오디오 도슨트 앱이에요.');
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: t('나길동 초대'), text, url });
+      } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setMessage(t('초대 링크를 복사했어요.'));
+      } else {
+        await Share.share({ title: t('나길동 초대'), message: `${text}\n${url}`, url });
+      }
+    } catch {
+      // 공유 취소는 조용히 넘긴다.
+    }
   };
 
   const handleSignOut = async () => {
@@ -117,7 +153,39 @@ export default function ProfileScreen() {
               ) : null}
             </Pressable>
             <View style={styles.profileHeadText}>
-              <Text style={styles.profileName}>{user ? name : t('게스트')}</Text>
+              {user && editingNickname ? (
+                <View style={styles.nicknameRow}>
+                  <TextInput
+                    value={nickname}
+                    onChangeText={setNickname}
+                    placeholder={t('닉네임을 입력하세요')}
+                    placeholderTextColor={THEME.inkMuted}
+                    style={styles.input}
+                    maxLength={20}
+                    autoFocus
+                    returnKeyType="done"
+                    onSubmitEditing={() => void saveNickname()}
+                  />
+                  <Pressable onPress={() => void saveNickname()} disabled={busy} accessibilityRole="button" accessibilityLabel={t('닉네임 저장')} style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}>
+                    <Text style={styles.saveBtnText}>{t('저장')}</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.nameRow}>
+                  <Text style={styles.profileName} numberOfLines={1}>{user ? name : t('게스트')}</Text>
+                  {user ? (
+                    <Pressable
+                      onPress={() => { setNickname(user.displayName || ''); setEditingNickname(true); }}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('닉네임 수정')}
+                      style={({ pressed }) => [styles.penBtn, pressed && styles.pressed]}
+                    >
+                      <Ionicons name="pencil" size={16} color={THEME.accent} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
               <Text style={styles.helper}>
                 {user
                   ? user.username || user.email
@@ -130,20 +198,42 @@ export default function ProfileScreen() {
 
           {user ? (
             <>
-              <Text style={styles.label}>{t('닉네임')}</Text>
-              <View style={styles.nicknameRow}>
-                <TextInput
-                  value={nickname}
-                  onChangeText={setNickname}
-                  placeholder={t('닉네임을 입력하세요')}
-                  placeholderTextColor={THEME.inkMuted}
-                  style={styles.input}
-                  maxLength={20}
-                />
-                <Pressable onPress={saveNickname} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}>
-                  <Text style={styles.saveBtnText}>{t('저장')}</Text>
+              <Text style={styles.label}>{t('프로필 사진')}</Text>
+              <View style={styles.avatarHistoryRow}>
+                {user.avatarHistory.map((url, index) => {
+                  const selected = url === user.avatarUrl;
+                  return (
+                    <Pressable
+                      key={`${index}-${url.length}-${url.slice(-24)}`}
+                      onPress={() => void selectAvatar(url)}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={t(selected ? '현재 프로필 사진' : '예전 프로필 사진으로 바꾸기')}
+                      style={({ pressed }) => [styles.avatarThumbWrap, selected && styles.avatarThumbSelected, pressed && styles.pressed]}
+                    >
+                      <Image source={{ uri: url }} style={styles.avatarThumb} />
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  onPress={pickAvatar}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('새 프로필 사진 올리기')}
+                  style={({ pressed }) => [styles.avatarThumbWrap, styles.avatarAdd, pressed && styles.pressed]}
+                >
+                  <Ionicons name="camera-outline" size={20} color={THEME.primary} />
                 </Pressable>
               </View>
+              <Text style={styles.helper}>{t('예전에 등록한 사진을 눌러 다시 쓸 수 있어요.')}</Text>
+              <Pressable onPress={() => void invite()} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Ionicons name="person-add-outline" size={20} color={THEME.accent} />
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>{t('초대하기')}</Text>
+                  <Text style={styles.helper}>{t('친구에게 나길동 링크를 보내요')}</Text>
+                </View>
+                <Ionicons name="share-outline" size={18} color={THEME.inkMuted} />
+              </Pressable>
               {message ? <Text style={styles.helper}>{message}</Text> : null}
               <Pressable onPress={handleSignOut} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
                 <Ionicons name="log-out-outline" size={20} color={THEME.danger} />
@@ -168,6 +258,15 @@ export default function ProfileScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={THEME.inkMuted} />
               </Pressable>
+              <Pressable onPress={() => void invite()} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Ionicons name="person-add-outline" size={20} color={THEME.accent} />
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>{t('초대하기')}</Text>
+                  <Text style={styles.helper}>{t('친구에게 나길동 링크를 보내요')}</Text>
+                </View>
+                <Ionicons name="share-outline" size={18} color={THEME.inkMuted} />
+              </Pressable>
+              {message ? <Text style={styles.helper}>{message}</Text> : null}
             </>
           )}
         </Card>
@@ -270,15 +369,27 @@ const styles = StyleSheet.create({
   avatar: {
     width: 56, height: 56, borderRadius: 28, backgroundColor: THEME.primary,
     alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: THEME.accent,
   },
   avatarText: { color: THEME.onPrimary, fontSize: 24, fontWeight: '800', fontFamily: FONT.sans },
-  avatarImage: { width: 56, height: 56, borderRadius: 28 },
+  avatarImage: { width: 50, height: 50, borderRadius: 25 },
   avatarBadge: {
     position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10,
     backgroundColor: THEME.accent, alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: THEME.card,
   },
   profileHeadText: { flex: 1, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  penBtn: { padding: 4 },
+  avatarHistoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  avatarThumbWrap: {
+    width: 48, height: 48, borderRadius: 24, overflow: 'hidden',
+    borderWidth: 2, borderColor: THEME.border,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.cardWarm,
+  },
+  avatarThumbSelected: { borderColor: THEME.accent, borderWidth: 3 },
+  avatarThumb: { width: 48, height: 48 },
+  avatarAdd: { borderStyle: 'dashed', borderColor: THEME.primary },
   profileName: { ...TYPE.heading, fontFamily: FONT.sans, color: THEME.ink },
   cardHeading: { ...TYPE.heading, fontFamily: FONT.sans, color: THEME.ink },
   fontHeading: { marginTop: SPACE.md },
