@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { getSignedInUser } from '@/services/auth';
 import {
-  currentUserId, fetchMemos, postMemo, toggleLike,
+  currentUserId, deleteMemo, fetchMemos, postMemo, toggleLike, updateMemo,
   type MemoSort, type SpotMemo,
 } from '@/services/spotMemos';
 import { useT } from '@/i18n';
@@ -24,6 +24,9 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
   const [me, setMe] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [pageWidth, setPageWidth] = useState(0);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -129,6 +132,33 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
     if (!ok) void load();
   };
 
+  const onSaveEdit = async (memo: SpotMemo) => {
+    if (!editDraft.trim() || savingEdit) return;
+    setSavingEdit(true);
+    const ok = await updateMemo(memo.id, editDraft);
+    setSavingEdit(false);
+    if (ok) {
+      setMemos((prev) => prev.map((m) => m.id === memo.id ? { ...m, body: editDraft.trim() } : m));
+      setEditingId(null);
+    } else void load();
+  };
+
+  const onDelete = (memo: SpotMemo) => {
+    const doDelete = async () => {
+      const ok = await deleteMemo(memo.id);
+      if (ok) setMemos((prev) => prev.filter((m) => m.id !== memo.id));
+      else void load();
+    };
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(t('이 메모를 삭제할까요?'))) void doDelete();
+    } else {
+      Alert.alert(t('이 메모를 삭제할까요?'), '', [
+        { text: t('취소'), style: 'cancel' },
+        { text: t('삭제'), style: 'destructive', onPress: () => void doDelete() },
+      ]);
+    }
+  };
+
   const renderCard = (memo: SpotMemo, mine: boolean) => (
     <View key={memo.id} style={[styles.card, mine && styles.cardMine, !mine && styles.cardCarousel]}>
       <View style={styles.cardHead}>
@@ -149,13 +179,52 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
             </View>
           ) : null}
         </View>
-        <Pressable onPress={() => void onLike(memo)} hitSlop={8} accessibilityRole="button">
-          <Text style={[styles.like, memo.likedByMe && styles.likeActive]}>
-            {memo.likedByMe ? '♥' : '♡'} {memo.likeCount}
-          </Text>
-        </Pressable>
+        <View style={styles.headActions}>
+          {mine && editingId !== memo.id ? (
+            <>
+              <Pressable onPress={() => { setEditingId(memo.id); setEditDraft(memo.body); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('메모 수정')}>
+                <Ionicons name="pencil-outline" size={17} color={THEME.inkMuted} />
+              </Pressable>
+              <Pressable onPress={() => onDelete(memo)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('메모 삭제')}>
+                <Ionicons name="trash-outline" size={17} color={THEME.danger} />
+              </Pressable>
+            </>
+          ) : null}
+          <Pressable onPress={() => void onLike(memo)} hitSlop={8} accessibilityRole="button">
+            <Text style={[styles.like, memo.likedByMe && styles.likeActive]}>
+              {memo.likedByMe ? '♥' : '♡'} {memo.likeCount}
+            </Text>
+          </Pressable>
+        </View>
       </View>
-      <Text style={styles.body} numberOfLines={mine ? undefined : 3}>{memo.body}</Text>
+      {mine && editingId === memo.id ? (
+        <>
+          <TextInput
+            value={editDraft}
+            onChangeText={setEditDraft}
+            multiline
+            maxLength={500}
+            autoFocus
+            style={[styles.input, styles.editInput]}
+            accessibilityLabel={t('메모 수정')}
+          />
+          <View style={styles.editActions}>
+            <Pressable onPress={() => setEditingId(null)} style={styles.editBtn} accessibilityRole="button">
+              <Text style={styles.editBtnText}>{t('취소')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void onSaveEdit(memo)}
+              disabled={!editDraft.trim() || savingEdit}
+              style={[styles.editBtn, styles.editBtnSave, (!editDraft.trim() || savingEdit) && styles.postBtnDim]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.editBtnText, styles.editBtnSaveText]}>{t('저장')}</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : (
+        <Text style={styles.body} numberOfLines={mine ? undefined : 3}>{memo.body}</Text>
+      )}
     </View>
   );
 
@@ -289,4 +358,11 @@ const styles = StyleSheet.create({
   },
   postBtnDim: { opacity: 0.45 },
   postText: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.onPrimary },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  editInput: { marginTop: SPACE.xs, minHeight: 48 },
+  editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.xs, marginTop: SPACE.xs },
+  editBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADIUS.md, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card },
+  editBtnSave: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  editBtnText: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '800', color: THEME.inkMuted },
+  editBtnSaveText: { color: THEME.onPrimary },
 });

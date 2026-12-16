@@ -273,6 +273,12 @@ const dict: TranslationDict = {
     zh: '我的留言',
     fr: 'Ma note',
   },
+  '메모 수정': { en: 'Edit note', ja: 'メモを編集', zh: '修改留言', fr: 'Modifier la note' },
+  '메모 삭제': { en: 'Delete note', ja: 'メモを削除', zh: '删除留言', fr: 'Supprimer la note' },
+  '저장': { en: 'Save', ja: '保存', zh: '保存', fr: 'Enregistrer' },
+  '취소': { en: 'Cancel', ja: 'キャンセル', zh: '取消', fr: 'Annuler' },
+  '이 메모를 삭제할까요?': { en: 'Delete this note?', ja: 'このメモを削除しますか？', zh: '要删除这条留言吗？', fr: 'Supprimer cette note ?' },
+  '삭제': { en: 'Delete', ja: '削除', zh: '删除', fr: 'Supprimer' },
   '베스트': {
     en: 'Best',
     ja: 'ベスト',

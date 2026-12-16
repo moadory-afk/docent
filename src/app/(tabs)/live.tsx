@@ -77,6 +77,57 @@ const PocketCoverImage = React.memo(function PocketCoverImage({ uri }: { uri: st
   );
 });
 
+// 투어 상단 B안: 박스 없이 화면 최상단에서 아래로 옅어지는 그라데이션
+// 음영만 깔아, 밝은 사진·지도·코스 배경 위에서도 흰 코스명·스탬프
+// 글자가 읽힌다. expo-linear-gradient 없이 웹은 CSS 그라데이션,
+// 네이티브는 반투명 가로 띠를 겹쳐 같은 곡선을 만든다.
+const TOP_SCRIM_BANDS = 16;
+
+function topScrimAlpha(t: number): number {
+  // 최상단 0.66 → 높이 45% 지점 0.42 → 하단 0
+  return t < 0.45
+    ? 0.66 - 0.24 * (t / 0.45)
+    : 0.42 * (1 - (t - 0.45) / 0.55);
+}
+
+function TopGradientScrim({ height }: { height: number }) {
+  if (Platform.OS === 'web') {
+    return (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.topScrim,
+          { height },
+          {
+            // RN 웹 전용 CSS 그라데이션
+            backgroundImage:
+              'linear-gradient(to bottom, rgba(24,28,24,0.66) 0%, rgba(24,28,24,0.42) 45%, rgba(24,28,24,0) 100%)',
+          } as never,
+        ]}
+      />
+    );
+  }
+  return (
+    <View pointerEvents="none" style={[styles.topScrim, { height }]}>
+      {Array.from({ length: TOP_SCRIM_BANDS }, (_, i) => (
+        <View
+          key={i}
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: `${(i / TOP_SCRIM_BANDS) * 100}%`,
+            height: `${100 / TOP_SCRIM_BANDS + 0.5}%`,
+            backgroundColor: `rgba(24, 28, 24, ${topScrimAlpha(
+              (i + 0.5) / TOP_SCRIM_BANDS
+            ).toFixed(3)})`,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 function LiveDocentScreenInner() {
   const t = useT();
   const {
@@ -674,9 +725,13 @@ function LiveDocentScreenInner() {
 
   return (
     <View style={styles.screen}>
+      {/* 상단 그라데이션 음영(B안): 박스 없이 최상단에서 아래로 옅어져
+          헤더 글자 가독성만 확보하고, 지도·포켓 사진·코스 본문 배경은
+          프로필 위 화면 최상단까지 그대로 이어져 보인다. */}
+      <TopGradientScrim height={headerHeight + 72} />
+
       {/* Top Header: 별도 바가 아니라 본문 위에 겹친다. 배경은 투명해
-          지도·포켓 사진·코스 본문 배경이 프로필 위 화면 최상단까지
-          그대로 이어져 보이고, 코스명 글자와 프로필 원만 떠 있다.
+          코스명 글자와 프로필 원만 떠 있다.
           빈 영역 터치는 아래 본문(지도·포켓 스와이프)으로 통과시킨다. */}
       <View
         pointerEvents="box-none"
@@ -1509,6 +1564,14 @@ const styles = StyleSheet.create({
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
   },
+  // 상단 그라데이션 음영: 본문(stage) 위, 헤더(zIndex 960) 아래에 깔린다.
+  topScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 950,
+  },
   // 본문과 분리된 바가 아니다: 배경·경계선 없이 본문 위에 겹쳐,
   // 포켓 사진이 프로필 위 최상단까지 전부 보인다.
   customHeader: {
@@ -1525,7 +1588,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 박스·배경 없이
-  // 글자만 본문 위에 얹고, 가독성은 글자 그림자로만 확보한다.
+  // 글자만 본문 위에 얹고, 가독성은 상단 그라데이션 음영과 글자
+  // 그림자로 확보한다.
   headerCourse: {
     flex: 1,
     flexDirection: 'row',

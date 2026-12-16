@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, Easing, Image, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
@@ -11,7 +11,7 @@ import { optimizedImageUrl } from '@/utils/imageProxy';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 import SupportVault from '@/components/SupportVault';
 import ProfileButton from '@/components/ProfileButton';
-import { fetchMyMemos, type SpotMemo } from '@/services/spotMemos';
+import { deleteMemo, fetchMyMemos, updateMemo, type SpotMemo } from '@/services/spotMemos';
 
 type BookStatus = 'inProgress' | 'planned' | 'completed';
 
@@ -242,6 +242,59 @@ export default function NotesAndSettingsScreen() {
   const [wallMemos, setWallMemos] = useState<SpotMemo[]>([]);
   const [wallLoaded, setWallLoaded] = useState(false);
   const [wallGuest, setWallGuest] = useState(false);
+  const [wallEditingId, setWallEditingId] = useState<string | null>(null);
+  const [wallEditDraft, setWallEditDraft] = useState('');
+  const [wallSaving, setWallSaving] = useState(false);
+  const [wallIndex, setWallIndex] = useState(0);
+  const wallScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const wallIndexRef = useRef(0);
+  const wallPausedUntilRef = useRef(0);
+  const wallCardStep = 280 + SPACE.sm;
+  const goWallSlide = (index: number, animated = true) => {
+    wallIndexRef.current = index;
+    setWallIndex(index);
+    wallScrollRef.current?.scrollTo({ x: index * wallCardStep, animated });
+  };
+  // 현장 담벼락 메모 자동 회전(4초). 수정 중이거나 손으로 만지면 잠시 멈춘다.
+  useEffect(() => {
+    if (wallMemos.length < 2 || wallEditingId) return;
+    const timer = setInterval(() => {
+      if (Date.now() < wallPausedUntilRef.current) return;
+      goWallSlide((wallIndexRef.current + 1) % wallMemos.length);
+    }, 4000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallMemos.length, wallEditingId]);
+  const pauseWall = () => { wallPausedUntilRef.current = Date.now() + 8000; };
+  const saveWallEdit = async (memo: SpotMemo) => {
+    if (!wallEditDraft.trim() || wallSaving) return;
+    setWallSaving(true);
+    const ok = await updateMemo(memo.id, wallEditDraft);
+    setWallSaving(false);
+    if (ok) {
+      setWallMemos((prev) => prev.map((m) => m.id === memo.id ? { ...m, body: wallEditDraft.trim() } : m));
+      setWallEditingId(null);
+    }
+  };
+  const deleteWallMemo = (memo: SpotMemo) => {
+    const doDelete = async () => {
+      const ok = await deleteMemo(memo.id);
+      if (ok) {
+        setWallMemos((prev) => prev.filter((m) => m.id !== memo.id));
+        if (wallEditingId === memo.id) setWallEditingId(null);
+        wallIndexRef.current = 0; setWallIndex(0);
+        wallScrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(t('이 메모를 삭제할까요?'))) void doDelete();
+    } else {
+      Alert.alert(t('이 메모를 삭제할까요?'), '', [
+        { text: t('취소'), style: 'cancel' },
+        { text: t('삭제'), style: 'destructive', onPress: () => void doDelete() },
+      ]);
+    }
+  };
   useEffect(() => {
     if (activeTab !== 'stampbook') return;
     let cancelled = false;
@@ -689,36 +742,72 @@ export default function NotesAndSettingsScreen() {
         <View style={styles.memoSection}>
           <Text style={styles.cardHeading}>{t('현장 담벼락 메모')}</Text>
           {wallMemos.length > 0 ? (
+            <>
             <ScrollView
+              ref={wallScrollRef}
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.memoRow}
+              scrollEventThrottle={16}
+              onTouchStart={pauseWall}
+              onScrollBeginDrag={pauseWall}
+              onMomentumScrollEnd={(e) => {
+                const index = Math.min(wallMemos.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / wallCardStep)));
+                wallIndexRef.current = index; setWallIndex(index);
+              }}
             >
               {wallMemos.map((memo) => {
                 const spot = allStops.find((item) => item.id === memo.spotId);
                 const course = allCourses.find((bundle) => bundle.course.id === memo.courseId)?.course;
+                const editing = wallEditingId === memo.id;
                 return (
-                  <Pressable
-                    key={memo.id}
-                    onPress={() => router.push(`/heritage/${memo.spotId}`)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('{name} 기록 보기', { name: spot?.name || memo.spotId })}
-                    style={({ pressed }) => [styles.memoCard, pressed && styles.pressed]}
-                  >
+                  <View key={memo.id} style={styles.memoCard}>
                     <View style={styles.journalTop}>
                       <Text style={styles.journalName} numberOfLines={1}>
                         {spot ? spot.name : course?.title || t('현장 담벼락')}
                       </Text>
                       <Text style={styles.journalDate}>{formatStampDate(memo.createdAt)}</Text>
+                      {!editing ? (
+                        <>
+                          <Pressable onPress={() => { pauseWall(); setWallEditingId(memo.id); setWallEditDraft(memo.body); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('메모 수정')}>
+                            <Ionicons name="pencil-outline" size={17} color={THEME.inkMuted} />
+                          </Pressable>
+                          <Pressable onPress={() => deleteWallMemo(memo)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('메모 삭제')}>
+                            <Ionicons name="trash-outline" size={17} color={THEME.danger} />
+                          </Pressable>
+                        </>
+                      ) : null}
                     </View>
                     {course ? <Text style={styles.helperText} numberOfLines={1}>{course.title}</Text> : null}
-                    <Text style={styles.journalNote} numberOfLines={6}>{memo.body}</Text>
-                    <Text style={styles.helperText}>{`♥ ${memo.likeCount}`}</Text>
-                  </Pressable>
+                    {editing ? (
+                      <>
+                        <TextInput value={wallEditDraft} onChangeText={setWallEditDraft} multiline maxLength={500} autoFocus style={styles.wallEditInput} accessibilityLabel={t('메모 수정')} />
+                        <View style={styles.wallEditActions}>
+                          <Pressable onPress={() => setWallEditingId(null)} style={styles.wallEditBtn} accessibilityRole="button"><Text style={styles.wallEditBtnText}>{t('취소')}</Text></Pressable>
+                          <Pressable onPress={() => void saveWallEdit(memo)} disabled={!wallEditDraft.trim() || wallSaving} style={[styles.wallEditBtn, styles.wallEditBtnSave, (!wallEditDraft.trim() || wallSaving) && styles.pressed]} accessibilityRole="button"><Text style={[styles.wallEditBtnText, styles.wallEditBtnSaveText]}>{t('저장')}</Text></Pressable>
+                        </View>
+                      </>
+                    ) : (
+                      <Pressable onPress={() => router.push(`/heritage/${memo.spotId}`)} accessibilityRole="button" accessibilityLabel={t('{name} 기록 보기', { name: spot?.name || memo.spotId })}>
+                        <Text style={styles.journalNote} numberOfLines={6}>{memo.body}</Text>
+                        <Text style={styles.helperText}>{`♥ ${memo.likeCount}`}</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 );
               })}
             </ScrollView>
+            {wallMemos.length > 1 ? (
+              <View style={styles.wallDots}>
+                {wallMemos.map((memo, i) => (
+                  <Pressable key={memo.id} onPress={() => { pauseWall(); goWallSlide(i); }} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${i + 1} / ${wallMemos.length}`}>
+                    <View style={[styles.wallDot, i === wallIndex && styles.wallDotActive]} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            </>
           ) : (
             <Text style={styles.helperText}>
               {!wallLoaded
@@ -1244,6 +1333,15 @@ const styles = StyleSheet.create({
     width: 280, backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
     borderRadius: RADIUS.lg, padding: SPACE.md, gap: SPACE.sm,
   },
+  wallDots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: SPACE.xs },
+  wallDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.border },
+  wallDotActive: { backgroundColor: THEME.primary, width: 14 },
+  wallEditInput: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.ink, backgroundColor: THEME.bg, borderWidth: 1, borderColor: THEME.border, borderRadius: RADIUS.md, padding: SPACE.sm, minHeight: 64, textAlignVertical: 'top' },
+  wallEditActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.xs },
+  wallEditBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADIUS.md, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card },
+  wallEditBtnSave: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  wallEditBtnText: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '800', color: THEME.inkMuted },
+  wallEditBtnSaveText: { color: THEME.onPrimary },
   journalItem: {
     minHeight: 44,
     backgroundColor: THEME.cardWarm,
