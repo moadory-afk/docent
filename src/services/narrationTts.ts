@@ -201,16 +201,16 @@ export function isGeminiSpeechCached(
 
 /**
  * 투어 플레이에서 바로 재생할 수 있는 준비된 음성 데이터가 있는지 판정한다.
- * 클라우드 음성·기기 캐시가 있거나, Gemini 키로 즉시 생성할 수 있으면 true다.
- * 기기 기본 TTS 폴백은 준비된 음성 데이터로 세지 않는다.
+ * 클라우드 음성·기기 캐시가 있을 때만 true다. Gemini 키로 새로 생성할 수
+ * 있는지는 세지 않는다(TTS 데이터가 없는 코스는 비활성으로 표시해야 한다).
+ * 기기 기본 TTS 폴백도 준비된 음성 데이터로 세지 않는다.
  * 대본 상세가 아직 안 실린 가벼운 번들이면 음성 URL도 함께 비어 있어
  * 판정을 미루도록 null을 돌려준다(로딩 중 비활성으로 오표시 방지).
  */
 export function hasPlayableNarrationAudio(
   point: HeritagePoint,
   persona: DocentPersona,
-  language: Language,
-  hasGeminiApiKey: boolean
+  language: Language
 ): boolean | null {
   const hasScript = Object.values(point.scripts ?? {}).some((script) =>
     script?.body?.trim()
@@ -233,7 +233,7 @@ export function hasPlayableNarrationAudio(
     return true;
   }
 
-  return hasGeminiApiKey;
+  return false;
 }
 
 export interface CourseAudioTask {

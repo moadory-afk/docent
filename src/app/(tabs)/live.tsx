@@ -155,7 +155,6 @@ function LiveDocentScreenInner() {
     stopSpeech,
     persona,
     setPersona,
-    geminiApiKey,
     speechRate,
     setSpeechRate,
     notes,
@@ -322,13 +321,19 @@ function LiveDocentScreenInner() {
 
   // 현재 페르소나·언어의 준비된 음성 데이터가 없으면 재생 버튼을
   // A안 슬래시 비활성으로 표시한다. 상세 로딩 전(null)에는 판정을 미룬다.
-  const ttsUnavailable =
-    hasPlayableNarrationAudio(
-      focusHeritage,
-      persona,
-      language,
-      Boolean(geminiApiKey.trim())
-    ) === false;
+  const playableNarration = hasPlayableNarrationAudio(
+    focusHeritage,
+    persona,
+    language
+  );
+  const ttsUnavailable = playableNarration === false;
+  // 판정 보류(null)는 상세 미로딩 상태이므로, 일부 스팟 대본만 있어
+  // availablePersonas가 비지 않은 경우에도 상세 조회를 보장한다.
+  useEffect(() => {
+    if (playableNarration === null && activeStops.length > 0) {
+      void ensureCourseDetail(activeCourse.id);
+    }
+  }, [playableNarration, activeStops.length, activeCourse.id, ensureCourseDetail]);
 
   // 가상 모드에서 해설 재생 중에 스팟을 옮기면, 기존 해설을 멈추고
   // 이동한 스팟 해설을 자동 재생한다. 재생 중이 아니었으면 자동

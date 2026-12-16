@@ -39,7 +39,6 @@ export function CourseModePanel({
     audioLoadingId,
     speakHeritage,
     persona,
-    geminiApiKey,
   } = useDocent();
 
   const activeStops = activeBundle.stops;
@@ -76,7 +75,6 @@ export function CourseModePanel({
               item,
               persona,
               language,
-              Boolean(geminiApiKey.trim())
             ) === false;
           const isAudioCached = isGeminiSpeechCached(item.id, persona);
           const isCurrent = item.id === currentStopId;
