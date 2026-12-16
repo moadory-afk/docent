@@ -97,18 +97,21 @@ export async function updateMemo(memoId: string, body: string): Promise<boolean>
   const supabase = getSupabase();
   const me = await currentUserId();
   if (!supabase || !me || !body.trim()) return false;
-  const { error } = await supabase
-    .from('spot_memos').update({ body: body.trim() }).eq('id', memoId).eq('user_id', me);
-  return !error;
+  // RLS에 막히면 오류 없이 0행이 되므로, 실제 반영 행을 확인한다.
+  const { data, error } = await supabase
+    .from('spot_memos').update({ body: body.trim() }).eq('id', memoId).eq('user_id', me)
+    .select('id');
+  return !error && Boolean(data?.length);
 }
 
 export async function deleteMemo(memoId: string): Promise<boolean> {
   const supabase = getSupabase();
   const me = await currentUserId();
   if (!supabase || !me) return false;
-  const { error } = await supabase
-    .from('spot_memos').delete().eq('id', memoId).eq('user_id', me);
-  return !error;
+  const { data, error } = await supabase
+    .from('spot_memos').delete().eq('id', memoId).eq('user_id', me)
+    .select('id');
+  return !error && Boolean(data?.length);
 }
 
 export async function toggleLike(memo: SpotMemo): Promise<boolean> {
