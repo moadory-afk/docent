@@ -28,7 +28,7 @@ export interface SignedInUser {
 }
 
 // 관리자 계정(이메일 기준). 관리자 메뉴는 이 계정으로 로그인했을 때만 보인다.
-const ADMIN_EMAILS = ['moadory71@gmail.com', 'moadory@gmail.com'];
+const ADMIN_EMAILS = ['moadory71@gmail.com', 'moadory@gmail.com', 'kbtl74@naver.com'];
 
 // Supabase Auth는 이메일이 필수라, 아이디 가입은 내부 전용 이메일로 바꿔 저장한다.
 // 아이디 -> {아이디}@id.nagildong.app (실제 메일 주소 아님, 로그인 매핑 전용)
