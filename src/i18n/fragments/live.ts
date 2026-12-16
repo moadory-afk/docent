@@ -237,6 +237,12 @@ const dict: TranslationDict = {
     zh: '这是最后一个景点',
     fr: 'C’est le dernier arrêt',
   },
+  '현장 안내': {
+    en: 'On-site guide',
+    ja: '現地案内',
+    zh: '现场指南',
+    fr: 'Guide sur place',
+  },
   '다가가는 길': {
     en: 'How to approach',
     ja: '近づき方',
@@ -260,6 +266,24 @@ const dict: TranslationDict = {
     ja: '現地の落書き帳',
     zh: '现场留言墙',
     fr: 'Mur de notes sur place',
+  },
+  '내 메모': {
+    en: 'My note',
+    ja: '自分のメモ',
+    zh: '我的留言',
+    fr: 'Ma note',
+  },
+  '베스트': {
+    en: 'Best',
+    ja: 'ベスト',
+    zh: '最佳',
+    fr: 'Top',
+  },
+  '최신': {
+    en: 'Latest',
+    ja: '最新',
+    zh: '最新',
+    fr: 'Récent',
   },
   '이 장소에서 기억할 한 줄을 남겨 보세요.': {
     en: 'Leave a one-line memory of this place.',

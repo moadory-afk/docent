@@ -135,7 +135,7 @@ function HeritageDetailContent({
 
   return (
     <View style={styles.flex}>
-      <Stack.Screen options={{ title: heritage.name }} />
+      <Stack.Screen options={{ title: t('눈여겨볼 풍경') }} />
 
       <ScrollView
         style={styles.screen}
@@ -144,19 +144,16 @@ function HeritageDetailContent({
       >
         {/* Header Card */}
         <Card style={styles.cardGap}>
-          <View style={styles.badgeRow}>
-            <View style={styles.desigPill}>
-              <Text style={styles.desigText}>{heritage.designation}</Text>
-            </View>
-            {typeof dist === 'number' && dist > 0 ? (
+          {typeof dist === 'number' && dist > 0 ? (
+            <View style={styles.badgeRow}>
               <View style={styles.distRow}>
                 <Ionicons name="navigate-outline" size={14} color={THEME.primary} />
                 <Text style={styles.distText}>
                   {t('현재 위치에서 {distance}', { distance: formatDistance(dist) })}
                 </Text>
               </View>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           <View style={styles.titleBlock}>
             <PageTitle title={heritage.name} icon="pin" />
@@ -371,18 +368,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: SPACE.sm,
     flexWrap: 'wrap',
-  },
-  desigPill: {
-    backgroundColor: THEME.accentSoft,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.xs,
-    borderRadius: RADIUS.pill,
-  },
-  desigText: {
-    ...TYPE.caption,
-    fontWeight: '600',
-    fontFamily: FONT.sans,
-    color: THEME.accent,
   },
   distRow: {
     flexDirection: 'row',

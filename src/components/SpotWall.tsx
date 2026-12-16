@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,11 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
   const [me, setMe] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
+  const [pageWidth, setPageWidth] = useState(0);
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const carouselIndexRef = useRef(0);
+  const pausedUntilRef = useRef(0);
 
   const load = useCallback(async () => {
     const [list, uid] = await Promise.all([
@@ -36,6 +41,66 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
   }, [courseId, spotId, sort]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // 내 메모는 상단에 고정하고, 다른 사람 게시물만 아래에서 회전시킨다.
+  const myMemos = useMemo(
+    () => (me ? memos.filter((m) => m.userId === me) : []),
+    [memos, me]
+  );
+  const otherMemos = useMemo(
+    () => (me ? memos.filter((m) => m.userId !== me) : memos),
+    [memos, me]
+  );
+  // 뱃지 대상: 좋아요가 가장 많은 게시물(베스트)과 가장 최근 게시물(최신).
+  const bestId = useMemo(() => {
+    let best: SpotMemo | null = null;
+    for (const m of otherMemos) {
+      if (m.likeCount > 0 && (!best || m.likeCount > best.likeCount)) best = m;
+    }
+    return best?.id ?? null;
+  }, [otherMemos]);
+  const latestId = useMemo(() => {
+    let latest: SpotMemo | null = null;
+    for (const m of otherMemos) {
+      if (!latest || m.createdAt > latest.createdAt) latest = m;
+    }
+    return latest?.id ?? null;
+  }, [otherMemos]);
+
+  const goToSlide = useCallback((index: number, animated = true) => {
+    carouselIndexRef.current = index;
+    setCarouselIndex(index);
+    if (pageWidth > 0) {
+      carouselRef.current?.scrollTo({ x: index * pageWidth, animated });
+    }
+  }, [pageWidth]);
+
+  // 스팟·정렬이 바뀌면 캐러셀을 처음으로 되돌린다.
+  const resetKey = `${courseId}|${spotId}|${sort}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    setCarouselIndex(0);
+  }
+  useEffect(() => {
+    carouselIndexRef.current = 0;
+    carouselRef.current?.scrollTo({ x: 0, animated: false });
+  }, [resetKey]);
+
+  // 다른 사람 게시물 자동 회전(4초 간격). 손으로 만지면 잠시 멈춘다.
+  useEffect(() => {
+    if (otherMemos.length < 2 || pageWidth <= 0) return;
+    const timer = setInterval(() => {
+      if (Date.now() < pausedUntilRef.current) return;
+      const next = (carouselIndexRef.current + 1) % otherMemos.length;
+      goToSlide(next);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [otherMemos.length, pageWidth, goToSlide]);
+
+  const pauseCarousel = useCallback(() => {
+    pausedUntilRef.current = Date.now() + 8000;
+  }, []);
 
   const requireAuth = async (): Promise<boolean> => {
     const uid = await currentUserId();
@@ -64,32 +129,98 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
     if (!ok) void load();
   };
 
+  const renderCard = (memo: SpotMemo, mine: boolean) => (
+    <View key={memo.id} style={[styles.card, mine && styles.cardMine, !mine && styles.cardCarousel]}>
+      <View style={styles.cardHead}>
+        <View style={styles.nameRow}>
+          {mine ? <Ionicons name="pin" size={13} color={THEME.primary} /> : null}
+          <Text style={styles.name} numberOfLines={1}>
+            {mine ? t('내 메모') : memo.nickname}
+            <Text style={styles.date}>{`  ${dateLabel(memo.createdAt)}`}</Text>
+          </Text>
+          {!mine && memo.id === bestId ? (
+            <View style={[styles.badge, styles.badgeBest]}>
+              <Text style={styles.badgeText}>{t('베스트')}</Text>
+            </View>
+          ) : null}
+          {!mine && memo.id === latestId ? (
+            <View style={[styles.badge, styles.badgeLatest]}>
+              <Text style={styles.badgeText}>{t('최신')}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Pressable onPress={() => void onLike(memo)} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.like, memo.likedByMe && styles.likeActive]}>
+            {memo.likedByMe ? '♥' : '♡'} {memo.likeCount}
+          </Text>
+        </Pressable>
+      </View>
+      <Text style={styles.body} numberOfLines={mine ? undefined : 3}>{memo.body}</Text>
+    </View>
+  );
+
   return (
     <View>
 
-      <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-        {memos.length === 0 ? (
-          <Text style={styles.empty}>{t('아직 메모가 없어요. 첫 메모를 남겨 보세요.')}</Text>
-        ) : memos.map((memo) => {
-          const mine = me && memo.userId === me;
-          return (
-            <View key={memo.id} style={[styles.card, mine && styles.cardMine]}>
-              <View style={styles.cardHead}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {mine ? t('내 메모') : memo.nickname}
-                  <Text style={styles.date}>{`  ${dateLabel(memo.createdAt)}`}</Text>
-                </Text>
-                <Pressable onPress={() => void onLike(memo)} hitSlop={8} accessibilityRole="button">
-                  <Text style={[styles.like, memo.likedByMe && styles.likeActive]}>
-                    {memo.likedByMe ? '♥' : '♡'} {memo.likeCount}
-                  </Text>
-                </Pressable>
-              </View>
-              <Text style={styles.body}>{memo.body}</Text>
+      {memos.length === 0 ? (
+        <Text style={styles.empty}>{t('아직 메모가 없어요. 첫 메모를 남겨 보세요.')}</Text>
+      ) : (
+        <>
+          {/* 내 메모 고정 */}
+          {myMemos.map((memo) => renderCard(memo, true))}
+
+          {/* 다른 사람 게시물 자동 회전 캐러셀 */}
+          {otherMemos.length > 0 ? (
+            <View
+              onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}
+            >
+              <ScrollView
+                ref={carouselRef}
+                horizontal
+                pagingEnabled
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onTouchStart={pauseCarousel}
+                onScrollBeginDrag={pauseCarousel}
+                onMomentumScrollEnd={(e) => {
+                  if (pageWidth <= 0) return;
+                  const index = Math.min(
+                    otherMemos.length - 1,
+                    Math.max(0, Math.round(e.nativeEvent.contentOffset.x / pageWidth))
+                  );
+                  carouselIndexRef.current = index;
+                  setCarouselIndex(index);
+                }}
+              >
+                {otherMemos.map((memo) => (
+                  <View
+                    key={memo.id}
+                    style={{ width: pageWidth > 0 ? pageWidth : undefined }}
+                  >
+                    {renderCard(memo, false)}
+                  </View>
+                ))}
+              </ScrollView>
+              {otherMemos.length > 1 ? (
+                <View style={styles.dots}>
+                  {otherMemos.map((memo, i) => (
+                    <Pressable
+                      key={memo.id}
+                      onPress={() => { pauseCarousel(); goToSlide(i); }}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${i + 1} / ${otherMemos.length}`}
+                    >
+                      <View style={[styles.dot, i === carouselIndex && styles.dotActive]} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
-          );
-        })}
-      </ScrollView>
+          ) : null}
+        </>
+      )}
 
       <TextInput
         value={draft}
@@ -124,15 +255,23 @@ const styles = StyleSheet.create({
   sortText: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted, fontWeight: '700' },
   sortTextActive: { color: THEME.onPrimary },
   count: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkLight, marginLeft: 'auto' },
-  list: { maxHeight: 240 },
   empty: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, paddingVertical: SPACE.sm },
   card: {
     backgroundColor: THEME.card, borderRadius: RADIUS.md, padding: SPACE.sm,
     marginBottom: SPACE.xs, borderWidth: 1, borderColor: THEME.border,
   },
   cardMine: { backgroundColor: THEME.primarySoft, borderColor: THEME.primary },
+  cardCarousel: { minHeight: 88, marginBottom: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 },
+  badge: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  badgeBest: { backgroundColor: THEME.accent },
+  badgeLatest: { backgroundColor: THEME.primary },
+  badgeText: { fontSize: 10, fontFamily: FONT.sans, fontWeight: '800', color: '#fff' },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: SPACE.xs },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.border },
+  dotActive: { backgroundColor: THEME.primary, width: 14 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
-  name: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.ink, flex: 1 },
+  name: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.ink, flexShrink: 1 },
   date: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '400', color: THEME.inkLight },
   like: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '700', color: THEME.inkLight },
   likeActive: { color: THEME.danger },

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { HeritageMap } from '@/components/HeritageMap';
 import { CourseModePanel } from '@/components/CourseModePanel';
-import { Button, CoverImage, PageTitle, PhotoScrim, PlayButton, TitleIcon } from '@/components/ui';
+import { Button, CoverImage, PhotoScrim, PlayButton, TitleIcon } from '@/components/ui';
 import { DocentIcon } from '@/components/icons';
 import {
   FONT,
@@ -198,7 +198,7 @@ function LiveDocentScreenInner() {
   }, [menuOpen, closeMenu]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
-  const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
+  const [detailTab, setDetailTab] = useState<'guide' | 'wall'>('guide');
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const currentHeightRef = useRef(COLLAPSED_HEIGHT);
@@ -676,7 +676,7 @@ function LiveDocentScreenInner() {
     <View style={styles.screen}>
       {/* Top Header: 별도 바가 아니라 본문 위에 겹친다. 배경은 투명해
           지도·포켓 사진·코스 본문 배경이 프로필 위 화면 최상단까지
-          그대로 이어져 보이고, 코스명 알약과 프로필 원만 떠 있다.
+          그대로 이어져 보이고, 코스명 글자와 프로필 원만 떠 있다.
           빈 영역 터치는 아래 본문(지도·포켓 스와이프)으로 통과시킨다. */}
       <View
         pointerEvents="box-none"
@@ -705,7 +705,7 @@ function LiveDocentScreenInner() {
                 <Text style={[styles.headerCourseTitle, styles.headerCourseTitleText]} numberOfLines={1}>
                   {activeCourse.title}
                 </Text>
-                <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
+                <Ionicons name="chevron-down" size={16} color="#FFFFFF" />
               </View>
               <View style={styles.headerStampRow}>
                 <Text style={styles.headerStampText}>
@@ -735,8 +735,10 @@ function LiveDocentScreenInner() {
             accessibilityLabel={t('투어 플레이, 눌러서 저장한 코스 선택')}
             accessibilityState={{ expanded: showCoursePicker }}
           >
-            <PageTitle title={t('투어 플레이')} icon="tour" />
-            <Ionicons name="chevron-down" size={16} color={THEME.inkMuted} />
+            <Text style={[styles.headerCourseTitle, styles.headerCourseTitleText]} numberOfLines={1}>
+              {t('투어 플레이')}
+            </Text>
+            <Ionicons name="chevron-down" size={16} color="#FFFFFF" />
           </Pressable>
         )}
         <View style={styles.headerProfileWrap}>
@@ -777,7 +779,9 @@ function LiveDocentScreenInner() {
           <View style={styles.courseLayer}>
             <CourseModePanel
               currentStopId={focusHeritage.id}
-              topInset={132 + headerHeight}
+              // 메뉴(헤더 아래 SPACE.md + 높이 44) 바로 아래 SPACE.md 간격으로
+              // 스팟 목록을 붙인다. 패널 내부 상단 여백(SPACE.lg)은 빼고 넘긴다.
+              topInset={headerHeight + SPACE.md + 44 + SPACE.md - SPACE.lg}
               onSelectStop={(stopIdx) => {
                 // 스팟명을 누르면 그 스팟으로 포커스를 옮기고
                 // 지도/포켓 모드와 같은 하단 슬라이드 창을 올린다.
@@ -1197,61 +1201,83 @@ function LiveDocentScreenInner() {
         >
           <Text style={styles.sheetSubtitle}>{focusHeritage.summary}</Text>
 
-          {focusHeritage.approachCue ? (
+          <View style={styles.detailTabBar} accessibilityRole="tablist">
+            {([
+              { key: 'guide', label: t('현장 안내') },
+              { key: 'wall', label: t('현장 담벼락') },
+            ] as const).map((tab) => {
+              const selected = detailTab === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => setDetailTab(tab.key)}
+                  style={({ pressed }) => [
+                    styles.detailTab,
+                    selected && styles.detailTabActive,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={tab.label}
+                >
+                  <Text
+                    style={[
+                      styles.detailTabText,
+                      selected && styles.detailTabTextActive,
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {detailTab === 'guide' ? (
+            <>
+              {focusHeritage.approachCue ? (
+                <View style={styles.paperSection}>
+                  <View style={styles.fieldSectionHeader}>
+                    <TitleIcon name="compass" />
+                    <Text style={styles.fieldSectionTitle}>{t('다가가는 길')}</Text>
+                  </View>
+                  <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
+                </View>
+              ) : null}
+
+              <View style={styles.paperSection}>
+                <View style={styles.fieldSectionHeader}>
+                  <TitleIcon name="eye" />
+                  <Text style={styles.fieldSectionTitle}>{t('이건 꼭 확인하자')}</Text>
+                </View>
+                {(focusHeritage.checklist ?? []).length > 0 ? (
+                  (focusHeritage.checklist ?? []).map((item) => (
+                    <View key={item.id} style={styles.fieldNoteRow}>
+                      <Ionicons name="pin" size={14} color={THEME.accent} />
+                      <Text style={styles.fieldNoteText}>{item.text}</Text>
+                    </View>
+                  ))
+                ) : (
+                  <Text style={styles.emptyFieldNote}>
+                    {t('등록된 현장 관찰 포인트가 없습니다.')}
+                  </Text>
+                )}
+              </View>
+            </>
+          ) : (
             <View style={styles.paperSection}>
               <View style={styles.fieldSectionHeader}>
-                <TitleIcon name="compass" />
-                <Text style={styles.fieldSectionTitle}>{t('다가가는 길')}</Text>
+                <TitleIcon name="chat" />
+                <Text style={styles.fieldSectionTitle}>{t('현장 담벼락')}</Text>
+                {(['latest', 'best'] as const).map((key) => (
+                  <Pressable key={key} onPress={() => setWallSort(key)} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: wallSort === key ? THEME.primary : 'transparent', borderWidth: 1, borderColor: THEME.primary }}>
+                    <Text style={{ color: wallSort === key ? '#fff' : THEME.primary, fontSize: 12, fontWeight: '700' }}>{t(key === 'latest' ? '최신' : '베스트')}</Text>
+                  </Pressable>
+                ))}
               </View>
-              <Text style={styles.cueText}>{focusHeritage.approachCue}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.paperSection}>
-            <Pressable
-              onPress={() => setOpenSection(openSection === 'check' ? null : 'check')}
-              style={styles.fieldSectionHeader}
-              accessibilityRole="button"
-            >
-              <TitleIcon name="eye" />
-              <Text style={styles.fieldSectionTitle}>{t('이건 꼭 확인하자')}</Text>
-              <Ionicons name={openSection === 'check' ? 'chevron-up' : 'chevron-down'} size={18} color={THEME.inkMuted} />
-            </Pressable>
-            {openSection === 'check' ? (
-              (focusHeritage.checklist ?? []).length > 0 ? (
-                (focusHeritage.checklist ?? []).map((item) => (
-                  <View key={item.id} style={styles.fieldNoteRow}>
-                    <Ionicons name="pin" size={14} color={THEME.accent} />
-                    <Text style={styles.fieldNoteText}>{item.text}</Text>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.emptyFieldNote}>
-                  {t('등록된 현장 관찰 포인트가 없습니다.')}
-                </Text>
-              )
-            ) : null}
-          </View>
-
-          <View style={styles.paperSection}>
-            <Pressable
-              onPress={() => setOpenSection(openSection === 'wall' ? null : 'wall')}
-              style={styles.fieldSectionHeader}
-              accessibilityRole="button"
-            >
-              <TitleIcon name="chat" />
-              <Text style={styles.fieldSectionTitle}>{t('현장 담벼락')}</Text>
-              {openSection === 'wall' ? (['latest', 'best'] as const).map((key) => (
-                <Pressable key={key} onPress={(e) => { e.stopPropagation?.(); setWallSort(key); }} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: wallSort === key ? THEME.primary : 'transparent', borderWidth: 1, borderColor: THEME.primary }}>
-                  <Text style={{ color: wallSort === key ? '#fff' : THEME.primary, fontSize: 12, fontWeight: '700' }}>{t(key === 'latest' ? '최신' : '베스트')}</Text>
-                </Pressable>
-              )) : null}
-              <Ionicons name={openSection === 'wall' ? 'chevron-up' : 'chevron-down'} size={18} color={THEME.inkMuted} />
-            </Pressable>
-            {openSection === 'wall' ? (
               <SpotWall courseId={activeCourse.id} spotId={focusHeritage.id} sort={wallSort} />
-            ) : null}
-          </View>
+            </View>
+          )}
         </ScrollView>
       </Animated.View>
 
@@ -1498,8 +1524,8 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE.sm,
     backgroundColor: 'transparent',
   },
-  // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 사진·지도 위에서도
-  // 읽히도록 이 버튼만 종이색 알약으로 띄운다(전폭 바 아님).
+  // 헤더 왼쪽: 코스명(한 줄 말줄임) + 스탬프 진행. 박스·배경 없이
+  // 글자만 본문 위에 얹고, 가독성은 글자 그림자로만 확보한다.
   headerCourse: {
     flex: 1,
     flexDirection: 'row',
@@ -1509,12 +1535,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 54,
     paddingVertical: SPACE.xs,
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(231, 223, 206, 0.85)',
-    backgroundColor: 'rgba(250, 246, 238, 0.8)',
-    ...SHADOW.card,
+    paddingHorizontal: SPACE.xs,
   },
   // 프로필 원 자체가 딥그린이라 사진 위에서도 보이지만, 밝은 사진에서
   // 경계가 묻히지 않게 그림자만 얹는다.
@@ -1617,7 +1638,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.4,
     fontFamily: FONT.serif,
-    color: THEME.ink,
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   headerStampRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   headerStampText: {
@@ -1625,13 +1649,16 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: '600',
     fontFamily: FONT.sans,
-    color: THEME.inkMuted,
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   headerStampTrack: {
     width: 72,
     height: 4,
     borderRadius: RADIUS.pill,
-    backgroundColor: THEME.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.4)',
     overflow: 'hidden',
   },
   headerStampFill: {
@@ -2157,6 +2184,33 @@ const styles = StyleSheet.create({
     color: THEME.inkMuted,
   },
   // 시트 안 섹션은 종이 톤 하나로 통일
+  detailTabBar: {
+    flexDirection: 'row',
+    gap: SPACE.xs,
+    padding: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: THEME.cardWarm,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  detailTab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.sm,
+  },
+  detailTabActive: {
+    backgroundColor: THEME.primary,
+  },
+  detailTabText: {
+    ...TYPE.body,
+    fontFamily: FONT.sans,
+    fontWeight: '700',
+    color: THEME.inkMuted,
+  },
+  detailTabTextActive: {
+    color: THEME.onPrimary,
+  },
   paperSection: {
     padding: SPACE.md,
     borderRadius: RADIUS.md,
