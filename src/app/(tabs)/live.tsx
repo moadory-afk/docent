@@ -173,18 +173,12 @@ function LiveDocentScreenInner() {
   const [expanded, setExpanded] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expandedKey, setExpandedKey] = useState<'mode' | 'persona' | 'speed' | null>(null);
-  const expandAnim = useRef(new Animated.Value(0)).current;
   const menuAnims = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   const menuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeMenu = useCallback(() => {
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
-    // 선택지 펼침은 메뉴 페이드아웃을 기다리지 않고 함께 닫는다.
-    setExpandedKey(null);
-    expandAnim.stopAnimation();
-    expandAnim.setValue(0);
     Animated.parallel(menuAnims.map((a) => Animated.timing(a, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }))).start(() => { setMenuOpen(false); });
-  }, [menuAnims, expandAnim]);
+  }, [menuAnims]);
   const toggleMenu = useCallback(() => {
     if (menuOpen) { closeMenu(); return; }
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
@@ -196,17 +190,6 @@ function LiveDocentScreenInner() {
     if (menuCloseTimer.current) clearTimeout(menuCloseTimer.current);
     menuCloseTimer.current = setTimeout(closeMenu, 700);
   }, [closeMenu]);
-  // 펼침 애니메이션은 새 세부 메뉴가 마운트된 뒤 시작한다. 클릭 핸들러에서
-  // 바로 시작하면 이전 펼침이 쓰던 공유 Animated.Value와 겹쳐 새 메뉴가
-  // 투명한 채로 남고, 두세 번 눌러야 보이는 문제가 있었다.
-  useEffect(() => {
-    if (!expandedKey) return;
-    expandAnim.stopAnimation();
-    expandAnim.setValue(0);
-    const anim = Animated.timing(expandAnim, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    anim.start();
-    return () => anim.stop();
-  }, [expandedKey, expandAnim]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [openSection, setOpenSection] = useState<'check' | 'wall' | null>('wall');
@@ -947,7 +930,7 @@ function LiveDocentScreenInner() {
           />
         ) : null}
 
-        {/* 좌측 상단 현재 설정 알약: 모드·페르소나·배속 표시, 누르면 세로 메뉴가 순차로 나타나고, 항목을 누르면 선택지가 오른쪽으로 펼쳐지고, 선택하면 접힌다 */}
+        {/* 좌측 상단 현재 설정 알약: 모드·페르소나·배속 표시, 누르면 모드·페르소나·배속 선택지가 한꺼번에 나타나고 현재 설정은 녹색으로 표시된다 */}
         <View style={[styles.floatingTopStack, { top: headerHeight + SPACE.md }]}>
           <Pressable
             onPress={toggleMenu}
@@ -983,7 +966,6 @@ function LiveDocentScreenInner() {
                   key: 'mode' as const,
                   icon: mode === 'map' ? 'map-outline' : mode === 'pocket' ? 'headset-outline' : 'list-outline',
                   label: t(mode === 'map' ? '지도 모드' : mode === 'pocket' ? '포켓 모드' : '코스 모드'),
-                  active: expandedKey === 'mode',
                   options: ([
                     { key: 'map', icon: null, label: t('지도'), selected: mode === 'map', onSelect: () => setMode('map') },
                     { key: 'pocket', icon: null, label: t('포켓'), selected: mode === 'pocket', onSelect: () => setMode('pocket') },
@@ -994,7 +976,6 @@ function LiveDocentScreenInner() {
                   key: 'persona' as const,
                   icon: 'person-outline',
                   label: t(PERSONA_META[persona].shortLabel),
-                  active: expandedKey === 'persona',
                   options: (availablePersonas.length ? availablePersonas : PERSONA_ORDER).map((pp) => ({
                     key: pp,
                     icon: null,
@@ -1007,7 +988,6 @@ function LiveDocentScreenInner() {
                   key: 'speed' as const,
                   icon: 'speedometer-outline',
                   label: `${speechRate.toFixed(1)}x`,
-                  active: expandedKey === 'speed',
                   options: SPEED_OPTIONS.map((spd) => ({
                     key: String(spd),
                     icon: null,
@@ -1026,48 +1006,21 @@ function LiveDocentScreenInner() {
                   }}
                 >
                   <View style={styles.hamburgerRow}>
-                    <Pressable
-                      onPress={() => {
-                        if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
-                        // 다른 항목이면 이전 펼침을 즉시 교체해 새 세부 메뉴가
-                        // 첫 탭에 바로 열린다(애니메이션은 위 useEffect가 담당).
-                        expandAnim.stopAnimation();
-                        setExpandedKey(expandedKey === item.key ? null : item.key);
-                      }}
-                      style={({ pressed }) => [styles.hamburgerItem, item.active && styles.leftControlBtnActive, pressed && styles.pressed]}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.label}
-                      accessibilityState={{ expanded: expandedKey === item.key }}
-                    >
-                      <Ionicons name={item.icon as never} size={16} color={item.active ? THEME.onPrimary : THEME.primary} />
-                      <Text style={[styles.leftControlText, item.active && styles.leftControlTextActive]} numberOfLines={1}>{item.label}</Text>
-                    </Pressable>
-                    {expandedKey === item.key ? (
-                      <Animated.View
-                        key={`expand-${item.key}`}
-                        style={{
-                          opacity: expandAnim,
-                          transform: [{ translateX: expandAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
-                          alignSelf: 'flex-start',
-                        }}
+                    <View style={styles.hamburgerCategoryIcon}>
+                      <Ionicons name={item.icon as never} size={16} color={THEME.primary} />
+                    </View>
+                    {item.options.map((opt) => (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => { opt.onSelect(); scheduleMenuClose(); }}
+                        style={({ pressed }) => [styles.hamburgerItem, styles.hamburgerOption, opt.selected && styles.leftControlBtnActive, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={opt.label}
+                        accessibilityState={{ selected: opt.selected }}
                       >
-                        <View style={styles.expandRow}>
-                          {item.options.filter((opt) => !opt.selected).map((opt) => (
-                            <Pressable
-                              key={opt.key}
-                              onPress={() => { opt.onSelect(); setExpandedKey(null); scheduleMenuClose(); }}
-                              style={({ pressed }) => [styles.hamburgerItem, styles.hamburgerOption, opt.selected && styles.leftControlBtnActive, pressed && styles.pressed]}
-                              accessibilityRole="button"
-                              accessibilityLabel={opt.label}
-                              accessibilityState={{ selected: opt.selected }}
-                            >
-                              {opt.icon ? <Ionicons name={opt.icon as never} size={15} color={opt.selected ? THEME.onPrimary : THEME.primary} /> : null}
-                              <Text style={[styles.leftControlText, opt.selected && styles.leftControlTextActive]} numberOfLines={1}>{opt.label}</Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      </Animated.View>
-                    ) : null}
+                        <Text style={[styles.leftControlText, opt.selected && styles.leftControlTextActive]} numberOfLines={1}>{opt.label}</Text>
+                      </Pressable>
+                    ))}
                   </View>
                 </Animated.View>
               ))}
@@ -1908,6 +1861,11 @@ const styles = StyleSheet.create({
   hamburgerRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start' },
   expandRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start' },
   hamburgerOption: { paddingHorizontal: SPACE.md },
+  hamburgerCategoryIcon: {
+    width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center',
+    borderRadius: RADIUS.pill, backgroundColor: THEME.card,
+    borderWidth: 1, borderColor: THEME.border, ...SHADOW.card,
+  },
   hamburgerItem: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44, alignSelf: 'flex-start',
     paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, backgroundColor: THEME.card,
@@ -2025,6 +1983,9 @@ const styles = StyleSheet.create({
   },
   lyricsBody: {
     ...TYPE.body,
+    // 해설 본문은 기본 본문(14/22)의 2배 크기로 보여준다.
+    fontSize: TYPE.body.fontSize * 2,
+    lineHeight: TYPE.body.lineHeight * 2,
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
   },
