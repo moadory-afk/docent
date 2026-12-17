@@ -427,19 +427,25 @@ export default function MainHomeScreen() {
     photoPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
   };
 
-  // 화면 밖 슬라이드 이미지는 브라우저가 늦게 로드해 전환 순간 빈 배경이
-  // 보일 수 있어 다음 슬라이드 1장만 미리 받아 둔다. 전부 프리페치하면
-  // 첫 화면 사진들과 대역폭을 다툰다.
-  const nextHeroImageUrl = exhibitionImage(
-    EXHIBITIONS[(activeSlide + 1) % EXHIBITIONS.length]
-  );
-  useEffect(() => {
-    if (nextHeroImageUrl) {
-      void Image.prefetch(optimizedImageUrl(nextHeroImageUrl, 800)).catch(
-        () => undefined
-      );
+  // 화면 밖 슬라이드 이미지는 브라우저가 늦게 로드해 전환 순간 빈 카드가
+  // 보인다. 기획전 히어로 이미지는 전부(7장) 코스가 도착하는 즉시 미리
+  // 받아 둔다. 프록시 첫 변환이 수 초 걸리는 원본이 있어, 다음 1장만
+  // 받으면 자동 넘김(7초)을 못 따라잡는 경우가 있었다.
+  const heroImageUrls = useMemo(() => {
+    const urls = new Set<string>();
+    for (const exhibition of EXHIBITIONS) {
+      const url = exhibitionImage(exhibition);
+      if (url) urls.add(optimizedImageUrl(url, 800));
     }
-  }, [nextHeroImageUrl]);
+    return [...urls];
+    // exhibitionImage는 allCourses에 의존한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allCourses]);
+  useEffect(() => {
+    for (const url of heroImageUrls) {
+      void Image.prefetch(url).catch(() => undefined);
+    }
+  }, [heroImageUrls]);
 
   // 기획전 목록 썸네일(160 너비)을 홈이 뜬 뒤 미리 받아 둔다. 원본이
   // 큰 사진은 프록시 첫 변환이 수 초 걸려, 기획전에 들어가서야 받으면
