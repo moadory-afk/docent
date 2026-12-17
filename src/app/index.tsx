@@ -802,23 +802,25 @@ export default function MainHomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.regionScrollContent}
             >
-              <Pressable
-                onPress={() => router.push('/nearby')}
-                accessibilityRole="button"
-                accessibilityLabel={t('나의 주변, 가까운 문화유산 찾기')}
-                style={({ pressed }) => [
-                  styles.nearbyTile,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <DocentIcon
-                  name="here"
-                  size={30}
-                  color={THEME.onPrimary}
-                  accentColor={THEME.accentSoft}
-                />
-                <Text style={styles.nearbyTileLabel}>{t('나의 주변')}</Text>
-              </Pressable>
+              {browseMode === 'region' ? (
+                <Pressable
+                  onPress={() => router.push('/nearby')}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('나의 주변, 가까운 문화유산 찾기')}
+                  style={({ pressed }) => [
+                    styles.nearbyTile,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <DocentIcon
+                    name="here"
+                    size={30}
+                    color={THEME.onPrimary}
+                    accentColor={THEME.accentSoft}
+                  />
+                  <Text style={styles.nearbyTileLabel}>{t('나의 주변')}</Text>
+                </Pressable>
+              ) : null}
 
               {tiles.map((tile) => (
                 <Pressable

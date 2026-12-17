@@ -36,6 +36,16 @@ export const EXHIBITIONS: Exhibition[] = [
     ],
   },
   {
+    id: 'support',
+    kind: 'support',
+    badge: '반값여행',
+    title: '대한민국 방방곡곡 반값 Tour',
+    subtitle: '여행도 하고 지원금도 받아요!',
+    intro: '지역사랑 휴가지원 반값여행으로 여행 경비의 절반을 돌려받아요. 지금 접수중인 지역 코스부터 보여드려요.',
+    // 반값 기획전은 접수중 지역 코스를 동적으로 모은다(전용 화면에서 처리).
+    courseIds: [],
+  },
+  {
     id: 'year-end',
     kind: 'courses',
     badge: '연말 기획전',
@@ -76,16 +86,6 @@ export const EXHIBITIONS: Exhibition[] = [
       'busan-jagalchi',
       'gyeongbokgung-jeongjeon',
     ],
-  },
-  {
-    id: 'support',
-    kind: 'support',
-    badge: '반값여행',
-    title: '대한민국 방방곡곡 반값 Tour',
-    subtitle: '여행도 하고 지원금도 받아요!',
-    intro: '지역사랑 휴가지원 반값여행으로 여행 경비의 절반을 돌려받아요. 지금 접수중인 지역 코스부터 보여드려요.',
-    // 반값 기획전은 접수중 지역 코스를 동적으로 모은다(전용 화면에서 처리).
-    courseIds: [],
   },
   {
     id: 'new-year-sun',
