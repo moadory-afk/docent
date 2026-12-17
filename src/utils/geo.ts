@@ -25,6 +25,26 @@ export function getDistanceMeters(a: Coordinates, b: Coordinates): number {
   return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
+/** 자동 반경 밖이어도 현장에서 수동 스탬프를 허용하는 최대 거리(m). */
+export const MANUAL_STAMP_RADIUS_METERS = 150;
+
+/**
+ * 수동 스탬프 허용 여부. GPS 거리(distanceMeters)가 없으면(가상 모드·미수신)
+ * 허용하지 않는다. 자동 인정 반경이 150m보다 큰 스팟은 그 반경을 따른다.
+ */
+export function canClaimManualStamp(
+  distanceMeters: number | undefined,
+  triggerRadiusMeters: number
+): boolean {
+  if (distanceMeters === undefined || !Number.isFinite(distanceMeters)) {
+    return false;
+  }
+  return (
+    distanceMeters <=
+    Math.max(triggerRadiusMeters, MANUAL_STAMP_RADIUS_METERS)
+  );
+}
+
 export function formatDistance(meters: number): string {
   if (meters < 1000) {
     return `${Math.round(meters)}m`;

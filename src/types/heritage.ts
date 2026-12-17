@@ -93,6 +93,15 @@ export interface HeritagePoint {
   era: string;
   coords: Coordinates;
   triggerRadiusMeters: number;
+  /**
+   * 좌표 검증 상태(DB coord_status). 마이그레이션 전/미기록이면 undefined이며,
+   * 그 경우 검증 완료로 표시하지 않는다.
+   */
+  coordStatus?: 'verified' | 'representative' | 'unverified';
+  /** 좌표 출처(DB coord_source). 화면에 그대로 노출하지 않는다. */
+  coordSource?: string;
+  /** 좌표 검증일(DB coord_verified_at, ISO 문자열). */
+  coordVerifiedAt?: string;
   walkMinutesFromPrev: number;
   summary: string;
   approachCue: string;

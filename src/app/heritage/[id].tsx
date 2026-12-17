@@ -15,7 +15,11 @@ import { useDocent } from '@/context/DocentContext';
 import { findHeritageAcrossCourses, findHeritageInBundle, getPersonaWalk } from '@/data/courses';
 import { getSignedInUser } from '@/services/auth';
 import { HeritageCourseBundle, HeritagePoint } from '@/types/heritage';
-import { formatDistance, getDistanceMeters } from '@/utils/geo';
+import {
+  canClaimManualStamp,
+  formatDistance,
+  getDistanceMeters,
+} from '@/utils/geo';
 import { useLanguage, useT } from '@/i18n';
 import { formatDurationLabel, getDisplayWalkBody } from '@/i18n/content';
 
@@ -87,19 +91,36 @@ function HeritageDetailContent({
 
   const dist = distancesById[heritage.id];
   const isStamped = Boolean(stamps[heritage.id]);
-  // 스탬프는 실제 GPS가 인정 반경 안에 있을 때만 찍힌다.
-  // 가상 모드나 멀리서는 버튼을 잠그고 이유를 보여준다.
+  // 자동 스탬프는 인정 반경 안에서 찍히고, 좌표가 조금 어긋난 스팟에서도
+  // 현장에서 막히지 않도록 GPS 150m 이내에서는 수동 스탬프를 허용한다.
+  // 가상 모드나 150m 밖에서는 버튼을 잠그고 이유를 보여준다.
   const gpsDistance =
     locationMode === 'gps' && gpsStatus === 'active'
       ? getDistanceMeters(currentCoords, heritage.coords)
       : undefined;
   const canClaimStamp =
     !isStamped &&
+    canClaimManualStamp(gpsDistance, heritage.triggerRadiusMeters);
+  const isManualStampZone =
+    canClaimStamp &&
     gpsDistance !== undefined &&
-    gpsDistance <= heritage.triggerRadiusMeters;
+    gpsDistance > heritage.triggerRadiusMeters;
   const stampButtonLabel = isStamped
     ? t('현장 답사 스탬프 획득 완료')
-    : t('이 장소 답사 스탬프 찍기');
+    : isManualStampZone
+      ? t('가까이 왔어요 · 여기서 스탬프 찍기 ({distance})', {
+          distance: formatDistance(gpsDistance),
+        })
+      : t('이 장소 답사 스탬프 찍기');
+  const stampHint = isStamped
+    ? null
+    : locationMode !== 'gps'
+      ? t('가상 모드에서는 스탬프를 찍을 수 없어요')
+      : gpsDistance === undefined
+        ? t('GPS 위치를 확인하면 스탬프를 찍을 수 있어요')
+        : !canClaimStamp
+          ? t('가까이 가면 스탬프가 자동으로 찍혀요')
+          : null;
   const nextItem = heritage.nextId
     ? findHeritageInBundle(bundle, heritage.nextId)
     : undefined;
@@ -218,7 +239,7 @@ function HeritageDetailContent({
             </View>
           ) : null}
 
-          {!isIntroSpot && (isStamped || canClaimStamp) ? (
+          {!isIntroSpot ? (
             <Pressable
               onPress={() => claimStamp(heritage, 'manual')}
               disabled={!canClaimStamp}
@@ -252,6 +273,9 @@ function HeritageDetailContent({
                 {stampButtonLabel}
               </Text>
             </Pressable>
+          ) : null}
+          {!isIntroSpot && stampHint ? (
+            <Text style={styles.stampHint}>{stampHint}</Text>
           ) : null}
         </Card>
 
@@ -454,6 +478,13 @@ const styles = StyleSheet.create({
     borderColor: THEME.primary,
   },
   stampWideBtnDisabled: { opacity: 0.55 },
+  stampHint: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    textAlign: 'center',
+    marginTop: SPACE.sm,
+  },
   stampWideText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,

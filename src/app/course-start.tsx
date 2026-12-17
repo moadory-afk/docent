@@ -21,6 +21,7 @@ import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas } from '@/data/courses';
 import { Coordinates, DocentPersona } from '@/types/heritage';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
+import { isCourseCoordVerified } from '@/utils/coordVerification';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
 import SupportHelper from '@/components/SupportHelper';
@@ -291,6 +292,12 @@ export default function CourseStartScreen() {
             <Text style={[styles.title, { wordBreak: 'keep-all' } as any]}>{course.title}</Text>
             {course.subtitle && course.subtitle !== course.title ? (
               <Text style={[styles.subtitle, { wordBreak: 'keep-all' } as any]}>{course.subtitle}</Text>
+            ) : null}
+            {isCourseCoordVerified(activeBundle.stops) ? (
+              <View style={styles.coordVerifiedBadge}>
+                <Ionicons name="checkmark-circle-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.coordVerifiedText}>{t('좌표 검증 완료')}</Text>
+              </View>
             ) : null}
           </View>
         </View>
@@ -750,6 +757,22 @@ const styles = StyleSheet.create({
   subtitle: {
     ...TYPE.body,
     fontFamily: FONT.sans,
+    color: '#FFFFFF',
+  },
+  coordVerifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  coordVerifiedText: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   supportText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, lineHeight: 22, marginTop: SPACE.sm },

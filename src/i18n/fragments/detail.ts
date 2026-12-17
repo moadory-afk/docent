@@ -601,6 +601,18 @@ const dict: TranslationDict = {
     zh: '盖下此地探访印章',
     fr: 'Tamponner ma visite de ce lieu',
   },
+  '가까이 왔어요 · 여기서 스탬프 찍기 ({distance})': {
+    en: "You're close · Stamp here ({distance})",
+    ja: '近くに来ました · ここでスタンプを押す（{distance}）',
+    zh: '已到达附近 · 在此盖章（{distance}）',
+    fr: 'Vous êtes proche · Tamponner ici ({distance})',
+  },
+  '좌표 검증 완료': {
+    en: 'Locations verified',
+    ja: '位置確認済み',
+    zh: '位置已核实',
+    fr: 'Lieux vérifiés',
+  },
   '가상 모드에서는 스탬프를 찍을 수 없어요': {
     en: 'Stamps cannot be collected in virtual mode',
     ja: 'バーチャルモードではスタンプを獲得できません',

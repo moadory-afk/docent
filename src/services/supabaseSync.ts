@@ -184,11 +184,17 @@ const SPOT_LIST_COLUMNS_BASE =
   'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
   'image_url, image_caption, aliases, next_id';
 const SPOT_LIST_COLUMNS =
-  SPOT_LIST_COLUMNS_BASE + ', address, pocket_image_url, ' +
+  SPOT_LIST_COLUMNS_BASE +
+  ', address, pocket_image_url, coord_status, coord_source, coord_verified_at, ' +
   lightTranslationColumns('tr', 'translations_json');
 
 function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
-  return Boolean(error?.message && /translations_json|address|pocket_image_url/.test(error.message));
+  return Boolean(
+    error?.message &&
+      /translations_json|address|pocket_image_url|coord_status|coord_source|coord_verified_at/.test(
+        error.message
+      )
+  );
 }
 
 function routePointsFromIntro(
@@ -290,6 +296,18 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       era: row.era ?? '',
       coords: { latitude: row.lat, longitude: row.lng },
       triggerRadiusMeters: row.trigger_radius_meters ?? 40,
+      coordStatus:
+        row.coord_status === 'verified' ||
+        row.coord_status === 'representative' ||
+        row.coord_status === 'unverified'
+          ? row.coord_status
+          : undefined,
+      coordSource:
+        typeof row.coord_source === 'string' ? row.coord_source : undefined,
+      coordVerifiedAt:
+        typeof row.coord_verified_at === 'string'
+          ? row.coord_verified_at
+          : undefined,
       walkMinutesFromPrev: row.walk_minutes_from_prev ?? 3,
       summary: row.summary ?? '',
       approachCue: row.approach_cue ?? '',
