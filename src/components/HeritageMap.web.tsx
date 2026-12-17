@@ -863,8 +863,19 @@ export function HeritageMap({
       pointerPositions.clear();
       activePointers.clear();
       applyPinchPreviewScale(1);
+      // 국내(네이버)↔해외(Leaflet) 전환 시 옛 엔진의 오버레이 참조가
+      // 남으면, 새 지도에서 옛 마커에 setLatLng/setIcon/remove를 호출해
+      // 렌더 예외(오류 경계 화면)가 날 수 있다. 전부 비우고 시작한다.
+      for (const layer of stopLayersRef.current) {
+        try { layer.remove(); } catch { /* 이미 제거된 오버레이 */ }
+      }
+      stopLayersRef.current = [];
+      try { userMarkerRef.current?.remove(); } catch { /* 무시 */ }
+      userMarkerRef.current = null;
+      try { routeLayerRef.current?.remove(); } catch { /* 무시 */ }
+      try { routePastLayerRef.current?.remove(); } catch { /* 무시 */ }
       if (mapRef.current) {
-        mapRef.current.remove();
+        try { mapRef.current.remove(); } catch { /* 무시 */ }
         mapRef.current = null;
       }
       routeLayerRef.current = null;
@@ -886,7 +897,7 @@ export function HeritageMap({
     const sealSizes = sealMarkerSizesForZoom(sealZoom);
 
     for (const layer of stopLayersRef.current) {
-      layer.remove();
+      try { layer.remove(); } catch { /* 옛 엔진 오버레이 등 */ }
     }
     stopLayersRef.current = [];
 
@@ -932,9 +943,9 @@ export function HeritageMap({
     if (items.length === 0) {
       routeSignatureRef.current = '';
       routeResolvedRef.current = '';
-      routeLayerRef.current?.remove();
+      try { routeLayerRef.current?.remove(); } catch { /* 무시 */ }
       routeLayerRef.current = null;
-      routePastLayerRef.current?.remove();
+      try { routePastLayerRef.current?.remove(); } catch { /* 무시 */ }
       routePastLayerRef.current = null;
       return;
     }
@@ -966,10 +977,12 @@ export function HeritageMap({
     // 동선은 실선으로, 현재 스팟 기준 지나온 구간은 옅게·남은 구간은
     // 진하게 그린다. 직선 폴백도 같은 규칙을 따른다.
     const drawRoute = (coords: Coordinates[]) => {
-      if (!mapRef.current) return;
-      routeLayerRef.current?.remove();
+      // 비동기 경로 응답이 지도 엔진 전환 뒤에 도착하면 옛 지도에
+      // 그리지 않는다(서명 대조와 함께 이중 방어).
+      if (!mapRef.current || mapRef.current !== map) return;
+      try { routeLayerRef.current?.remove(); } catch { /* 무시 */ }
       routeLayerRef.current = null;
-      routePastLayerRef.current?.remove();
+      try { routePastLayerRef.current?.remove(); } catch { /* 무시 */ }
       routePastLayerRef.current = null;
       const { past, remaining } = splitRouteAtSpot(coords, activeSpotCoords);
       if (past.length >= 2) {
@@ -1153,7 +1166,7 @@ export function HeritageMap({
     const map = mapRef.current;
     if (!mapReady || !L || !map) return;
     if (!showUserLocation) {
-      userMarkerRef.current?.remove();
+      try { userMarkerRef.current?.remove(); } catch { /* 무시 */ }
       userMarkerRef.current = null;
       return;
     }
