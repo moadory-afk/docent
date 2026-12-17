@@ -183,6 +183,10 @@ const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
   'trigger_radius_meters, walk_minutes_from_prev, summary, approach_cue, ' +
   'image_url, image_caption, aliases, next_id';
+const SPOT_LIST_COLUMNS_NO_COORD =
+  SPOT_LIST_COLUMNS_BASE +
+  ', address, pocket_image_url, ' +
+  lightTranslationColumns('tr', 'translations_json');
 const SPOT_LIST_COLUMNS =
   SPOT_LIST_COLUMNS_BASE +
   ', address, pocket_image_url, coord_status, coord_source, coord_verified_at, ' +
@@ -261,6 +265,15 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       .select(COURSE_LIST_COLUMNS_BASE)
       .eq('is_published', true)
       .order('created_at', { ascending: true })) as typeof courseResult;
+  }
+  if (isMissingTranslationsColumn(spotResult.error)) {
+    // 좌표 검증 컬럼(coord_*) 마이그레이션 전 DB에서는 그 컬럼만 빼고
+    // 다시 조회한다. 기본 컬럼으로 바로 떨어지면 번역까지 함께 빠져
+    // 담벼락 등 목록 기반 화면의 스팟명이 한국어로 표시된다.
+    spotResult = (await supabase
+      .from('heritage_spots')
+      .select(SPOT_LIST_COLUMNS_NO_COORD)
+      .order('order_num', { ascending: true })) as typeof spotResult;
   }
   if (isMissingTranslationsColumn(spotResult.error)) {
     spotResult = (await supabase
