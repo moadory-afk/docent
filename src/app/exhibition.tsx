@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Dimensions, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,7 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Button, CoverImage, PhotoScrim } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
 import { exhibitionById } from '@/data/exhibitions';
-import { isSupportCourse, supportApplyUrlFor, supportPeriodFor, supportRegionName, SUPPORT_REGIONS } from '@/data/supportRegions';
+import { isSupportCourse, supportPeriodFor, supportRegionName, SUPPORT_REGIONS } from '@/data/supportRegions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { useT } from '@/i18n';
@@ -105,7 +105,13 @@ export default function ExhibitionScreen() {
                     style={({ pressed }) => [styles.courseMain, pressed && styles.pressed]}
                   >
                     <View style={styles.thumb}>
-                      {c.coverImageUrl ? <CoverImage width={320} source={{ uri: c.coverImageUrl }} /> : null}
+                      {/* 썸네일 자리는 104px이라 160 너비면 충분하다. 320으로
+                          받으면 원본이 큰 사진(경복궁 19MB)은 프록시 첫 변환이
+                          늦어 빈 자리가 오래 보인다. 홈에서 160으로 미리 받아 둔다. */}
+                      <View style={styles.thumbPlaceholder}>
+                        <Ionicons name="image-outline" size={22} color={THEME.primary} />
+                      </View>
+                      {c.coverImageUrl ? <CoverImage width={160} source={{ uri: c.coverImageUrl }} /> : null}
                       <SupportBadge course={c} variant="compact" style={{ top: 4, left: 4 }} />
                     </View>
                     <View style={styles.courseBody}>
@@ -117,16 +123,6 @@ export default function ExhibitionScreen() {
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={THEME.inkLight} />
                   </Pressable>
-                  {isOpen ? (
-                    <Pressable
-                      onPress={() => void Linking.openURL(supportApplyUrlFor(region)).catch(() => {})}
-                      accessibilityRole="link"
-                      accessibilityLabel={t('{region} 반값여행 신청페이지', { region })}
-                      style={({ pressed }) => [styles.applyBtn, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.applyBtnText}>{t('신청페이지')}</Text>
-                    </Pressable>
-                  ) : null}
                 </View>
               );
             })}
@@ -190,19 +186,17 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: THEME.border, padding: SPACE.sm,
   },
   thumb: {
-    width: 76, height: 64, borderRadius: RADIUS.md, overflow: 'hidden',
+    width: 104, height: 84, borderRadius: RADIUS.md, overflow: 'hidden',
     backgroundColor: THEME.primarySoft, position: 'relative',
+  },
+  thumbPlaceholder: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    alignItems: 'center', justifyContent: 'center',
   },
   courseBody: { flex: 1, gap: 2 },
   courseTitle: { ...TYPE.bodyStrong, fontFamily: FONT.serif, color: THEME.ink },
   courseMeta: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   openLabel: { ...TYPE.caption, fontWeight: '800', fontFamily: FONT.sans, color: THEME.accent },
-  applyBtn: {
-    alignSelf: 'flex-end', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm,
-    borderRadius: RADIUS.pill, borderWidth: 1, borderColor: THEME.accent,
-    backgroundColor: THEME.card,
-  },
-  applyBtnText: { ...TYPE.caption, fontWeight: '800', fontFamily: FONT.sans, color: THEME.accent },
   moreBtn: { marginTop: SPACE.sm },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACE.md, padding: SPACE.lg },
   emptyText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, textAlign: 'center' },

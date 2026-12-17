@@ -16,7 +16,7 @@ import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, 
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
-import { isSupportCourse, supportPeriodFor, SUPPORT_REGIONS } from '@/data/supportRegions';
+import { isSupportCourse, supportPeriodFor, supportRegionName, SUPPORT_REGIONS } from '@/data/supportRegions';
 import { EXHIBITIONS } from '@/data/exhibitions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import { claimDueSupportRemindersForNotification, dueSupportReminders, loadSupportReminders, supportNotificationTag, type SupportReminder } from '@/services/supportReminder';
@@ -67,12 +67,6 @@ function includesAny(haystack: string, aliases: string[]) {
 // 타일 사진은 정적 이미지를 쓰지 않는다. 불러온 실제 코스 중
 // 해당 지역·테마를 대표하는 코스의 coverImageUrl을 골라 쓴다.
 const REGION_TILES: BrowseTile[] = [
-  {
-    key: 'support',
-    label: '지원대상',
-    supportFilter: true,
-    matchScore: (course) => (isSupportCourse(course) ? 100 : 0),
-  },
   {
     key: 'seoul',
     label: '서울·경기',
@@ -446,6 +440,39 @@ export default function MainHomeScreen() {
       );
     }
   }, [nextHeroImageUrl]);
+
+  // 기획전 목록 썸네일(160 너비)을 홈이 뜬 뒤 미리 받아 둔다. 원본이
+  // 큰 사진은 프록시 첫 변환이 수 초 걸려, 기획전에 들어가서야 받으면
+  // 빈 썸네일이 오래 보인다. 첫 화면 사진과 대역폭을 다투지 않게
+  // 잠시 늦춰서 받는다.
+  const exhibitionThumbUrls = useMemo(() => {
+    const urls = new Set<string>();
+    for (const exhibition of EXHIBITIONS) {
+      if (exhibition.kind !== 'courses') continue;
+      for (const courseId of exhibition.courseIds.slice(0, 4)) {
+        const cover = allCourses.find((b) => b.course.id === courseId)?.course.coverImageUrl;
+        if (cover) urls.add(optimizedImageUrl(cover, 160));
+      }
+    }
+    // 반값 기획전은 접수중 지역 코스부터 보이므로 그 첫 4개만 미리 받는다.
+    const openRegions = SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open');
+    allCourses
+      .filter((b) => isSupportCourse(b.course) && openRegions.includes(supportRegionName(b.course)))
+      .slice(0, 4)
+      .forEach((b) => {
+        if (b.course.coverImageUrl) urls.add(optimizedImageUrl(b.course.coverImageUrl, 160));
+      });
+    return [...urls];
+  }, [allCourses]);
+  useEffect(() => {
+    if (exhibitionThumbUrls.length === 0) return;
+    const timer = setTimeout(() => {
+      for (const url of exhibitionThumbUrls) {
+        void Image.prefetch(url).catch(() => undefined);
+      }
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [exhibitionThumbUrls]);
 
   useEffect(() => {
     if (heroSlideCount < 2) return;
