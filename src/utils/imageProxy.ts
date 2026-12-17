@@ -30,5 +30,15 @@ export function optimizedImageUrl(
   if (__DEV__) return url;
   if (!/^https?:\/\//i.test(url)) return url;
   if (url.includes('/_vercel/image')) return url;
+  // 위키미디어 원본은 수십 MB인 경우가 있어(경복궁 19MB) Vercel 프록시가
+  // 첫 변환 때 원본을 통째로 받느라 수 초 걸렸다. 위키미디어 자체
+  // 썸네일(허용 너비 500·960px)로 바로 받으면 가볍고 빠르다.
+  const wiki = url.match(
+    /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons)\/([0-9a-f]\/[0-9a-f]{2}\/([^/?#]+))$/i
+  );
+  if (wiki) {
+    const thumbWidth = width <= 480 ? 500 : 960;
+    return `${wiki[1]}/thumb/${wiki[2]}/${thumbWidth}px-${wiki[3]}`;
+  }
   return `${PROXY_BASE}/_vercel/image?url=${encodeURIComponent(url)}&w=${width}&q=75`;
 }

@@ -19,6 +19,23 @@ export type Exhibition = {
 
 export const EXHIBITIONS: Exhibition[] = [
   {
+    id: 'bts-army',
+    kind: 'courses',
+    badge: 'BTS 기획전',
+    title: '아미의 길, 일곱 멤버의 고향으로',
+    subtitle: '서울 · 부산 · 대구 · 광주 · 고양',
+    intro: '멤버들의 고향과 촬영지, 공연의 기억이 남은 자리를 지역별로 모았어요. 학교와 마을에서는 외관만 보고 배려하며 걸어 주세요.',
+    imageUrl: BTS_EXHIBITION_IMAGE,
+    // 지역별 코스 하나씩만 보여준다. 부산 다대포(bts-busan-2)는 코스검색에만 둔다.
+    courseIds: [
+      'bts-seoul',
+      'bts-busan',
+      'bts-daegu',
+      'bts-gwangju',
+      'bts-goyang',
+    ],
+  },
+  {
     id: 'year-end',
     kind: 'courses',
     badge: '연말 기획전',
@@ -82,23 +99,6 @@ export const EXHIBITIONS: Exhibition[] = [
       'yeonggwang-baeksu',
       'taean-kkotji',
       'busan-yeongdo',
-    ],
-  },
-  {
-    id: 'bts-army',
-    kind: 'courses',
-    badge: 'BTS 기획전',
-    title: '아미의 길, 일곱 멤버의 고향으로',
-    subtitle: '서울 · 부산 · 대구 · 광주 · 고양',
-    intro: '멤버들의 고향과 촬영지, 공연의 기억이 남은 자리를 지역별로 모았어요. 학교와 마을에서는 외관만 보고 배려하며 걸어 주세요.',
-    imageUrl: BTS_EXHIBITION_IMAGE,
-    // 지역별 코스 하나씩만 보여준다. 부산 다대포(bts-busan-2)는 코스검색에만 둔다.
-    courseIds: [
-      'bts-seoul',
-      'bts-busan',
-      'bts-daegu',
-      'bts-gwangju',
-      'bts-goyang',
     ],
   },
   {
