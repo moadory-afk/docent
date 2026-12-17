@@ -9,13 +9,10 @@ import {
   type MemoSort, type SpotMemo,
 } from '@/services/spotMemos';
 import { useT } from '@/i18n';
+import { formatRecordDate } from '@/utils/dateFormat';
 
 function dateLabel(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  const sameDay = d.toDateString() === today.toDateString();
-  if (sameDay) return '오늘';
-  return `${d.getMonth() + 1}.${d.getDate()}`;
+  return formatRecordDate(iso);
 }
 
 export default function SpotWall({ courseId, spotId, sort = 'latest' }: { courseId: string; spotId: string; sort?: MemoSort }) {

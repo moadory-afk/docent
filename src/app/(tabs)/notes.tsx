@@ -6,8 +6,9 @@ import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SHADOW, S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Card, EmptyState, PageTitle, SegmentedControl } from '@/components/ui';
 import { useDocent } from '@/context/DocentContext';
-import { LANGUAGE_OPTIONS, useLanguage, type Language } from '@/i18n';
+import { LANGUAGE_OPTIONS, useLanguage } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
+import { formatRecordDate } from '@/utils/dateFormat';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 import SupportVault from '@/components/SupportVault';
 import ProfileButton from '@/components/ProfileButton';
@@ -23,15 +24,6 @@ const BOOKMARKS: { status: BookStatus; label: string; color: string }[] = [
   { status: 'planned', label: '예정', color: THEME.inkMuted },
   { status: 'completed', label: '완료', color: THEME.primary },
 ];
-
-// 스탬프 날짜 표기 로케일 — 선택 언어에 맞춘다.
-const DATE_LOCALES: Record<Language, string> = {
-  ko: 'ko-KR',
-  en: 'en-US',
-  ja: 'ja-JP',
-  zh: 'zh-CN',
-  fr: 'fr-FR',
-};
 
 // 스탬프 도장 사진: 320px 썸네일 프록시 경유, 실패 시 원본 재시도.
 function StampImage({ uri, planned }: { uri: string; planned: boolean }) {
@@ -363,11 +355,8 @@ export default function NotesAndSettingsScreen() {
   };
 
 
-  const formatStampDate = (value?: string) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(DATE_LOCALES[language]);
-  };
+  // 메모·스탬프·시작/완료일 등 기록 날짜는 언어와 무관하게 '26/12/15' 형식.
+  const formatStampDate = (value?: string) => formatRecordDate(value);
 
   const statusMeta = (status: string, color: string) =>
     status === 'completed'

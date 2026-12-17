@@ -3,6 +3,7 @@ import { Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Tex
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useT } from '@/i18n';
+import { formatRecordDate } from '@/utils/dateFormat';
 import { paymentMatchesRule, supportApplyUrlFor, supportRuleFor } from '@/data/supportRegions';
 import {
   addDays, assignReceiptTrips, diffDays, emptyTrip, loadApplicant, loadReceipts, loadTrips, partySize, pickTripForRegion,
@@ -362,7 +363,7 @@ export default function SupportHelper({
                 ) : null}
                 {expenseReceipts.map((r) => (
                   <View key={r.id} style={styles.receiptRow}>
-                    <Text style={styles.flex}>{r.title} · {r.date}</Text>
+                    <Text style={styles.flex}>{r.title} · {formatRecordDate(r.date)}</Text>
                     <Text style={!paymentMatchesRule(rule, r.payment) ? styles.warn : undefined}>
                       {r.amount.toLocaleString()}{t('원')}
                     </Text>

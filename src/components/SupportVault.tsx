@@ -10,6 +10,7 @@ import {
   type SupportDocKind, type SupportReceipt, type SupportTrip,
 } from '@/services/supportHelper';
 import { useT } from '@/i18n';
+import { formatRecordDate } from '@/utils/dateFormat';
 
 // 지자체 여행지원(지역사랑 휴가지원 등) 정산 서류 보관함.
 // 서류는 지역이 아니라 여행(지역+날짜) 단위로 관리한다. 같은 지역을 두 번
@@ -223,7 +224,7 @@ export default function SupportVault() {
   const kindLabel = (k?: SupportDocKind) =>
     k === 'photo' ? t('인증사진') : k === 'lodging' ? t('숙박확인서') : t('영수증');
   const dateRange = (trip: SupportTrip) =>
-    trip.startDate ? `${trip.startDate} ~ ${trip.endDate || trip.startDate}` : t('날짜 미정');
+    trip.startDate ? `${formatRecordDate(trip.startDate)} ~ ${formatRecordDate(trip.endDate || trip.startDate)}` : t('날짜 미정');
 
   const chip = (label: string, active: boolean, onPress: () => void) => (
     <Pressable
@@ -378,7 +379,7 @@ export default function SupportVault() {
               <View style={styles.flex}>
                 <Text style={styles.receiptTitle}>{kindLabel(r.kind)} · {r.title}</Text>
                 <Text style={styles.helper}>
-                  {r.date}
+                  {formatRecordDate(r.date)}
                   {(!r.kind || r.kind === 'receipt') ? ` · ${r.amount.toLocaleString()}${t('원')}` : ''}
                   {r.memo ? ` · ${r.memo}` : ''}
                   {r.payment && !paymentMatchesRule(rule, r.payment) ? ` · ${t('결제수단 주의')}` : ''}
