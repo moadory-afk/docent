@@ -84,6 +84,22 @@ export const EXHIBITIONS: Exhibition[] = [
     ],
   },
   {
+    id: 'bts-army',
+    kind: 'courses',
+    badge: 'BTS 기획전',
+    title: '아미의 길, 일곱 멤버의 고향으로',
+    subtitle: '서울 · 부산 · 대구 · 광주 · 고양',
+    intro: '멤버들의 고향과 촬영지, 공연의 기억이 남은 자리를 지역별로 모았어요. 학교와 마을에서는 외관만 보고 배려하며 걸어 주세요.',
+    courseIds: [
+      'bts-seoul',
+      'bts-busan',
+      'bts-busan-2',
+      'bts-daegu',
+      'bts-gwangju',
+      'bts-goyang',
+    ],
+  },
+  {
     id: 'solo-slow',
     kind: 'courses',
     badge: '혼자 걷기',
