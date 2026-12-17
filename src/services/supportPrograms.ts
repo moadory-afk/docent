@@ -5,6 +5,7 @@ import {
   SUPPORT_PHONES,
   supportApplyUrlFor,
   supportProgramFor,
+  type SupportLodging,
 } from '@/data/supportRegions';
 
 export type SupportProgramInfo = {
@@ -20,14 +21,13 @@ export type SupportProgramInfo = {
   closeDate?: string;
   travelStart?: string;
   travelEnd?: string;
+  lodging?: SupportLodging;
   conditions: string[];
   applyUrl?: string;
 };
 
-const DEFAULT_CONDITIONS = [
-  '관광지 2곳 이상 방문 인증 사진 제출',
-  '숙박·당일 여행 모두 가능',
-];
+// 숙박/당일 정보는 지원조건이 아니라 신청(여행)기간에 표시한다.
+const DEFAULT_CONDITIONS = ['관광지 2곳 이상 방문 인증 사진 제출'];
 
 const APPLY_DEADLINE: Record<string, string> = {
   화천: '출발 이틀 전 17시까지 사전신청',
@@ -55,6 +55,7 @@ export function localSupportProgram(region: string): SupportProgramInfo {
     closeDate: program?.closeDate,
     travelStart: program?.travelStart,
     travelEnd: program?.travelEnd,
+    lodging: program?.lodging,
     applyUrl: supportApplyUrlFor(region),
     conditions: [
       ...(SUPPORT_NOTES[region] &&
@@ -93,10 +94,13 @@ export async function fetchSupportProgram(
       closeDate: data.close_date || fallback.closeDate,
       travelStart: data.travel_start || fallback.travelStart,
       travelEnd: data.travel_end || fallback.travelEnd,
+      lodging: fallback.lodging,
       conditions:
         Array.isArray(data.conditions) && data.conditions.length
           ? data.conditions.filter(
-              (c: string) => !/선착순|사전신청|출발.*신청/.test(c)
+              (c: string) =>
+                !/선착순|사전신청|출발.*신청/.test(c) &&
+                !/숙박.*당일|당일.*가능|숙박.*필수|1박/.test(c)
             )
           : fallback.conditions,
       // DB에 포털 주소가 들어 있어도 지자체 신청 화면을 우선한다.

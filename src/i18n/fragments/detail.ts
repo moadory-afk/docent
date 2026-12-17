@@ -9,6 +9,18 @@ const dict: TranslationDict = {
     zh: '⚠ 本信息以2026年为准。2027年的日程和支持条件公布后可能会有所变化。',
     fr: "⚠ Ces informations sont basées sur 2026. Le calendrier et les conditions de 2027 pourront changer après leur annonce.",
   },
+  '당일 가능': {
+    en: 'Day trip OK',
+    ja: '日帰り可',
+    zh: '可当日往返',
+    fr: 'Excursion à la journée possible',
+  },
+  '1박 필수': {
+    en: '1-night stay required',
+    ja: '1泊必須',
+    zh: '必须住宿一晚',
+    fr: '1 nuit sur place requise',
+  },
   '신청일 알림': {
     en: 'Application alert',
     ja: '申請日通知',

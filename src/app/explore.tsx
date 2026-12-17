@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import {
   Pressable,
@@ -155,6 +155,14 @@ export default function ExploreCoursesScreen() {
   const [supportOnly, setSupportOnly] = useState(false);
   const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'nextMonth' | 'preparing'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+
+  // 검색 버튼으로 입력창을 열면 커서를 바로 옮기고, 모바일에서는 키보드가 뜨게 한다.
+  useEffect(() => {
+    if (!searchOpen) return;
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [searchOpen]);
   const [travelFrom, setTravelFrom] = useState('');
   const [travelTo, setTravelTo] = useState('');
   const [applyFrom, setApplyFrom] = useState('');
@@ -483,16 +491,19 @@ export default function ExploreCoursesScreen() {
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={18} color={THEME.inkMuted} />
           <TextInput
+            ref={searchInputRef}
+            autoFocus
             value={query}
             onChangeText={setQuery}
             placeholder={t('코스명, 지역, 키워드 검색')}
             placeholderTextColor={THEME.inkLight}
             accessibilityLabel={t('코스 검색')}
+            returnKeyType="search"
             style={styles.searchInput}
           />
           {query.length > 0 ? (
             <Pressable
-              onPress={() => setQuery('')}
+              onPress={() => { setQuery(''); searchInputRef.current?.focus(); }}
               hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel={t('검색어 지우기')}

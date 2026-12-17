@@ -7323,7 +7323,14 @@ function courseInfoTranslationSource(bundle) {
         question: faq?.question || '',
         answer: faq?.answer || '',
       })),
-      scriptTitles: {},
+      // 서버 번역 원본(spotTranslationSource)과 같은 기준. 비워 두면 해설
+      // 제목 번역이 없어도 현황판이 O로 보여준다.
+      scriptTitles: {
+        story: scripts.story?.title || '',
+        kids: scripts.kids?.title || '',
+        architecture: scripts.architecture?.title || '',
+        travelogue: scripts.travelogue?.title || '',
+      },
       walkingTitle: point?.walkingInterlude?.title || '',
     };
   };

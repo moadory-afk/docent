@@ -54,20 +54,27 @@ export function supportApplyUrlFor(region: string): string {
   return SUPPORT_APPLY_URLS[region] || SUPPORT_OFFICIAL_URL;
 }
 
+// 숙박 조건은 공식 공고로 확인된 지역만 표시한다(미확인은 undefined로 두고 표시하지 않음).
+export type SupportLodging = 'daytrip' | 'overnight-required';
+
 export type SupportProgram = {
   region: string;
   openDate?: string; // 신청 오픈일 YYYY-MM-DD
   closeDate?: string; // 신청 마감일
   travelStart?: string;
   travelEnd?: string;
+  lodging?: SupportLodging;
   note?: string;
 };
 
 export const SUPPORT_PROGRAMS: SupportProgram[] = [
-  { region: '화천', openDate: '2026-10-29', closeDate: '2026-12-31', travelStart: '2026-11-01', travelEnd: '2026-12-31', note: '출발 이틀 전 17시까지 신청' },
+  // 화천: 공식 사업안내 '숙박은 필수가 아니며 당일 여행팀도 지원 가능'(2026-12-17 확인, ihctour.kr/intro/1)
+  { region: '화천', openDate: '2026-10-29', closeDate: '2026-12-31', travelStart: '2026-11-01', travelEnd: '2026-12-31', lodging: 'daytrip', note: '출발 이틀 전 17시까지 신청' },
+  // 거창·강진: 공식 페이지에서 숙박 필수/당일 가능을 명시한 문구를 확인하지 못해 미표시
   { region: '거창', openDate: '2026-11-27', closeDate: '2026-12-16', travelStart: '2026-12-01', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
   { region: '강진', openDate: '2026-11-30', closeDate: '2027-01-02', travelStart: '2026-12-01', travelEnd: '2027-01-03', note: '출발 하루 전까지, 선착순' },
-  { region: '밀양', openDate: '2026-12-07', closeDate: '2026-12-14', travelStart: '2026-12-08', travelEnd: '2026-12-21', note: '출발 하루 전까지, 1,000팀 선착순' },
+  // 밀양: 공식 안내 '여행기간 4일(3박) 이상인 경우 숙박 필수'로 당일 가능(2026-12-17 확인, mybanhada.com)
+  { region: '밀양', openDate: '2026-12-07', closeDate: '2026-12-14', travelStart: '2026-12-08', travelEnd: '2026-12-21', lodging: 'daytrip', note: '출발 하루 전까지, 1,000팀 선착순' },
 ];
 
 export function supportProgramFor(region: string): SupportProgram | undefined {
