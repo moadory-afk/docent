@@ -3,6 +3,7 @@
 // - 코스검색 테마(사찰·바다 등)와 겹치지 않는 시즌·대상 컨셉으로 잡는다.
 // - 카드 이미지는 첫 코스의 대표사진을 쓴다. imageUrl을 직접 주면 그걸 우선한다.
 // - 광고·홍보 카드는 kind: 'ad'로 같은 자리에 끼울 수 있다(linkUrl로 이동).
+import { BTS_EXHIBITION_IMAGE } from './btsCoverImages';
 
 export type Exhibition = {
   id: string;
@@ -90,6 +91,7 @@ export const EXHIBITIONS: Exhibition[] = [
     title: '아미의 길, 일곱 멤버의 고향으로',
     subtitle: '서울 · 부산 · 대구 · 광주 · 고양',
     intro: '멤버들의 고향과 촬영지, 공연의 기억이 남은 자리를 지역별로 모았어요. 학교와 마을에서는 외관만 보고 배려하며 걸어 주세요.',
+    imageUrl: BTS_EXHIBITION_IMAGE,
     courseIds: [
       'bts-seoul',
       'bts-busan',

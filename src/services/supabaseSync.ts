@@ -1,4 +1,5 @@
 import { getSupabase } from '@/services/supabaseClient';
+import { BTS_COVER_IMAGES } from '@/data/btsCoverImages';
 import {
   normalizeCourseThemes,
   normalizeRegionCategory,
@@ -352,7 +353,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
       id: c.intro_id ?? `${c.id}-intro`,
       name: c.intro_name ?? c.trailhead_name ?? '답사 출발점',
       summary: c.intro_summary ?? '',
-      imageUrl: c.intro_image_url ?? c.cover_image_url ?? '',
+      imageUrl: BTS_COVER_IMAGES[c.id] ?? c.intro_image_url ?? c.cover_image_url ?? '',
       translations: lightTranslations(c, 'intro_tr'),
       routePoints: c.intro_route_points,
     } as unknown as HeritagePoint;
@@ -372,7 +373,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           c.difficulty === '보통 답사'
             ? c.difficulty
             : '보통 답사',
-        coverImageUrl: c.cover_image_url,
+        coverImageUrl: BTS_COVER_IMAGES[c.id] ?? c.cover_image_url,
         totalWalkMinutes: c.total_walk_minutes ?? 30,
         referenceBook: c.reference_book ?? '',
         trailheadName: c.trailhead_name ?? '',
