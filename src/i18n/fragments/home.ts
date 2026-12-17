@@ -532,6 +532,7 @@ const dict: TranslationDict = {
   '이전 기획전': { en: 'Previous collection', ja: '前の特集', zh: '上一个专题', fr: 'Sélection précédente' },
   '다음 기획전': { en: 'Next collection', ja: '次の特集', zh: '下一个专题', fr: 'Sélection suivante' },
   '스팟 {n}곳': { en: '{n} spots', ja: 'スポット{n}か所', zh: '{n}个景点', fr: '{n} lieux' },
+  '{n}개': { en: '{n}', ja: '{n}件', zh: '{n}个', fr: '{n}' },
   '코스 {n}개': { en: '{n} courses', ja: 'コース{n}件', zh: '{n}条路线', fr: '{n} parcours' },
   '기획전을 찾을 수 없어요': { en: "Couldn't find this collection", ja: '特集が見つかりません', zh: '找不到该专题', fr: 'Sélection introuvable' },
   '홈으로': { en: 'Go home', ja: 'ホームへ', zh: '回到首页', fr: "Aller à l'accueil" },

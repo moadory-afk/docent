@@ -81,13 +81,15 @@ export default function ExhibitionScreen() {
 
           <View style={styles.body}>
             <Text style={styles.intro}>{t(exhibition.intro)}</Text>
-            {exhibition.kind === 'support' ? (
-              <Text style={styles.supportMeta}>
-                {t('현재 {n}곳 접수중', { n: openCount })} · {t('코스 {n}개', { n: bundles.length })}
+            <View style={styles.listHeaderRow}>
+              <Text style={styles.listHeaderTitle}>
+                {t('담긴 코스')}
+                {exhibition.kind === 'support' ? (
+                  <Text style={styles.listHeaderSub}> · {t('현재 {n}곳 접수중', { n: openCount })}</Text>
+                ) : null}
               </Text>
-            ) : (
-              <Text style={styles.supportMeta}>{t('코스 {n}개', { n: bundles.length })}</Text>
-            )}
+              <Text style={styles.listHeaderCount}>{t('{n}개', { n: bundles.length })}</Text>
+            </View>
 
             {visibleBundles.map((bundle) => {
               const c = bundle.course;
@@ -178,7 +180,16 @@ const styles = StyleSheet.create({
   heroTitle: { ...TYPE.display, fontFamily: FONT.serif, color: THEME.onPrimary },
   body: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, gap: SPACE.md },
   intro: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.ink, lineHeight: 24 },
-  supportMeta: { ...TYPE.caption, fontWeight: '700', fontFamily: FONT.sans, color: THEME.accent },
+  listHeaderRow: {
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
+  },
+  listHeaderTitle: {
+    fontSize: 16, lineHeight: 22, fontWeight: '800', fontFamily: FONT.sans, color: THEME.primary,
+  },
+  listHeaderSub: { fontSize: 13, fontWeight: '700', color: THEME.accent },
+  listHeaderCount: {
+    fontSize: 16, lineHeight: 22, fontWeight: '800', fontFamily: FONT.sans, color: THEME.accent,
+  },
   courseRow: { gap: SPACE.xs },
   courseMain: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.md,

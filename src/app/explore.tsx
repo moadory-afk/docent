@@ -464,6 +464,11 @@ export default function ExploreCoursesScreen() {
               <Ionicons name="chevron-back" size={22} color={THEME.ink} />
             </Pressable>
             <PageTitle title={t('코스 검색')} icon="route" />
+            <View style={styles.resultCountBadge}>
+              <Text style={styles.resultCountBadgeText}>
+                {t('{n}개 코스', { n: filtered.length })}
+              </Text>
+            </View>
             <Pressable
               onPress={() => setSearchOpen((v) => !v)}
               accessibilityRole="button"
@@ -681,9 +686,6 @@ export default function ExploreCoursesScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.inner}>
-        <Text style={styles.resultCount}>
-          {t('{n}개 코스', { n: filtered.length })}
-        </Text>
         {/* 코스 목록: 필터 유무와 관계없이 2열 그리드 */}
         {filtered.length === 0 ? (
           statusFilter !== null && statusCounts.saved === 0 ? (
@@ -814,9 +816,13 @@ const styles = StyleSheet.create({
     ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.inkMuted,
   },
   myStatusChipTextActive: { color: THEME.accent, fontWeight: '700' },
-  resultCount: {
-    ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans,
-    color: THEME.inkMuted, marginBottom: -SPACE.sm,
+  resultCountBadge: {
+    backgroundColor: THEME.accent, borderRadius: RADIUS.pill,
+    paddingHorizontal: 10, paddingVertical: 4,
+  },
+  resultCountBadgeText: {
+    fontSize: 13, lineHeight: 18, fontWeight: '800', fontFamily: FONT.sans,
+    color: THEME.onAccent,
   },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', marginTop: 6 },
   dateLabel: { width: 56, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
