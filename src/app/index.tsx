@@ -17,8 +17,8 @@ import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
 import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
 import { isSupportCourse, supportPeriodFor, SUPPORT_REGIONS } from '@/data/supportRegions';
+import { EXHIBITIONS } from '@/data/exhibitions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
-import SupportBadge from '@/components/SupportBadge';
 import { claimDueSupportRemindersForNotification, dueSupportReminders, loadSupportReminders, supportNotificationTag, type SupportReminder } from '@/services/supportReminder';
 import { ensureWebPushSubscription, fetchServerNotifiedToday, markServerNotified, serverNotifiedKey, syncSupportReminderToServer } from '@/services/webPush';
 import { formatDistance, getDistanceMeters } from '@/utils/geo';
@@ -43,14 +43,6 @@ const PHOTO_GAP = SPACE.sm;
 // 자동 넘김 간격은 6초 이상, 사용자가 만지면 한동안 멈춘다.
 const AUTO_ADVANCE_MS = 7000;
 const PAUSE_AFTER_TOUCH_MS = 12000;
-
-const RECOMMEND_BADGES = [
-  '오늘의 답사',
-  '천천히 걷는 길',
-  '기록해 둘 풍경',
-  '바람 좋은 길',
-  '오래 머무는 길',
-];
 
 const PHOTO_SPOT_LABELS = ['오늘의 풍경', '오늘의 문화유산', '사진으로 남길 자리'];
 
@@ -426,8 +418,13 @@ export default function MainHomeScreen() {
 
   // 코스가 아직 안 왔으면 폴백 이미지를 보여주지 않는다.
   // 먼저 보였다가 실제 코스로 바뀌는 현상의 원인이었다.
-  const recommended = allCourses.slice(0, 5);
-  const heroSlideCount = recommended.length + 1;
+  // 홈 히어로는 코스 하나가 아니라 시즌·대상 기획전 카드 5개다.
+  const heroSlideCount = EXHIBITIONS.length;
+  const exhibitionImage = (exhibition: (typeof EXHIBITIONS)[number]) =>
+    exhibition.imageUrl ||
+    (exhibition.kind === 'support'
+      ? SUPPORT_HERO_IMAGE
+      : allCourses.find((b) => b.course.id === exhibition.courseIds[0])?.course.coverImageUrl || '');
 
   const pauseHero = () => {
     heroPausedUntilRef.current = Date.now() + PAUSE_AFTER_TOUCH_MS;
@@ -439,11 +436,9 @@ export default function MainHomeScreen() {
   // 화면 밖 슬라이드 이미지는 브라우저가 늦게 로드해 전환 순간 빈 배경이
   // 보일 수 있어 다음 슬라이드 1장만 미리 받아 둔다. 전부 프리페치하면
   // 첫 화면 사진들과 대역폭을 다툰다.
-  const nextHeroImageUrl =
-    recommended.length > 1
-      ? recommended[activeSlide % recommended.length].course
-          .coverImageUrl || FALLBACK_COURSE_IMAGE
-      : '';
+  const nextHeroImageUrl = exhibitionImage(
+    EXHIBITIONS[(activeSlide + 1) % EXHIBITIONS.length]
+  );
   useEffect(() => {
     if (nextHeroImageUrl) {
       void Image.prefetch(optimizedImageUrl(nextHeroImageUrl, 800)).catch(
@@ -600,9 +595,9 @@ export default function MainHomeScreen() {
             </View>
           ) : null}
 
-          {/* 추천 코스 히어로 */}
+          {/* 기획전 히어로 */}
           <View style={styles.heroSection}>
-            {recommended.length === 0 ? (
+            {allCourses.length === 0 ? (
               <View style={styles.heroSkeleton}>
                 <Text style={styles.heroSkeletonText}>{t('코스를 불러오는 중…')}</Text>
               </View>
@@ -639,72 +634,38 @@ export default function MainHomeScreen() {
                   );
                 }}
               >
-                <Pressable
-                  key="support-hero"
-                  onPress={() => router.navigate('/explore?support=1&period=open' as never)}
-                  onPressIn={pauseHero}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('대한민국 반값여행 코스 검색')}
-                  style={({ pressed }) => [styles.featuredCard, pressed && styles.pressed]}
-                >
-                  <View style={styles.featuredBg}>
-                    <CoverImage width={800} source={{ uri: SUPPORT_HERO_IMAGE }} />
-                    <View style={styles.featuredContent}>
-                      <View style={styles.popularBadge}>
-                        <Ionicons name="ticket-outline" size={14} color={THEME.onAccent} />
-                        <Text style={styles.popularBadgeText}>{t('✦ 반값')}</Text>
-                      </View>
-                      <View style={styles.featuredBottom}>
-                        <Text style={[styles.featuredTitle, { color: '#9E472A' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{t('현재 {n}곳 접수중 · 바로가기', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </Pressable>
-                {recommended.map((bundle, idx) => {
-                  const c = bundle.course;
-                  const img = c.coverImageUrl || FALLBACK_COURSE_IMAGE;
-                  const badgeLabel =
-                    RECOMMEND_BADGES[idx % RECOMMEND_BADGES.length];
+                {EXHIBITIONS.map((exhibition) => {
+                  const img = exhibitionImage(exhibition);
+                  const isSupport = exhibition.kind === 'support';
                   return (
                     <Pressable
-                      key={c.id || idx}
-                      onPress={() => handleOpenCourse(c.id)}
+                      key={exhibition.id}
+                      onPress={() =>
+                        exhibition.kind === 'ad' && exhibition.linkUrl
+                          ? router.push(exhibition.linkUrl as never)
+                          : router.push({ pathname: '/exhibition', params: { id: exhibition.id } })
+                      }
                       onPressIn={pauseHero}
                       accessibilityRole="button"
-                      accessibilityLabel={t('{title} 코스 열기', { title: c.title })}
-                      style={({ pressed }) => [
-                        styles.featuredCard,
-                        pressed && styles.pressed,
-                      ]}
+                      accessibilityLabel={t('{title} 기획전 열기', { title: t(exhibition.title) })}
+                      style={({ pressed }) => [styles.featuredCard, pressed && styles.pressed]}
                     >
                       <View style={styles.featuredBg}>
-                        <CoverImage width={800} source={{ uri: img }} />
-                        <SupportBadge course={c} style={{ top: 58, left: 16 }} />
-                        <PhotoScrim height="58%" />
+                        {img ? <CoverImage width={800} source={{ uri: img }} /> : null}
+                        {!isSupport ? <PhotoScrim height="58%" /> : null}
                         <View style={styles.featuredContent}>
                           <View style={styles.popularBadge}>
-                            <Ionicons
-                              name="leaf-outline"
-                              size={14}
-                              color={THEME.onAccent}
-                            />
-                            <Text style={styles.popularBadgeText}>
-                              {t(badgeLabel)}
-                            </Text>
+                            <Ionicons name={isSupport ? 'ticket-outline' : 'leaf-outline'} size={14} color={THEME.onAccent} />
+                            <Text style={styles.popularBadgeText}>{t(exhibition.badge)}</Text>
                           </View>
                           <View style={styles.featuredBottom}>
-                            <Text style={styles.featuredTitle} numberOfLines={2}>
-                              {c.title}
+                            <Text style={[styles.featuredTitle, isSupport && { color: '#9E472A' }]} numberOfLines={2}>
+                              {t(exhibition.title)}
                             </Text>
-                            <Text
-                              style={styles.featuredMeta}
-                              numberOfLines={1}
-                            >
-                              {t(c.region || '대한민국')} ·{' '}
-                              {t('약 {minutes}분', {
-                                minutes: c.totalWalkMinutes || 60,
-                              })}
+                            <Text style={[styles.featuredMeta, isSupport && { color: '#9E472A' }]} numberOfLines={1}>
+                              {isSupport
+                                ? t('현재 {n}곳 접수중 · 바로가기', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })
+                                : `${t(exhibition.subtitle)} · ${t('코스 {n}개', { n: exhibition.courseIds.length })}`}
                             </Text>
                           </View>
                         </View>
@@ -721,7 +682,7 @@ export default function MainHomeScreen() {
                     disabled={activeSlide === 0}
                     hitSlop={4}
                     accessibilityRole="button"
-                    accessibilityLabel={t('이전 추천 코스')}
+                    accessibilityLabel={t('이전 기획전')}
                     accessibilityState={{ disabled: activeSlide === 0 }}
                     style={({ pressed }) => [
                       styles.sideArrowBtn,
@@ -742,7 +703,7 @@ export default function MainHomeScreen() {
                     disabled={activeSlide >= heroSlideCount - 1}
                     hitSlop={4}
                     accessibilityRole="button"
-                    accessibilityLabel={t('다음 추천 코스')}
+                    accessibilityLabel={t('다음 기획전')}
                     accessibilityState={{
                       disabled: activeSlide >= heroSlideCount - 1,
                     }}
