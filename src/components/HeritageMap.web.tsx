@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RADIUS, SHADOW, THEME } from '@/constants/theme';
 import { DocentIcon } from './icons';
-import { HeritagePoint } from '@/types/heritage';
+import { Coordinates, HeritagePoint } from '@/types/heritage';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import {
   clampSealZoom,
@@ -12,6 +12,11 @@ import {
   sealMarkerSizesForZoom,
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
+import {
+  getWalkingRoute,
+  splitRouteAtSpot,
+  walkingRouteSignature,
+} from '@/services/walkingRoute';
 
 // 네이버 지도 SDK는 핀치·휠 줌 민감도를 조절하는 옵션이 없고
 // (pinchZoom/scrollWheel on·off만 제공) 줌 레벨도 정수 단계뿐이라,
@@ -444,7 +449,16 @@ export function HeritageMap({
   const userMarkerRef = useRef<LeafletLayer | null>(null);
   const stopLayersRef = useRef<LeafletLayer[]>([]);
   const routeLayerRef = useRef<LeafletLayer | null>(null);
+  const routePastLayerRef = useRef<LeafletLayer | null>(null);
+  // 조회 완료된 도보 경로 좌표. 스팟이 바뀌면 지나온/남은 구간만 다시 나눈다.
+  const walkingCoordsRef = useRef<{
+    signature: string;
+    coords: Coordinates[];
+  } | null>(null);
   const routeSignatureRef = useRef('');
+  // 실제 도보 경로를 이미 그려 둔 코스의 서명. 실패한 조회는 여기에
+  // 남기지 않아, 스팟을 넘기는 등 effect가 다시 돌 때 재시도된다.
+  const routeResolvedRef = useRef('');
   const onSelectRef = useRef(onSelectHeritage);
   const onSelectCourseRef = useRef(onSelectCourseMarker);
   const onSimMoveRef = useRef(onSimMoveToCoords);
@@ -854,7 +868,10 @@ export function HeritageMap({
         mapRef.current = null;
       }
       routeLayerRef.current = null;
+      routePastLayerRef.current = null;
+      walkingCoordsRef.current = null;
       routeSignatureRef.current = '';
+      routeResolvedRef.current = '';
       mapLibraryRef.current = null;
     };
   }, [domesticMap]);
@@ -879,6 +896,7 @@ export function HeritageMap({
     // 위에 코스명을 표시한다.
     if (courseMarkers && courseMarkers.length > 0 && items.length === 0) {
       routeSignatureRef.current = '';
+      routeResolvedRef.current = '';
       courseMarkers.forEach((cm) => {
         const isActiveCourse = cm.id === activeCourseMarkerId;
         const courseSize = sealSizes.course;
@@ -913,8 +931,11 @@ export function HeritageMap({
 
     if (items.length === 0) {
       routeSignatureRef.current = '';
+      routeResolvedRef.current = '';
       routeLayerRef.current?.remove();
       routeLayerRef.current = null;
+      routePastLayerRef.current?.remove();
+      routePastLayerRef.current = null;
       return;
     }
 
@@ -937,52 +958,61 @@ export function HeritageMap({
         ]),
     ];
 
-    const routeSignature = JSON.stringify(routeCoords);
-    const routeChanged = routeSignatureRef.current !== routeSignature || !routeLayerRef.current;
-    let routeCancelled = false;
-    const drawRoute = (coords: [number, number][]) => {
-      if (routeCancelled || !mapRef.current) return;
-      if (routeLayerRef.current) {
-        routeLayerRef.current.remove();
-      }
-      routeLayerRef.current = L.polyline(coords, {
-        color: THEME.primary,
-        weight: 4,
-        opacity: 0.9,
-      }).addTo(map);
-    };
-
-    // Rebuild the route only when the actual course coordinates change.
-    // Active spot/stamp updates redraw markers without restarting OSRM routing.
-    if (routeChanged) {
-      routeSignatureRef.current = routeSignature;
+    const routeSignature = walkingRouteSignature(
+      routeCoords.map(([latitude, longitude]) => ({ latitude, longitude }))
+    );
+    const activeSpotCoords =
+      items.find((item) => item.id === activeId)?.coords ?? null;
+    // 동선은 실선으로, 현재 스팟 기준 지나온 구간은 옅게·남은 구간은
+    // 진하게 그린다. 직선 폴백도 같은 규칙을 따른다.
+    const drawRoute = (coords: Coordinates[]) => {
+      if (!mapRef.current) return;
       routeLayerRef.current?.remove();
       routeLayerRef.current = null;
-      drawRoute(routeCoords);
+      routePastLayerRef.current?.remove();
+      routePastLayerRef.current = null;
+      const { past, remaining } = splitRouteAtSpot(coords, activeSpotCoords);
+      if (past.length >= 2) {
+        routePastLayerRef.current = L.polyline(
+          past.map((c): [number, number] => [c.latitude, c.longitude]),
+          { color: THEME.primary, weight: 4, opacity: 0.3 }
+        ).addTo(map);
+      }
+      if (remaining.length >= 2) {
+        routeLayerRef.current = L.polyline(
+          remaining.map((c): [number, number] => [c.latitude, c.longitude]),
+          { color: THEME.primary, weight: 4, opacity: 0.95 }
+        ).addTo(map);
+      }
+    };
+
+    routeSignatureRef.current = routeSignature;
+    // 조회 완료된 도보 경로가 있으면 그걸로, 없으면 직선 폴백으로 그린다.
+    // 스팟이 바뀌면 이 effect가 다시 돌아 구간 구분만 갱신된다.
+    if (walkingCoordsRef.current?.signature === routeSignature) {
+      drawRoute(walkingCoordsRef.current.coords);
+    } else {
+      drawRoute(
+        routeCoords.map(([latitude, longitude]) => ({ latitude, longitude }))
+      );
     }
-    if (routeChanged && routeCoords.length >= 2) {
-      const osrmCoords = routeCoords
-        .map(([lat, lng]) => `${lng},${lat}`)
-        .join(';');
-      fetch(
-        `https://router.project-osrm.org/route/v1/foot/${osrmCoords}?overview=full&geometries=geojson`
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .then(
-          (
-            json: {
-              routes?: { geometry?: { coordinates?: [number, number][] } }[];
-            } | null
-          ) => {
-            const coords = json?.routes?.[0]?.geometry?.coordinates;
-            if (coords && coords.length > 1) {
-              drawRoute(coords.map(([lng, lat]) => [lat, lng]));
-            }
-          }
-        )
-        .catch(() => {
-          // Keep direct fallback line
-        });
+    // 실제 도보 경로 조회. 예전에는 effect cleanup이 진행 중인 응답을
+    // 취소하는데 '이미 요청함' 서명은 먼저 찍혀 있어, 스와이프로 스팟을
+    // 넘기면 응답이 버려지고 재요청도 막혀 직선이 영구히 남았다.
+    // 이제는 응답을 취소하지 않고, 도착 시점에 서명이 여전히 같은
+    // 코스일 때만 그린다. 실패하면 resolved 서명을 남기지 않아 다음
+    // effect 실행(스팟 이동 등)에서 재시도된다. 성공한 경로는
+    // walkingRoute 서비스가 캐시하므로 재호출 비용이 없다.
+    if (routeCoords.length >= 2 && routeResolvedRef.current !== routeSignature) {
+      void getWalkingRoute(
+        routeCoords.map(([latitude, longitude]) => ({ latitude, longitude }))
+      ).then((walkingCoords) => {
+        if (!walkingCoords || walkingCoords.length < 2) return;
+        if (routeSignatureRef.current !== routeSignature) return;
+        routeResolvedRef.current = routeSignature;
+        walkingCoordsRef.current = { signature: routeSignature, coords: walkingCoords };
+        drawRoute(walkingCoords);
+      });
     }
 
     const startIcon = L.divIcon({
@@ -1062,9 +1092,8 @@ export function HeritageMap({
       stopLayersRef.current.push(routeMarker);
     });
 
-    return () => {
-      routeCancelled = true;
-    };
+    // 경로 조회 응답은 여기서 취소하지 않는다. 도착 시 서명 대조로
+    // 다른 코스의 경로가 그려지는 것만 막는다(위 조회 부분 참고).
   }, [mapReady, sealZoom, items, routePoints, trailheadCoords, activeId, stamps, courseMarkers, activeCourseMarkerId, isSimMode, t]);
 
   // 가상 모드: 코스 스팟 전체가 화면 안에 들어오는 범위에서

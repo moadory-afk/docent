@@ -12,6 +12,12 @@ import {
   sealMarkerSizesForZoom,
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
+import {
+  getWalkingRoute,
+  splitRouteAtSpot,
+  walkingRouteSignature,
+} from '@/services/walkingRoute';
+import { Coordinates } from '@/types/heritage';
 
 // 한 번 로딩된 마커 썸네일은 기억해, 마커가 재생성돼도
 // 아이콘 모티프에서 사진으로 깜빡이며 바뀌지 않게 한다.
@@ -77,6 +83,7 @@ function SealPhoto({
 
 export function HeritageMap({
   items,
+  routePoints = [],
   trailheadCoords,
   currentCoords,
   activeId,
@@ -113,7 +120,52 @@ export function HeritageMap({
   const [sealZoom, setSealZoom] = useState(16);
   const sealSizes = sealMarkerSizesForZoom(sealZoom);
 
-  const routeCoordinates = [trailheadCoords, ...items.map((item) => item.coords)];
+  // 웹 지도와 같은 순서: 출발지 → 스팟(사이에 수동 경유 포인트) → 나머지 경유 포인트.
+  const straightRouteCoordinates: Coordinates[] = [
+    trailheadCoords,
+    ...items.flatMap((item) => [
+      item.coords,
+      ...routePoints
+        .filter((point) => point.insertAfterSpotOrder === item.order)
+        .map((point) => point.coords),
+    ]),
+    ...routePoints
+      .filter((point) => point.insertAfterSpotOrder == null)
+      .map((point) => point.coords),
+  ];
+  const routeSignature = walkingRouteSignature(straightRouteCoordinates);
+  // 실제 도보 경로. 조회 전/실패 시에는 직선 폴백을 그린다.
+  const [walkingRoute, setWalkingRoute] = useState<{
+    signature: string;
+    coords: Coordinates[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (items.length === 0 || straightRouteCoordinates.length < 2) return;
+    if (walkingRoute?.signature === routeSignature) return;
+    let cancelled = false;
+    void getWalkingRoute(straightRouteCoordinates).then((coords) => {
+      // 실패하면 상태를 남기지 않아 다음 렌더/스팟 이동 때 재시도된다.
+      if (cancelled || !coords || coords.length < 2) return;
+      setWalkingRoute({ signature: routeSignature, coords });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // straightRouteCoordinates는 매 렌더 새 배열이라 서명으로만 판단한다.
+    // activeId: 조회 실패 후 스팟을 넘기면 재시도되게 한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeSignature, items.length, walkingRoute?.signature, activeId]);
+
+  const routeCoordinates =
+    walkingRoute?.signature === routeSignature
+      ? walkingRoute.coords
+      : straightRouteCoordinates;
+  // 동선은 실선으로, 현재 스팟 기준 지나온 구간은 옅게·남은 구간은 진하게.
+  const activeSpotCoords =
+    items.find((item) => item.id === activeId)?.coords ?? null;
+  const { past: pastRouteCoordinates, remaining: remainingRouteCoordinates } =
+    splitRouteAtSpot(routeCoordinates, activeSpotCoords);
   // 주변 화면 개요: 스팟 대신 코스 도장 마커를 보여준다.
   const isCourseOverview = Boolean(courseMarkers?.length) && items.length === 0;
 
@@ -267,12 +319,20 @@ export function HeritageMap({
           }
         }}
       >
-        {!isCourseOverview ? <Polyline
-          coordinates={routeCoordinates}
-          strokeColor={THEME.primary}
-          strokeWidth={3}
-          lineDashPattern={[6, 4]}
-        /> : null}
+        {!isCourseOverview && pastRouteCoordinates.length >= 2 ? (
+          <Polyline
+            coordinates={pastRouteCoordinates}
+            strokeColor="rgba(46, 71, 57, 0.3)"
+            strokeWidth={4}
+          />
+        ) : null}
+        {!isCourseOverview && remainingRouteCoordinates.length >= 2 ? (
+          <Polyline
+            coordinates={remainingRouteCoordinates}
+            strokeColor={THEME.primary}
+            strokeWidth={4}
+          />
+        ) : null}
 
         {/* Current position (반경 음영 원은 그리지 않는다) */}
         {showUserLocation && isSimMode && (
