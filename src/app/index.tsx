@@ -780,6 +780,7 @@ export default function MainHomeScreen() {
               <SectionTitle
                 title={t('코스 찾기')}
                 icon="route"
+                style={styles.homeSectionTitle}
                 onTitlePress={() => router.push('/explore')}
                 titleAccessibilityLabel={t('답사 코스 고르기')}
                 right={
@@ -859,7 +860,7 @@ export default function MainHomeScreen() {
           {/* 내 답사 현황 */}
           <View style={styles.section}>
             <View style={styles.sectionPad}>
-              <SectionTitle title={t('내 답사 현황')} icon="notebook" />
+              <SectionTitle title={t('내 답사 현황')} icon="notebook" style={styles.homeSectionTitle} />
             </View>
             {hasActiveCourse ? (
               <Pressable
@@ -986,7 +987,7 @@ export default function MainHomeScreen() {
           {photoSpots.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionPad}>
-                <SectionTitle title={t('오늘의 풍경')} icon="landscape" />
+                <SectionTitle title={t('오늘의 풍경')} icon="landscape" style={styles.homeSectionTitle} />
               </View>
               <View style={styles.photoSpotWrap}>
               <ScrollView
@@ -1240,13 +1241,14 @@ const styles = StyleSheet.create({
   dot: { height: 6, borderRadius: RADIUS.pill },
   dotActive: { width: 16, backgroundColor: THEME.onPrimary },
   dotInactive: { width: 6, backgroundColor: THEME.onPrimary, opacity: 0.45 },
-  // 제목-본문 간격은 SectionTitle 자체 marginBottom(12)만 사용해 이중 여백 제거
+  // 홈 제목 아래 간격은 기본 12보다 좁게(6) 둬 본문이 바로 이어지게 한다
+  homeSectionTitle: { marginBottom: 6 },
   section: { marginBottom: SPACE.lg, gap: 0 },
   sectionPad: { paddingHorizontal: SPACE.lg },
   regionScrollContent: { paddingHorizontal: SPACE.lg, gap: SPACE.md },
   nearbyTile: {
     width: 88,
-    height: 104,
+    height: 92,
     borderRadius: RADIUS.lg,
     backgroundColor: THEME.primary,
     alignItems: 'center',
@@ -1262,7 +1264,7 @@ const styles = StyleSheet.create({
   },
   regionTile: {
     width: 88,
-    height: 104,
+    height: 92,
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     position: 'relative',

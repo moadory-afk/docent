@@ -388,6 +388,7 @@ export function SectionTitle({
   onTitlePress,
   titleAccessibilityLabel,
   right,
+  style,
 }: {
   title: string;
   icon?: DocentIconName;
@@ -398,6 +399,7 @@ export function SectionTitle({
   titleAccessibilityLabel?: string;
   /** 제목 줄 우측 요소 (예: 지역별/테마별 토글) */
   right?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
 }) {
   const titleContent = (
     <>
@@ -406,7 +408,7 @@ export function SectionTitle({
     </>
   );
   return (
-    <View style={styles.sectionRow}>
+    <View style={[styles.sectionRow, style]}>
       {onTitlePress ? (
         <Pressable
           onPress={onTitlePress}
