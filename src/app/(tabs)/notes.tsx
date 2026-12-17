@@ -59,6 +59,7 @@ function RouteMiniMap({
   width: number;
   height: number;
 }) {
+  const { t } = useLanguage();
   const valid = stops.filter((stop) => {
     const c = stop.coords;
     return (
@@ -106,7 +107,7 @@ function RouteMiniMap({
 
   return (
     <View
-      accessibilityLabel={`${first.name}에서 ${last.name}까지 동선`}
+      accessibilityLabel={t('{first}에서 {last}까지 동선', { first: first.name, last: last.name })}
     >
       <View style={[styles.routeMiniMap, { width, height }]}>
         {points.slice(1).map((point, index) => {
@@ -386,7 +387,7 @@ export default function NotesAndSettingsScreen() {
         <Text style={[styles.bookCourseTitle, { color: THEME.accent, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
         <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || t('코스 개요')}</Text>
         <View style={styles.bookDivider} />
-        <Text style={styles.bookOverview}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · 약 ${bundle.course.totalWalkMinutes}분` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
+        <Text style={styles.bookOverview}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · ${t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes })}` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>{t('답사 스팟')}</Text>
           <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>

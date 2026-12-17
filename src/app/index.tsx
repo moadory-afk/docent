@@ -656,7 +656,7 @@ export default function MainHomeScreen() {
                       </View>
                       <View style={styles.featuredBottom}>
                         <Text style={[styles.featuredTitle, { color: '#9E472A' }]} numberOfLines={2}>{t('대한민국 방방곡곡 반값 Tour')}</Text>
-                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{`현재 ${SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length}곳 접수중 · 바로가기`}</Text>
+                        <Text style={[styles.featuredMeta, { color: '#9E472A' }]} numberOfLines={1}>{t('현재 {n}곳 접수중 · 바로가기', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })}</Text>
                       </View>
                     </View>
                   </View>

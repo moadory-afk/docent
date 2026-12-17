@@ -273,6 +273,47 @@ const dict: TranslationDict = {
     zh: '现场留言墙',
     fr: 'Mur de notes sur place',
   },
+  '이건 꼭 확인하자': {
+    en: 'Be sure to check this',
+    ja: 'ここは必ず確認しよう',
+    zh: '这个一定要确认',
+    fr: 'À vérifier absolument',
+  },
+  '지도': { en: 'Map', ja: '地図', zh: '地图', fr: 'Carte' },
+  '포켓': { en: 'Pocket', ja: 'ポケット', zh: '口袋', fr: 'Poche' },
+  '코스': { en: 'Course', ja: 'コース', zh: '路线', fr: 'Parcours' },
+  '해설': { en: 'Guide', ja: '解説', zh: '讲解', fr: 'Commentaire' },
+  '담았어요': { en: 'Saved', ja: '保存済み', zh: '已收藏', fr: 'Enregistré' },
+  '다음 답사 동선 {name}': {
+    en: 'Next stop on the route: {name}',
+    ja: '次の探訪スポット {name}',
+    zh: '下一个探访地点：{name}',
+    fr: 'Prochain arrêt du parcours : {name}',
+  },
+  '{name}, 스탬프를 찍었어요. 스탬프 {stamped}/{total}': {
+    en: '{name}, stamp collected. Stamps {stamped}/{total}',
+    ja: '{name}、スタンプを押しました。スタンプ {stamped}/{total}',
+    zh: '{name}，已盖章。印章 {stamped}/{total}',
+    fr: '{name}, tampon obtenu. Tampons {stamped}/{total}',
+  },
+  '아직 메모가 없어요. 첫 메모를 남겨 보세요.': {
+    en: 'No notes yet. Leave the first one.',
+    ja: 'まだメモがありません。最初のメモを残してみましょう。',
+    zh: '还没有留言，来留下第一条吧。',
+    fr: 'Aucune note pour le moment. Laissez la première.',
+  },
+  '이곳에 메모 남기기': {
+    en: 'Leave a note here',
+    ja: 'ここにメモを残す',
+    zh: '在这里留言',
+    fr: 'Laisser une note ici',
+  },
+  '현장 담벼락 메모 입력': {
+    en: 'Enter a note for the on-site wall',
+    ja: '現地の落書き帳へのメモ入力',
+    zh: '输入现场留言墙留言',
+    fr: 'Saisir une note pour le mur sur place',
+  },
   '내 메모': {
     en: 'My note',
     ja: '自分のメモ',
@@ -621,6 +662,9 @@ const dict: TranslationDict = {
     zh: '景点 {stamped}/{total}',
     fr: 'Arrêts {stamped}/{total}',
   },
+  // 해설 폴백 문구
+  "해설 준비 중": { en: "Guide coming soon", ja: "解説は準備中です", zh: "讲解准备中", fr: "Commentaire bientôt disponible" },
+  "이 장소의 해설은 아직 준비 중입니다.": { en: "The guide for this place is still being prepared.", ja: "この場所の解説はまだ準備中です。", zh: "这个地点的讲解还在准备中。", fr: "Le commentaire de ce lieu est encore en préparation." },
 };
 
 export default dict;

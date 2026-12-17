@@ -432,7 +432,7 @@ export default function CourseStartScreen() {
               const range = (a?: string, b?: string) =>
                 a && b ? `${fmt(a)}~${fmt(b)}` : b ? `~${fmt(b)}` : t('2027년 일정 발표 전');
               const rows: [string, string][] = [
-                [t('지원처'), `${info.office} (${info.phone})`],
+                [t('지원처'), info.office],
                 [t('지원금'), info.maxAmount],
                 [t('지원율'), info.rate],
                 [t('지원방법'), info.method],
@@ -454,7 +454,24 @@ export default function CourseStartScreen() {
                   {rows.map(([label, value], rowIndex) => (
                     <View key={`${label}-${rowIndex}`} style={styles.supportRow}>
                       <Text style={styles.supportRowLabel} numberOfLines={1}>{label}</Text>
-                      <Text style={styles.supportRowValue}>{value}</Text>
+                      {rowIndex === 0 && info.phone ? (
+                        <Text style={styles.supportRowValue}>
+                          {value} (
+                          <Text
+                            style={styles.supportPhoneLink}
+                            accessibilityRole="link"
+                            accessibilityLabel={`${info.office} ${info.phone} ${t('전화 걸기')}`}
+                            onPress={() => {
+                              void Linking.openURL(`tel:${info.phone.replace(/[^0-9+]/g, '')}`).catch(() => {});
+                            }}
+                          >
+                            {info.phone}
+                          </Text>
+                          )
+                        </Text>
+                      ) : (
+                        <Text style={styles.supportRowValue}>{value}</Text>
+                      )}
                     </View>
                   ))}
                 </View>
@@ -819,6 +836,7 @@ const styles = StyleSheet.create({
   supportRow: { flexDirection: 'row', gap: SPACE.md },
   supportRowLabel: { width: 96, flexShrink: 0, fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
   supportRowValue: { flex: 1, fontFamily: FONT.sans, color: THEME.ink },
+  supportPhoneLink: { fontFamily: FONT.sans, color: THEME.accent, fontWeight: '700', textDecorationLine: 'underline' },
   reminderRow: { flexDirection: 'row', gap: SPACE.sm, marginTop: SPACE.sm, alignItems: 'center' },
   reminderInput: {
     flex: 1, borderWidth: 1, borderColor: THEME.border, borderRadius: RADIUS.md,

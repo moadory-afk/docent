@@ -1128,7 +1128,7 @@ function LiveDocentScreenInner() {
           >
             <View style={styles.lyricsHeader}>
               <Text style={styles.lyricsTitle} numberOfLines={1}>
-                {getPersonaScript(focusHeritage, persona).title}
+                {t(getPersonaScript(focusHeritage, persona).title)}
               </Text>
               <Pressable
                 onPress={() => setShowLyrics(false)}

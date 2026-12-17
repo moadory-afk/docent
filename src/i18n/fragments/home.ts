@@ -520,6 +520,15 @@ const dict: TranslationDict = {
     zh: '仙岩寺售票处·出发地',
     fr: 'Billetterie de Seonamsa · Point de départ',
   },
+  // 2026-12-17 전 화면 점검 누락분 (홈 반값)
+  "대한민국 반값여행 코스 검색": { en: "Search Half-Price Travel courses in Korea", ja: "韓国半額旅行コース検索", zh: "搜索韩国半价旅行路线", fr: "Rechercher des parcours de voyage à moitié prix en Corée" },
+  "대한민국 방방곡곡 반값 Tour": { en: "Half-Price Tour across Korea", ja: "韓国各地を巡る半額Tour", zh: "韩国各地半价Tour", fr: "Tour à moitié prix à travers la Corée" },
+  "여행지원금": { en: "Travel subsidy", ja: "旅行支援金", zh: "旅行补贴", fr: "Aide au voyage" },
+  "지원대상": { en: "Eligible areas", ja: "支援対象地域", zh: "支援对象地区", fr: "Zones éligibles" },
+  "해외": { en: "Overseas", ja: "海外", zh: "海外", fr: "Étranger" },
+  "현재 {n}곳 접수중 · 바로가기": { en: "Now accepting applications in {n} places · Go", ja: "現在{n}か所で受付中・すぐ見る", zh: "目前{n}处正在受理 · 前往", fr: "{n} lieux acceptent actuellement les demandes · Voir" },
+  "{region} 반값여행 신청일이 {date}예요. 사전신청을 확인하세요.": { en: "The application date for the {region} Half-Price Travel program is {date}. Please check the pre-application.", ja: "{region}半額旅行の申請日は{date}です。事前申請をご確認ください。", zh: "{region}半价旅行申请日为{date}。请确认预申请。", fr: "La date de demande du voyage à moitié prix à {region} est le {date}. Veuillez vérifier la pré-demande." },
+  "{region} 반값여행 정산 마감일이 {date}예요. 정산 신청을 확인하세요.": { en: "The settlement deadline for the {region} Half-Price Travel program is {date}. Please check your settlement request.", ja: "{region}半額旅行の精算締切日は{date}です。精算申請をご確認ください。", zh: "{region}半价旅行结算截止日为{date}。请确认结算申请。", fr: "La date limite de règlement du voyage à moitié prix à {region} est le {date}. Veuillez vérifier votre demande de règlement." },
 };
 
 export default dict;

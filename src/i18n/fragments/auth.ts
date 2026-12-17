@@ -262,6 +262,9 @@ const dict: TranslationDict = {
     zh: 'Google 登录即将推出，请先使用账号或邮箱开始。',
     fr: "La connexion Google arrive bientôt. Commencez d'abord par identifiant ou e-mail.",
   },
+  // 2026-12-17 전 화면 점검 누락분 (인증 메시지)
+  "로그인이 필요해요.": { en: "Please sign in first.", ja: "ログインが必要です。", zh: "需要先登录。", fr: "Veuillez d’abord vous connecter." },
+  "프로필 사진 저장에 실패했어요.": { en: "Could not save your profile photo.", ja: "プロフィール写真を保存できませんでした。", zh: "无法保存头像。", fr: "Impossible d’enregistrer votre photo de profil." },
 };
 
 export default dict;
