@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createClient } from '@supabase/supabase-js';
 import textToSpeech from '@google-cloud/text-to-speech';
 
@@ -2220,18 +2221,178 @@ function mapDbCourseBundle(dbCourse, dbSpots = []) {
   };
 }
 
-async function fetchAllCourseBundlesFromDb(courseId = null) {
-  let courseQuery = getSupabase().from('courses').select('*');
-  let spotQuery = getSupabase().from('heritage_spots').select('*').order('order_num', { ascending: true });
+// 코스현황 목록은 전 코스를 한 번에 받으므로, 번역 본문처럼 무거운 JSON을
+// 그대로 끌어오면 코스·스팟이 늘수록 조회가 시간 초과한다(96코스·900스팟에서
+// courses+heritage_spots 전체 약 21MB). 목록은 현황판 판정에 필요한 값만
+// 가볍게 받고(본문은 존재 여부만 '1'로 표시), 편집·팝업에 필요한 전체
+// 데이터는 선택한 코스 하나만 상세 조회로 받는다.
+const STUDIO_LANG_CODES = ['en', 'ja', 'zh', 'fr'];
+const STUDIO_PERSONA_KEYS = ['story', 'kids', 'architecture', 'travelogue'];
+const COURSE_FULL_COLUMNS = 'id,title,subtitle,region,region_category,theme,difficulty,'
+  + 'cover_image_url,total_walk_minutes,reference_book,trailhead_name,trailhead_lat,'
+  + 'trailhead_lng,intro_json,stamp_json,translations_json,address,is_published';
+const SPOT_FULL_COLUMNS = 'id,course_id,order_num,name,address,hanja,designation,era,lat,lng,'
+  + 'trigger_radius_meters,walk_minutes_from_prev,summary,approach_cue,image_url,'
+  + 'pocket_image_url,original_image_url,search_image_url,search_original_image_url,'
+  + 'pocket_original_image_url,image_caption,aliases,scripts_json,walking_interlude_json,'
+  + 'checklist_json,faqs_json,audio_urls_json,next_id,translations_json';
+// 현황판 코스정보 O/△/X 판정에 쓰는 번역 표시 필드. 긴 값(summary 등)은
+// 서버에서 존재 표시로 줄여 보내므로, 여기서는 원문 유무만 정확하면 된다.
+const SPOT_TR_TEXT_FIELDS = ['name', 'address', 'designation', 'era', 'summary',
+  'approachCue', 'imageCaption', 'walkingTitle'];
+const SPOT_TR_JSON_FIELDS = ['aliases', 'checklist', 'faqs', 'scriptTitles'];
 
-  if (courseId) {
-    courseQuery = courseQuery.eq('id', courseId);
-    spotQuery = spotQuery.eq('course_id', courseId);
+function lightPlaceholder(value) {
+  return typeof value === 'string' && value.trim() ? '1' : (value || '');
+}
+
+function lightPlaceholderDeep(value) {
+  if (typeof value === 'string') return lightPlaceholder(value);
+  if (Array.isArray(value)) return value.map(lightPlaceholderDeep);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, lightPlaceholderDeep(v)]));
+  }
+  return value;
+}
+
+// 번역 본문(scriptBodies/walkingBodies)을 존재 표시로 줄인다. 현황판은
+// 본문 유무만 세므로 판정 결과는 전체 데이터와 같다.
+function stripTranslationBodies(translations) {
+  if (!translations || typeof translations !== 'object') return translations;
+  const out = {};
+  for (const [lang, entry] of Object.entries(translations)) {
+    if (!entry || typeof entry !== 'object') { out[lang] = entry; continue; }
+    const next = { ...entry };
+    for (const key of ['scriptBodies', 'walkingBodies']) {
+      if (entry[key] && typeof entry[key] === 'object') {
+        next[key] = Object.fromEntries(
+          Object.entries(entry[key]).map(([p, v]) => [p, lightPlaceholder(v)]));
+      }
+    }
+    out[lang] = next;
+  }
+  return out;
+}
+
+async function fetchLightCourseBundlesFromDb() {
+  // 본문(scripts_json·translations_json의 scriptBodies 등)은 받지 않는다.
+  // 해설 제목과 번역 표시 필드만 경로 select로 받고, 본문 유무는 id 조회로 확인한다.
+  // 병렬 청크 조회는 DB statement timeout을 유발해 단일 쿼리로 받는다.
+  const spotSelect = [
+    'id,course_id,order_num,name,address,hanja,designation,era,lat,lng,'
+      + 'trigger_radius_meters,walk_minutes_from_prev,summary,approach_cue,image_url,'
+      + 'pocket_image_url,original_image_url,search_image_url,search_original_image_url,'
+      + 'pocket_original_image_url,image_caption,aliases,walking_interlude_json,'
+      + 'checklist_json,faqs_json,audio_urls_json,next_id',
+    ...STUDIO_PERSONA_KEYS.map((persona) => `sc_${persona}_title:scripts_json->${persona}->>title`),
+    ...STUDIO_LANG_CODES.flatMap((lang) => [
+      ...SPOT_TR_TEXT_FIELDS.map((f) => `tr_${lang}_${f}:translations_json->${lang}->>${f}`),
+      ...SPOT_TR_JSON_FIELDS.map((f) => `tr_${lang}_${f}:translations_json->${lang}->${f}`),
+    ]),
+  ].join(',');
+  const spotQuery = withTimeout(
+    getSupabase().from('heritage_spots').select(spotSelect)
+      .order('course_id', { ascending: true })
+      .order('order_num', { ascending: true }),
+    20000, 'Supabase 스팟 목록 조회');
+  const courseQuery = withTimeout(
+    getSupabase().from('courses').select(COURSE_FULL_COLUMNS),
+    20000, 'Supabase 코스 목록 조회');
+  // 본문은 받지 않고, 본문이 있는 스팟 id만 페르소나·언어별로 받는다.
+  const presenceSpecs = [
+    ...STUDIO_PERSONA_KEYS.map((persona) => ({
+      key: `ko:scripts:${persona}`,
+      path: `scripts_json->${persona}->>body`,
+    })),
+    ...STUDIO_LANG_CODES.flatMap((lang) =>
+      ['scriptBodies', 'walkingBodies'].flatMap((kind) =>
+        STUDIO_PERSONA_KEYS.map((persona) => ({
+          key: `${lang}:${kind}:${persona}`,
+          path: `translations_json->${lang}->${kind}->>${persona}`,
+        })))),
+  ];
+  const presenceQueries = presenceSpecs.map(({ path }) => withTimeout(
+    // 공백뿐인 본문은 현황판에서 없는 것으로 세므로 비공백 문자가 있을 때만 인정한다.
+    getSupabase().from('heritage_spots').select('id').filter(path, 'match', '\\S'),
+    20000, 'Supabase 본문 조회'));
+
+  const [courseRes, spotRes, ...presenceRes] = await Promise.all(
+    [courseQuery, spotQuery, ...presenceQueries]);
+  if (courseRes.error) throw new Error(`courses 조회 실패: ${courseRes.error.message}`);
+  if (spotRes.error) throw new Error(`heritage_spots 조회 실패: ${spotRes.error.message}`);
+  for (const r of presenceRes) {
+    if (r.error) throw new Error(`heritage_spots 본문 조회 실패: ${r.error.message}`);
   }
 
+  const presence = new Map();
+  presenceSpecs.forEach((spec, i) => {
+    presence.set(spec.key, new Set((presenceRes[i].data || []).map((row) => row.id)));
+  });
+
+  const spotsByCourse = new Map();
+  for (const row of spotRes.data || []) {
+    const translations = {};
+    for (const lang of STUDIO_LANG_CODES) {
+      const entry = {};
+      for (const f of SPOT_TR_TEXT_FIELDS) {
+        const v = row[`tr_${lang}_${f}`];
+        // 표시값 자체는 상세 조회에서 받으므로 목록에서는 존재 표시만 보낸다.
+        entry[f] = lightPlaceholder(v);
+      }
+      for (const f of SPOT_TR_JSON_FIELDS) {
+        entry[f] = lightPlaceholderDeep(row[`tr_${lang}_${f}`] ?? (f === 'scriptTitles' ? {} : []));
+      }
+      for (const kind of ['scriptBodies', 'walkingBodies']) {
+        entry[kind] = Object.fromEntries(STUDIO_PERSONA_KEYS.map((persona) => [
+          persona,
+          presence.get(`${lang}:${kind}:${persona}`)?.has(row.id) ? '1' : '',
+        ]));
+      }
+      translations[lang] = entry;
+    }
+    const scripts = Object.fromEntries(STUDIO_PERSONA_KEYS.map((persona) => [persona, {
+      title: row[`sc_${persona}_title`] || '',
+      body: presence.get(`ko:scripts:${persona}`)?.has(row.id) ? '1' : '',
+    }]));
+    const spot = { ...row, scripts_json: scripts, translations_json: translations };
+    const arr = spotsByCourse.get(row.course_id) || [];
+    arr.push(spot);
+    spotsByCourse.set(row.course_id, arr);
+  }
+
+  return (courseRes.data || []).map((c) => {
+    const bundle = mapDbCourseBundle(c, spotsByCourse.get(c.id) || []);
+    // 인트로·코스 번역 본문과 인트로 해설 본문도 존재 표시로 줄인다.
+    if (bundle.intro) {
+      bundle.intro.translations = stripTranslationBodies(bundle.intro.translations);
+      if (bundle.intro.scripts && typeof bundle.intro.scripts === 'object') {
+        bundle.intro.scripts = Object.fromEntries(
+          Object.entries(bundle.intro.scripts).map(([persona, sc]) => [persona, {
+            ...(sc && typeof sc === 'object' ? sc : {}),
+            body: lightPlaceholder(sc?.body),
+          }]));
+      }
+    }
+    // 음성 URL은 audioUrls와 dbAudioUrls에 중복돼 있어 목록에서는 하나만 보낸다.
+    for (const stop of bundle.stops || []) delete stop.dbAudioUrls;
+    if (bundle.course) bundle.course.translations = stripTranslationBodies(bundle.course.translations);
+    bundle.light = true;
+    return bundle;
+  });
+}
+
+async function fetchAllCourseBundlesFromDb(courseId = null) {
+  // 전 코스 목록은 경량 조회, 단일 코스(편집·생성·번역)는 전체 조회.
+  if (!courseId) return fetchLightCourseBundlesFromDb();
   const [{ data: dbCourses, error: cErr }, { data: dbSpots, error: sErr }] = await Promise.all([
-    withTimeout(courseQuery, 8000, 'Supabase 코스 목록 조회'),
-    withTimeout(spotQuery, 8000, 'Supabase 스팟 목록 조회'),
+    withTimeout(
+      getSupabase().from('courses').select(COURSE_FULL_COLUMNS).eq('id', courseId),
+      15000, 'Supabase 코스 조회'),
+    withTimeout(
+      getSupabase().from('heritage_spots').select(SPOT_FULL_COLUMNS)
+        .eq('course_id', courseId).order('order_num', { ascending: true }),
+      15000, 'Supabase 스팟 조회'),
   ]);
 
   if (cErr) throw new Error(`courses 조회 실패: ${cErr.message}`);
@@ -3009,12 +3170,22 @@ function readJsonBody(req) {
   });
 }
 
-function sendJson(res, status, data) {
-  res.writeHead(status, {
+function sendJson(res, status, data, req = null) {
+  const body = Buffer.from(JSON.stringify(data), 'utf8');
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-  });
-  res.end(JSON.stringify(data));
+  };
+  // 코스 목록처럼 큰 응답은 압축해 브라우저 수신·파싱 시간을 줄인다.
+  if (req && body.length > 65536
+      && /\bgzip\b/.test(String(req.headers?.['accept-encoding'] || ''))) {
+    headers['Content-Encoding'] = 'gzip';
+    res.writeHead(status, headers);
+    res.end(zlib.gzipSync(body));
+    return;
+  }
+  res.writeHead(status, headers);
+  res.end(body);
 }
 
 function withTimeout(promise, ms, label = '요청') {
@@ -4318,8 +4489,36 @@ const HTML_UI = `<!doctype html>
 
 const CLIENT_JS = `
 let allVoices = [];
+// 전 코스 목록은 경량 데이터(light)다. 번역 본문은 존재 표시만 들어 있어
+// 현황판 판정에는 그대로 쓰지만, 편집·저장에는 코스 상세 조회가 필요하다.
 let coursesData = [];
 let loadCoursesSeq = 0;
+const courseDetailLoading = new Map();
+
+async function ensureCourseDetail(courseId) {
+  const found = coursesData.find((b) => b.course.id === courseId);
+  if (!found) return null;
+  if (!found.light) return found;
+  if (courseDetailLoading.has(courseId)) return courseDetailLoading.get(courseId);
+  const task = (async () => {
+    try {
+      const res = await fetch('api/courses/detail?courseId=' + encodeURIComponent(courseId),
+        { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '코스 상세 조회 실패 (' + res.status + ')');
+      const idx = coursesData.findIndex((b) => b.course.id === courseId);
+      if (idx >= 0) coursesData[idx] = data;
+      return data;
+    } catch (e) {
+      appendLog('! 코스 상세 조회 오류: ' + e.message);
+      return null;
+    } finally {
+      courseDetailLoading.delete(courseId);
+    }
+  })();
+  courseDetailLoading.set(courseId, task);
+  return task;
+}
 let activeCourseBundle = null;
 let editingBundle = null;
 let scenarioDirty = false;
@@ -6752,8 +6951,10 @@ function renderStatusSpotTable(status) {
     const nameBtn = stEl('button', 'status-spot-name', pointStatus.name);
     nameBtn.type = 'button';
     nameBtn.title = '세부현황 보기';
-    nameBtn.addEventListener('click', (event) => {
+    nameBtn.addEventListener('click', async (event) => {
       event.stopPropagation();
+      // 세부현황 팝업은 본문 발췌·글자수를 보여주므로 상세를 먼저 받는다.
+      await ensureCourseDetail(status.course.id);
       selectedStatusPoint = { courseId: status.course.id, pointId: pointStatus.id };
       renderStatusDashboard();
     });
@@ -6981,7 +7182,8 @@ function renderStatusDashboard() {
       status.course.title || status.course.id);
     courseNameBtn.type = 'button';
     courseNameBtn.title = '세부 스팟별 현황 보기';
-    courseNameBtn.addEventListener('click', () => {
+    courseNameBtn.addEventListener('click', async () => {
+      await ensureCourseDetail(status.course.id);
       selectedStatusCourseId = status.course.id;
       selectedStatusPoint = null;
       renderStatusDashboard();
@@ -8470,6 +8672,14 @@ function populateManageSelect(preferredId) {
 
 function loadCourseIntoManageEditor(courseId) {
   const found = coursesData.find((b) => b.course.id === courseId);
+  if (found?.light) {
+    // 경량 데이터로 편집 화면을 열면 저장 시 번역 본문이 지워질 수 있어 상세부터 받는다.
+    appendLog('[코스관리] 코스 상세 불러오는 중...');
+    ensureCourseDetail(courseId).then((detail) => {
+      if (detail && manageCourseSelect.value === courseId) loadCourseIntoManageEditor(courseId);
+    });
+    return;
+  }
   if (!found) {
     manageEditorFields.classList.add('hidden');
     editingBundle = null;
@@ -8482,6 +8692,7 @@ function loadCourseIntoManageEditor(courseId) {
       : [];
 
   editingBundle = {
+    light: Boolean(found.light),
     course: {
       ...found.course,
       coverImageUrl: found.course.coverImageUrl || DEFAULT_COURSE_COVER,
@@ -8704,6 +8915,7 @@ function renderManageSpots() {
 
 async function handleSaveEditedCourse() {
   if (!editingBundle) return;
+  if (editingBundle.light) return appendLog('! 코스 상세를 아직 불러오지 못해 저장할 수 없습니다.');
   const title = (editingBundle.course.title || '').trim();
   if (!title) return appendLog('! 코스명이 없습니다.');
 
@@ -8814,6 +9026,15 @@ function cloneBundleForTts(sourceBundle) {
 
 function selectActiveCourseForTts(courseId) {
   const found = coursesData.find((b) => b.course.id === courseId) || coursesData[0] || null;
+  if (found?.light) {
+    appendLog('[시나리오·TTS] 코스 상세 불러오는 중...');
+    ensureCourseDetail(found.course.id).then((detail) => {
+      if (detail && courseSelect.value === found.course.id) {
+        selectActiveCourseForTts(found.course.id);
+      }
+    });
+    return;
+  }
   activeCourseBundle = cloneBundleForTts(found);
   setScenarioDirty(false);
   renderCourseInfoTranslationStatus();
@@ -10288,6 +10509,10 @@ async function saveScenariosToDb() {
     appendLog('! 저장할 코스가 없습니다.');
     return false;
   }
+  if (activeCourseBundle.light) {
+    appendLog('! 코스 상세를 아직 불러오지 못해 저장할 수 없습니다.');
+    return false;
+  }
   const payload = buildCourseSavePayload({
     ...activeCourseBundle.course,
     spots: activeCourseBundle.stops.map((sp) => ({
@@ -11413,7 +11638,7 @@ async function loadCourses(keepId, options) {
   const background = Boolean(options && options.background);
   const seq = ++loadCoursesSeq;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const res = await fetch('api/courses', { signal: controller.signal, cache: 'no-store' });
     const data = await res.json();
@@ -11441,6 +11666,10 @@ async function loadCourses(keepId, options) {
     }
     const targetId = keepId && coursesData.some((b) => b.course.id === keepId) ? keepId : coursesData[0].course.id;
     courseSelect.value = targetId;
+    // 현황판은 경량 목록으로 바로 그리고, 선택 코스만 상세를 받아 편집 탭에 넘긴다.
+    renderStatusDashboard();
+    await ensureCourseDetail(targetId);
+    if (seq !== loadCoursesSeq) return;
     selectActiveCourseForTts(targetId);
     if (!courseManageView.classList.contains('hidden')) {
       populateManageSelect(targetId);
@@ -11449,7 +11678,7 @@ async function loadCourses(keepId, options) {
     if (!background) appendLog('[코스 로드 완료] 총 ' + coursesData.length + '개 코스');
   } catch (e) {
     if (seq !== loadCoursesSeq) return;
-    const msg = e.name === 'AbortError' ? '서버 응답 시간 초과 (12초)' : e.message;
+    const msg = e.name === 'AbortError' ? '서버 응답 시간 초과 (30초)' : e.message;
     if (background && coursesData.length) {
       // 배경 새로고침 실패 시 기존 조회 화면은 그대로 둔다.
       appendLog('! 코스 새로고침 오류: ' + msg);
@@ -11715,8 +11944,17 @@ export async function handleStudioRequest(req, res) {
     }
 
     if (req.method === 'GET' && urlPath === '/api/courses') {
+      // 전 코스 경량 목록(현황판·선택 목록용). 편집용 전체 데이터는 상세 조회로 받는다.
       const bundles = await fetchAllCourseBundlesFromDb();
-      return sendJson(res, 200, bundles);
+      return sendJson(res, 200, bundles, req);
+    }
+
+    if (req.method === 'GET' && urlPath === '/api/courses/detail') {
+      const courseId = fullUrl.searchParams.get('courseId') || '';
+      if (!courseId) return sendJson(res, 400, { error: 'courseId가 필요합니다.' });
+      const bundles = await fetchAllCourseBundlesFromDb(courseId);
+      if (!bundles.length) return sendJson(res, 404, { error: `코스를 찾을 수 없습니다: ${courseId}` });
+      return sendJson(res, 200, bundles[0], req);
     }
 
     if (req.method === 'POST' && urlPath === '/api/route/walking') {
