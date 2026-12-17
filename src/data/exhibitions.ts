@@ -32,6 +32,20 @@ export const EXHIBITIONS: Exhibition[] = [
     ],
   },
   {
+    id: 'year-closing',
+    kind: 'courses',
+    badge: '한 해 마무리',
+    title: '조용히 한 해를 접는 길',
+    subtitle: '해인사 · 대원사 · 하동 송림',
+    intro: '북적이는 연말을 피해, 산사와 숲길에서 한 해를 천천히 접어 보세요. 말보다 발걸음이 앞서는 길입니다.',
+    courseIds: [
+      'gyeongnam-haein',
+      'sancheong-daewonsa',
+      'hadong-songnim',
+      'yeongcheon-eunhaesa',
+    ],
+  },
+  {
     id: 'winter-kids',
     kind: 'courses',
     badge: '겨울방학',

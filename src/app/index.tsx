@@ -664,7 +664,7 @@ export default function MainHomeScreen() {
                             </Text>
                             <Text style={[styles.featuredMeta, isSupport && { color: '#9E472A' }]} numberOfLines={1}>
                               {isSupport
-                                ? t('현재 {n}곳 접수중 · 바로가기', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })
+                                ? t('현재 {n}곳 접수중', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })
                                 : `${t(exhibition.subtitle)} · ${t('코스 {n}개', { n: exhibition.courseIds.length })}`}
                             </Text>
                           </View>

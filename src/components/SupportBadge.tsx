@@ -12,10 +12,19 @@ export default function SupportBadge({
 }: {
   course: { title: string; region: string; id: string };
   style?: ViewStyle;
-  variant?: 'pill' | 'circle';
+  variant?: 'pill' | 'circle' | 'compact';
 }) {
   const t = useT();
   if (!isSupportCourse(course)) return null;
+  if (variant === 'compact') {
+    // 작은 썸네일용: 썸네일을 가리지 않게 축소한 알약.
+    return (
+      <View style={[styles.compactBadge, style]}>
+        <Text style={styles.compactPercent}>%</Text>
+        <Text style={styles.compactText} numberOfLines={1}>{t('반값')}</Text>
+      </View>
+    );
+  }
   if (variant === 'circle') {
     return (
       <View style={[styles.circleBadge, style]}>
@@ -48,6 +57,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 8,
   },
+  compactBadge: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    zIndex: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 20,
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+  },
+  compactText: { color: THEME.accent, fontSize: 10, lineHeight: 13, fontWeight: '700', fontFamily: FONT.sans },
+  compactPercent: { color: THEME.accent, fontSize: 10, lineHeight: 13, fontWeight: '800', fontFamily: FONT.sans },
   circleBadge: {
     position: 'absolute',
     width: 44,

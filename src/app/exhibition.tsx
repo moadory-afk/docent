@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Dimensions, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,14 +11,15 @@ import { isSupportCourse, supportApplyUrlFor, supportPeriodFor, supportRegionNam
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { useT } from '@/i18n';
-import { getSignedInUser } from '@/services/auth';
 
+const INITIAL_COURSE_COUNT = 4;
 const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
 
 export default function ExhibitionScreen() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { allCourses, selectCourse, coursePlans, toggleCoursePlanned } = useDocent();
+  const { allCourses, selectCourse } = useDocent();
+  const [expanded, setExpanded] = useState(false);
   const exhibition = exhibitionById(typeof id === 'string' ? id : '');
 
   const bundles = useMemo(() => {
@@ -53,21 +54,7 @@ export default function ExhibitionScreen() {
     exhibition.imageUrl ||
     (exhibition.kind === 'support' ? SUPPORT_HERO_IMAGE : bundles[0]?.course.coverImageUrl || '');
   const openCount = SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length;
-  const unsaved = bundles.filter((b) => coursePlans[b.course.id] !== 'planned');
-
-  const requireAuth = async (action: () => void) => {
-    const user = await getSignedInUser().catch(() => null);
-    if (!user) {
-      router.push('/auth');
-      return;
-    }
-    action();
-  };
-
-  const saveAll = () =>
-    void requireAuth(() => {
-      unsaved.forEach((b) => toggleCoursePlanned(b.course.id));
-    });
+  const visibleBundles = expanded ? bundles : bundles.slice(0, INITIAL_COURSE_COUNT);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -102,7 +89,7 @@ export default function ExhibitionScreen() {
               <Text style={styles.supportMeta}>{t('코스 {n}개', { n: bundles.length })}</Text>
             )}
 
-            {bundles.map((bundle) => {
+            {visibleBundles.map((bundle) => {
               const c = bundle.course;
               const region = supportRegionName(c);
               const isOpen = exhibition.kind === 'support' && region && supportPeriodFor(region) === 'open';
@@ -119,7 +106,7 @@ export default function ExhibitionScreen() {
                   >
                     <View style={styles.thumb}>
                       {c.coverImageUrl ? <CoverImage width={320} source={{ uri: c.coverImageUrl }} /> : null}
-                      <SupportBadge course={c} style={{ top: 6, left: 6 }} />
+                      <SupportBadge course={c} variant="compact" style={{ top: 4, left: 4 }} />
                     </View>
                     <View style={styles.courseBody}>
                       <Text style={styles.courseTitle} numberOfLines={1}>{c.title}</Text>
@@ -148,12 +135,11 @@ export default function ExhibitionScreen() {
               <Text style={styles.emptyText}>{t('코스를 불러오는 중…')}</Text>
             ) : null}
 
-            {exhibition.kind !== 'support' && bundles.length > 0 ? (
+            {bundles.length > INITIAL_COURSE_COUNT && !expanded ? (
               <Button
-                label={unsaved.length === 0 ? t('기획전 코스 모두 담겼어요') : t('기획전 코스 한 번에 담기')}
-                disabled={unsaved.length === 0}
-                onPress={saveAll}
-                style={styles.saveAllBtn}
+                label={t('코스 더 보기')}
+                onPress={() => setExpanded(true)}
+                style={styles.moreBtn}
               />
             ) : null}
           </View>
@@ -217,7 +203,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.card,
   },
   applyBtnText: { ...TYPE.caption, fontWeight: '800', fontFamily: FONT.sans, color: THEME.accent },
-  saveAllBtn: { marginTop: SPACE.sm },
+  moreBtn: { marginTop: SPACE.sm },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACE.md, padding: SPACE.lg },
   emptyText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, textAlign: 'center' },
 });

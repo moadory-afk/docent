@@ -113,6 +113,7 @@ function RootContent() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="course-start" options={{ headerShown: false }} />
           <Stack.Screen name="explore" options={{ headerShown: false }} />
+          <Stack.Screen name="exhibition" options={{ headerShown: false }} />
           <Stack.Screen
             name="nearby"
             options={{
