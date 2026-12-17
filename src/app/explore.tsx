@@ -458,6 +458,7 @@ export default function ExploreCoursesScreen() {
             <Pressable
               onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={t('뒤로 가기')}
             >
@@ -749,9 +750,10 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   backButton: {
-    width: 44,
+    // 화살표 뒤 빈 공간을 줄여 제목·배지 쪽 여유를 확보한다(터치는 hitSlop으로 보전).
+    width: 30,
     height: 44,
-    marginLeft: -SPACE.sm,
+    marginLeft: -SPACE.xs,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
