@@ -47,6 +47,7 @@ import { isSupportCourse } from '@/data/supportRegions';
 import { isCourseCoordVerified } from '@/utils/coordVerification';
 import { getSignedInUser } from '@/services/auth';
 import { triggerHaptic } from '@/services/haptics';
+import { HapticTapOverlay } from '@/components/HapticTapOverlay';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -988,6 +989,9 @@ function LiveDocentScreenInner() {
                   name={isSavedCourse ? 'bookmark' : 'bookmark-outline'}
                   size={20}
                   color={isSavedCourse ? THEME.onAccent : THEME.accent}
+                />
+                <HapticTapOverlay
+                  onPress={() => void requireAuth(() => toggleCoursePlanned(activeCourse.id))}
                 />
               </Pressable>
             </>

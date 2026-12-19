@@ -33,6 +33,17 @@ export function setHapticsEnabled(enabled: boolean) {
   hapticsEnabled = enabled;
 }
 
+export function isHapticsEnabled() {
+  return hapticsEnabled;
+}
+
+// 실제 탭 오버레이(HapticTapOverlay)가 틱을 낸 직후에는 스크립트
+// 클릭 틱을 건너뛴다(구버전 iOS에서 두 번 울리는 것 방지).
+let lastIosTapHapticAt = 0;
+export function markIosTapHaptic() {
+  lastIosTapHapticAt = Date.now();
+}
+
 // iOS 스위치 틱 우회: 숨긴 라벨+스위치를 만들어 라벨을 클릭하면
 // 스위치가 토글되며 시스템 햅틱 틱이 난다(iOS 17.4~26.4).
 // 패턴은 틱 간격으로 흉내 낸다. 강도 조절은 불가능하다.
@@ -56,6 +67,7 @@ function iosSwitchTick() {
 }
 
 function triggerIosTicks(kind: HapticKind) {
+  if (Date.now() - lastIosTapHapticAt < 400) return;
   const ticks = kind === 'light' ? 1 : kind === 'arrival' ? 3 : 2;
   for (let i = 0; i < ticks; i += 1) {
     if (i === 0) iosSwitchTick();

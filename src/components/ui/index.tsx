@@ -20,6 +20,7 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { DocentIcon, type IconName as DocentIconName } from '@/components/icons';
 import { optimizedImageUrl, type ImageWidth } from '@/utils/imageProxy';
 import { useT } from '@/i18n';
+import { HapticTapOverlay } from '@/components/HapticTapOverlay';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -237,6 +238,7 @@ export function PlayButton({
           <DocentIcon name="play" size={Math.round(size * 0.46)} color={THEME.onPrimary} filled />
         </View>
       )}
+      {!disabled ? <HapticTapOverlay onPress={onPress ? () => onPress(undefined) : undefined} /> : null}
     </Pressable>
   );
 }
