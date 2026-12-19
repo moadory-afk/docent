@@ -42,7 +42,6 @@ import SpotWall from '@/components/SpotWall';
 import { isBtsPosterUri } from '@/data/btsCoverImages';
 import ProfileButton from '@/components/ProfileButton';
 import GpsGuidanceBanner from '@/components/GpsGuidanceBanner';
-import SupportBadge from '@/components/SupportBadge';
 import SupportInfoSheet from '@/components/SupportInfoSheet';
 import { isSupportCourse } from '@/data/supportRegions';
 import { isCourseCoordVerified } from '@/utils/coordVerification';
@@ -1087,6 +1086,24 @@ function LiveDocentScreenInner() {
                   />
                   <PhotoScrim height="36%" opacity={0.45} />
                   <View style={styles.pocketInfo}>
+                    {/* 반값 배너(B안): 코스 소개 페이지에서 제목 위에 흰 카드로 표시 */}
+                    {pageStopIdx < 0 && hasCourse && isSupportCourse(activeCourse) ? (
+                      <Pressable
+                        onPress={() => setShowSupportInfo(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('반값여행 지원 안내')}
+                        style={({ pressed }) => [styles.supportBanner, pressed && styles.pressed]}
+                      >
+                        <View style={styles.supportBannerIcon}>
+                          <Text style={styles.supportBannerPercent}>%</Text>
+                        </View>
+                        <View style={styles.supportBannerText}>
+                          <Text style={styles.supportBannerTitle} numberOfLines={1}>{t('반값여행 지원 대상')}</Text>
+                          <Text style={styles.supportBannerSub} numberOfLines={1}>{t('신청 기간·지원금 정보 보기')}</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={20} color={THEME.accent} />
+                      </Pressable>
+                    ) : null}
                     <Text style={styles.pocketSpotSub}>
                       {formatDistance(getDistanceMeters(currentCoords, page.coords))}
                       {/* 가상 모드에서는 방위 표시를 숨긴다 */}
@@ -1181,22 +1198,6 @@ function LiveDocentScreenInner() {
               </Pressable>
             </View>
           </View>
-        ) : null}
-
-        {/* 반값 배지: 포켓에서 누르면 반값 정보 시트가 열린다 */}
-        {pocketMode && hasCourse && isSupportCourse(activeCourse) ? (
-          <Pressable
-            onPress={() => setShowSupportInfo(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('반값여행 지원 안내')}
-            style={({ pressed }) => [
-              styles.supportBadgeTouch,
-              { top: headerHeight + SPACE.md + 44 + SPACE.sm },
-              pressed && styles.pressed,
-            ]}
-          >
-            <SupportBadge course={activeCourse} variant="circle" style={styles.supportBadgeStatic} />
-          </Pressable>
         ) : null}
 
         {/* 따라가기 방향 안내: 지도 모드에서만 메뉴 알약 아래에 표시한다 */}
@@ -2068,18 +2069,51 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
   },
   headerSaveBtnActive: { backgroundColor: THEME.accent, borderColor: THEME.accent },
-  // 포켓 사진 레이어(pocketGestureArea zIndex 500)보다 위에 둬야
-  // 반값 배지가 사진에 가려지지 않는다. 헤더(960)·메뉴(1000) 아래.
-  supportBadgeTouch: {
-    position: 'absolute',
-    right: SPACE.lg,
-    width: 52,
-    height: 52,
-    zIndex: 610,
+  // 반값 배너(B안): 코스 소개 제목 위 흰 배너 카드. pocketInfo 패딩(xl)보다
+  // 조금 넓게 펴서 프로토처럼 좌우 여백 lg로 맞춘다.
+  supportBanner: {
+    alignSelf: 'stretch',
+    marginHorizontal: -SPACE.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    borderColor: THEME.accent,
+    backgroundColor: THEME.card,
+    ...SHADOW.card,
+  },
+  supportBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: THEME.accent,
   },
-  supportBadgeStatic: { position: 'relative', top: undefined, left: undefined },
+  supportBannerPercent: {
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '800',
+    fontFamily: FONT.sans,
+    color: THEME.onAccent,
+  },
+  supportBannerText: { flex: 1, minWidth: 0, gap: 2 },
+  supportBannerTitle: {
+    ...TYPE.body,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '800',
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  supportBannerSub: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
   courseMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginTop: SPACE.md },
   courseMetaBadge: {
     flexDirection: 'row',

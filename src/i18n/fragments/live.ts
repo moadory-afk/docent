@@ -9,6 +9,18 @@ const dict: TranslationDict = {
     zh: '路线介绍',
     fr: 'Présentation du parcours',
   },
+  '반값여행 지원 대상': {
+    en: 'Eligible for Half-Price Travel support',
+    ja: '半額旅行支援の対象です',
+    zh: '可享受半价旅行支持',
+    fr: "Éligible à l'aide Voyage à moitié prix",
+  },
+  '신청 기간·지원금 정보 보기': {
+    en: 'See application dates and support details',
+    ja: '申請期間・支援金の情報を見る',
+    zh: '查看申请期间与支持金信息',
+    fr: 'Voir les dates de demande et les détails de l’aide',
+  },
   '출발점': {
     en: 'Starting point',
     ja: '出発点',
