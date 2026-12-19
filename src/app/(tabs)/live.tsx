@@ -47,7 +47,11 @@ import { isSupportCourse } from '@/data/supportRegions';
 import { isCourseCoordVerified } from '@/utils/coordVerification';
 import { getSignedInUser } from '@/services/auth';
 import { triggerHaptic } from '@/services/haptics';
-import { HapticTapOverlay } from '@/components/HapticTapOverlay';
+import {
+  HapticSwipeOverlay,
+  HapticTapOverlay,
+  iosSwipeSwitchTransform,
+} from '@/components/HapticTapOverlay';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -273,6 +277,11 @@ function LiveDocentScreenInner() {
   // 한 프레임 번쩍인다. 기대 인덱스가 렌더된 뒤(layout effect) 되돌린다.
   const pocketPendingResetRef = useRef<number | null>(null);
   const pocketGrantDxRef = useRef(0);
+  // iOS 스와이프 햅틱: 확대한 네이티브 스위치 요소와, 중심을 손가락
+  // 앞에 고정해 둔 상태(목표 중심 x·방향), 이번 스와이프 틱 완료 여부.
+  const swipeSwitchRef = useRef<HTMLInputElement | null>(null);
+  const swipeHapticArmRef = useRef<{ centerX: number; sign: number } | null>(null);
+  const swipeHapticDoneRef = useRef(false);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const EXPANDED_HEIGHT = expandedHeightFor(windowHeight);
@@ -765,6 +774,11 @@ function LiveDocentScreenInner() {
         onPanResponderGrant: (_, gesture) => {
           // 캡처 시점까지의 이동량을 기준으로 삼아 페이지가 튀지 않게 한다.
           pocketGrantDxRef.current = gesture.dx;
+          swipeHapticArmRef.current = null;
+          swipeHapticDoneRef.current = false;
+          if (swipeSwitchRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          }
         },
         // 드래그 중 미리보기: 현재 페이지와 인접 페이지가 함께 움직인다.
         // Animated.Value만 갱신하므로 React 리렌더가 일어나지 않는다.
@@ -778,9 +792,41 @@ function LiveDocentScreenInner() {
           const value = Math.max(-limit, Math.min(limit, eased));
           pocketDragValueRef.current = value;
           pocketDrag.setValue(value);
+          // iOS 스와이프 햅틱: 임계값을 넘기면 스위치 중심(썸이 넘어가는
+          // 지점)을 손가락 바로 앞에 고정한다. 페이지가 손가락과 함께
+          // 움직이므로, 중심이 화면 좌표에 머물도록 매 이동마다 보정한다.
+          // 계속 밀어 손가락이 중심을 넘는 순간 시스템 틱이 난다.
+          const swipeSwitch = swipeSwitchRef.current;
+          if (swipeSwitch && !swipeHapticDoneRef.current) {
+            const sign = dx < 0 ? -1 : 1;
+            const hasTarget = sign < 0 ? !!nextStop : !!prevStop;
+            const pastThreshold =
+              Math.abs(dx) >= 36 || (Math.abs(dx) >= 20 && Math.abs(gesture.vx) > 0.45);
+            if (hasTarget && pastThreshold && swipeHapticArmRef.current?.sign !== sign) {
+              swipeHapticArmRef.current = {
+                centerX: gesture.moveX + sign * 10,
+                sign,
+              };
+              // 손가락이 아직 중심 반대쪽에 있는 상태로 맞춰, 중심을
+              // 넘는 순간에만 토글되게 한다.
+              swipeSwitch.checked = sign < 0;
+            }
+            const arm = swipeHapticArmRef.current;
+            if (arm) {
+              // moveX는 화면 좌표라, 최대 440px 컬럼이 가운데 있는
+              // 화면에서는 컬럼 왼쪽 여백만큼 빼고 계산한다.
+              const columnLeft = Math.max(0, (windowWidth - pocketWidth) / 2);
+              const shift = arm.centerX - columnLeft - pocketWidth / 2 - value;
+              swipeSwitch.style.transform = iosSwipeSwitchTransform(pocketWidth, shift);
+            }
+          }
         },
         // 손을 떼면 남은 거리를 스냅 애니메이션으로 마저 넘긴다.
         onPanResponderRelease: (_, gesture) => {
+          swipeHapticArmRef.current = null;
+          if (swipeSwitchRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          }
           const dx = gesture.dx - pocketGrantDxRef.current;
           const isNext = dx < 0;
           const committed =
@@ -793,8 +839,9 @@ function LiveDocentScreenInner() {
           const nextIndex = isNext
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
-          // 페이지가 넘어가는 순간 가볍게 반응한다.
-          triggerHaptic('light');
+          // 페이지가 넘어가는 순간 가볍게 반응한다. iOS에서 스와이프 중
+          // 스위치 틱이 이미 났으면 두 번 울리지 않게 건너뛴다.
+          if (!swipeHapticDoneRef.current) triggerHaptic('light');
           // 스와이프로 스팟 이동이 확정되면 해설을 바로 멈춘다.
           // 재생 중이었다면 이동한 스팟 해설이 스냅이 끝난 뒤 자동 재생된다.
           stopNarrationOnMove(
@@ -804,6 +851,10 @@ function LiveDocentScreenInner() {
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
         onPanResponderTerminate: () => {
+          swipeHapticArmRef.current = null;
+          if (swipeSwitchRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          }
           settlePocket(0, null);
         },
       }),
@@ -812,6 +863,7 @@ function LiveDocentScreenInner() {
       activeIntro.id,
       currentStopIdx,
       pocketWidth,
+      windowWidth,
       prevStop,
       nextStop,
       pocketDrag,
@@ -1094,6 +1146,18 @@ function LiveDocentScreenInner() {
                     uri={pocketImageFor(page)}
                   />
                   <PhotoScrim height="36%" opacity={0.45} />
+                  {/* iOS 스와이프 햅틱 스위치: 사진 위, 제목·버튼 아래 */}
+                  {pageIdx === 1 ? (
+                    <HapticSwipeOverlay
+                      width={pocketWidth}
+                      switchRef={(el) => {
+                        swipeSwitchRef.current = el;
+                      }}
+                      onTick={() => {
+                        swipeHapticDoneRef.current = true;
+                      }}
+                    />
+                  ) : null}
                   <View style={styles.pocketInfo}>
                     {/* 반값 배너(B안): 코스 소개 페이지에서 제목 위에 흰 카드로 표시 */}
                     {pageStopIdx < 0 && hasCourse && isSupportCourse(activeCourse) ? (
