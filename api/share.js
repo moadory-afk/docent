@@ -4,6 +4,13 @@ const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishabl
 
 const SUPPORT_REGIONS = ['평창','영월','횡성','화천','제천','서천','태안','고창','강진','영광','해남','고흥','완도','영암','장흥','안동','영천','밀양','하동','합천','거창','남해','고성','산청','함양'];
 const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 카카오 스크래퍼는 외부 사이트 핫링크(차단·느린 응답·비표준 헤더)를
+// 자주 실패해 카드 이미지가 빈칸이 된다. 자체 도메인의 Vercel 이미지
+// 프록시로 800px JPEG를 내주면 스크랩이 안정적이고 용량도 작다.
+const ogImageUrl = (url) => {
+  if (!/^https?:\/\//i.test(String(url || ''))) return url;
+  return `https://docent1.vercel.app/_vercel/image?url=${encodeURIComponent(url)}&w=800&q=75`;
+};
 
 module.exports = async (req, res) => {
   const courseId = String((req.query && req.query.courseId) || '').slice(0, 80);
@@ -12,6 +19,7 @@ module.exports = async (req, res) => {
   let title = '우리 같이 걸을래요? · 나길동';
   let desc = '길동무가 들려주는 여행 이야기, 반값여행 지원금 정보까지 챙겨주는 나길동이에요.';
   let image = INVITE_IMAGE;
+  let imageAlt = '경복궁 근정전';
   if (courseId && courseId !== 'invite') {
     try {
       const r = await fetch(
@@ -24,14 +32,16 @@ module.exports = async (req, res) => {
         title = `"${c.title}" 길동무와 함께 걸어요`;
         // 간단한 코스정보: 부제 · 스팟 수 · 소요시간 · 강도
         let spotCount = 0;
+        let firstSpotImage = '';
         try {
           const sr = await fetch(
-            `${SUPABASE_URL}/rest/v1/heritage_spots?course_id=eq.${encodeURIComponent(courseId)}&select=name,order_num&order=order_num.asc`,
+            `${SUPABASE_URL}/rest/v1/heritage_spots?course_id=eq.${encodeURIComponent(courseId)}&select=name,order_num,image_url&order=order_num.asc`,
             { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
           );
           const spots = await sr.json();
           if (Array.isArray(spots)) {
             spotCount = spots.length;
+            firstSpotImage = spots.find((s) => s.image_url)?.image_url || '';
             if (spots[0]?.name && spots[spots.length - 1]?.name) {
               const shortName = (n) => String(n).replace(/\([^)]*\)/g, '').trim().split(' ')[0];
               c.subtitle = `${shortName(spots[0].name)}에서 ${shortName(spots[spots.length - 1].name)}까지`;
@@ -50,7 +60,9 @@ module.exports = async (req, res) => {
           : '함께 여행해요!';
         const shortSub = c.subtitle && c.subtitle.length > 22 ? c.subtitle.slice(0, 22) + '…' : c.subtitle;
         desc = [shortSub, ending].filter(Boolean).join(' ') || desc;
-        if (c.cover_image_url) image = c.cover_image_url;
+        // 대표사진이 없으면 첫 스팟 사진으로 폴백한다.
+        image = c.cover_image_url || firstSpotImage || image;
+        imageAlt = c.title || imageAlt;
       }
     } catch {}
   }
@@ -64,12 +76,13 @@ module.exports = async (req, res) => {
 <meta property="og:site_name" content="나길동">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${esc(image)}">
+<meta property="og:image" content="${esc(ogImageUrl(image))}">
+<meta property="og:image:secure_url" content="${esc(ogImageUrl(image))}">
 <meta property="og:url" content="https://docent1.vercel.app/${courseId === 'invite' ? 'invite' : `share/${esc(courseId)}`}">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="720">
-<meta property="og:image:alt" content="경복궁 근정전">
+<meta property="og:image:width" content="800">
+<meta property="og:image:alt" content="${esc(imageAlt)}">
+<meta name="twitter:image" content="${esc(ogImageUrl(image))}">
 <meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0;url=${esc(target)}">
 </head><body><script>location.replace(${JSON.stringify(target)});</script>
