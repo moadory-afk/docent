@@ -40,6 +40,7 @@ import { getDisplayScriptBody } from '@/i18n/content';
 import { hasPlayableNarrationAudio } from '@/services/narrationTts';
 import SpotWall from '@/components/SpotWall';
 import ProfileButton from '@/components/ProfileButton';
+import GpsGuidanceBanner from '@/components/GpsGuidanceBanner';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -1007,6 +1008,21 @@ function LiveDocentScreenInner() {
             </View>
           </View>
         ) : null}
+
+        {/* GPS 자동 안내: 메뉴 알약 아래에 방향·이탈·다음 스팟을 표시한다 */}
+        <GpsGuidanceBanner
+          visible={locationMode === 'gps' && gpsStatus === 'active' && mode !== 'course'}
+          top={headerHeight + SPACE.md + 44 + SPACE.sm}
+          courseId={activeCourse.id}
+          trailheadCoords={activeCourse.trailheadCoords}
+          stops={activeStops}
+          routePoints={activeBundle.routePoints}
+          currentCoords={currentCoords}
+          gpsHeading={gpsHeading}
+          stamps={stamps}
+          narrationPlaying={!!(speakingId || audioLoadingId)}
+          language={language}
+        />
 
         {/* 메뉴 바깥 탭으로 닫기: 투명 backdrop을 메뉴(zIndex 1000) 아래,
             지도·포켓·코스 영역 위에 깐다. 메뉴가 열려 있을 때만 존재하므로

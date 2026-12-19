@@ -193,7 +193,11 @@ interface DocentContextValue {
   downloadActiveCourseAudio: () => Promise<void>;
   uploadActiveCourseAudioToCloud: () => Promise<void>;
   cancelCourseAudioDownload: () => void;
-  speakHeritage: (heritage: HeritagePoint, personaOverride?: DocentPersona) => void;
+  speakHeritage: (
+    heritage: HeritagePoint,
+    personaOverride?: DocentPersona,
+    options?: { autoPlay?: boolean }
+  ) => void;
   speakWalkingInterlude: (heritage: HeritagePoint) => void;
   stopSpeech: () => void;
   resetAllProgress: () => Promise<void>;
@@ -428,6 +432,11 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const playerSubRef = useRef<{ remove: () => void } | null>(null);
   const watchSubRef = useRef<Location.LocationSubscription | null>(null);
   const autoPlayedZoneIdRef = useRef<string | null>(null);
+  // 접근 자동재생은 사용자가 이 코스에서 재생을 한 번 누른 뒤에만 허용한다.
+  // 코스 진입·GPS 전환 직후 이미 반경 안에 있던 스팟은 초기 존으로
+  // 표시해, 1번 스팟 해설이 저절로 시작되지 않게 한다.
+  const manualNarrationCourseIdRef = useRef<string | null>(null);
+  const approachAutoPlayCourseIdRef = useRef<string | null>(null);
 
   // Configure iOS/Android audio mode so TTS can play even when silent switch is on
   useEffect(() => {
@@ -974,6 +983,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setAutoPlayOnApproach = useCallback((autoPlayOnApproach: boolean) => {
+    // 설정을 켠 순간 이미 반경 안에 있던 스팟까지 바로 재생하지 않는다.
+    approachAutoPlayCourseIdRef.current = null;
     setPersisted((prev) => ({ ...prev, autoPlayOnApproach }));
   }, []);
 
@@ -1153,7 +1164,6 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (prevLanguageRef.current === language) return;
     prevLanguageRef.current = language;
-    autoPlayedZoneIdRef.current = null;
     stopSpeech();
   }, [language, stopSpeech]);
 
@@ -1442,7 +1452,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   );
 
   const speakHeritage = useCallback(
-    (heritage: HeritagePoint, personaOverride?: DocentPersona) => {
+    (
+      heritage: HeritagePoint,
+      personaOverride?: DocentPersona,
+      options?: { autoPlay?: boolean }
+    ) => {
+      if (!options?.autoPlay) {
+        manualNarrationCourseIdRef.current = activeBundle.course.id;
+      }
       const targetPersona = personaOverride ?? persona;
       const play = (rawPoint: HeritagePoint) => {
         const lang = languageRef.current;
@@ -1477,11 +1494,12 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         void resolvePointWithDetail(heritage).then(play);
       }
     },
-    [persona, playGuidedSpeech, resolvePointWithDetail]
+    [persona, playGuidedSpeech, resolvePointWithDetail, activeBundle.course.id]
   );
 
   const speakWalkingInterlude = useCallback(
     (heritage: HeritagePoint) => {
+      manualNarrationCourseIdRef.current = activeBundle.course.id;
       const play = (rawPoint: HeritagePoint) => {
         const lang = languageRef.current;
         const point = localizePoint(rawPoint, lang);
@@ -1513,7 +1531,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         void resolvePointWithDetail(heritage).then(play);
       }
     },
-    [persona, playGuidedSpeech, resolvePointWithDetail]
+    [persona, playGuidedSpeech, resolvePointWithDetail, activeBundle.course.id]
   );
 
   const resetAllProgress = useCallback(async () => {
@@ -1532,6 +1550,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     (courseId: string) => {
       speechSessionRef.current += 1;
       autoPlayedZoneIdRef.current = null;
+      manualNarrationCourseIdRef.current = null;
+      approachAutoPlayCourseIdRef.current = null;
       cleanupAudioPlayer();
       Speech.stop().catch(() => {});
       setAudioLoadingId(null);
@@ -1727,10 +1747,26 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [persisted.coursePlans, updateCoursePlanStatus]
   );
 
-  // Auto-play docent narration when entering a heritage spot's proximity radius
+  // 접근 자동재생: 실제 GPS 수신 중에 새 스팟 반경에 들어갈 때만 재생한다.
+  // 가상 좌표 폴백으로는 재생하지 않고, 코스 진입·GPS 전환·설정 변경
+  // 직후 이미 안에 있던 스팟은 초기 존으로 처리한다. 또 사용자가 이
+  // 코스에서 재생을 한 번도 누르지 않았으면 자동재생하지 않는다.
+  // 한 번 재생한 뒤에는 다음 스팟부터 기존처럼 자동재생이 이어진다.
+  // GPS 자동 스탬프는 별도 효과라 이 제한과 무관하게 그대로 동작한다.
   useEffect(() => {
     if (!hydrated) return;
     if (!persisted.autoPlayOnApproach) return;
+    if (locationMode !== 'gps' || gpsStatus !== 'active' || !gpsCoords) {
+      approachAutoPlayCourseIdRef.current = null;
+      autoPlayedZoneIdRef.current = null;
+      return;
+    }
+
+    if (approachAutoPlayCourseIdRef.current !== activeBundle.course.id) {
+      approachAutoPlayCourseIdRef.current = activeBundle.course.id;
+      autoPlayedZoneIdRef.current = activeZoneHeritage?.id ?? null;
+      return;
+    }
 
     if (!activeZoneHeritage) {
       autoPlayedZoneIdRef.current = null;
@@ -1742,19 +1778,26 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
 
     autoPlayedZoneIdRef.current = activeZoneHeritage.id;
+    if (manualNarrationCourseIdRef.current !== activeBundle.course.id) {
+      return;
+    }
     const targetHeritage = activeZoneHeritage;
     if (
       speakingId !== targetHeritage.id &&
       audioLoadingId !== targetHeritage.id
     ) {
       const timer = setTimeout(() => {
-        speakHeritage(targetHeritage);
+        speakHeritage(targetHeritage, undefined, { autoPlay: true });
       }, 150);
       return () => clearTimeout(timer);
     }
   }, [
     hydrated,
     persisted.autoPlayOnApproach,
+    locationMode,
+    gpsStatus,
+    gpsCoords,
+    activeBundle.course.id,
     activeZoneHeritage,
     speakingId,
     audioLoadingId,
