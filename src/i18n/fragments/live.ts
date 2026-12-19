@@ -3,11 +3,11 @@ import type { TranslationDict } from '../types';
 // 투어 플레이(live.tsx · CourseModePanel.tsx) 화면 문구.
 // 방위 문구와 PERSONA_META 라벨은 common 사전 담당이라 여기 넣지 않는다.
 const dict: TranslationDict = {
-  '인트로': {
-    en: 'Intro',
-    ja: 'イントロ',
-    zh: '序章',
-    fr: 'Intro',
+  '코스 소개': {
+    en: 'About this tour',
+    ja: 'コース紹介',
+    zh: '路线介绍',
+    fr: 'Présentation du parcours',
   },
   '출발점': {
     en: 'Starting point',

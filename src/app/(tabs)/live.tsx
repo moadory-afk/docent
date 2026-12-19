@@ -532,7 +532,7 @@ function LiveDocentScreenInner() {
             : null;
   const prevSpotName = prevStop
     ? isFirstStop
-      ? t('인트로')
+      ? t('코스 소개')
       : prevStop.name
     : t('없음');
   const nextSpotName = nextStop ? nextStop.name : t('없음');
@@ -1029,7 +1029,7 @@ function LiveDocentScreenInner() {
                         minimumFontScale={0.66}
                         maxFontSizeMultiplier={1.15}
                       >
-                        {pageStopIdx < 0 ? t('인트로') : page.name}
+                        {pageStopIdx < 0 ? t('코스 소개') : page.name}
                       </Text>
                       {stamps[page.id] ? (
                         <View
@@ -1084,7 +1084,7 @@ function LiveDocentScreenInner() {
             </Text>
             <View style={styles.spotTitleRow}>
               <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.66} maxFontSizeMultiplier={1.15}>
-                {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
+                {currentStopIdx < 0 ? t('코스 소개') : focusHeritage.name}
               </Text>
             </View>
             <View style={styles.spotActionRow}>
@@ -1373,7 +1373,7 @@ function LiveDocentScreenInner() {
               accessibilityState={{ expanded }}
             >
               <Text style={styles.sheetCourseTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
-                {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
+                {currentStopIdx < 0 ? t('코스 소개') : focusHeritage.name}
               </Text>
               <View style={styles.sheetMetaRow}>
                 {spotBadge ? (
