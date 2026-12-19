@@ -147,6 +147,8 @@ function LiveDocentScreenInner() {
     nearestHeritage,
     activeZoneHeritage,
     notifyRadiusMeters,
+    followModeEnabled,
+    setFollowModeEnabled,
     stamps,
     lastStampEvent,
     clearLastStampEvent,
@@ -227,7 +229,7 @@ function LiveDocentScreenInner() {
   const [expanded, setExpanded] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuAnims = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  const menuAnims = useRef([0, 1, 2, 3].map(() => new Animated.Value(0))).current;
   const menuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeMenu = useCallback(() => {
     if (menuCloseTimer.current) { clearTimeout(menuCloseTimer.current); menuCloseTimer.current = null; }
@@ -363,7 +365,7 @@ function LiveDocentScreenInner() {
   // 진입·지도에서 가상 위치 이동처럼 포커스가 저절로 바뀌는 경우까지
   // 덮는다. 가상 모드에서 재생 중이었다면 새 스팟 해설을 이어서
   // 자동 재생하고, GPS 모드는 기존처럼 멈추기만 한다(접근 자동재생은
-  // autoPlayOnApproach 설정이 따로 담당하며 이 효과 뒤에 시작된다).
+  // 따라가기 설정이 따로 담당하며 이 효과 뒤에 시작된다).
   const prevFocusIdRef = useRef(focusHeritage.id);
   useEffect(() => {
     const prevFocusId = prevFocusIdRef.current;
@@ -1009,9 +1011,9 @@ function LiveDocentScreenInner() {
           </View>
         ) : null}
 
-        {/* GPS 자동 안내: 메뉴 알약 아래에 방향·이탈·다음 스팟을 표시한다 */}
+        {/* 따라가기 방향 안내: 지도 모드에서만 메뉴 알약 아래에 표시한다 */}
         <GpsGuidanceBanner
-          visible={locationMode === 'gps' && gpsStatus === 'active' && mode !== 'course'}
+          visible={followModeEnabled && locationMode === 'gps' && gpsStatus === 'active' && mode === 'map'}
           top={headerHeight + SPACE.md + 44 + SPACE.sm}
           courseId={activeCourse.id}
           trailheadCoords={activeCourse.trailheadCoords}
@@ -1102,6 +1104,32 @@ function LiveDocentScreenInner() {
                     onSelect: () => setSpeechRate(spd),
                   })),
                 },
+                // 따라가기는 지도 모드에서만 설정 항목으로 나온다.
+                ...(mode === 'map'
+                  ? [
+                      {
+                        key: 'follow' as const,
+                        icon: 'navigate-outline',
+                        label: t('따라가기'),
+                        options: [
+                          {
+                            key: 'follow-on',
+                            icon: null,
+                            label: t('따라가기 켜기'),
+                            selected: followModeEnabled,
+                            onSelect: () => setFollowModeEnabled(true),
+                          },
+                          {
+                            key: 'follow-off',
+                            icon: null,
+                            label: t('따라가기 끄기'),
+                            selected: !followModeEnabled,
+                            onSelect: () => setFollowModeEnabled(false),
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
               ]).map((item, i) => (
                 <Animated.View
                   key={item.key}

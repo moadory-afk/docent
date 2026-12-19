@@ -45,13 +45,6 @@ const PERSONAS: DocentPersona[] = [
 
 const SPEEDS = [0.8, 1.0, 1.2, 1.5];
 
-const AUTO_OPTIONS = [
-  { label: '수동', radius: 0 },
-  { label: '10m', radius: 10 },
-  { label: '30m', radius: 30 },
-  { label: '50m', radius: 50 },
-];
-
 // GPS 모드는 코스 시작점(또는 첫 스팟) 500m 이내에서만 선택할 수 있다.
 const GPS_SELECT_RADIUS_METERS = 500;
 
@@ -82,10 +75,8 @@ export default function CourseStartScreen() {
     setPersona,
     speechRate,
     setSpeechRate,
-    autoPlayOnApproach,
-    setAutoPlayOnApproach,
-    notifyRadiusMeters,
-    setNotifyRadiusMeters,
+    followModeEnabled,
+    setFollowModeEnabled,
     coursePlans,
     stamps,
     speakingId,
@@ -243,7 +234,6 @@ export default function CourseStartScreen() {
     metaItems.push({ icon: 'trending-up-outline', label: t(course.difficulty) });
   }
 
-  const autoValue = !autoPlayOnApproach ? '0' : String(notifyRadiusMeters);
 
   return (
     <View style={styles.screen}>
@@ -553,21 +543,22 @@ export default function CourseStartScreen() {
               />
             </View>
 
-            <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>{t('자동안내')}</Text>
-              <SegmentedControl
-                options={AUTO_OPTIONS.map((option) => ({
-                  value: String(option.radius),
-                  label: t(option.label),
-                }))}
-                value={autoValue}
-                onChange={(value) => {
-                  const radius = Number(value);
-                  setAutoPlayOnApproach(radius > 0);
-                  if (radius > 0) setNotifyRadiusMeters(radius);
-                }}
-              />
-            </View>
+            {locationMode === 'gps' ? (
+              <View style={styles.settingGroup}>
+                <Text style={styles.settingLabel}>{t('따라가기')}</Text>
+                <SegmentedControl
+                  options={[
+                    { value: 'on', label: t('켜기') },
+                    { value: 'off', label: t('끄기') },
+                  ]}
+                  value={followModeEnabled ? 'on' : 'off'}
+                  onChange={(value) => setFollowModeEnabled(value === 'on')}
+                />
+                <Text style={styles.settingHint}>
+                  {t('지도 모드에서 방향 안내와 스팟 접근 해설을 자동으로 해요.')}
+                </Text>
+              </View>
+            ) : null}
 
             <Button
               label={t('이 설정으로 답사 시작')}

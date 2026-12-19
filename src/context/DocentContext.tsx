@@ -105,10 +105,13 @@ interface PersistedState {
   courseOrderByUser: Record<string, string[]>;
   persona: DocentPersona;
   speechRate: number;
-  notifyRadiusMeters: number;
-  autoPlayOnApproach: boolean;
+  followModeEnabled: boolean;
   geminiApiKey: string;
 }
+
+// 따라가기 접근 판정 반경은 설정에서 고르지 않고 내부 기본값을 쓴다.
+// 스팟별 인정 반경이 더 크면 그 값을 따른다.
+export const FOLLOW_APPROACH_RADIUS_METERS = 45;
 
 const ENV_GEMINI_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
 
@@ -122,8 +125,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   courseOrderByUser: {},
   persona: 'story',
   speechRate: 1.0,
-  notifyRadiusMeters: 45,
-  autoPlayOnApproach: false,
+  followModeEnabled: false,
   geminiApiKey: ENV_GEMINI_KEY,
 };
 
@@ -160,10 +162,10 @@ interface DocentContextValue {
   setPersona: (p: DocentPersona) => void;
   speechRate: number;
   setSpeechRate: (rate: number) => void;
+  /** 지도 컴포넌트 호환용 내부 기본 반경(사용자 설정 아님). */
   notifyRadiusMeters: number;
-  setNotifyRadiusMeters: (meters: number) => void;
-  autoPlayOnApproach: boolean;
-  setAutoPlayOnApproach: (enabled: boolean) => void;
+  followModeEnabled: boolean;
+  setFollowModeEnabled: (enabled: boolean) => void;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
 
@@ -457,10 +459,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       .then((raw) => {
         if (!mounted || !raw) return;
         try {
-          const parsed = JSON.parse(raw) as Partial<PersistedState>;
+          const parsed = JSON.parse(raw) as Partial<PersistedState> & {
+            // 구버전 '자동안내' 설정. 따라가기로 이어받는다.
+            autoPlayOnApproach?: boolean;
+            notifyRadiusMeters?: number;
+          };
+          const { autoPlayOnApproach: legacyAutoPlay, notifyRadiusMeters: _legacyRadius, ...rest } = parsed;
           setPersisted((prev) => ({
             ...prev,
-            ...parsed,
+            ...rest,
+            followModeEnabled: parsed.followModeEnabled ?? legacyAutoPlay ?? prev.followModeEnabled,
             activeCourseId: parsed.activeCourseId ?? prev.activeCourseId,
             customCourses: Array.isArray(parsed.customCourses)
               ? parsed.customCourses
@@ -951,7 +959,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const threshold = Math.max(best.triggerRadiusMeters, persisted.notifyRadiusMeters);
+      const threshold = Math.max(best.triggerRadiusMeters, FOLLOW_APPROACH_RADIUS_METERS);
       const inZone = bestDist <= threshold ? best : null;
 
       return {
@@ -960,7 +968,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         nearestDistance: bestDist,
         activeZoneHeritage: inZone,
       };
-    }, [activeBundle.intro, activeStops, currentCoords, persisted.notifyRadiusMeters]);
+    }, [activeBundle.intro, activeStops, currentCoords]);
 
   const setPersona = useCallback((persona: DocentPersona) => {
     setPersisted((prev) => ({ ...prev, persona }));
@@ -978,14 +986,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setNotifyRadiusMeters = useCallback((notifyRadiusMeters: number) => {
-    setPersisted((prev) => ({ ...prev, notifyRadiusMeters }));
-  }, []);
-
-  const setAutoPlayOnApproach = useCallback((autoPlayOnApproach: boolean) => {
-    // 설정을 켠 순간 이미 반경 안에 있던 스팟까지 바로 재생하지 않는다.
+  const setFollowModeEnabled = useCallback((followModeEnabled: boolean) => {
+    // 따라가기를 켠 순간 이미 반경 안에 있던 스팟까지 바로 재생하지 않는다.
     approachAutoPlayCourseIdRef.current = null;
-    setPersisted((prev) => ({ ...prev, autoPlayOnApproach }));
+    setPersisted((prev) => ({ ...prev, followModeEnabled }));
   }, []);
 
   const setGeminiApiKey = useCallback((geminiApiKey: string) => {
@@ -1747,7 +1751,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [persisted.coursePlans, updateCoursePlanStatus]
   );
 
-  // 접근 자동재생: 실제 GPS 수신 중에 새 스팟 반경에 들어갈 때만 재생한다.
+  // 따라가기 접근 자동재생: 실제 GPS 수신 중에 새 스팟 반경에 들어갈 때만 재생한다.
   // 가상 좌표 폴백으로는 재생하지 않고, 코스 진입·GPS 전환·설정 변경
   // 직후 이미 안에 있던 스팟은 초기 존으로 처리한다. 또 사용자가 이
   // 코스에서 재생을 한 번도 누르지 않았으면 자동재생하지 않는다.
@@ -1755,7 +1759,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   // GPS 자동 스탬프는 별도 효과라 이 제한과 무관하게 그대로 동작한다.
   useEffect(() => {
     if (!hydrated) return;
-    if (!persisted.autoPlayOnApproach) return;
+    if (!persisted.followModeEnabled) return;
     if (locationMode !== 'gps' || gpsStatus !== 'active' || !gpsCoords) {
       approachAutoPlayCourseIdRef.current = null;
       autoPlayedZoneIdRef.current = null;
@@ -1793,7 +1797,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     }
   }, [
     hydrated,
-    persisted.autoPlayOnApproach,
+    persisted.followModeEnabled,
     locationMode,
     gpsStatus,
     gpsCoords,
@@ -2160,10 +2164,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setPersona,
     speechRate: persisted.speechRate,
     setSpeechRate,
-    notifyRadiusMeters: persisted.notifyRadiusMeters,
-    setNotifyRadiusMeters,
-    autoPlayOnApproach: persisted.autoPlayOnApproach,
-    setAutoPlayOnApproach,
+    notifyRadiusMeters: FOLLOW_APPROACH_RADIUS_METERS,
+    followModeEnabled: persisted.followModeEnabled,
+    setFollowModeEnabled,
     geminiApiKey: persisted.geminiApiKey,
     setGeminiApiKey,
     stamps: persisted.stamps,
