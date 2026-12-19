@@ -846,8 +846,9 @@ function LiveDocentScreenInner() {
     action();
   }, []);
   const shareCourse = React.useCallback(async () => {
-    // ?v=2: 카카오가 빈 이미지로 캐시한 옛 공유 URL을 우회한다.
-    const url = `https://docent1.vercel.app/share/${activeCourse.id}?v=2`;
+    // ?v=4: 카카오가 빈 이미지로 캐시한 옛 공유 URL을 우회한다.
+    // og:url에도 같은 버전이 실려야 캐시 우회가 유지된다(api/share.js).
+    const url = `https://docent1.vercel.app/share/${activeCourse.id}?v=4`;
     const text = `${activeCourse.title} - 나길동 오디오 도슨트`;
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
