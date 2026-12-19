@@ -280,6 +280,7 @@ function LiveDocentScreenInner() {
   // iOS 스와이프 햅틱: 확대한 네이티브 스위치 요소와, 중심을 손가락
   // 앞에 고정해 둔 상태(목표 중심 x·방향), 이번 스와이프 틱 완료 여부.
   const swipeSwitchRef = useRef<HTMLInputElement | null>(null);
+  const swipeTileRef = useRef<{ centerX: number; width: number } | null>(null);
   const swipeHapticArmRef = useRef<{ centerX: number; sign: number } | null>(null);
   const swipeHapticDoneRef = useRef(false);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
@@ -783,8 +784,11 @@ function LiveDocentScreenInner() {
           pocketGrantDxRef.current = gesture.dx;
           swipeHapticArmRef.current = null;
           swipeHapticDoneRef.current = false;
-          if (swipeSwitchRef.current) {
-            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          if (swipeSwitchRef.current && swipeTileRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(
+              swipeTileRef.current.width,
+              0
+            );
           }
         },
         // 드래그 중 미리보기: 현재 페이지와 인접 페이지가 함께 움직인다.
@@ -806,12 +810,16 @@ function LiveDocentScreenInner() {
           const swipeSwitch = swipeSwitchRef.current;
           if (swipeSwitch && !swipeHapticDoneRef.current) {
             const sign = dx < 0 ? -1 : 1;
-            const hasTarget = sign < 0 ? !!nextStop : !!prevStop;
+            // 방향이 정해지는 즉시(14px) 무장한다. 늦게 무장하면
+            // 오른쪽 스와이프는 드래그 중 checked 뒤집기가 네이티브
+            // 썸 추적과 어긋나 틱이 누락됐다. 처음/마지막 페이지에서
+            // 반대 방향으로 밀 때도 제스처 자체에는 양방향 동일하게
+            // 틱을 준다(페이지 이동 여부와 무관).
             const pastThreshold =
-              Math.abs(dx) >= 36 || (Math.abs(dx) >= 20 && Math.abs(gesture.vx) > 0.45);
-            if (hasTarget && pastThreshold && swipeHapticArmRef.current?.sign !== sign) {
+              Math.abs(dx) >= 14 || (Math.abs(dx) >= 10 && Math.abs(gesture.vx) > 0.45);
+            if (pastThreshold && swipeHapticArmRef.current?.sign !== sign) {
               swipeHapticArmRef.current = {
-                centerX: gesture.moveX + sign * 10,
+                centerX: gesture.moveX + sign * 8,
                 sign,
               };
               // 손가락이 아직 중심 반대쪽에 있는 상태로 맞춰, 중심을
@@ -823,16 +831,22 @@ function LiveDocentScreenInner() {
               // moveX는 화면 좌표라, 최대 440px 컬럼이 가운데 있는
               // 화면에서는 컬럼 왼쪽 여백만큼 빼고 계산한다.
               const columnLeft = Math.max(0, (windowWidth - pocketWidth) / 2);
-              const shift = arm.centerX - columnLeft - pocketWidth / 2 - value;
-              swipeSwitch.style.transform = iosSwipeSwitchTransform(pocketWidth, shift);
+              const tile = swipeTileRef.current;
+              const tileCenterX = tile ? tile.centerX : pocketWidth / 2;
+              const tileWidth = tile ? tile.width : pocketWidth;
+              const shift = arm.centerX - columnLeft - tileCenterX - value;
+              swipeSwitch.style.transform = iosSwipeSwitchTransform(tileWidth, shift);
             }
           }
         },
         // 손을 떼면 남은 거리를 스냅 애니메이션으로 마저 넘긴다.
         onPanResponderRelease: (_, gesture) => {
           swipeHapticArmRef.current = null;
-          if (swipeSwitchRef.current) {
-            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          if (swipeSwitchRef.current && swipeTileRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(
+              swipeTileRef.current.width,
+              0
+            );
           }
           const dx = gesture.dx - pocketGrantDxRef.current;
           const isNext = dx < 0;
@@ -859,8 +873,11 @@ function LiveDocentScreenInner() {
         },
         onPanResponderTerminate: () => {
           swipeHapticArmRef.current = null;
-          if (swipeSwitchRef.current) {
-            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(pocketWidth, 0);
+          if (swipeSwitchRef.current && swipeTileRef.current) {
+            swipeSwitchRef.current.style.transform = iosSwipeSwitchTransform(
+              swipeTileRef.current.width,
+              0
+            );
           }
           settlePocket(0, null);
         },
@@ -1157,8 +1174,9 @@ function LiveDocentScreenInner() {
                   {pageIdx === 1 ? (
                     <HapticSwipeOverlay
                       width={pocketWidth}
-                      switchRef={(el) => {
+                      onTouchSwitch={(el, tileCenterX, tileWidth) => {
                         swipeSwitchRef.current = el;
+                        swipeTileRef.current = { centerX: tileCenterX, width: tileWidth };
                       }}
                       onTick={() => {
                         swipeHapticDoneRef.current = true;
@@ -1184,13 +1202,15 @@ function LiveDocentScreenInner() {
                         <Ionicons name="chevron-forward" size={20} color={THEME.accent} />
                       </Pressable>
                     ) : null}
-                    <Text style={styles.pocketSpotSub}>
-                      {formatDistance(getDistanceMeters(currentCoords, page.coords))}
-                      {/* 가상 모드에서는 방위 표시를 숨긴다 */}
-                      {locationMode !== 'sim'
-                        ? ` · ${t(getBearingDirection(currentCoords, page.coords))}`
-                        : ''}
-                    </Text>
+                    {pageStopIdx >= 0 ? (
+                      <Text style={styles.pocketSpotSub}>
+                        {formatDistance(getDistanceMeters(currentCoords, page.coords))}
+                        {/* 가상 모드에서는 방위 표시를 숨긴다 */}
+                        {locationMode !== 'sim'
+                          ? ` · ${t(getBearingDirection(currentCoords, page.coords))}`
+                          : ''}
+                      </Text>
+                    ) : null}
                     <View style={styles.spotTitleRow}>
                       <Text
                         style={[styles.pocketSpotTitle, styles.spotTitleText]}
@@ -1245,13 +1265,15 @@ function LiveDocentScreenInner() {
             스팟명 바로 오른쪽에 재생 버튼을 둔다 */}
         {mode === 'map' ? (
           <View style={styles.mapSpotCard}>
-            <Text style={styles.mapSpotSub} numberOfLines={1}>
-              {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))}
-              {/* 가상 모드에서는 방위 표시를 숨긴다 */}
-              {locationMode !== 'sim'
-                ? ` · ${t(getBearingDirection(currentCoords, focusHeritage.coords))}`
-                : ''}
-            </Text>
+            {currentStopIdx >= 0 ? (
+              <Text style={styles.mapSpotSub} numberOfLines={1}>
+                {formatDistance(getDistanceMeters(currentCoords, focusHeritage.coords))}
+                {/* 가상 모드에서는 방위 표시를 숨긴다 */}
+                {locationMode !== 'sim'
+                  ? ` · ${t(getBearingDirection(currentCoords, focusHeritage.coords))}`
+                  : ''}
+              </Text>
+            ) : null}
             <View style={styles.spotTitleRow}>
               <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.66} maxFontSizeMultiplier={1.15}>
                 {currentStopIdx < 0 ? t('코스 소개') : focusHeritage.name}

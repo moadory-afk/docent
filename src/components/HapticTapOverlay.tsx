@@ -104,10 +104,16 @@ export function HapticTapOverlay({
  *
  * 스와이프는 손가락이 10px 이상 움직여 클릭이 발생하지 않으므로
  * 탭 오버레이(label 클릭)로는 틱을 낼 수 없다. 대신 네이티브 스위치
- * 자체를 포켓 사진 영역 크기로 확대해 깔아, 손가락이 스위치 썸을
- * 직접 미는 상태로 만든다. live.tsx가 스와이프 임계값을 넘긴 순간
- * 스위치 중심(썸이 넘어가는 지점)을 손가락 바로 앞에 고정해 두면,
- * 계속 미는 손가락이 중심을 넘는 순간 시스템 틱이 난다.
+ * 자체를 사진 영역에 깔아, 손가락이 스위치 썸을 직접 미는 상태로
+ * 만든다. live.tsx가 스와이프 방향이 정해지는 순간 스위치 중심
+ * (썸이 넘어가는 지점)을 손가락 바로 앞에 고정해 두면, 계속 미는
+ * 손가락이 중심을 넘는 순간 시스템 틱이 난다.
+ *
+ * 스위치 하나를 화면 폭으로 확대하면 썸이 중심까지 가야 하는
+ * 거리가 폭에 비례해 길어지고, 특히 오른쪽 스와이프는 드래그 중
+ * checked를 뒤집어야 해서 틱이 누락됐다. 그래서 가로 4개 타일로
+ * 나눠 각 스위치 확대율을 낮추고(썸 이동 거리 단축), 손가락이 닿은
+ * 타일만 live.tsx에 알려 그 타일을 무장한다.
  *
  * - 사진 위에, 제목·버튼(pocketInfo zIndex 2) 아래에 깔려 버튼 탭을
  *   막지 않는다. 터치 이벤트는 부모 PanResponder로 그대로 버블링된다.
@@ -117,56 +123,71 @@ export function HapticTapOverlay({
  *   반대쪽으로 토글되며 틱이 나는 것을 막는다.
  * 햅틱을 끈 경우와 네이티브/안드로이드에서는 렌더하지 않는다.
  */
+export const IOS_SWIPE_TILES = 4;
+
 export function HapticSwipeOverlay({
   width,
-  switchRef,
+  onTouchSwitch,
   onTick,
 }: {
   width: number;
-  switchRef: (el: HTMLInputElement | null) => void;
+  onTouchSwitch: (
+    el: HTMLInputElement,
+    tileCenterX: number,
+    tileWidth: number
+  ) => void;
   onTick: () => void;
 }) {
   if (Platform.OS !== 'web' || !isHapticsEnabled()) return null;
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     return null;
   }
-  return React.createElement('input', {
-    ref: switchRef,
-    type: 'checkbox',
-    switch: '',
-    tabIndex: -1,
-    'aria-hidden': true,
-    style: {
-      position: 'absolute',
-      left: '50%',
-      top: '50%',
-      width: IOS_SWITCH_WIDTH,
-      height: IOS_SWITCH_HEIGHT,
-      marginLeft: -IOS_SWITCH_WIDTH / 2,
-      marginTop: -IOS_SWITCH_HEIGHT / 2,
-      opacity: 0,
-      transform: iosSwipeSwitchTransform(width, 0),
-      touchAction: 'none',
-      WebkitTapHighlightColor: 'transparent',
-    },
-    onTouchStart: (event: any) => {
-      const el = event.currentTarget as HTMLInputElement;
-      const touch = event.touches?.[0];
-      if (!touch) return;
-      const rect = el.getBoundingClientRect();
-      // 손가락이 중심 오른쪽이면 켜짐, 왼쪽이면 꺼짐으로 맞춰
-      // 닿는 순간 토글 틱이 나지 않게 한다.
-      el.checked = touch.clientX > rect.left + rect.width / 2;
-    },
-    onChange: () => {
-      // 썸이 중심을 넘어 토글된 순간 = 스와이프 틱이 난 순간.
-      markIosTapHaptic();
-      onTick();
-    },
-    onClick: (event: any) => {
-      // 단순 탭 토글 방지. 드래그 뒤에는 클릭 자체가 발생하지 않는다.
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  });
+  const tileWidth = width / IOS_SWIPE_TILES;
+  return React.createElement(
+    React.Fragment,
+    null,
+    ...Array.from({ length: IOS_SWIPE_TILES }, (_, i) => {
+      const tileCenterX = tileWidth * (i + 0.5);
+      return React.createElement('input', {
+        key: i,
+        type: 'checkbox',
+        switch: '',
+        tabIndex: -1,
+        'aria-hidden': true,
+        style: {
+          position: 'absolute',
+          left: tileCenterX,
+          top: '50%',
+          width: IOS_SWITCH_WIDTH,
+          height: IOS_SWITCH_HEIGHT,
+          marginLeft: -IOS_SWITCH_WIDTH / 2,
+          marginTop: -IOS_SWITCH_HEIGHT / 2,
+          opacity: 0,
+          transform: iosSwipeSwitchTransform(tileWidth, 0),
+          touchAction: 'none',
+          WebkitTapHighlightColor: 'transparent',
+        },
+        onTouchStart: (event: any) => {
+          const el = event.currentTarget as HTMLInputElement;
+          const touch = event.touches?.[0];
+          if (!touch) return;
+          const rect = el.getBoundingClientRect();
+          // 손가락이 중심 오른쪽이면 켜짐, 왼쪽이면 꺼짐으로 맞춰
+          // 닿는 순간 토글 틱이 나지 않게 한다.
+          el.checked = touch.clientX > rect.left + rect.width / 2;
+          onTouchSwitch(el, tileCenterX, tileWidth);
+        },
+        onChange: () => {
+          // 썸이 중심을 넘어 토글된 순간 = 스와이프 틱이 난 순간.
+          markIosTapHaptic();
+          onTick();
+        },
+        onClick: (event: any) => {
+          // 단순 탭 토글 방지. 드래그 뒤에는 클릭 자체가 발생하지 않는다.
+          event.preventDefault();
+          event.stopPropagation();
+        },
+      });
+    })
+  );
 }
