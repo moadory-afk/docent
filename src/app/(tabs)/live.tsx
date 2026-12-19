@@ -2068,12 +2068,14 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
   },
   headerSaveBtnActive: { backgroundColor: THEME.accent, borderColor: THEME.accent },
+  // 포켓 사진 레이어(pocketGestureArea zIndex 500)보다 위에 둬야
+  // 반값 배지가 사진에 가려지지 않는다. 헤더(960)·메뉴(1000) 아래.
   supportBadgeTouch: {
     position: 'absolute',
     right: SPACE.lg,
     width: 52,
     height: 52,
-    zIndex: 30,
+    zIndex: 610,
     alignItems: 'center',
     justifyContent: 'center',
   },
