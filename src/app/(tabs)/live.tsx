@@ -7,6 +7,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  Share,
   ScrollView,
   StyleSheet,
   Text,
@@ -41,6 +42,11 @@ import SpotWall from '@/components/SpotWall';
 import { isBtsPosterUri } from '@/data/btsCoverImages';
 import ProfileButton from '@/components/ProfileButton';
 import GpsGuidanceBanner from '@/components/GpsGuidanceBanner';
+import SupportBadge from '@/components/SupportBadge';
+import SupportInfoSheet from '@/components/SupportInfoSheet';
+import { isSupportCourse } from '@/data/supportRegions';
+import { isCourseCoordVerified } from '@/utils/coordVerification';
+import { getSignedInUser } from '@/services/auth';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -171,12 +177,14 @@ function LiveDocentScreenInner() {
     ensureCourseDetail,
     allCourses,
     coursePlans,
+    selectCourse,
+    toggleCoursePlanned,
   } = useDocent();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
   // 진입 시 시작 모드: 명시한 ?mode=가 있으면 그 모드, 없으면 진행 방식에 따라
   // 가상 모드는 포켓, GPS 모드는 지도로 시작한다.
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; courseId?: string }>();
   const [mode, setMode] = useState<'map' | 'pocket' | 'course'>(
     params.mode === 'course'
       ? 'course'
@@ -196,6 +204,17 @@ function LiveDocentScreenInner() {
   // 명시한 ?mode=는 한 번만 적용하고 파라미터를 지운다. 스팟 상세·
   // 코스소개에 다녀올 때마다 보던 모드가 초기화되거나, 잔류한
   // ?mode=course가 복귀할 때마다 코스 모드로 되돌리지 않게 한다.
+  // 공유·푸시 링크(/live?mode=pocket&courseId=…)로 들어오면 그 코스를
+  // 선택하고 가상·포켓으로 연다. 코스소개 화면은 없다.
+  useEffect(() => {
+    if (params.courseId && params.courseId !== 'loading') {
+      if (params.courseId !== activeBundle.course.id) selectCourse(params.courseId);
+      setLocationMode('sim');
+      setMode('pocket');
+      router.setParams({ courseId: undefined, mode: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.courseId]);
   useEffect(() => {
     if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
       // 라우터 파라미터라는 외부 입력을 보기 모드에 동기화하는 효과다.
@@ -296,6 +315,7 @@ function LiveDocentScreenInner() {
     }
   }, [locationMode, followModeEnabled]);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
+  const [showSupportInfo, setShowSupportInfo] = useState(false);
   const [detailTab, setDetailTab] = useState<'guide' | 'wall'>('guide');
 
   const [sheetHeight] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
@@ -478,14 +498,15 @@ function LiveDocentScreenInner() {
   ]);
 
   const stopNarrationOnMove = React.useCallback(
-    (targetId?: string, forceAutoPlay = false, targetIndex: number | null = null) => {
+    (targetId?: string, targetIndex: number | null = null) => {
       const wasPlaying = !!(speakingId || audioLoadingId);
-      // 연속 이동 중에는 이미 멈춘 상태라도 자동 재생 예약이 있으면
-      // 재생 세션이 이어지는 것으로 보고 대상만 새 스팟으로 바꾼다.
-      // 포켓 스와이프·이전/다음은 재생 중이 아니었어도 새 스팟 해설을
-      // 바로 재생한다(forceAutoPlay).
-      if (!wasPlaying && !pendingAutoPlayRef.current && !forceAutoPlay) return;
-      if ((forceAutoPlay || locationMode === 'sim') && targetId) {
+      // 해설이 재생·로딩 중일 때만 이동한 스팟 해설을 자동 재생한다.
+      // 멈춘 상태에서는 포켓 스와이프·이전/다음·코스 이동을 해도
+      // 자동 재생하지 않는다. 연속 이동 중에는 이미 멈춘 상태라도
+      // 자동 재생 예약이 있으면 재생 세션이 이어지는 것으로 보고
+      // 대상만 새 스팟으로 바꾼다.
+      if (!wasPlaying && !pendingAutoPlayRef.current) return;
+      if (targetId) {
         pendingAutoPlayRef.current = { id: targetId, index: targetIndex };
         if (pendingAutoPlayTimerRef.current) {
           clearTimeout(pendingAutoPlayTimerRef.current);
@@ -498,7 +519,7 @@ function LiveDocentScreenInner() {
       }
       if (wasPlaying) stopSpeech();
     },
-    [speakingId, audioLoadingId, locationMode, stopSpeech, clearPendingAutoPlay]
+    [speakingId, audioLoadingId, stopSpeech, clearPendingAutoPlay]
   );
 
 
@@ -696,7 +717,6 @@ function LiveDocentScreenInner() {
         // 모드에서 재생 중이었다면 이동한 스팟 해설이 자동 재생된다.
         stopNarrationOnMove(
           clamped === -1 ? activeIntro.id : activeStops[clamped]?.id,
-          true,
           clamped
         );
         settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
@@ -705,7 +725,6 @@ function LiveDocentScreenInner() {
       if (clamped !== currentStopIdx) {
         stopNarrationOnMove(
           clamped === -1 ? activeIntro.id : activeStops[clamped]?.id,
-          false,
           clamped
         );
       }
@@ -772,11 +791,9 @@ function LiveDocentScreenInner() {
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
           // 스와이프로 스팟 이동이 확정되면 해설을 바로 멈춘다.
-          // 가상 모드에서 재생 중이었다면 이동한 스팟 해설이
-          // 스냅이 끝난 뒤 자동 재생된다.
+          // 재생 중이었다면 이동한 스팟 해설이 스냅이 끝난 뒤 자동 재생된다.
           stopNarrationOnMove(
             nextIndex === -1 ? activeIntro.id : activeStops[nextIndex]?.id,
-            true,
             nextIndex
           );
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
@@ -818,6 +835,28 @@ function LiveDocentScreenInner() {
       : ttsUnavailable
         ? t('음성 해설 없음')
         : t('현재 스팟 해설 재생');
+
+  const isIntroPage = currentStopIdx < 0;
+  const isSavedCourse = coursePlans[activeCourse.id] === 'planned';
+  // 비회원은 공유·저장 버튼을 눌러도 회원가입으로 안내한다(예전 코스소개와 동일).
+  const requireAuth = React.useCallback(async (action: () => void) => {
+    const user = await getSignedInUser().catch(() => null);
+    if (!user) { router.push('/auth' as never); return; }
+    action();
+  }, []);
+  const shareCourse = React.useCallback(async () => {
+    const url = `https://docent1.vercel.app/share/${activeCourse.id}`;
+    const text = `${activeCourse.title} - 나길동 오디오 도슨트`;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: text, text, url });
+      } else if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        await Share.share({ title: text, message: `${text}\n${url}`, url });
+      }
+    } catch {}
+  }, [activeCourse.id, activeCourse.title]);
 
   // 헤더: 코스명 + 스탬프 진행. 코스가 없으면 「투어 플레이」 폴백.
   const hasCourse = activeStops.length > 0 && !!activeCourse.title;
@@ -916,8 +955,40 @@ function LiveDocentScreenInner() {
             <Ionicons name="chevron-down" size={16} color="#FFFFFF" />
           </Pressable>
         )}
-        <View style={styles.headerProfileWrap}>
-          <ProfileButton />
+        <View style={styles.headerActions}>
+          {pocketMode && hasCourse ? (
+            <>
+              <Pressable
+                onPress={() => void requireAuth(() => void shareCourse())}
+                accessibilityRole="button"
+                accessibilityLabel={t('코스 공유하기')}
+                style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="share-outline" size={20} color="#FFFFFF" />
+              </Pressable>
+              <Pressable
+                onPress={() => void requireAuth(() => toggleCoursePlanned(activeCourse.id))}
+                accessibilityRole="button"
+                accessibilityLabel={isSavedCourse ? t('담기 취소') : t('내 코스에 담기')}
+                accessibilityState={{ selected: isSavedCourse }}
+                style={({ pressed }) => [
+                  styles.headerIconBtn,
+                  styles.headerSaveBtn,
+                  isSavedCourse && styles.headerSaveBtnActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={isSavedCourse ? 'bookmark' : 'bookmark-outline'}
+                  size={20}
+                  color={isSavedCourse ? THEME.onAccent : THEME.accent}
+                />
+              </Pressable>
+            </>
+          ) : null}
+          <View style={styles.headerProfileWrap}>
+            <ProfileButton />
+          </View>
         </View>
       </View>
 
@@ -1049,7 +1120,7 @@ function LiveDocentScreenInner() {
                           playing={isSpeaking}
                           loading={isAudioLoading}
                           unavailable={ttsUnavailable}
-                          onPress={() => speakHeritage(focusHeritage)}
+                          onPress={() => { clearPendingAutoPlay(); speakHeritage(focusHeritage); }}
                           accessibilityLabel={playLabel}
                         />
                       <Pressable
@@ -1093,7 +1164,7 @@ function LiveDocentScreenInner() {
                 playing={isSpeaking}
                 loading={isAudioLoading}
                 unavailable={ttsUnavailable}
-                onPress={() => speakHeritage(focusHeritage)}
+                onPress={() => { clearPendingAutoPlay(); speakHeritage(focusHeritage); }}
                 accessibilityLabel={playLabel}
               />
               <Pressable
@@ -1108,6 +1179,22 @@ function LiveDocentScreenInner() {
               </Pressable>
             </View>
           </View>
+        ) : null}
+
+        {/* 반값 배지: 포켓에서 누르면 반값 정보 시트가 열린다 */}
+        {pocketMode && hasCourse && isSupportCourse(activeCourse) ? (
+          <Pressable
+            onPress={() => setShowSupportInfo(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('반값여행 지원 안내')}
+            style={({ pressed }) => [
+              styles.supportBadgeTouch,
+              { top: headerHeight + SPACE.md + 44 + SPACE.sm },
+              pressed && styles.pressed,
+            ]}
+          >
+            <SupportBadge course={activeCourse} variant="circle" style={styles.supportBadgeStatic} />
+          </Pressable>
         ) : null}
 
         {/* 따라가기 방향 안내: 지도 모드에서만 메뉴 알약 아래에 표시한다 */}
@@ -1423,6 +1510,102 @@ function LiveDocentScreenInner() {
           contentContainerStyle={styles.sheetContent}
           showsVerticalScrollIndicator={false}
         >
+          {isIntroPage ? (
+            <>
+              {activeCourse.subtitle && activeCourse.subtitle !== activeCourse.title ? (
+                <Text style={styles.sheetSubtitle}>{activeCourse.subtitle}</Text>
+              ) : focusHeritage.summary ? (
+                <Text style={styles.sheetSubtitle}>{focusHeritage.summary}</Text>
+              ) : null}
+              <View style={styles.courseMetaRow}>
+                <View style={styles.courseMetaBadge}>
+                  <Ionicons name="location-outline" size={14} color={THEME.primary} />
+                  <Text style={styles.courseMetaText}>{t('{n}개 스팟', { n: activeStops.length })}</Text>
+                </View>
+                {activeCourse.totalWalkMinutes > 0 ? (
+                  <View style={styles.courseMetaBadge}>
+                    <Ionicons name="time-outline" size={14} color={THEME.primary} />
+                    <Text style={styles.courseMetaText}>{t('약 {minutes}분', { minutes: activeCourse.totalWalkMinutes })}</Text>
+                  </View>
+                ) : null}
+                {activeCourse.difficulty ? (
+                  <View style={styles.courseMetaBadge}>
+                    <Ionicons name="trending-up-outline" size={14} color={THEME.primary} />
+                    <Text style={styles.courseMetaText}>{t(activeCourse.difficulty)}</Text>
+                  </View>
+                ) : null}
+                {activeCourse.region ? (
+                  <View style={styles.courseMetaBadge}>
+                    <Ionicons name="map-outline" size={14} color={THEME.primary} />
+                    <Text style={styles.courseMetaText}>{t(activeCourse.region)}</Text>
+                  </View>
+                ) : null}
+                {isCourseCoordVerified(activeStops) ? (
+                  <View style={styles.courseMetaBadge}>
+                    <Ionicons name="checkmark-circle-outline" size={14} color={THEME.primary} />
+                    <Text style={styles.courseMetaText}>{t('좌표 검증 완료')}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.paperSection}>
+                <View style={styles.fieldSectionHeader}>
+                  <TitleIcon name="map" />
+                  <Text style={styles.fieldSectionTitle}>{t('코스 소개')}</Text>
+                  <Pressable
+                    onPress={() => router.push('/course-edit')}
+                    accessibilityRole="button"
+                    accessibilityLabel={isSavedCourse ? t('내 코스 편집') : t('나만의 코스 만들기')}
+                    style={({ pressed }) => [
+                      styles.courseEditBtn,
+                      isSavedCourse && styles.courseEditBtnActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name={isSavedCourse ? 'bookmark' : 'bookmark-outline'}
+                      size={16}
+                      color={isSavedCourse ? THEME.onPrimary : THEME.primary}
+                    />
+                    <Text style={[styles.courseEditText, isSavedCourse && styles.courseEditTextActive]}>
+                      {isSavedCourse ? t('내 코스 편집') : t('나만의 코스 만들기')}
+                    </Text>
+                  </Pressable>
+                </View>
+                <View style={styles.timelineGrid}>
+                  {activeStops.map((stop, index) => {
+                    const done = Boolean(stamps[stop.id]);
+                    return (
+                      <Pressable
+                        key={stop.id}
+                        onPress={() => goToStop(index)}
+                        style={({ pressed }) => [styles.timelineItem, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={done ? `${stop.name}, ${t('완료')}` : stop.name}
+                      >
+                        <View style={styles.timelineStop}>
+                          <View style={[styles.timelineDot, done && styles.timelineDotDone]}>
+                            <Text style={[styles.timelineNumber, done && styles.timelineNumberDone]}>
+                              {index + 1}
+                            </Text>
+                          </View>
+                          <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={4}>
+                            {stop.name}
+                          </Text>
+                        </View>
+                        {index < activeStops.length - 1 ? (
+                          <Ionicons name="arrow-forward" size={13} color={THEME.inkLight} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {activeCourse.referenceBook ? (
+                  <Text style={styles.courseReference}>{activeCourse.referenceBook}</Text>
+                ) : null}
+              </View>
+            </>
+          ) : (
+            <>
           <Text style={styles.sheetSubtitle}>{focusHeritage.summary}</Text>
 
           <View style={styles.detailTabBar} accessibilityRole="tablist">
@@ -1501,6 +1684,8 @@ function LiveDocentScreenInner() {
               </View>
               <SpotWall courseId={activeCourse.id} spotId={focusHeritage.id} sort={wallSort} />
             </View>
+          )}
+            </>
           )}
         </ScrollView>
       </Animated.View>
@@ -1586,6 +1771,12 @@ function LiveDocentScreenInner() {
         </Pressable>
       ) : null}
 
+      <SupportInfoSheet
+        visible={showSupportInfo}
+        onClose={() => setShowSupportInfo(false)}
+        course={activeCourse}
+      />
+
       {/* 저장한 코스 선택 팝업: 좌측 상단 코스명을 누르면 화면 중앙에 열린다 */}
       <Modal
         visible={showCoursePicker}
@@ -1629,13 +1820,13 @@ function LiveDocentScreenInner() {
                   <Pressable
                     key={bundle.course.id}
                     onPress={() => {
-                      // 저장한 코스 선택 시 투어에서 바로 바꾸지 않고
-                      // 코스소개 화면으로 진입한다.
+                      // 저장한 코스 선택 시 코스소개 없이 바로
+                      // 투어 포켓 모드(코스 소개 페이지)로 진입한다.
                       setShowCoursePicker(false);
-                      router.push({
-                        pathname: '/course-start',
-                        params: { courseId: bundle.course.id },
-                      });
+                      selectCourse(bundle.course.id);
+                      setLocationMode('sim');
+                      setMode('pocket');
+                      animateSheet(false);
                     }}
                     style={({ pressed }) => [
                       styles.coursePickerRow,
@@ -1860,6 +2051,84 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     ...SHADOW.card,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  headerIconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.scrim,
+  },
+  headerSaveBtn: {
+    backgroundColor: 'rgba(255,253,248,0.92)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  headerSaveBtnActive: { backgroundColor: THEME.accent, borderColor: THEME.accent },
+  supportBadgeTouch: {
+    position: 'absolute',
+    right: SPACE.lg,
+    width: 52,
+    height: 52,
+    zIndex: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  supportBadgeStatic: { position: 'relative', top: undefined, left: undefined },
+  courseMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginTop: SPACE.md },
+  courseMetaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primarySoft,
+  },
+  courseMetaText: { ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.primary },
+  courseEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: THEME.primary,
+    backgroundColor: THEME.card,
+    marginLeft: 'auto',
+  },
+  courseEditBtnActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  courseEditText: { ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.primary },
+  courseEditTextActive: { color: THEME.onPrimary },
+  timelineGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACE.xs, rowGap: SPACE.md, marginTop: SPACE.md },
+  timelineItem: { width: 72, flexBasis: 72, flexDirection: 'row', alignItems: 'flex-start', gap: 2 },
+  timelineStop: { flex: 1, alignItems: 'center', gap: SPACE.sm },
+  timelineDot: {
+    width: 28,
+    height: 28,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.primarySoft,
+    borderWidth: 1,
+    borderColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timelineNumber: { ...TYPE.record, fontFamily: FONT.sans, color: THEME.primary },
+  timelineDotDone: { backgroundColor: THEME.primary, borderColor: THEME.primary },
+  timelineNumberDone: { color: THEME.onPrimary },
+  timelineText: {
+    ...TYPE.body,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+    textAlign: 'center',
+  },
+  courseReference: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted, marginTop: SPACE.md },
+
   headerCourseText: { flex: 1, minWidth: 0, gap: 2 },
   headerCourseTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   headerCourseTitleText: { flexShrink: 1, minWidth: 0 },
