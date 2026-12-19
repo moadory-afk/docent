@@ -15,12 +15,10 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, CoverImage, PhotoScrim, SegmentedControl, TitleIcon } from '@/components/ui';
-import { FONT, PERSONA_META, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
+import { Button, Card, CoverImage, PhotoScrim, TitleIcon } from '@/components/ui';
+import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import { getAvailablePersonas } from '@/data/courses';
-import { Coordinates, DocentPersona } from '@/types/heritage';
-import { formatDistance, getDistanceMeters } from '@/utils/geo';
 import { isCourseCoordVerified } from '@/utils/coordVerification';
 import { useT } from '@/i18n';
 import SupportBadge from '@/components/SupportBadge';
@@ -36,47 +34,12 @@ const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const PERSONAS: DocentPersona[] = [
-  'story',
-  'kids',
-  'architecture',
-  'travelogue',
-];
-
-const SPEEDS = [0.8, 1.0, 1.2, 1.5];
-
-// GPS 모드는 코스 시작점(또는 첫 스팟) 500m 이내에서만 선택할 수 있다.
-const GPS_SELECT_RADIUS_METERS = 500;
-
-type GpsCheck = {
-  courseId: string;
-  status: 'checking' | 'eligible' | 'far' | 'unavailable';
-  distance: number | null;
-};
-
-function isUsableCoords(coords: Coordinates | undefined | null): coords is Coordinates {
-  return (
-    !!coords &&
-    Number.isFinite(coords.latitude) &&
-    Number.isFinite(coords.longitude) &&
-    !(coords.latitude === 0 && coords.longitude === 0)
-  );
-}
-
 export default function CourseStartScreen() {
   const t = useT();
   const { courseId } = useLocalSearchParams<{ courseId?: string }>();
   const {
     activeBundle,
-    locationMode,
     setLocationMode,
-    refreshCurrentCoords,
-    persona,
-    setPersona,
-    speechRate,
-    setSpeechRate,
-    followModeEnabled,
-    setFollowModeEnabled,
     coursePlans,
     stamps,
     speakingId,
@@ -134,7 +97,6 @@ export default function CourseStartScreen() {
     }).catch(() => {});
     return () => { alive = false; };
   }, [course.id, reminderRegion]);
-  const [isStartSettingsOpen, setIsStartSettingsOpen] = React.useState(false);
   const routeStops = activeBundle.stops;
   const availablePersonas = getAvailablePersonas(activeBundle);
   // 코스 진입 시 대본 상세를 불러온다(해설 종류 활성화용).
@@ -145,62 +107,12 @@ export default function CourseStartScreen() {
   }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
   const insets = useSafeAreaInsets();
 
-  // 진행 방식 기본값은 가상. 설정을 열 때마다 가상으로 되돌리고 현재 위치를
-  // 확인해, 시작점 500m 이내일 때만 GPS를 선택할 수 있게 한다.
-  const [gpsCheck, setGpsCheck] = React.useState<GpsCheck | null>(null);
-  const currentGpsCheck = gpsCheck?.courseId === course.id ? gpsCheck : null;
-  const gpsEligible = currentGpsCheck?.status === 'eligible';
-
   // 비회원은 어떤 버튼을 눌러도 회원가입으로 안내한다.
   const requireAuth = async (action: () => void) => {
     const user = await getSignedInUser().catch(() => null);
     if (!user) { router.push('/auth' as never); return; }
     action();
   };
-
-  const openStartSettings = () => {
-    setLocationMode('sim');
-    setIsStartSettingsOpen(true);
-    const courseId = course.id;
-    const startPoints = [course.trailheadCoords, routeStops[0]?.coords].filter(
-      isUsableCoords
-    );
-    setGpsCheck({ courseId, status: 'checking', distance: null });
-    void refreshCurrentCoords().then((coords) => {
-      if (!coords || startPoints.length === 0) {
-        setGpsCheck({ courseId, status: 'unavailable', distance: null });
-        return;
-      }
-      const distance = Math.min(
-        ...startPoints.map((point) => getDistanceMeters(coords, point))
-      );
-      setGpsCheck({
-        courseId,
-        status: distance <= GPS_SELECT_RADIUS_METERS ? 'eligible' : 'far',
-        distance,
-      });
-    });
-  };
-
-  const gpsDisabledReason = gpsEligible
-    ? undefined
-    : currentGpsCheck?.status === 'far'
-      ? t('500m 밖')
-      : currentGpsCheck?.status === 'unavailable'
-        ? t('위치 권한 필요')
-        : t('위치 확인 중');
-
-  const gpsHint =
-    currentGpsCheck?.status === 'eligible'
-      ? t('코스 시작점 500m 이내예요. GPS 모드를 선택할 수 있어요.')
-      : currentGpsCheck?.status === 'far'
-        ? t(
-            '코스 시작점에서 {distance} 떨어져 있어요. GPS 모드는 시작점 500m 이내에서만 선택할 수 있어요.',
-            { distance: formatDistance(currentGpsCheck.distance ?? 0) }
-          )
-        : currentGpsCheck?.status === 'unavailable'
-          ? t('위치 권한이 없어 가상 모드로만 진행할 수 있어요.')
-          : t('현재 위치를 확인하고 있어요.');
 
   const goBack = () => {
     if (router.canGoBack()) {
@@ -472,108 +384,6 @@ export default function CourseStartScreen() {
       </ScrollView>
 
       <Modal
-        visible={isStartSettingsOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsStartSettingsOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t('답사 설정')}</Text>
-              <Pressable
-                onPress={() => setIsStartSettingsOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t('설정 닫기')}
-                style={({ pressed }) => [styles.modalClose, pressed && styles.pressed]}
-              >
-                <Ionicons name="close" size={20} color={THEME.ink} />
-              </Pressable>
-            </View>
-
-            <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>{t('진행 방식')}</Text>
-              <SegmentedControl
-                options={[
-                  { value: 'sim', label: t('가상') },
-                  {
-                    value: 'gps',
-                    label: t('GPS 실제'),
-                    disabled: !gpsEligible,
-                    disabledReason: gpsDisabledReason,
-                  },
-                ]}
-                value={locationMode}
-                onChange={(mode) => {
-                  if (mode === 'gps' && !gpsEligible) return;
-                  setLocationMode(mode);
-                }}
-              />
-              <Text style={styles.settingHint}>{gpsHint}</Text>
-            </View>
-
-            <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>{t('해설 종류')}</Text>
-              <SegmentedControl
-                options={PERSONAS.map((item) => {
-                  const disabled = !availablePersonas.includes(item);
-                  return {
-                    value: item,
-                    label: t(PERSONA_META[item].shortLabel),
-                    disabled,
-                    disabledReason: disabled ? t('준비 중') : undefined,
-                  };
-                })}
-                value={persona}
-                onChange={setPersona}
-              />
-            </View>
-
-            <View style={styles.settingGroup}>
-              <Text style={styles.settingLabel}>{t('해설 속도')}</Text>
-              <SegmentedControl
-                options={SPEEDS.map((speed) => ({
-                  value: String(speed),
-                  label: `${speed.toFixed(1)}x`,
-                }))}
-                value={String(
-                  SPEEDS.find((speed) => Math.abs(speechRate - speed) < 0.05) ?? '',
-                )}
-                onChange={(value) => setSpeechRate(Number(value))}
-              />
-            </View>
-
-            {locationMode === 'gps' ? (
-              <View style={styles.settingGroup}>
-                <Text style={styles.settingLabel}>{t('따라가기')}</Text>
-                <SegmentedControl
-                  options={[
-                    { value: 'on', label: t('켜기') },
-                    { value: 'off', label: t('끄기') },
-                  ]}
-                  value={followModeEnabled ? 'on' : 'off'}
-                  onChange={(value) => setFollowModeEnabled(value === 'on')}
-                />
-                <Text style={styles.settingHint}>
-                  {t('지도 모드에서 방향 안내와 스팟 접근 해설을 자동으로 해요.')}
-                </Text>
-              </View>
-            ) : null}
-
-            <Button
-              label={t('이 설정으로 답사 시작')}
-              icon="play"
-              variant="accent"
-              onPress={() => {
-                setIsStartSettingsOpen(false);
-                router.replace('/live');
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
         visible={isGuideOpen}
         transparent
         animationType="fade"
@@ -709,7 +519,15 @@ export default function CourseStartScreen() {
             label={t('답사 시작하기')}
             icon="play"
             variant="accent"
-            onPress={() => void requireAuth(openStartSettings)}
+            onPress={() =>
+              void requireAuth(() => {
+                // 답사 설정 모달 없이 바로 투어로 진입한다. 가상·포켓으로
+                // 시작하고, GPS·따라가기·해설 종류·속도는 투어 화면
+                // 상단 설정과 나침반에서 바꾼다(저장된 값 유지).
+                setLocationMode('sim');
+                router.replace('/live');
+              })
+            }
           />
         </View>
       </View>
@@ -983,17 +801,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: THEME.cardWarm,
-  },
-  settingGroup: { gap: SPACE.sm },
-  settingLabel: {
-    ...TYPE.bodyStrong,
-    fontFamily: FONT.sans,
-    color: THEME.ink,
-  },
-  settingHint: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    color: THEME.inkMuted,
   },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   guideNumber: {

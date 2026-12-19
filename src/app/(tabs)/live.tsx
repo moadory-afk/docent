@@ -165,7 +165,6 @@ function LiveDocentScreenInner() {
     ensureCourseDetail,
     allCourses,
     coursePlans,
-    selectCourse,
   } = useDocent();
 
   // 지도/포켓/코스 3모드. /course 리다이렉트는 ?mode=course 로 들어온다.
@@ -344,7 +343,7 @@ function LiveDocentScreenInner() {
   // 바로 멈추므로(포켓은 스냅 애니메이션 뒤에 포커스가 바뀐다),
   // 자동 재생할 대상 스팟을 여기에 기억해 뒀다가 포커스가 그 스팟으로
   // 바뀌는 순간 재생한다.
-  const pendingAutoPlayRef = useRef<string | null>(null);
+  const pendingAutoPlayRef = useRef<{ id: string; index: number | null } | null>(null);
   const pendingAutoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -360,6 +359,31 @@ function LiveDocentScreenInner() {
     clearPendingAutoPlay();
   }, [activeCourse.id, clearPendingAutoPlay]);
 
+  // 스와이프 커밋은 simStopIndex 변경으로 확정된다. 포커스 스팟은
+  // 좌표 기준 최근접으로 다시 계산돼, 좌표가 겹치는 스팟에서는 대상과
+  // 달라질 수 있다. 그 경우 포커스 효과만으로는 예약이 버려져 해설이
+  // 안 나오므로, 커밋된 인덱스 기준으로 대상 스팟을 직접 재생한다.
+  useEffect(() => {
+    const pending = pendingAutoPlayRef.current;
+    if (!pending || pending.index === null || pending.index !== simStopIndex) {
+      return;
+    }
+    clearPendingAutoPlay();
+    const target =
+      pending.index === -1 ? activeIntro : activeStops[pending.index];
+    if (!target || target.id !== pending.id) return;
+    if (hasPlayableNarrationAudio(target, persona, language) === false) return;
+    speakHeritage(target);
+  }, [
+    simStopIndex,
+    activeIntro,
+    activeStops,
+    persona,
+    language,
+    speakHeritage,
+    clearPendingAutoPlay,
+  ]);
+
   // 스팟이 바뀌면 재생 중이던 해설을 멈춘다. 이전/다음 버튼·포켓
   // 스와이프는 아래에서 이동 확정 시점에 바로 멈추고, 이 효과는 GPS
   // 진입·지도에서 가상 위치 이동처럼 포커스가 저절로 바뀌는 경우까지
@@ -371,7 +395,7 @@ function LiveDocentScreenInner() {
     const prevFocusId = prevFocusIdRef.current;
     prevFocusIdRef.current = focusHeritage.id;
     if (prevFocusId === focusHeritage.id) return;
-    const pendingAutoPlayId = pendingAutoPlayRef.current;
+    const pendingAutoPlayId = pendingAutoPlayRef.current?.id;
     if (pendingAutoPlayId) {
       clearPendingAutoPlay();
       if (pendingAutoPlayId === focusHeritage.id) {
@@ -400,7 +424,7 @@ function LiveDocentScreenInner() {
   ]);
 
   const stopNarrationOnMove = React.useCallback(
-    (targetId?: string, forceAutoPlay = false) => {
+    (targetId?: string, forceAutoPlay = false, targetIndex: number | null = null) => {
       const wasPlaying = !!(speakingId || audioLoadingId);
       // 연속 이동 중에는 이미 멈춘 상태라도 자동 재생 예약이 있으면
       // 재생 세션이 이어지는 것으로 보고 대상만 새 스팟으로 바꾼다.
@@ -408,7 +432,7 @@ function LiveDocentScreenInner() {
       // 바로 재생한다(forceAutoPlay).
       if (!wasPlaying && !pendingAutoPlayRef.current && !forceAutoPlay) return;
       if ((forceAutoPlay || locationMode === 'sim') && targetId) {
-        pendingAutoPlayRef.current = targetId;
+        pendingAutoPlayRef.current = { id: targetId, index: targetIndex };
         if (pendingAutoPlayTimerRef.current) {
           clearTimeout(pendingAutoPlayTimerRef.current);
         }
@@ -606,14 +630,17 @@ function LiveDocentScreenInner() {
         // 모드에서 재생 중이었다면 이동한 스팟 해설이 자동 재생된다.
         stopNarrationOnMove(
           clamped === -1 ? activeIntro.id : activeStops[clamped]?.id,
-          true
+          true,
+          clamped
         );
         settlePocket(clamped > currentStopIdx ? -pocketWidth : pocketWidth, clamped);
         return;
       }
       if (clamped !== currentStopIdx) {
         stopNarrationOnMove(
-          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id
+          clamped === -1 ? activeIntro.id : activeStops[clamped]?.id,
+          false,
+          clamped
         );
       }
       cancelPocketSnap();
@@ -683,7 +710,8 @@ function LiveDocentScreenInner() {
           // 스냅이 끝난 뒤 자동 재생된다.
           stopNarrationOnMove(
             nextIndex === -1 ? activeIntro.id : activeStops[nextIndex]?.id,
-            true
+            true,
+            nextIndex
           );
           settlePocket(isNext ? -pocketWidth : pocketWidth, nextIndex, gesture.vx);
         },
@@ -1478,8 +1506,13 @@ function LiveDocentScreenInner() {
                   <Pressable
                     key={bundle.course.id}
                     onPress={() => {
+                      // 저장한 코스 선택 시 투어에서 바로 바꾸지 않고
+                      // 코스소개 화면으로 진입한다.
                       setShowCoursePicker(false);
-                      if (!selected) selectCourse(bundle.course.id);
+                      router.push({
+                        pathname: '/course-start',
+                        params: { courseId: bundle.course.id },
+                      });
                     }}
                     style={({ pressed }) => [
                       styles.coursePickerRow,

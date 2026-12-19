@@ -402,8 +402,35 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [simStopIndex, setSimStopIndexState] = useState<number>(-1);
   const [customSimCoords, setCustomSimCoordsState] = useState<Coordinates | null>(null);
 
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
+  const [speakingId, setSpeakingIdState] = useState<string | null>(null);
+  const [audioLoadingId, setAudioLoadingIdState] = useState<string | null>(null);
+  // 재생 토글 판정은 상태 클로저가 아니라 ref로 한다. 스와이프로 멈춘
+  // 직후 새 스팟 재생을 호출하면 옛 speakingId가 남아 같은 스팟으로
+  // 되돌아온 경우 토글(정지)로 오인해 해설이 안 나올 수 있다.
+  const speakingIdRef = useRef<string | null>(null);
+  const audioLoadingIdRef = useRef<string | null>(null);
+  const setSpeakingId = useCallback(
+    (next: React.SetStateAction<string | null>) => {
+      const value =
+        typeof next === 'function'
+          ? (next as (cur: string | null) => string | null)(speakingIdRef.current)
+          : next;
+      speakingIdRef.current = value;
+      setSpeakingIdState(value);
+    },
+    []
+  );
+  const setAudioLoadingId = useCallback(
+    (next: React.SetStateAction<string | null>) => {
+      const value =
+        typeof next === 'function'
+          ? (next as (cur: string | null) => string | null)(audioLoadingIdRef.current)
+          : next;
+      audioLoadingIdRef.current = value;
+      setAudioLoadingIdState(value);
+    },
+    []
+  );
   const [narrationSource, setNarrationSource] = useState<'ai' | 'device' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [lastStampEvent, setLastStampEvent] = useState<StampEvent | null>(null);
@@ -1160,7 +1187,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setAudioLoadingId(null);
     setSpeakingId(null);
     setNarrationSource(null);
-  }, [cleanupAudioPlayer]);
+  }, [cleanupAudioPlayer, setAudioLoadingId, setSpeakingId]);
 
   // 언어를 바꾸면 이전 언어로 재생 중인 해설을 멈춘다. 그대로 두면
   // 설정과 다른 언어가 계속 나오고, 재생 버튼도 정지로만 동작한다.
@@ -1275,7 +1302,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
       speakSegment(0);
     },
-    [resolveVoiceId, tr]
+    [resolveVoiceId, setSpeakingId, tr]
   );
 
   const playGuidedSpeech = useCallback(
@@ -1299,7 +1326,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         speechLanguage = 'ko',
       } = params;
 
-      if (speakingId === speechId || audioLoadingId === speechId) {
+      if (speakingIdRef.current === speechId || audioLoadingIdRef.current === speechId) {
         stopSpeech();
         return;
       }
@@ -1365,14 +1392,42 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             playerRef.current = player;
             player.setPlaybackRate(persisted.speechRate);
 
+            // iOS 웹 자동재생 차단 등으로 play()가 거부되면 오류 이벤트만
+            // 오고 소리는 안 난다. 예전에는 이를 무시해 재생 중 표시만
+            // 남고 해설이 안 나왔다. 오류·무재생이면 기기 음성으로 잇는다.
+            let deviceFallbackStarted = false;
+            let lastStatus: { playing: boolean; currentTime: number; isBuffering: boolean } | null =
+              null;
+            const fallbackToDeviceTts = () => {
+              if (deviceFallbackStarted) return;
+              if (speechSessionRef.current !== sessionId) return;
+              deviceFallbackStarted = true;
+              cleanupAudioPlayer();
+              setSpeechError(
+                tr('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.')
+              );
+              void speakWithDeviceTts(
+                speechId,
+                title,
+                body,
+                sessionId,
+                persisted.speechRate,
+                speechLanguage
+              );
+            };
             playerSubRef.current = player.addListener(
               'playbackStatusUpdate',
               (status) => {
                 if (speechSessionRef.current !== sessionId) return;
+                lastStatus = status;
                 if (status.didJustFinish) {
                   cleanupAudioPlayer();
                   setSpeakingId((cur) => (cur === speechId ? null : cur));
                   setNarrationSource(null);
+                  return;
+                }
+                if (status.error && status.currentTime < 3) {
+                  fallbackToDeviceTts();
                 }
               }
             );
@@ -1381,6 +1436,21 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             setNarrationSource('ai');
             setSpeakingId(speechId);
             player.play();
+            // 오류 이벤트조차 없이 재생이 시작되지 않는 경우의 워치독.
+            // 버퍼링 중이면 한 번 더 기다리고, 그래도 0초면 기기 음성으로.
+            const watchdog = (attempt: number) => {
+              setTimeout(() => {
+                if (speechSessionRef.current !== sessionId) return;
+                if (playerRef.current !== player) return;
+                if (lastStatus?.playing || (lastStatus?.currentTime ?? 0) > 0.2) return;
+                if (lastStatus?.isBuffering && attempt === 0) {
+                  watchdog(1);
+                  return;
+                }
+                fallbackToDeviceTts();
+              }, 4000);
+            };
+            watchdog(0);
             return;
           } catch (err) {
             if (speechSessionRef.current !== sessionId) return;
@@ -1423,12 +1493,12 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [
-      audioLoadingId,
       cleanupAudioPlayer,
       persisted.geminiApiKey,
       persisted.speechRate,
+      setAudioLoadingId,
+      setSpeakingId,
       speakWithDeviceTts,
-      speakingId,
       stopSpeech,
       tr,
     ]
@@ -1548,7 +1618,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       customCourses: prev.customCourses,
       geminiApiKey: prev.geminiApiKey,
     }));
-  }, [cleanupAudioPlayer]);
+  }, [cleanupAudioPlayer, setSpeakingId]);
 
   const selectCourse = useCallback(
     (courseId: string) => {
@@ -1562,6 +1632,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       setSpeakingId(null);
       setNarrationSource(null);
       setCustomSimCoordsState(null);
+      // 코스 선택 시 인트로(-1)부터 시작한다. 저장 코스 선택은
+      // 코스소개 화면으로 진입하므로 여기서 이어보지 않는다.
       setSimStopIndexState(-1);
       setPersisted((prev) => ({
         ...prev,
@@ -1569,7 +1641,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       }));
       void ensureCourseDetail(courseId);
     },
-    [cleanupAudioPlayer, ensureCourseDetail]
+    [cleanupAudioPlayer, ensureCourseDetail, setAudioLoadingId, setSpeakingId]
   );
 
   const addCustomCourse = useCallback(
