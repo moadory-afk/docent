@@ -377,7 +377,7 @@ export default function MainHomeScreen() {
             // 서버 푸시와 같은 태그라 겹쳐도 쌓이지 않고 교체된다.
             tag: supportNotificationTag(r),
             icon: '/icon-192.png',
-            data: { url: `/course-start?courseId=${encodeURIComponent(r.courseId)}` },
+            data: { url: `/live?mode=pocket&courseId=${encodeURIComponent(r.courseId)}` },
           };
           try {
             // 설치형 PWA(iOS 포함)는 서비스워커를 거쳐야 알림이 뜬다.
@@ -546,7 +546,7 @@ export default function MainHomeScreen() {
     if (courseId && courseId !== 'loading') {
       selectCourse(courseId);
     }
-    router.push({ pathname: '/course-start', params: { courseId } });
+    router.push({ pathname: '/live', params: { mode: 'pocket', courseId } });
   };
 
   const goToSlide = (index: number) => {
@@ -599,7 +599,7 @@ export default function MainHomeScreen() {
           {dueReminders.map((r) => (
             <Pressable
               key={`${r.courseId}-${r.kind || 'apply'}`}
-              onPress={() => router.push({ pathname: '/course-start', params: { courseId: r.courseId } })}
+              onPress={() => router.push({ pathname: '/live', params: { mode: 'pocket', courseId: r.courseId } })}
               accessibilityRole="button"
               style={({ pressed }) => [styles.reminderBanner, pressed && styles.pressed]}
             >

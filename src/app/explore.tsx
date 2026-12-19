@@ -321,7 +321,7 @@ export default function ExploreCoursesScreen() {
 
   const handleSelectCourse = (courseId: string) => {
     selectCourse(courseId);
-    router.push({ pathname: '/course-start', params: { courseId } });
+    router.push({ pathname: '/live', params: { mode: 'pocket', courseId } });
   };
 
   const resetFilters = () => {

@@ -54,7 +54,7 @@ module.exports = async (req, res) => {
       }
     } catch {}
   }
-  const target = courseId && courseId !== 'invite' ? `/course-start?courseId=${encodeURIComponent(courseId)}` : '/';
+  const target = courseId && courseId !== 'invite' ? `/live?mode=pocket&courseId=${encodeURIComponent(courseId)}` : '/';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.status(200).send(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">

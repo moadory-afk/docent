@@ -130,7 +130,7 @@ module.exports = async (req, res) => {
             : `${reminder.region} ${reminder.course_title} 신청일이 ${reminder.apply_date}예요. 사전신청을 확인하세요.`,
         // 기기 알림(supportNotificationTag)과 같은 태그라 겹치면 교체된다.
         tag: `nagildong-support-${reminder.kind}-${reminder.course_id}-${reminder.apply_date}`,
-        url: `/course-start?courseId=${encodeURIComponent(reminder.course_id)}`,
+        url: `/live?mode=pocket&courseId=${encodeURIComponent(reminder.course_id)}`,
       };
 
       let delivered = 0;

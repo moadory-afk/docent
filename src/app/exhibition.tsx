@@ -105,7 +105,7 @@ export default function ExhibitionScreen() {
                   <Pressable
                     onPress={() => {
                       selectCourse(c.id);
-                      router.push({ pathname: '/course-start', params: { courseId: c.id } });
+                      router.push({ pathname: '/live', params: { mode: 'pocket', courseId: c.id } });
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={t('{title} 코스 열기', { title: c.title })}

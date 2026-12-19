@@ -383,7 +383,7 @@ export default function NearbyHeritageScreen() {
                   key={bundle.course.id}
                   onPress={() => {
                     selectCourse(bundle.course.id);
-                    router.push('/live');
+                    router.push({ pathname: '/live', params: { mode: 'pocket', courseId: bundle.course.id } });
                   }}
                   accessibilityLabel={t('{title}, {distance}, 눌러서 답사 시작', {
                     title: bundle.course.title,

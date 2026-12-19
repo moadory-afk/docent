@@ -142,8 +142,8 @@ function HeritageDetailContent({
       selectCourse(bundle.course.id);
     }
     router.push({
-      pathname: '/course-start',
-      params: { courseId: bundle.course.id },
+      pathname: '/live',
+      params: { mode: 'pocket', courseId: bundle.course.id },
     });
   };
 

@@ -202,7 +202,7 @@ function LiveDocentScreenInner() {
     locationModeRef.current = locationMode;
   }, [locationMode]);
   // 명시한 ?mode=는 한 번만 적용하고 파라미터를 지운다. 스팟 상세·
-  // 코스소개에 다녀올 때마다 보던 모드가 초기화되거나, 잔류한
+  // 다른 화면에 다녀올 때마다 보던 모드가 초기화되거나, 잔류한
   // ?mode=course가 복귀할 때마다 코스 모드로 되돌리지 않게 한다.
   // 공유·푸시 링크(/live?mode=pocket&courseId=…)로 들어오면 그 코스를
   // 선택하고 가상·포켓으로 연다. 코스소개 화면은 없다.
@@ -210,6 +210,8 @@ function LiveDocentScreenInner() {
     if (params.courseId && params.courseId !== 'loading') {
       if (params.courseId !== activeBundle.course.id) selectCourse(params.courseId);
       setLocationMode('sim');
+      // 라우터 파라미터라는 외부 입력을 보기 모드에 동기화하는 효과다.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMode('pocket');
       router.setParams({ courseId: undefined, mode: undefined });
     }

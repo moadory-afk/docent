@@ -440,7 +440,7 @@ export default function NotesAndSettingsScreen() {
     return (
       <Pressable
         style={({ pressed }) => [styles.bookPage, styles.bookPageRight, { height: bookHeight }, pressed && styles.pressed]}
-        onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/course-start', params: { courseId: bundle.course.id } }); }}
+        onPress={() => { selectCourse(bundle.course.id); router.push({ pathname: '/live', params: { mode: 'pocket', courseId: bundle.course.id } }); }}
         accessibilityLabel={t('{title} 코스 보기', { title: bundle.course.title })}
       >
                 <View style={{ position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
