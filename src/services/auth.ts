@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+import { removeWebPushSubscription } from './webPush';
 
 export { isSupabaseConfigured };
 
@@ -139,7 +140,17 @@ function mapAuthError(message: string, identifierKind: 'id' | 'email' = 'email')
     return '이메일 형식을 확인해 주세요.';
   }
   if (m.includes('email not confirmed')) {
-    return '메일함에서 확인 메일을 먼저 눌러 주세요.';
+    // 아이디 계정은 확인할 메일함이 없다. 자동확인 트리거(마이그레이션
+    // 20261219) 적용 전 계정이면 메일 안내 대신 다른 가입 방법을 알린다.
+    return identifierKind === 'id'
+      ? '이 아이디는 아직 활성화되지 않았어요. 이메일이나 구글·카카오로 가입해 주세요.'
+      : '메일함에서 확인 메일을 먼저 눌러 주세요.';
+  }
+  if (m.includes('same password') || m.includes('different from the old')) {
+    return '이전과 다른 비밀번호로 정해 주세요.';
+  }
+  if (m.includes('session') && (m.includes('missing') || m.includes('expired') || m.includes('invalid'))) {
+    return '링크가 만료됐어요. 비밀번호 재설정을 다시 요청해 주세요.';
   }
   if (m.includes('rate limit') || m.includes('too many')) {
     return '요청이 많아요. 잠시 뒤 다시 시도해 주세요.';
@@ -148,6 +159,14 @@ function mapAuthError(message: string, identifierKind: 'id' | 'email' = 'email')
     return '네트워크 연결을 확인해 주세요.';
   }
   return '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.';
+}
+
+function webOrigin(): string | undefined {
+  return Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    window.location?.origin
+    ? window.location.origin
+    : undefined;
 }
 
 // identifier는 아이디 또는 이메일. 아이디면 내부 이메일로 매핑해 가입한다.
@@ -160,18 +179,23 @@ export async function signUpWithIdentifier(
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
   const isEmail = isEmailIdentifier(identifier);
   const username = isEmail ? '' : normalizeUsername(identifier);
+  const origin = webOrigin();
   const { data, error } = await supabase.auth.signUp({
     email: identifierToEmail(identifier),
     password,
     options: {
       data: { ...(username ? { username } : {}) },
+      // 이메일 가입 확인 메일이 앱 로그인 화면으로 돌아오게 한다.
+      // (대시보드 Redirect URLs에 {origin}/auth 등록 필요)
+      ...(isEmail && origin ? { emailRedirectTo: `${origin}/auth?mode=login` } : null),
     },
   });
   if (error) {
     return { ok: false, messageKey: mapAuthError(error.message, isEmail ? 'email' : 'id') };
   }
-  // 이메일 확인이 켜진 프로젝트는 세션 없이 가입만 된다.
-  // 아이디 가입은 확인할 메일함이 없으므로, 이 경우 대시보드에서 이메일 확인을 꺼야 한다.
+  // 이메일 확인이 켜진 프로젝트는 세션 없이 가입만 된다. 아이디 가입은
+  // 자동확인 트리거(마이그레이션 20261219)가 적용되면 세션이 바로 생기고,
+  // 적용 전이면 세션이 없어 화면이 다른 가입 방법을 안내한다.
   return { ok: true, needsEmailConfirmation: !data.session };
 }
 
@@ -188,7 +212,12 @@ export async function signInWithIdentifier(
     email: identifierToEmail(identifier),
     password,
   });
-  if (error) return { ok: false, messageKey: mapAuthError(error.message) };
+  if (error) {
+    return {
+      ok: false,
+      messageKey: mapAuthError(error.message, isEmailIdentifier(identifier) ? 'email' : 'id'),
+    };
+  }
   return { ok: true };
 }
 
@@ -197,9 +226,112 @@ export const signInWithEmail = signInWithIdentifier;
 export async function resetPassword(email: string): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+  const origin = webOrigin();
+  // 재설정 메일 링크가 새 비밀번호 입력 화면(/auth?mode=reset)으로 돌아오게 한다.
+  // 대시보드 Redirect URLs에 {origin}/auth 가 없으면 Site URL로만 돌아온다.
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    ...(origin ? { redirectTo: `${origin}/auth?mode=reset` } : null),
+  });
   if (error) return { ok: false, messageKey: mapAuthError(error.message) };
   return { ok: true };
+}
+
+// 재설정 링크로 들어온 세션에서 새 비밀번호를 정한다.
+export async function updatePassword(password: string): Promise<AuthResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) {
+    return { ok: false, messageKey: '링크가 만료됐어요. 비밀번호 재설정을 다시 요청해 주세요.' };
+  }
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { ok: false, messageKey: mapAuthError(error.message) };
+  return { ok: true };
+}
+
+// 계정 삭제. anon 키로는 auth.users를 지울 수 없어 서버 RPC
+// (마이그레이션 20261219의 delete_own_account)를 부른다.
+// RPC가 아직 없으면 성공한 척하지 않고 준비 중으로 안내한다.
+export async function deleteOwnAccount(): Promise<AuthResult> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return { ok: false, messageKey: '로그인이 필요해요.' };
+  const { error } = await supabase.rpc('delete_own_account');
+  if (error) {
+    const m = `${error.code ?? ''} ${error.message}`.toLowerCase();
+    if (
+      m.includes('pgrst202') ||
+      m.includes('could not find the function') ||
+      m.includes('does not exist')
+    ) {
+      return {
+        ok: false,
+        messageKey: '계정 삭제는 아직 준비 중이에요. 관리자에게 삭제를 요청해 주세요.',
+      };
+    }
+    return { ok: false, messageKey: '계정 삭제에 실패했어요. 잠시 뒤 다시 시도해 주세요.' };
+  }
+  // 계정이 사라졌으니 이 기기 푸시 구독도 떼고 세션을 정리한다.
+  await removeWebPushSubscription().catch(() => {});
+  await supabase.auth.signOut().catch(() => {});
+  return { ok: true };
+}
+
+// OAuth/메일 링크 복귀 URL에 실린 오류를 읽고 주소에서 지운다.
+// 실패하면 지금까지는 조용히 게스트 홈으로 떨어져 이유를 알 수 없었다.
+// 오류가 있으면 화면 문구 키를, 없으면 null을 돌려준다.
+export function consumeAuthRedirectError(): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try {
+    const url = new URL(window.location.href);
+    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+    const pick = (key: string) => url.searchParams.get(key) || hashParams.get(key) || '';
+    const error = pick('error');
+    const description = pick('error_description');
+    if (!error && !description) return null;
+    // 새로고침·뒤로가기에서 같은 오류가 다시 뜨지 않게 주소에서 제거한다.
+    for (const key of ['error', 'error_code', 'error_description']) {
+      url.searchParams.delete(key);
+      hashParams.delete(key);
+    }
+    const restHash = hashParams.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${url.pathname}${url.search}${restHash ? `#${restHash}` : ''}`,
+    );
+    const text = `${error} ${description}`.toLowerCase();
+    if (text.includes('access_denied') || text.includes('user cancelled') || text.includes('canceled')) {
+      return '로그인이 취소됐어요. 다시 시도해 주세요.';
+    }
+    if (text.includes('expired') || text.includes('otp_expired')) {
+      return '링크가 만료됐어요. 비밀번호 재설정을 다시 요청해 주세요.';
+    }
+    if (text.includes('provider') && (text.includes('disabled') || text.includes('not enabled'))) {
+      return '이 로그인 방법은 아직 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.';
+    }
+    return '로그인에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
+  } catch {
+    return null;
+  }
+}
+
+// 재설정 링크 복귀인지 주소에서 확인한다. detectSessionInUrl이 해시를
+// 소비하기 전에 화면이 먼저 읽을 수 있게, 지우지 않고 여부만 본다.
+export function hasPasswordRecoveryRedirect(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  try {
+    const url = new URL(window.location.href);
+    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+    return (
+      url.searchParams.get('type') === 'recovery' ||
+      hashParams.get('type') === 'recovery' ||
+      url.searchParams.get('mode') === 'reset'
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function updateDisplayName(name: string): Promise<AuthResult> {
@@ -232,6 +364,9 @@ export async function updateAvatarUrl(avatarUrl: string): Promise<AuthResult> {
 export async function signOutAccount(): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) return { ok: true };
+  // 세션이 살아 있을 때 이 기기 푸시 구독을 서버에서 떼어낸다.
+  // 기기 기록(스탬프 등) 분리는 DocentContext가 인증 상태 변화를 보고 처리한다.
+  await removeWebPushSubscription().catch(() => {});
   const { error } = await supabase.auth.signOut();
   if (error) return { ok: false, messageKey: '로그아웃에 실패했어요. 잠시 뒤 다시 시도해 주세요.' };
   return { ok: true };
@@ -281,10 +416,8 @@ export async function signInWithSocial(provider: SocialProvider): Promise<AuthRe
       messageKey: `${label} 로그인은 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.`,
     };
   }
-  const redirectTo =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `${window.location.origin}/`
-      : undefined;
+  const origin = webOrigin();
+  const redirectTo = origin ? `${origin}/` : undefined;
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {

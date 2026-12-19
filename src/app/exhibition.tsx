@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,13 +13,18 @@ import SupportBadge from '@/components/SupportBadge';
 import { useT } from '@/i18n';
 
 const INITIAL_COURSE_COUNT = 4;
-const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
+// 모듈 로드 시점 고정 높이 대신 화면 높이에 비례+하한/상한.
+// 작은 화면·가로 회전에서 제목이 배지·뒤로 버튼을 덮지 않게 한다.
+const heroHeightFor = (windowHeight: number) =>
+  Math.max(248, Math.min(340, Math.round(windowHeight / 3)));
 
 export default function ExhibitionScreen() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { allCourses, selectCourse } = useDocent();
   const [expanded, setExpanded] = useState(false);
+  const { height: windowHeight } = useWindowDimensions();
+  const heroHeight = heroHeightFor(windowHeight);
   const exhibition = exhibitionById(typeof id === 'string' ? id : '');
 
   const bundles = useMemo(() => {
@@ -60,7 +65,7 @@ export default function ExhibitionScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.inner}>
-          <View style={styles.hero}>
+          <View style={[styles.hero, { height: heroHeight }]}>
             {heroImage ? <CoverImage width={800} source={{ uri: heroImage }} /> : null}
             <PhotoScrim height="62%" />
             <Pressable
@@ -73,9 +78,9 @@ export default function ExhibitionScreen() {
             </Pressable>
             <View style={styles.heroContent}>
               <View style={styles.badge}>
-                <Text style={styles.badgeText}>{t(exhibition.badge)}</Text>
+                <Text style={styles.badgeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t(exhibition.badge)}</Text>
               </View>
-              <Text style={styles.heroTitle}>{t(exhibition.title)}</Text>
+              <Text style={styles.heroTitle} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.62} maxFontSizeMultiplier={1.15}>{t(exhibition.title)}</Text>
             </View>
           </View>
 
@@ -117,8 +122,8 @@ export default function ExhibitionScreen() {
                       <SupportBadge course={c} variant="compact" style={{ top: 4, left: 4 }} />
                     </View>
                     <View style={styles.courseBody}>
-                      <Text style={styles.courseTitle} numberOfLines={1}>{c.title}</Text>
-                      <Text style={styles.courseMeta} numberOfLines={1}>
+                      <Text style={styles.courseTitle} numberOfLines={2}>{c.title}</Text>
+                      <Text style={styles.courseMeta} numberOfLines={2}>
                         {t(c.region || '대한민국')} · {t('약 {minutes}분', { minutes: c.totalWalkMinutes || 60 })} · {t('스팟 {n}곳', { n: bundle.stops.length })}
                       </Text>
                       {isOpen ? <Text style={styles.openLabel}>{t('접수중')}</Text> : null}
@@ -154,7 +159,6 @@ const styles = StyleSheet.create({
   content: { paddingBottom: SPACE.xl, alignItems: 'center' },
   inner: { width: '100%', maxWidth: 640 },
   hero: {
-    height: HERO_HEIGHT,
     marginHorizontal: SPACE.lg,
     marginTop: SPACE.lg,
     borderRadius: RADIUS.lg,
@@ -170,10 +174,10 @@ const styles = StyleSheet.create({
   },
   heroContent: {
     position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2,
-    padding: SPACE.lg, gap: SPACE.sm,
+    padding: SPACE.lg, gap: SPACE.sm, maxHeight: '82%',
   },
   badge: {
-    alignSelf: 'flex-start', backgroundColor: THEME.accent,
+    alignSelf: 'flex-start', maxWidth: '86%', backgroundColor: THEME.accent,
     paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.pill,
   },
   badgeText: { ...TYPE.caption, fontWeight: '600', fontFamily: FONT.sans, color: THEME.onAccent },
@@ -184,6 +188,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
   },
   listHeaderTitle: {
+    flex: 1, minWidth: 0,
     fontSize: 16, lineHeight: 22, fontWeight: '800', fontFamily: FONT.sans, color: THEME.primary,
   },
   listHeaderSub: { fontSize: 13, fontWeight: '700', color: THEME.accent },
@@ -204,7 +209,7 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     alignItems: 'center', justifyContent: 'center',
   },
-  courseBody: { flex: 1, gap: 2 },
+  courseBody: { flex: 1, minWidth: 0, gap: 2 },
   courseTitle: { ...TYPE.bodyStrong, fontFamily: FONT.serif, color: THEME.ink },
   courseMeta: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkMuted },
   openLabel: { ...TYPE.caption, fontWeight: '800', fontFamily: FONT.sans, color: THEME.accent },

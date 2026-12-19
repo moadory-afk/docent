@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Image,
   Modal,
@@ -39,6 +38,7 @@ import { useLanguage, useT } from '@/i18n';
 import { getDisplayScriptBody } from '@/i18n/content';
 import { hasPlayableNarrationAudio } from '@/services/narrationTts';
 import SpotWall from '@/components/SpotWall';
+import { isBtsPosterUri } from '@/data/btsCoverImages';
 import ProfileButton from '@/components/ProfileButton';
 import GpsGuidanceBanner from '@/components/GpsGuidanceBanner';
 
@@ -47,10 +47,9 @@ const HEADER_HEIGHT = 61;
 
 // 통합 바 접힌 높이: 손잡이(10) + 이전/제목/다음 행(48) + 상하 여백(10)
 const COLLAPSED_HEIGHT = 72;
-const EXPANDED_HEIGHT = Math.min(
-  480,
-  Math.round(Dimensions.get('window').height * 0.58)
-);
+// 펼친 시트 높이는 렌더에서 화면 높이로 계산한다(회전 대응, 하한/상한).
+const expandedHeightFor = (windowHeight: number) =>
+  Math.max(320, Math.min(480, Math.round(windowHeight * 0.58)));
 
 const FALLBACK_IMG =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -70,6 +69,7 @@ const PocketCoverImage = React.memo(function PocketCoverImage({ uri }: { uri: st
   return (
     <CoverImage
       width={POCKET_IMAGE_WIDTH}
+      resizeMode={isBtsPosterUri(src) ? 'contain' : 'cover'}
       source={{ uri: src }}
       style={{ backgroundColor: THEME.primary }}
       onError={() => {
@@ -138,7 +138,10 @@ function LiveDocentScreenInner() {
     locationMode,
     setLocationMode,
     gpsStatus,
+    gpsError,
     gpsHeading,
+    gpsAccuracyMeters,
+    setFollowViewActive,
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
@@ -154,6 +157,9 @@ function LiveDocentScreenInner() {
     clearLastStampEvent,
     speakingId,
     audioLoadingId,
+    speechError,
+    clearSpeechError,
+    preloadNarration,
     speakHeritage,
     stopSpeech,
     persona,
@@ -187,14 +193,37 @@ function LiveDocentScreenInner() {
   useEffect(() => {
     locationModeRef.current = locationMode;
   }, [locationMode]);
+  // 명시한 ?mode=는 한 번만 적용하고 파라미터를 지운다. 스팟 상세·
+  // 코스소개에 다녀올 때마다 보던 모드가 초기화되거나, 잔류한
+  // ?mode=course가 복귀할 때마다 코스 모드로 되돌리지 않게 한다.
+  useEffect(() => {
+    if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
+      // 라우터 파라미터라는 외부 입력을 보기 모드에 동기화하는 효과다.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMode(params.mode);
+      router.setParams({ mode: undefined });
+    }
+  }, [params.mode]);
+  // 새 코스로 바뀌면 시작 모드(가상=포켓, GPS=지도)로 되돌린다.
+  // 같은 코스 안에서 화면을 오가는 경우는 위처럼 모드를 유지한다.
+  const prevCourseIdRef = useRef(activeBundle.course.id);
+  useEffect(() => {
+    const prevCourseId = prevCourseIdRef.current;
+    if (prevCourseId === activeBundle.course.id) return;
+    prevCourseIdRef.current = activeBundle.course.id;
+    // 최초 로딩(loading → 실제 코스)은 모드를 건드리지 않는다.
+    // ?mode=course 딥링크로 들어온 경우를 덮지 않기 위함이다.
+    if (prevCourseId === 'loading' || activeBundle.course.id === 'loading') {
+      return;
+    }
+    setMode(locationModeRef.current === 'sim' ? 'pocket' : 'map');
+  }, [activeBundle.course.id]);
+  // 따라가기 접근 자동재생 범위를 토글·배너와 같은 지도 모드로 맞춘다.
   useFocusEffect(
     useCallback(() => {
-      if (params.mode === 'course' || params.mode === 'pocket' || params.mode === 'map') {
-        setMode(params.mode);
-      } else {
-        setMode(locationModeRef.current === 'sim' ? 'pocket' : 'map');
-      }
-    }, [params.mode])
+      setFollowViewActive(mode === 'map');
+      return () => setFollowViewActive(false);
+    }, [mode, setFollowViewActive])
   );
   const pocketMode = mode === 'pocket';
   const courseMode = mode === 'course';
@@ -223,7 +252,8 @@ function LiveDocentScreenInner() {
   const pocketPendingResetRef = useRef<number | null>(null);
   const pocketGrantDxRef = useRef(0);
   // 앱 컬럼이 최대 440px이라 창 너비가 아니라 실제 스테이지 너비를 잰다
-  const windowWidth = useWindowDimensions().width;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const EXPANDED_HEIGHT = expandedHeightFor(windowHeight);
   const [pocketWidth, setPocketWidth] = useState(() => Math.min(windowWidth, 440));
   const [expanded, setExpanded] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
@@ -252,6 +282,19 @@ function LiveDocentScreenInner() {
     return () => clearTimeout(timer);
   }, [menuOpen, closeMenu]);
   const [showCoursePicker, setShowCoursePicker] = useState(false);
+  // GPS 중 스팟 이동 등으로 가상 모드로 바뀌면 잠시 알린다.
+  // 따라가기가 말없이 꺼진 것으로 보이지 않게 하기 위함이다.
+  const [showVirtualNotice, setShowVirtualNotice] = useState(false);
+  const prevLocationModeRef = useRef(locationMode);
+  useEffect(() => {
+    const prev = prevLocationModeRef.current;
+    prevLocationModeRef.current = locationMode;
+    if (prev === 'gps' && locationMode === 'sim' && followModeEnabled) {
+      setShowVirtualNotice(true);
+      const timer = setTimeout(() => setShowVirtualNotice(false), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [locationMode, followModeEnabled]);
   const [wallSort, setWallSort] = useState<'latest'|'best'>('latest');
   const [detailTab, setDetailTab] = useState<'guide' | 'wall'>('guide');
 
@@ -269,7 +312,7 @@ function LiveDocentScreenInner() {
         bounciness: 4,
       }).start();
     },
-    [sheetHeight]
+    [sheetHeight, EXPANDED_HEIGHT]
   );
 
   const panResponder = useMemo(
@@ -296,7 +339,7 @@ function LiveDocentScreenInner() {
           }
         },
       }),
-    [animateSheet, sheetHeight]
+    [animateSheet, sheetHeight, EXPANDED_HEIGHT]
   );
 
   const activeCourse = activeBundle.course;
@@ -358,6 +401,15 @@ function LiveDocentScreenInner() {
   useEffect(() => {
     clearPendingAutoPlay();
   }, [activeCourse.id, clearPendingAutoPlay]);
+  // 페르소나·언어를 바꾸면 이전 설정으로 예약된 자동재생은 버린다.
+  // (재생 중이었다면 컨텍스트가 새 페르소나로 다시 재생한다.)
+  const prevPersonaLanguageRef = useRef(`${persona}:${language}`);
+  useEffect(() => {
+    const key = `${persona}:${language}`;
+    if (prevPersonaLanguageRef.current === key) return;
+    prevPersonaLanguageRef.current = key;
+    clearPendingAutoPlay();
+  }, [persona, language, clearPendingAutoPlay]);
 
   // 스와이프 커밋은 simStopIndex 변경으로 확정된다. 포커스 스팟은
   // 좌표 기준 최근접으로 다시 계산돼, 좌표가 겹치는 스팟에서는 대상과
@@ -373,7 +425,7 @@ function LiveDocentScreenInner() {
       pending.index === -1 ? activeIntro : activeStops[pending.index];
     if (!target || target.id !== pending.id) return;
     if (hasPlayableNarrationAudio(target, persona, language) === false) return;
-    speakHeritage(target);
+    speakHeritage(target, undefined, { autoPlay: true });
   }, [
     simStopIndex,
     activeIntro,
@@ -400,7 +452,9 @@ function LiveDocentScreenInner() {
       clearPendingAutoPlay();
       if (pendingAutoPlayId === focusHeritage.id) {
         // 음성 데이터가 없는 스팟은 버튼 비활성과 맞춰 자동재생도 하지 않는다.
-        if (!ttsUnavailable) speakHeritage(focusHeritage);
+        if (!ttsUnavailable) {
+          speakHeritage(focusHeritage, undefined, { autoPlay: true });
+        }
         return;
       }
     }
@@ -408,7 +462,7 @@ function LiveDocentScreenInner() {
     if (speakingId || audioLoadingId) {
       stopSpeech();
       if (locationMode === 'sim' && !ttsUnavailable) {
-        speakHeritage(focusHeritage);
+        speakHeritage(focusHeritage, undefined, { autoPlay: true });
       }
     }
   }, [
@@ -618,6 +672,18 @@ function LiveDocentScreenInner() {
     pocketImageFor,
   ]);
 
+  // 다음 스팟 해설 음원 프리로드: 포켓 연속 스와이프에서 다음 해설이
+  // 바로 시작되게 다음 1개만 미리 받는다(Supabase egress 제한).
+  // 빠르게 넘기는 중에는 중간 스팟 음원을 받지 않게 잠시 기다렸다가
+  // 멈춘 위치의 다음 스팟만 받는다.
+  useEffect(() => {
+    if (!pocketMode) return;
+    const timer = setTimeout(() => {
+      preloadNarration(nextStop);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [pocketMode, nextStop, persona, language, preloadNarration]);
+
   // 스팟 이동 단일 경로: 경계에서 되돌아가지 않고(-1 래핑 금지) 멈춘다.
   // 포켓 모드에서 인접 스팟으로 갈 때는 스와이프와 같은 스냅으로 넘긴다.
   const goToStop = React.useCallback(
@@ -811,7 +877,7 @@ function LiveDocentScreenInner() {
             <TitleIcon name="tour" size={24} />
             <View style={styles.headerCourseText}>
               <View style={styles.headerCourseTitleRow}>
-                <Text style={[styles.headerCourseTitle, styles.headerCourseTitleText]} numberOfLines={1}>
+                <Text style={[styles.headerCourseTitle, styles.headerCourseTitleText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                   {activeCourse.title}
                 </Text>
                 <Ionicons name="chevron-down" size={16} color="#FFFFFF" />
@@ -958,7 +1024,10 @@ function LiveDocentScreenInner() {
                     <View style={styles.spotTitleRow}>
                       <Text
                         style={[styles.pocketSpotTitle, styles.spotTitleText]}
-                        numberOfLines={2}
+                        numberOfLines={3}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.66}
+                        maxFontSizeMultiplier={1.15}
                       >
                         {pageStopIdx < 0 ? t('인트로') : page.name}
                       </Text>
@@ -967,13 +1036,14 @@ function LiveDocentScreenInner() {
                           style={styles.pocketDoneBadge}
                           accessibilityLabel={t('완료')}
                         >
-                          <Text style={styles.pocketDoneBadgeText}>
+                          <Text style={styles.pocketDoneBadgeText} numberOfLines={1}>
                             {`✓ ${t('완료')}`}
                           </Text>
                         </View>
                       ) : null}
-                      {pageIdx === 1 ? (
-                        <>
+                    </View>
+                    {pageIdx === 1 ? (
+                      <View style={styles.spotActionRow}>
                         <PlayButton
                           size={36}
                           playing={isSpeaking}
@@ -992,9 +1062,8 @@ function LiveDocentScreenInner() {
                         <Ionicons name="document-text-outline" size={15} color={showLyrics ? THEME.onPrimary : THEME.primary} />
                         <Text style={[styles.leftControlText, showLyrics && styles.leftControlTextActive]} numberOfLines={1}>{t('해설')}</Text>
                       </Pressable>
-                        </>
-                      ) : null}
-                    </View>
+                      </View>
+                    ) : null}
                   </View>
                 </Animated.View>
               );
@@ -1014,9 +1083,11 @@ function LiveDocentScreenInner() {
                 : ''}
             </Text>
             <View style={styles.spotTitleRow}>
-              <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={2}>
+              <Text style={[styles.mapSpotTitle, styles.spotTitleText]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.66} maxFontSizeMultiplier={1.15}>
                 {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
               </Text>
+            </View>
+            <View style={styles.spotActionRow}>
               <PlayButton
                 size={36}
                 playing={isSpeaking}
@@ -1049,6 +1120,7 @@ function LiveDocentScreenInner() {
           routePoints={activeBundle.routePoints}
           currentCoords={currentCoords}
           gpsHeading={gpsHeading}
+          gpsAccuracyMeters={gpsAccuracyMeters}
           stamps={stamps}
           narrationPlaying={!!(speakingId || audioLoadingId)}
           language={language}
@@ -1199,7 +1271,7 @@ function LiveDocentScreenInner() {
             accessibilityLabel={t('해설 글 닫기')}
           >
             <View style={styles.lyricsHeader}>
-              <Text style={styles.lyricsTitle} numberOfLines={1}>
+              <Text style={styles.lyricsTitle} numberOfLines={2}>
                 {t(getPersonaScript(focusHeritage, persona).title)}
               </Text>
               <Pressable
@@ -1283,7 +1355,7 @@ function LiveDocentScreenInner() {
               <Ionicons name="chevron-back" size={16} color={THEME.primary} />
               <Text
                 style={[styles.sheetNavSpotName, styles.sheetNavSpotNamePrev]}
-                numberOfLines={1}
+                numberOfLines={2}
               >
                 {prevSpotName}
               </Text>
@@ -1300,7 +1372,7 @@ function LiveDocentScreenInner() {
               accessibilityLabel={expanded ? t('현장 정보 접기') : t('현장 정보 펼치기')}
               accessibilityState={{ expanded }}
             >
-              <Text style={styles.sheetCourseTitle} numberOfLines={1}>
+              <Text style={styles.sheetCourseTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
                 {currentStopIdx < 0 ? t('인트로') : focusHeritage.name}
               </Text>
               <View style={styles.sheetMetaRow}>
@@ -1337,7 +1409,7 @@ function LiveDocentScreenInner() {
             >
               <Text
                 style={[styles.sheetNavSpotName, styles.sheetNavSpotNameNext]}
-                numberOfLines={1}
+                numberOfLines={2}
               >
                 {nextSpotName}
               </Text>
@@ -1432,6 +1504,57 @@ function LiveDocentScreenInner() {
           )}
         </ScrollView>
       </Animated.View>
+
+      {/* GPS 거부·신호 상실·확인 중 안내: 왜 따라가기가 안 되는지 보인다 */}
+      {locationMode === 'gps' && gpsStatus !== 'active' ? (
+        <View
+          style={[
+            styles.noticeBanner,
+            { top: headerHeight + SPACE.md + 44 + SPACE.sm },
+          ]}
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={
+            gpsStatus === 'requesting'
+              ? t('GPS 위치를 확인하는 중이에요')
+              : (gpsError ?? t('GPS 신호를 수신하지 못했습니다.'))
+          }
+        >
+          <Ionicons
+            name={gpsStatus === 'requesting' ? 'locate-outline' : 'warning-outline'}
+            size={20}
+            color={THEME.accent}
+          />
+          <Text style={styles.noticeText}>
+            {gpsStatus === 'requesting'
+              ? t('GPS 위치를 확인하는 중이에요')
+              : (gpsError ?? t('GPS 신호를 수신하지 못했습니다.'))}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* 해설 폴백·자동재생 차단 안내와 가상 전환 안내: 하단 바 위에 뜬다 */}
+      {speechError || showVirtualNotice ? (
+        <Pressable
+          onPress={() => {
+            clearSpeechError();
+            setShowVirtualNotice(false);
+          }}
+          style={[styles.noticeBanner, styles.noticeBannerBottom]}
+          accessibilityRole="button"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={
+            speechError ??
+            t('가상 모드로 전환했어요. GPS 따라가기는 지도 모드에서 다시 켤 수 있어요.')
+          }
+        >
+          <Ionicons name="volume-medium-outline" size={20} color={THEME.accent} />
+          <Text style={styles.noticeText}>
+            {speechError ??
+              t('가상 모드로 전환했어요. GPS 따라가기는 지도 모드에서 다시 켤 수 있어요.')}
+          </Text>
+          <Ionicons name="close" size={18} color={THEME.inkMuted} />
+        </Pressable>
+      ) : null}
 
       {/* 스탬프 획득 알림: GPS로 자동 찍힌 순간 상단에 잠시 뜬다 */}
       {lastStampEvent ? (
@@ -1534,10 +1657,10 @@ function LiveDocentScreenInner() {
                       )}
                     </View>
                     <View style={styles.coursePickerText}>
-                      <Text style={styles.coursePickerName} numberOfLines={1}>
+                      <Text style={styles.coursePickerName} numberOfLines={2}>
                         {bundle.course.title}
                       </Text>
-                      <Text style={styles.coursePickerMeta} numberOfLines={1}>
+                      <Text style={styles.coursePickerMeta} numberOfLines={2}>
                         {[bundle.course.region, t('스팟 {stamped}/{total}', { stamped, total })]
                           .filter(Boolean)
                           .join(' · ')}
@@ -1630,6 +1753,33 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
+  noticeBanner: {
+    position: 'absolute',
+    left: SPACE.md,
+    right: SPACE.md,
+    zIndex: 965,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.accent,
+    backgroundColor: THEME.card,
+    ...SHADOW.card,
+  },
+  noticeBannerBottom: {
+    top: undefined,
+    bottom: COLLAPSED_HEIGHT + SPACE.md,
+  },
+  noticeText: {
+    flex: 1,
+    minWidth: 0,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
   stampToast: {
     position: 'absolute',
     left: SPACE.md,
@@ -1925,6 +2075,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE.xl,
     gap: SPACE.sm,
     alignItems: 'flex-start',
+    maxHeight: '68%',
   },
   pocketSpotSub: {
     ...TYPE.caption,
@@ -1960,6 +2111,13 @@ const styles = StyleSheet.create({
   spotTitleText: {
     flexShrink: 1,
     minWidth: 0,
+  },
+  // 재생·해설 버튼은 스팟명 행에서 분리해 제목 폭을 잠식하지 않는다.
+  spotActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    maxWidth: '100%',
   },
   // 포켓 모드 완료 뱃지: 스팟명 오른쪽에 딥그린 알약으로 표시한다.
   pocketDoneBadge: {
@@ -2076,13 +2234,15 @@ const styles = StyleSheet.create({
   },
   hamburgerBtn: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44,
-    alignSelf: 'flex-start', paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill,
+    alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill,
     backgroundColor: THEME.primary, ...SHADOW.card,
   },
   hamburgerBtnText: {
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
+    flexShrink: 1,
+    minWidth: 0,
   },
   hamburgerBtnSep: {
     ...TYPE.bodyStrong,
@@ -2090,8 +2250,8 @@ const styles = StyleSheet.create({
     color: THEME.onPrimary,
     opacity: 0.55,
   },
-  hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start', alignSelf: 'flex-start' },
-  hamburgerRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start' },
+  hamburgerMenu: { gap: SPACE.xs, alignItems: 'flex-start', alignSelf: 'stretch', maxWidth: '100%' },
+  hamburgerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
   expandRow: { flexDirection: 'row', gap: SPACE.xs, alignItems: 'center', alignSelf: 'flex-start' },
   hamburgerOption: { paddingHorizontal: SPACE.md },
   hamburgerCategoryIcon: {
@@ -2137,6 +2297,8 @@ const styles = StyleSheet.create({
     ...TYPE.bodyStrong,
     fontFamily: FONT.sans,
     color: THEME.ink,
+    flexShrink: 1,
+    minWidth: 0,
   },
   leftControlTextActive: {
     color: THEME.onPrimary,
@@ -2255,12 +2417,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   sheetNavBtn: {
-    // 이전/다음 스팟명까지 보여주되 중앙 제목을 밀어내지 않게 폭 제한
-    flexBasis: '23%',
+    // 이전/다음 스팟명까지 보여주되 중앙 제목을 밀어내지 않게 폭 제한.
+    // 좁은 화면에서는 2줄로 접어 약 4자만 보이던 잘림을 완화한다.
+    flexBasis: '27%',
     flexGrow: 0,
     flexShrink: 1,
-    maxWidth: 112,
-    minWidth: 68,
+    maxWidth: 118,
+    minWidth: 60,
     minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',

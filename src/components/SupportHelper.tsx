@@ -11,7 +11,7 @@ import {
   type SupportApplicant, type SupportReceipt, type SupportTrip,
 } from '@/services/supportHelper';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
-import { ensureWebPushSubscription } from '@/services/webPush';
+import { ensureWebPushSubscription, getWebPushStatus, webPushStatusMessageKey, type WebPushStatus } from '@/services/webPush';
 
 type Stage = 1 | 2 | 3;
 
@@ -46,6 +46,7 @@ export default function SupportHelper({
   const [copied, setCopied] = useState(false);
   const [manualCopyText, setManualCopyText] = useState('');
   const [reminders, setReminders] = useState<{ settle: boolean }>({ settle: false });
+  const [pushStatus, setPushStatus] = useState<WebPushStatus | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -62,9 +63,12 @@ export default function SupportHelper({
       setReceipts(assigned.receipts.filter((r) =>
         r.tripId === current.id || (!r.tripId && r.region === region)));
     })().catch(() => {});
-    loadSupportReminders().then((list) => setReminders({
-      settle: list.some((r) => r.courseId === courseId && r.kind === 'settle'),
-    }));
+    loadSupportReminders().then((list) => {
+      const settle = list.some((r) => r.courseId === courseId && r.kind === 'settle');
+      setReminders({ settle });
+      if (settle) void getWebPushStatus().then(setPushStatus).catch(() => {});
+      else setPushStatus(null);
+    });
   }, [visible, region, courseId]);
 
   const updateApplicant = (patch: Partial<SupportApplicant>) => {
@@ -102,11 +106,11 @@ export default function SupportHelper({
   const checklist: { id: string; label: string }[] = [
     { id: 'info', label: t('신청 정보 확인 — 대표자·동반자·개인정보 동의') },
     { id: 'dates', label: t('여행 날짜 확정') },
-    { id: 'id', label: `${t('신분증 준비')} — ${rule.documents}` },
+    { id: 'id', label: `${t('신분증 준비')} — ${t(rule.documents)}` },
   ];
   const travelList: { id: string; label: string }[] = [
     { id: 'photo', label: t('지정 관광지 {n}곳 인증사진 찍어 보관함에 넣기 (전원 얼굴이 보이게)', { n: rule.photoCount }) },
-    { id: 'receipts', label: `${t('영수증 보관함에 넣기')} — ${rule.paymentLabel}` },
+    { id: 'receipts', label: `${t('영수증 보관함에 넣기')} — ${t(rule.paymentLabel)}` },
     { id: 'minspend', label: t('최소 소비액 {amount}원 이상 사용하기', { amount: minSpend.toLocaleString() }) },
     { id: 'lodging', label: t('숙박 시 숙박확인서 받아 보관함에 넣기') },
   ];
@@ -185,15 +189,19 @@ export default function SupportHelper({
     if (reminders.settle) {
       await removeSupportReminder(courseId, 'settle');
       setReminders({ settle: false });
+      setPushStatus(null);
       return;
     }
     if (!settleDeadline) { setMessage(t('여행 날짜를 먼저 입력해 주세요.')); return; }
     // 권한 요청 + 웹푸시 구독. 기다리면 iOS에서 Promise가 아닌 반환값에
     // 걸려 저장이 막힐 수 있어 시작만 하고 예약 저장을 먼저 끝낸다.
-    void ensureWebPushSubscription().catch(() => {});
+    const pushPromise = ensureWebPushSubscription().catch(() => 'error' as WebPushStatus);
     await saveSupportReminder({ courseId, courseTitle, region, applyDate: settleDeadline, kind: 'settle' });
     setReminders({ settle: true });
-    setMessage(t('정산 마감 이틀 전 알림을 예약했어요.'));
+    // 구독 결과를 버리지 않고 미설정/거부/게스트를 구분해 보여준다.
+    const status = await pushPromise;
+    setPushStatus(status);
+    setMessage(t(webPushStatusMessageKey(status)));
   };
 
   const checkRow = (
@@ -249,7 +257,7 @@ export default function SupportHelper({
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>{region} {t('반값여행 신청 도우미')}</Text>
+            <Text style={styles.title}>{t(region)} {t('반값여행 신청 도우미')}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('닫기')} style={styles.closeBtn}>
               <Ionicons name="close" size={20} color={THEME.ink} />
             </Pressable>
@@ -355,7 +363,7 @@ export default function SupportHelper({
                     {t('예상 환급')} {expectedRefund.toLocaleString()}{t('원')} ({Math.round(rule.refundRate * 100)}%, {t('한도')} {cap.toLocaleString()}{t('원')})
                   </Text>
                 </View>
-                <Text style={styles.helper}>{t('결제수단')}: {rule.paymentLabel}</Text>
+                <Text style={styles.helper}>{t('결제수단')}: {t(rule.paymentLabel)}</Text>
                 {badReceipts.length > 0 ? (
                   <Text style={styles.warn}>
                     {t('결제수단이 지역 규칙과 다른 영수증이 {n}건 있어요. 인정되지 않을 수 있어요.', { n: badReceipts.length })}
@@ -404,6 +412,11 @@ export default function SupportHelper({
                     {reminders.settle ? t('정산 마감 알림 예약됨 (누르면 취소)') : t('정산 마감 이틀 전 알림 예약')}
                   </Text>
                 </Pressable>
+                {reminders.settle && pushStatus ? (
+                  <Text style={styles.helper} accessibilityLiveRegion="polite">
+                    {t(webPushStatusMessageKey(pushStatus))}
+                  </Text>
+                ) : null}
               </>
             ) : null}
           </ScrollView>

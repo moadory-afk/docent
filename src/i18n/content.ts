@@ -71,6 +71,7 @@ export function localizeCourse(course: CourseInfo, language: Language): CourseIn
     region: pick(tr.region, course.region),
     // regionCategory/theme/difficulty는 분류 키라 한국어 원본을 유지한다.
     // 표시 라벨은 UI 사전 t()가 번역하고, 탐색 필터 비교도 원본 키로 한다.
+    // supportRegion(반값 판정 키)도 스프레드로 그대로 유지된다.
     referenceBook: pick(tr.referenceBook, course.referenceBook),
     trailheadName: pick(tr.trailheadName, course.trailheadName),
     stamp: course.stamp

@@ -14,6 +14,22 @@ export type SpotMemo = {
 
 export type MemoSort = 'latest' | 'best';
 
+// 저장·수정·삭제 실패를 화면에 알리기 위한 결과. messageKey는 한국어 원문 키.
+export type MemoResult<T = undefined> =
+  | { ok: true; value: T }
+  | { ok: false; messageKey: string };
+
+function memoErrorKey(error: { code?: string; message?: string } | null): string {
+  const m = `${error?.code ?? ''} ${error?.message ?? ''}`.toLowerCase();
+  if (m.includes('42501') || m.includes('permission denied') || m.includes('row-level security')) {
+    return '메모 저장 권한이 없어요. 다시 로그인한 뒤 시도해 주세요.';
+  }
+  if (m.includes('fetch') || m.includes('network') || m.includes('failed to fetch')) {
+    return '네트워크 연결을 확인해 주세요. 메모는 아직 저장되지 않았어요.';
+  }
+  return '메모 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
+}
+
 export async function currentUserId(): Promise<string | null> {
   const supabase = getSupabase();
   if (!supabase) return null;
@@ -76,56 +92,72 @@ export async function postMemo(
   spotId: string,
   nickname: string,
   body: string
-): Promise<SpotMemo | null> {
+): Promise<MemoResult<SpotMemo>> {
   const supabase = getSupabase();
   const me = await currentUserId();
-  if (!supabase || !me || !body.trim()) return null;
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  if (!me) return { ok: false, messageKey: '로그인이 필요해요.' };
+  if (!body.trim()) return { ok: false, messageKey: '메모 내용을 입력해 주세요.' };
   const { data, error } = await supabase
     .from('spot_memos')
     .insert({ course_id: courseId, spot_id: spotId, user_id: me, nickname, body: body.trim() })
     .select('id,course_id,spot_id,user_id,nickname,body,like_count,created_at')
     .single();
-  if (error || !data) return null;
+  if (error || !data) return { ok: false, messageKey: memoErrorKey(error) };
   return {
-    id: data.id, courseId: data.course_id, spotId: data.spot_id, userId: data.user_id,
-    nickname: data.nickname || '길동무', body: data.body, likeCount: 0,
-    likedByMe: false, createdAt: data.created_at,
+    ok: true,
+    value: {
+      id: data.id, courseId: data.course_id, spotId: data.spot_id, userId: data.user_id,
+      nickname: data.nickname || '길동무', body: data.body, likeCount: 0,
+      likedByMe: false, createdAt: data.created_at,
+    },
   };
 }
 
-export async function updateMemo(memoId: string, body: string): Promise<boolean> {
+export async function updateMemo(memoId: string, body: string): Promise<MemoResult> {
   const supabase = getSupabase();
   const me = await currentUserId();
-  if (!supabase || !me || !body.trim()) return false;
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  if (!me) return { ok: false, messageKey: '로그인이 필요해요.' };
+  if (!body.trim()) return { ok: false, messageKey: '메모 내용을 입력해 주세요.' };
   // RLS에 막히면 오류 없이 0행이 되므로, 실제 반영 행을 확인한다.
   const { data, error } = await supabase
     .from('spot_memos').update({ body: body.trim() }).eq('id', memoId).eq('user_id', me)
     .select('id');
-  return !error && Boolean(data?.length);
+  if (error) return { ok: false, messageKey: memoErrorKey(error) };
+  if (!data?.length) {
+    return { ok: false, messageKey: '메모를 수정하지 못했어요. 내 메모인지 확인해 주세요.' };
+  }
+  return { ok: true, value: undefined };
 }
 
-export async function deleteMemo(memoId: string): Promise<boolean> {
+export async function deleteMemo(memoId: string): Promise<MemoResult> {
   const supabase = getSupabase();
   const me = await currentUserId();
-  if (!supabase || !me) return false;
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  if (!me) return { ok: false, messageKey: '로그인이 필요해요.' };
   const { data, error } = await supabase
     .from('spot_memos').delete().eq('id', memoId).eq('user_id', me)
     .select('id');
-  return !error && Boolean(data?.length);
+  if (error) return { ok: false, messageKey: memoErrorKey(error) };
+  if (!data?.length) {
+    return { ok: false, messageKey: '메모를 삭제하지 못했어요. 내 메모인지 확인해 주세요.' };
+  }
+  return { ok: true, value: undefined };
 }
 
-export async function toggleLike(memo: SpotMemo): Promise<boolean> {
+export async function toggleLike(memo: SpotMemo): Promise<MemoResult> {
   const supabase = getSupabase();
   const me = await currentUserId();
-  if (!supabase || !me) return false;
-  if (memo.likedByMe) {
-    const { error } = await supabase
-      .from('spot_memo_likes').delete().eq('memo_id', memo.id).eq('user_id', me);
-    return !error;
-  }
-  const { error } = await supabase
-    .from('spot_memo_likes').insert({ memo_id: memo.id, user_id: me });
-  return !error;
+  if (!supabase) return { ok: false, messageKey: '아직 로그인 서버가 연결되지 않았어요.' };
+  if (!me) return { ok: false, messageKey: '로그인이 필요해요.' };
+  const { error } = memo.likedByMe
+    ? await supabase
+        .from('spot_memo_likes').delete().eq('memo_id', memo.id).eq('user_id', me)
+    : await supabase
+        .from('spot_memo_likes').insert({ memo_id: memo.id, user_id: me });
+  if (error) return { ok: false, messageKey: memoErrorKey(error) };
+  return { ok: true, value: undefined };
 }
 
 // 스탬프북 하단용: 내가 현장 담벼락에 남긴 메모 전체(최신순).

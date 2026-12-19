@@ -14,6 +14,31 @@ import {
   SpotTranslations,
 } from '@/types/heritage';
 
+// PostgREST는 range/limit이 없으면 기본 1,000행에서 조용히 절단한다.
+// 스팟이 957개(2026-12-19)라 4~5코스만 늘어도 목록에서 스팟이 잘려
+// 코스가 통째로 사라진다. 전량 조회는 반드시 페이지로 나눠 받는다.
+// 페이지 경계가 흔들리지 않게 호출 쪽 쿼리는 고유 키까지 정렬해야 한다.
+const PAGE_SIZE = 500;
+
+type PageResult<Row> = {
+  data: Row[] | null;
+  error: { message: string } | null;
+};
+
+async function fetchAllPages<Row>(
+  makeQuery: (from: number, to: number) => PromiseLike<PageResult<Row>>
+): Promise<PageResult<Row>> {
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await makeQuery(from, from + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) break;
+  }
+  return { data: rows, error: null };
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -249,38 +274,41 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
     );
   }
 
+  const fetchCourses = (columns: string) =>
+    fetchAllPages((from, to) =>
+      supabase
+        .from('courses')
+        .select(columns)
+        .eq('is_published', true)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
+  const fetchSpots = (columns: string) =>
+    fetchAllPages((from, to) =>
+      supabase
+        .from('heritage_spots')
+        .select(columns)
+        .order('course_id', { ascending: true })
+        .order('order_num', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
   let [courseResult, spotResult] = await Promise.all([
-    supabase
-      .from('courses')
-      .select(COURSE_LIST_COLUMNS)
-      .eq('is_published', true)
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('heritage_spots')
-      .select(SPOT_LIST_COLUMNS)
-      .order('order_num', { ascending: true }),
+    fetchCourses(COURSE_LIST_COLUMNS),
+    fetchSpots(SPOT_LIST_COLUMNS),
   ]);
   if (isMissingTranslationsColumn(courseResult.error)) {
-    courseResult = (await supabase
-      .from('courses')
-      .select(COURSE_LIST_COLUMNS_BASE)
-      .eq('is_published', true)
-      .order('created_at', { ascending: true })) as typeof courseResult;
+    courseResult = await fetchCourses(COURSE_LIST_COLUMNS_BASE);
   }
   if (isMissingTranslationsColumn(spotResult.error)) {
     // 좌표 검증 컬럼(coord_*) 마이그레이션 전 DB에서는 그 컬럼만 빼고
     // 다시 조회한다. 기본 컬럼으로 바로 떨어지면 번역까지 함께 빠져
     // 담벼락 등 목록 기반 화면의 스팟명이 한국어로 표시된다.
-    spotResult = (await supabase
-      .from('heritage_spots')
-      .select(SPOT_LIST_COLUMNS_NO_COORD)
-      .order('order_num', { ascending: true })) as typeof spotResult;
+    spotResult = await fetchSpots(SPOT_LIST_COLUMNS_NO_COORD);
   }
   if (isMissingTranslationsColumn(spotResult.error)) {
-    spotResult = (await supabase
-      .from('heritage_spots')
-      .select(SPOT_LIST_COLUMNS_BASE)
-      .order('order_num', { ascending: true })) as typeof spotResult;
+    spotResult = await fetchSpots(SPOT_LIST_COLUMNS_BASE);
   }
 
   if (courseResult.error) {
@@ -608,10 +636,15 @@ export async function fetchUserJournals(
   const empty: RemoteJournalData = { stamps: {}, notes: {}, checkedItems: {} };
   if (!supabase) return empty;
 
-  const { data, error } = await supabase
-    .from('user_journals')
-    .select('heritage_id, stamped_at, note, checked_items')
-    .eq('user_id', userId);
+  // 스팟마다 한 행이라 스팟 1,000개를 넘기면 스탬프·메모가 잘린다.
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from('user_journals')
+      .select('heritage_id, stamped_at, note, checked_items')
+      .eq('user_id', userId)
+      .order('heritage_id', { ascending: true })
+      .range(from, to)
+  );
 
   if (error || !data) return empty;
 
@@ -707,10 +740,14 @@ export async function fetchUserCoursePlans(
   const supabase = getSupabase();
   if (!supabase) return {};
 
-  const { data, error } = await supabase
-    .from('user_course_plans')
-    .select('course_id, status')
-    .eq('user_id', userId);
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from('user_course_plans')
+      .select('course_id, status')
+      .eq('user_id', userId)
+      .order('course_id', { ascending: true })
+      .range(from, to)
+  );
 
   if (error || !data) return {};
 
@@ -729,10 +766,14 @@ export async function fetchUserCourseOrders(
   const supabase = getSupabase();
   if (!supabase) return {};
 
-  const { data, error } = await supabase
-    .from('user_course_plans')
-    .select('course_id, route_order')
-    .eq('user_id', userId);
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from('user_course_plans')
+      .select('course_id, route_order')
+      .eq('user_id', userId)
+      .order('course_id', { ascending: true })
+      .range(from, to)
+  );
 
   if (error || !data) return {};
 

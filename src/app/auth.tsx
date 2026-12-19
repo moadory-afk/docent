@@ -17,6 +17,8 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME } from '@/constants/theme';
 import { MorningMistBackground } from '@/components/MorningMist';
 import {
   type AuthResult,
+  consumeAuthRedirectError,
+  hasPasswordRecoveryRedirect,
   isEmailIdentifier,
   isSupabaseConfigured,
   isValidUsername,
@@ -26,11 +28,12 @@ import {
   signInWithKakao,
   signInWithIdentifier,
   signUpWithIdentifier,
+  updatePassword,
 } from '@/services/auth';
 import { DocentIcon } from '@/components/icons';
 import { useT } from '@/i18n';
 
-type AuthMode = 'signup' | 'login';
+type AuthMode = 'signup' | 'login' | 'reset';
 
 // 구글 G·카카오 말풍선 실제 브랜드 아이콘
 function GoogleIcon({ size = 20 }: { size?: number }) {
@@ -72,19 +75,30 @@ function KakaoIcon({ size = 20 }: { size?: number }) {
 // /auth?mode=signup | /auth?mode=login 으로 들어오고 화면 안에서 전환할 수 있다.
 export default function AuthScreen() {
   const t = useT();
-  const params = useLocalSearchParams<{ mode?: string }>();
-  const [mode, setMode] = useState<AuthMode>(
-    params.mode === 'login' ? 'login' : 'signup',
+  const params = useLocalSearchParams<{ mode?: string; authError?: string }>();
+  const [mode, setMode] = useState<AuthMode>(() =>
+    params.mode === 'reset' || hasPasswordRecoveryRedirect()
+      ? 'reset'
+      : params.mode === 'login'
+        ? 'login'
+        : 'signup',
   );
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  // 소셜 로그인·메일 링크 오류를 첫 화면부터 보여준다.
+  // 오류는 홈에서 넘어온 파라미터(authError)나 이 화면 주소에 실린 값을 읽는다.
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(
-    null,
+    () => {
+      const key = params.authError || consumeAuthRedirectError();
+      return key ? { kind: 'error', text: t(key) } : null;
+    },
   );
 
   const configured = isSupabaseConfigured();
   const isSignup = mode === 'signup';
+  const isReset = mode === 'reset';
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
@@ -99,6 +113,28 @@ export default function AuthScreen() {
   const submit = async () => {
     if (busy) return;
     setMessage(null);
+    if (isReset) {
+      if (password.length < 6) {
+        setMessage({ kind: 'error', text: t('비밀번호는 6자 이상으로 정해 주세요.') });
+        return;
+      }
+      if (password !== passwordConfirm) {
+        setMessage({ kind: 'error', text: t('비밀번호가 서로 달라요. 다시 입력해 주세요.') });
+        return;
+      }
+      setBusy(true);
+      try {
+        const result = await updatePassword(password);
+        if (!result.ok) {
+          setMessage({ kind: 'error', text: t(result.messageKey) });
+          return;
+        }
+        await enterApp();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (isEmailIdentifier(identifier)) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
         setMessage({ kind: 'error', text: t('이메일 형식을 확인해 주세요.') });
@@ -125,13 +161,15 @@ export default function AuthScreen() {
         return;
       }
       if (result.needsEmailConfirmation) {
+        // 아이디 가입은 확인할 메일함이 없어, 세션이 안 생겼으면
+        // 자동확인 설정 전 상태다. 기다리라고 하지 말고 다른 방법을 안내한다.
         setMessage({
-          kind: 'info',
+          kind: isEmailIdentifier(identifier) ? 'info' : 'error',
           text: isEmailIdentifier(identifier)
             ? t('확인 메일을 보냈어요. 메일함에서 확인을 누른 뒤 로그인해 주세요.')
-            : t('가입은 됐지만 바로 로그인되지 않았어요. 잠시 뒤 로그인해 보세요.'),
+            : t('아이디 가입이 아직 활성화되지 않았어요. 이메일이나 구글·카카오로 가입해 주세요.'),
         });
-        setMode('login');
+        if (isEmailIdentifier(identifier)) setMode('login');
         return;
       }
       await enterApp();
@@ -209,11 +247,15 @@ export default function AuthScreen() {
                 style={styles.appIcon}
                 accessibilityLabel={t('나길동 앱 아이콘')}
               />
-              <Text style={styles.title}>{isSignup ? t('회원가입') : t('로그인')}</Text>
+              <Text style={styles.title}>
+                {isReset ? t('새 비밀번호 정하기') : isSignup ? t('회원가입') : t('로그인')}
+              </Text>
               <Text style={styles.subtitle}>
-                {isSignup
-                  ? t('스탬프와 내 코스를 안전하게 보관해요')
-                  : t('다시 오셨네요, 길동무님')}
+                {isReset
+                  ? t('새 비밀번호를 입력하면 바로 로그인돼요')
+                  : isSignup
+                    ? t('스탬프와 내 코스를 안전하게 보관해요')
+                    : t('다시 오셨네요, 길동무님')}
               </Text>
             </View>
 
@@ -224,6 +266,8 @@ export default function AuthScreen() {
                 </Text>
               )}
 
+              {!isReset && (
+                <>
               <Text style={styles.label}>{t('아이디 또는 이메일')}</Text>
               <TextInput
                 value={identifier}
@@ -239,23 +283,43 @@ export default function AuthScreen() {
               {isSignup && (
                 <Text style={styles.hint}>
                   {t('아이디는 영문 소문자·숫자 3~20자예요. 이메일로 가입해도 돼요.')}
+                  {'\n'}
+                  {t('아이디로 가입하면 비밀번호를 잊었을 때 재설정 메일을 받을 수 없어요.')}
                 </Text>
               )}
+                </>
+              )}
 
-              <Text style={styles.label}>{t('비밀번호')}</Text>
+              <Text style={styles.label}>{isReset ? t('새 비밀번호') : t('비밀번호')}</Text>
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder={isSignup ? t('6자 이상') : t('비밀번호')}
+                placeholder={isSignup || isReset ? t('6자 이상') : t('비밀번호')}
                 placeholderTextColor={THEME.inkLight}
                 secureTextEntry
                 autoCapitalize="none"
-                autoComplete={isSignup ? 'new-password' : 'current-password'}
-                onSubmitEditing={submit}
+                autoComplete={isSignup || isReset ? 'new-password' : 'current-password'}
+                onSubmitEditing={isReset ? undefined : submit}
                 style={styles.input}
               />
+              {isReset && (
+                <>
+                  <Text style={styles.label}>{t('새 비밀번호 확인')}</Text>
+                  <TextInput
+                    value={passwordConfirm}
+                    onChangeText={setPasswordConfirm}
+                    placeholder={t('한 번 더 입력해 주세요')}
+                    placeholderTextColor={THEME.inkLight}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    onSubmitEditing={submit}
+                    style={styles.input}
+                  />
+                </>
+              )}
 
-              {!isSignup && (
+              {mode === 'login' && (
                 <Pressable
                   onPress={forgotPassword}
                   accessibilityRole="button"
@@ -289,11 +353,17 @@ export default function AuthScreen() {
                   <ActivityIndicator color={THEME.onPrimary} />
                 ) : (
                   <Text style={styles.primaryButtonText}>
-                    {isSignup ? t('가입하고 시작하기') : t('로그인')}
+                    {isReset
+                      ? t('새 비밀번호로 시작하기')
+                      : isSignup
+                        ? t('가입하고 시작하기')
+                        : t('로그인')}
                   </Text>
                 )}
               </Pressable>
 
+              {!isReset && (
+                <>
               <View style={styles.dividerRow}>
                 <View style={styles.dividerLine} />
                 <Text style={styles.dividerText}>{t('또는')}</Text>
@@ -337,18 +407,24 @@ export default function AuthScreen() {
               >
                 <Text style={styles.guestText}>{t('게스트로 둘러보기')}</Text>
               </Pressable>
+                </>
+              )}
             </View>
 
             <View style={styles.switchRow}>
               <Text style={styles.switchText}>
-                {isSignup ? t('이미 계정이 있어요') : t('계정이 없으신가요?')}
+                {isReset
+                  ? t('링크가 만료됐나요?')
+                  : isSignup
+                    ? t('이미 계정이 있어요')
+                    : t('계정이 없으신가요?')}
               </Text>
               <Pressable
-                onPress={() => switchMode(isSignup ? 'login' : 'signup')}
+                onPress={() => switchMode(isReset || isSignup ? 'login' : 'signup')}
                 accessibilityRole="button"
               >
                 <Text style={styles.switchLink}>
-                  {isSignup ? t('로그인') : t('회원가입')}
+                  {isReset || isSignup ? t('로그인') : t('회원가입')}
                 </Text>
               </Pressable>
             </View>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { FONT, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
@@ -15,6 +15,15 @@ function dateLabel(iso: string): string {
   return formatRecordDate(iso);
 }
 
+// 입력칸이 키보드에 가려지지 않게: 웹은 키보드가 올라온 뒤 입력칸을
+// 화면 중앙으로 스크롤하고, 네이티브는 KeyboardAvoidingView가 받는다.
+function scrollInputIntoView(event: { target?: unknown }) {
+  if (Platform.OS !== 'web') return;
+  const el = event.target as { scrollIntoView?: (opts: object) => void } | undefined;
+  if (!el?.scrollIntoView) return;
+  setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 350);
+}
+
 export default function SpotWall({ courseId, spotId, sort = 'latest' }: { courseId: string; spotId: string; sort?: MemoSort }) {
   const t = useT();
   const [memos, setMemos] = useState<SpotMemo[]>(() => getCachedMemos(courseId, spotId, sort));
@@ -23,7 +32,9 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [wallError, setWallError] = useState('');
   const [pageWidth, setPageWidth] = useState(0);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const carouselIndexRef = useRef(0);
@@ -114,15 +125,19 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
     if (!draft.trim() || posting) return false;
     if (!(await requireAuth())) return false;
     setPosting(true);
+    setWallError('');
     const user = await getSignedInUser();
     const nickname = user?.displayName || user?.username || '길동무';
-    const saved = await postMemo(courseId, spotId, nickname, draft);
+    const result = await postMemo(courseId, spotId, nickname, draft);
     setPosting(false);
-    if (saved) {
+    if (result.ok) {
+      const saved = result.value;
       // 재조회(왕복 1회) 없이 내 메모 고정 영역에 바로 붙인다.
       setMemos((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)]);
       return true;
     }
+    // 실패하면 입력 내용을 지우지 않고 이유를 보여준다(조용한 실패 방지).
+    setWallError(t(result.messageKey));
     return false;
   };
 
@@ -131,26 +146,38 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
     setMemos((prev) => prev.map((m) => m.id === memo.id
       ? { ...m, likedByMe: !m.likedByMe, likeCount: m.likeCount + (m.likedByMe ? -1 : 1) }
       : m));
-    const ok = await toggleLike(memo);
-    if (!ok) void load();
+    const result = await toggleLike(memo);
+    if (!result.ok) {
+      setWallError(t(result.messageKey));
+      void load();
+    }
   };
 
   const onSaveEdit = async (memo: SpotMemo) => {
     if (!editDraft.trim() || savingEdit) return;
     setSavingEdit(true);
-    const ok = await updateMemo(memo.id, editDraft);
+    setWallError('');
+    const result = await updateMemo(memo.id, editDraft);
     setSavingEdit(false);
-    if (ok) {
+    if (result.ok) {
       setMemos((prev) => prev.map((m) => m.id === memo.id ? { ...m, body: editDraft.trim() } : m));
       setEditingId(null);
-    } else void load();
+    } else {
+      // 수정 칸을 닫지 않고 이유를 보여줘 다시 시도할 수 있게 한다.
+      setWallError(t(result.messageKey));
+    }
   };
 
   const onDelete = (memo: SpotMemo) => {
     const doDelete = async () => {
-      setMemos((prev) => prev.filter((m) => m.id !== memo.id));
-      const ok = await deleteMemo(memo.id);
-      if (!ok) void load();
+      setWallError('');
+      const result = await deleteMemo(memo.id);
+      if (result.ok) {
+        setMemos((prev) => prev.filter((m) => m.id !== memo.id));
+      } else {
+        setWallError(t(result.messageKey));
+        void load();
+      }
     };
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.confirm(t('이 메모를 삭제할까요?'))) void doDelete();
@@ -208,6 +235,7 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
             multiline
             maxLength={500}
             autoFocus
+            onFocus={scrollInputIntoView}
             style={[styles.input, styles.editInput]}
             accessibilityLabel={t('메모 수정')}
           />
@@ -226,7 +254,14 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
           </View>
         </>
       ) : (
-        <Text style={styles.body} numberOfLines={mine ? undefined : 3}>{memo.body}</Text>
+        <Pressable
+          onPress={() => { pauseCarousel(); setExpandedId(expandedId === memo.id ? null : memo.id); }}
+          accessibilityRole="button"
+          accessibilityLabel={t(expandedId === memo.id ? '메모 접기' : '메모 펼치기')}
+          accessibilityState={{ expanded: expandedId === memo.id }}
+        >
+          <Text style={styles.body} numberOfLines={mine || expandedId === memo.id ? undefined : 3}>{memo.body}</Text>
+        </Pressable>
       )}
     </View>
   );
@@ -294,6 +329,9 @@ export default function SpotWall({ courseId, spotId, sort = 'latest' }: { course
         </>
       )}
 
+      {wallError ? (
+        <Text style={styles.wallError} accessibilityLiveRegion="polite">{wallError}</Text>
+      ) : null}
       <MemoComposer posting={posting} onPost={onPost} />
     </View>
   );
@@ -303,10 +341,11 @@ function MemoComposer({ posting, onPost }: { posting: boolean; onPost: (draft: s
   const t = useT();
   const [draft, setDraft] = useState('');
   return (
-    <>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <TextInput
         value={draft}
         onChangeText={setDraft}
+        onFocus={scrollInputIntoView}
         placeholder={t('이곳에 메모 남기기')}
         placeholderTextColor={THEME.inkLight}
         multiline
@@ -321,9 +360,9 @@ function MemoComposer({ posting, onPost }: { posting: boolean; onPost: (draft: s
         accessibilityRole="button"
       >
         <Ionicons name="create-outline" size={16} color={THEME.onPrimary} />
-        <Text style={styles.postText}>{t('담벼락에 남기기')}</Text>
+        <Text style={styles.postText} numberOfLines={1}>{t('담벼락에 남기기')}</Text>
       </Pressable>
-    </>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -338,14 +377,15 @@ const styles = StyleSheet.create({
   sortTextActive: { color: THEME.onPrimary },
   count: { ...TYPE.caption, fontFamily: FONT.sans, color: THEME.inkLight, marginLeft: 'auto' },
   empty: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted, paddingVertical: SPACE.sm },
+  wallError: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.danger, marginTop: SPACE.sm },
   card: {
     backgroundColor: THEME.card, borderRadius: RADIUS.md, padding: SPACE.sm,
     marginBottom: SPACE.xs, borderWidth: 1, borderColor: THEME.border,
   },
   cardMine: { backgroundColor: THEME.primarySoft, borderColor: THEME.primary },
   cardCarousel: { minHeight: 88, marginBottom: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 },
-  badge: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 },
+  badge: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 },
   badgeBest: { backgroundColor: THEME.accent },
   badgeLatest: { backgroundColor: THEME.primary },
   badgeText: { fontSize: 10, fontFamily: FONT.sans, fontWeight: '800', color: '#fff' },
@@ -353,7 +393,7 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.border },
   dotActive: { backgroundColor: THEME.primary, width: 14 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
-  name: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.ink, flexShrink: 1 },
+  name: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.ink, flexShrink: 1, minWidth: 0 },
   date: { ...TYPE.caption, fontFamily: FONT.sans, fontWeight: '400', color: THEME.inkLight },
   like: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '700', color: THEME.inkLight },
   likeActive: { color: THEME.danger },
@@ -371,7 +411,7 @@ const styles = StyleSheet.create({
   },
   postBtnDim: { opacity: 0.45 },
   postText: { ...TYPE.body, fontFamily: FONT.sans, fontWeight: '800', color: THEME.onPrimary },
-  headActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 0 },
   editInput: { marginTop: SPACE.xs, minHeight: 48 },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.xs, marginTop: SPACE.xs },
   editBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADIUS.md, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card },

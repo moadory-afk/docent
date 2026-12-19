@@ -255,7 +255,7 @@ export default function SupportVault() {
         <Card style={styles.card}>
           <View style={styles.receiptHead}>
             <View style={styles.flex}>
-              <Text style={styles.heading}>{selected.region} · {dateRange(selected)}</Text>
+              <Text style={styles.heading}>{t(selected.region)} · {dateRange(selected)}</Text>
               <Text style={styles.helper}>
                 {statusOf(selected)}
                 {selected.approvalNo ? ` · ${t('승인번호')} ${selected.approvalNo}` : ''}
@@ -350,7 +350,7 @@ export default function SupportVault() {
                   chip(t(option.label), payment === option.value, () => setPayment(option.value)))}
               </View>
               {!paymentMatchesRule(rule, payment) ? (
-                <Text style={styles.warn}>{t('이 지역은 {label} 결제만 인정돼요. 다른 결제수단은 환급에서 빠질 수 있어요.', { label: rule.paymentLabel })}</Text>
+                <Text style={styles.warn}>{t('이 지역은 {label} 결제만 인정돼요. 다른 결제수단은 환급에서 빠질 수 있어요.', { label: t(rule.paymentLabel) })}</Text>
               ) : null}
             </>
           ) : null}
@@ -452,7 +452,7 @@ export default function SupportVault() {
             <Card style={styles.card}>
               <View style={styles.receiptHead}>
                 <View style={styles.flex}>
-                  <Text style={styles.receiptTitle}>{trip.region} · {dateRange(trip)}</Text>
+                  <Text style={styles.receiptTitle}>{t(trip.region)} · {dateRange(trip)}</Text>
                   <Text style={styles.helper}>
                     {statusOf(trip)}
                     {settleLeft !== null && !trip.settleChecks.submit

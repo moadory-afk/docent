@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  Dimensions,
   Linking,
   Modal,
   Platform,
@@ -9,6 +8,7 @@ import {
   ScrollView,
   TextInput,
   StyleSheet,
+  useWindowDimensions,
   Text,
   View,
 } from 'react-native';
@@ -25,11 +25,14 @@ import SupportBadge from '@/components/SupportBadge';
 import SupportHelper from '@/components/SupportHelper';
 import { isSupportCourse, kstTodayStr, supportApplyUrlFor, supportProgramFor, supportRegionName, SUPPORT_OFFICE, SUPPORT_NOTES, SUPPORT_PHONES } from '@/data/supportRegions';
 import { loadSupportReminders, removeSupportReminder, saveSupportReminder } from '@/services/supportReminder';
-import { ensureWebPushSubscription } from '@/services/webPush';
+import { ensureWebPushSubscription, getWebPushStatus, webPushStatusMessageKey, type WebPushStatus } from '@/services/webPush';
 import { fetchSupportProgram, localSupportProgram, type SupportProgramInfo } from '@/services/supportPrograms';
 import { getSignedInUser } from '@/services/auth';
 
-const HERO_HEIGHT = Math.round(Dimensions.get('window').height / 3);
+// 히어로 높이는 화면 높이에 비례하되 하한을 둔다. 고정 h/3이면 작은
+// 화면·가로 회전에서 제목 2줄+부제 3줄이 상단 버튼과 겹치고 위가 잘렸다.
+const heroHeightFor = (windowHeight: number) =>
+  Math.max(272, Math.min(360, Math.round(windowHeight * 0.36)));
 
 const FALLBACK_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
@@ -71,6 +74,7 @@ export default function CourseStartScreen() {
   }, [course.id]);
   const [applyDate, setApplyDate] = React.useState('');
   const [reminderSaved, setReminderSaved] = React.useState(false);
+  const [pushStatus, setPushStatus] = React.useState<WebPushStatus | null>(null);
   const reminderRegion = supportRegionName(course) || course.region;
   React.useEffect(() => {
     let alive = true;
@@ -79,6 +83,7 @@ export default function CourseStartScreen() {
       const found = list.find((r) => r.courseId === course.id && (r.kind || 'apply') === 'apply');
       setApplyDate(found?.applyDate || '');
       setReminderSaved(!!found);
+      if (found) void getWebPushStatus().then((st) => { if (alive) setPushStatus(st); }).catch(() => {});
       // 일정 발표 전에 예약해 날짜가 비어 있으면, 지금 일정이 생겼을 때 채워 넣는다.
       if (found && !found.applyDate) {
         const program = supportProgramFor(reminderRegion);
@@ -106,6 +111,8 @@ export default function CourseStartScreen() {
     }
   }, [activeBundle.course.id, activeBundle.stops.length, availablePersonas.length, ensureCourseDetail]);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const heroHeight = heroHeightFor(windowHeight);
 
   // 비회원은 어떤 버튼을 눌러도 회원가입으로 안내한다.
   const requireAuth = async (action: () => void) => {
@@ -150,13 +157,13 @@ export default function CourseStartScreen() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
-        <View style={styles.hero}>
+        <View style={[styles.hero, { height: heroHeight }]}>
           <CoverImage
             width={800}
             source={{ uri: image }}
             accessibilityLabel={t('{title} 대표 사진', { title: course.title })}
           />
-          <PhotoScrim height="52%" />
+          <PhotoScrim height="68%" />
           <SupportBadge course={course} variant="circle" style={{ top: insets.top + SPACE.md + 52, right: SPACE.lg, left: undefined }} />
           <Pressable
             onPress={goBack}
@@ -191,9 +198,9 @@ export default function CourseStartScreen() {
             <Ionicons name="information-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.heroText}>
-            <Text style={[styles.title, { wordBreak: 'keep-all' } as any]}>{course.title}</Text>
+            <Text style={[styles.title, { wordBreak: 'keep-all' } as any]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.72} maxFontSizeMultiplier={1.15}>{course.title}</Text>
             {course.subtitle && course.subtitle !== course.title ? (
-              <Text style={[styles.subtitle, { wordBreak: 'keep-all' } as any]}>{course.subtitle}</Text>
+              <Text style={[styles.subtitle, { wordBreak: 'keep-all' } as any]} numberOfLines={3} maxFontSizeMultiplier={1.15}>{course.subtitle}</Text>
             ) : null}
             {isCourseCoordVerified(activeBundle.stops) ? (
               <View style={styles.coordVerifiedBadge}>
@@ -211,7 +218,7 @@ export default function CourseStartScreen() {
             accessibilityState={{ selected: introTab === 'intro' }}
             style={({ pressed }) => [styles.introTab, introTab === 'intro' && styles.introTabActive, pressed && styles.pressed]}
           >
-            <Text style={[styles.introTabText, introTab === 'intro' && styles.introTabTextActive]}>{t('코스 소개')}</Text>
+            <Text style={[styles.introTabText, introTab === 'intro' && styles.introTabTextActive]} numberOfLines={2}>{t('코스 소개')}</Text>
           </Pressable>
           <Pressable
             onPress={() => void requireAuth(() => { if (isSupportCourse(course)) setIntroTab('support'); })}
@@ -229,7 +236,7 @@ export default function CourseStartScreen() {
               styles.introTabText,
               introTab === 'support' && styles.introTabTextActive,
               !isSupportCourse(course) && styles.introTabTextDisabled,
-            ]}>{t('반값여행')}</Text>
+            ]} numberOfLines={2}>{t('반값여행')}</Text>
           </Pressable>
         </View>
 
@@ -302,7 +309,7 @@ export default function CourseStartScreen() {
                         {index + 1}
                       </Text>
                     </View>
-                    <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={3}>
+                    <Text style={[styles.timelineText, { wordBreak: 'keep-all' } as any]} numberOfLines={4}>
                       {stop.name}
                     </Text>
                   </View>
@@ -333,16 +340,18 @@ export default function CourseStartScreen() {
               const fmt = (d?: string) => (d ? d.slice(5).replace('-', '.') : '');
               const range = (a?: string, b?: string) =>
                 a && b ? `${fmt(a)}~${fmt(b)}` : b ? `~${fmt(b)}` : t('2027년 일정 발표 전');
+              // 안내값은 한국어 원문이 사전 키다. 사전에 있는 값(로컬 기본값·
+              // DB 시드값)은 번역되고, DB에 새로 들어간 값은 한국어 폴백이다.
               const rows: [string, string][] = [
-                [t('지원처'), info.office],
-                [t('지원금'), info.maxAmount],
-                [t('지원율'), info.rate],
-                [t('지원방법'), info.method],
-                [t('신청방법'), info.applyMethod],
-                ...(info.selection ? [[t('선착순'), info.selection] as [string, string]] : []),
+                [t('지원처'), t(info.office)],
+                [t('지원금'), t(info.maxAmount)],
+                [t('지원율'), t(info.rate)],
+                [t('지원방법'), t(info.method)],
+                [t('신청방법'), t(info.applyMethod)],
+                ...(info.selection ? [[t('선착순'), t(info.selection)] as [string, string]] : []),
                 [t('신청(여행)기간'), info.openDate || info.closeDate ? range(info.openDate, info.closeDate) + ' (' + range(info.travelStart, info.travelEnd) + (info.lodging ? ' (' + t(info.lodging === 'daytrip' ? '당일 가능' : '1박 필수') + ')' : '') + ')' : t('2027년 일정 발표 전')],
                 ...info.conditions.map(
-                  (c, i) => [i === 0 ? t('지원조건') : '', c] as [string, string]
+                  (c, i) => [i === 0 ? t('지원조건') : '', t(c)] as [string, string]
                 ),
                 [t('필요서류'), t('신분증 (대표자·동행인)')],
                 [t(''), t('여행 계획 (일정·숙소)')],
@@ -362,7 +371,7 @@ export default function CourseStartScreen() {
                           <Text
                             style={styles.supportPhoneLink}
                             accessibilityRole="link"
-                            accessibilityLabel={`${info.office} ${info.phone} ${t('전화 걸기')}`}
+                            accessibilityLabel={`${t(info.office)} ${info.phone} ${t('전화 걸기')}`}
                             onPress={() => {
                               void Linking.openURL(`tel:${info.phone.replace(/[^0-9+]/g, '')}`).catch(() => {});
                             }}
@@ -429,6 +438,12 @@ export default function CourseStartScreen() {
 
       {introTab === 'support' && isSupportCourse(course) ? (
       <View style={styles.supportActionBar}>
+        {reminderSaved && pushStatus ? (
+          <Text style={styles.pushStatusText} accessibilityLiveRegion="polite">
+            {t(webPushStatusMessageKey(pushStatus))}
+          </Text>
+        ) : null}
+        <View style={styles.supportActionRow}>
         {([
           {
             label: reminderSaved ? t('알림 예정') : t('신청일 알림'),
@@ -446,6 +461,7 @@ export default function CourseStartScreen() {
               if (reminderSaved) {
                 await removeSupportReminder(course.id);
                 setReminderSaved(false);
+                setPushStatus(null);
                 setApplyDate('');
                 return;
               }
@@ -453,7 +469,7 @@ export default function CourseStartScreen() {
               // (iOS는 사용자 동작 안에서 권한을 물어야 하고, 구독/서버 저장이
               //  실패해도 기기 예약 자체는 저장돼야 한다. 서버 VAPID 키가
               //  아직 없으면 구독만 건너뛰고 기기 알림으로 동작한다)
-              void ensureWebPushSubscription().catch(() => {});
+              const pushPromise = ensureWebPushSubscription().catch(() => 'error' as WebPushStatus);
               // 일정이 아직 발표 안 된 지역(대부분)은 날짜가 없다.
               // 그래도 예약 자체는 저장해 버튼이 반응하게 하고,
               // 일정이 앱 데이터에 들어오면 그 날짜로 알림이 동작한다.
@@ -465,6 +481,8 @@ export default function CourseStartScreen() {
               });
               setApplyDate(reminderDate || '');
               setReminderSaved(true);
+              // 구독 결과를 버리지 않고 상태(미설정/거부/게스트 등)를 그대로 보여준다.
+              setPushStatus(await pushPromise);
             },
           },
           {
@@ -508,9 +526,10 @@ export default function CourseStartScreen() {
             <Text style={[
               styles.supportActionText,
               item.label === t('알림 예정') && styles.supportActionTextAlert,
-            ]}>{item.label}</Text>
+            ]} numberOfLines={2}>{item.label}</Text>
           </Pressable>
         ))}
+        </View>
       </View>
       ) : introTab === 'intro' ? (
       <View style={styles.actionBar}>
@@ -541,7 +560,6 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 112 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   hero: {
-    height: HERO_HEIGHT,
     justifyContent: 'flex-end',
     backgroundColor: THEME.primary,
     overflow: 'hidden',
@@ -574,6 +592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.xl,
     paddingBottom: SPACE.xl,
     gap: SPACE.sm,
+    maxHeight: '78%',
   },
   title: {
     ...TYPE.display,
@@ -618,23 +637,28 @@ const styles = StyleSheet.create({
   },
   introTabActive: { backgroundColor: THEME.primary, borderColor: THEME.primary },
   introTabDisabled: { opacity: 0.45 },
-  introTabText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink },
+  introTabText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.ink, textAlign: 'center' },
   introTabTextActive: { color: THEME.onPrimary },
   introTabTextDisabled: { color: THEME.inkMuted },
   supportActionBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
-    flexDirection: 'row', gap: SPACE.sm,
+    gap: SPACE.sm,
     paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.lg,
     backgroundColor: THEME.bg, borderTopWidth: 1, borderTopColor: THEME.border,
   },
+  supportActionRow: { flexDirection: 'row', gap: SPACE.sm },
+  pushStatusText: {
+    fontFamily: FONT.sans, fontSize: 12, lineHeight: 17,
+    color: THEME.inkMuted, textAlign: 'center',
+  },
   supportActionBtn: {
-    flex: 1, alignItems: 'center', gap: 4, paddingVertical: 10,
+    flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, paddingHorizontal: 4,
     borderRadius: RADIUS.lg, backgroundColor: THEME.card,
     borderWidth: 1, borderColor: THEME.border,
   },
   supportActionBtnAlert: { backgroundColor: THEME.accent, borderColor: THEME.accent },
   supportActionTextAlert: { color: '#FFFFFF' },
-  supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, color: THEME.ink },
+  supportActionText: { fontFamily: FONT.sans, fontWeight: '700', fontSize: 13, lineHeight: 17, color: THEME.ink, textAlign: 'center' },
   supportNoticeBanner: {
     marginTop: SPACE.sm, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm,
     borderRadius: RADIUS.md, backgroundColor: THEME.accentSoft,

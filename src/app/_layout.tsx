@@ -8,7 +8,7 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { DocentProvider } from '@/context/DocentContext';
 import { LanguageProvider, useT } from '@/i18n';
 import { MorningMistBackground } from '@/components/MorningMist';
-import { shouldShowWelcomeOnce } from '@/services/auth';
+import { consumeAuthRedirectError, shouldShowWelcomeOnce } from '@/services/auth';
 
 function useWebFonts() {
   useEffect(() => {
@@ -91,6 +91,16 @@ function RootContent() {
     }
     if (gateDoneRef.current) return;
     gateDoneRef.current = true;
+    // 소셜 로그인 실패는 홈('/')으로 돌아오는데, 오류를 읽어 로그인
+    // 화면에서 이유를 보여준다. 안 그러면 조용히 게스트 홈으로 떨어진다.
+    const authError = consumeAuthRedirectError();
+    if (authError) {
+      router.replace({
+        pathname: '/auth',
+        params: { mode: 'login', authError },
+      } as never);
+      return;
+    }
     if (shouldShowWelcomeOnce()) {
       router.replace('/welcome');
     }

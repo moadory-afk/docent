@@ -179,6 +179,7 @@ export default function NotesAndSettingsScreen() {
   const [manageTab, setManageTab] = useState<'language' | 'account'>('language');
   const contentScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   // 헤더는 본문 위에 겹치므로, 본문 첫 내용이 헤더에 가려지지 않게
   // 실측한 헤더 높이만큼 스크롤 내용 상단 여백을 준다.
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -238,11 +239,13 @@ export default function NotesAndSettingsScreen() {
   const [wallEditingId, setWallEditingId] = useState<string | null>(null);
   const [wallEditDraft, setWallEditDraft] = useState('');
   const [wallSaving, setWallSaving] = useState(false);
+  const [wallError, setWallError] = useState('');
   const [wallIndex, setWallIndex] = useState(0);
   const wallScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const wallIndexRef = useRef(0);
   const wallPausedUntilRef = useRef(0);
-  const wallCardStep = 280 + SPACE.sm;
+  const wallCardWidth = Math.min(280, Math.max(220, windowWidth - SPACE.lg * 2 - SPACE.xl));
+  const wallCardStep = wallCardWidth + SPACE.sm;
   const goWallSlide = (index: number, animated = true) => {
     wallIndexRef.current = index;
     setWallIndex(index);
@@ -262,17 +265,22 @@ export default function NotesAndSettingsScreen() {
   const saveWallEdit = async (memo: SpotMemo) => {
     if (!wallEditDraft.trim() || wallSaving) return;
     setWallSaving(true);
-    const ok = await updateMemo(memo.id, wallEditDraft);
+    setWallError('');
+    const result = await updateMemo(memo.id, wallEditDraft);
     setWallSaving(false);
-    if (ok) {
+    if (result.ok) {
       setWallMemos((prev) => prev.map((m) => m.id === memo.id ? { ...m, body: wallEditDraft.trim() } : m));
       setWallEditingId(null);
+    } else {
+      setWallError(t(result.messageKey));
     }
   };
   const deleteWallMemo = (memo: SpotMemo) => {
     const doDelete = async () => {
-      const ok = await deleteMemo(memo.id);
-      if (ok) {
+      setWallError('');
+      const result = await deleteMemo(memo.id);
+      if (!result.ok) setWallError(t(result.messageKey));
+      if (result.ok) {
         setWallMemos((prev) => prev.filter((m) => m.id !== memo.id));
         if (wallEditingId === memo.id) setWallEditingId(null);
         wallIndexRef.current = 0; setWallIndex(0);
@@ -305,13 +313,13 @@ export default function NotesAndSettingsScreen() {
   const flipProgressValue = useRef(0);
   const bookPageIndexRef = useRef(0);
   const courseCountRef = useRef(0);
-  const { width: windowWidth } = useWindowDimensions();
   // 좌측 책갈피 탭이 튀어나올 자리(24)를 비워 둔다.
   const coverWidth = Math.min(windowWidth - SPACE.lg * 2 - 24, 432);
   const bookWidth = coverWidth - 3 * 2; // 얇은 표지 테두리(좌우 3) 제외한 펼친 면 너비
   const pageWidth = bookWidth / 2;
-  // 실제 책 비율: 한 페이지 1:1.48(신국판) → 펼친 면 높이 ≈ 너비 × 0.74
-  const bookHeight = Math.max(220, Math.min(320, Math.round(bookWidth * 0.74)));
+  // 책 높이: 왼쪽 페이지(제목·개요·진행·미니지도·캡션)가 잘리지 않는
+  // 하한을 둔다. 예전 220 하한에서는 내용 합계가 넘어 미니지도가 잘렸다.
+  const bookHeight = Math.max(264, Math.min(330, Math.round(bookWidth * 0.85)));
   const bookWidthRef = useRef(bookWidth);
   useEffect(() => { bookWidthRef.current = bookWidth; }, [bookWidth]);
 
@@ -373,10 +381,10 @@ export default function NotesAndSettingsScreen() {
     const progress = total > 0 ? Math.min(1, done / total) : 0;
     return (
       <View style={[styles.bookPage, styles.bookPageLeft, { height: bookHeight }]}>
-        <Text style={[styles.bookCourseTitle, { color: THEME.accent, wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.title}</Text>
+        <Text style={[styles.bookCourseTitle, { color: THEME.accent, wordBreak: 'keep-all' } as any]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{bundle.course.title}</Text>
         <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || t('코스 개요')}</Text>
         <View style={styles.bookDivider} />
-        <Text style={styles.bookOverview}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · ${t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes })}` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
+        <Text style={styles.bookOverview} numberOfLines={2}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · ${t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes })}` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>{t('답사 스팟')}</Text>
           <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>
@@ -387,8 +395,8 @@ export default function NotesAndSettingsScreen() {
         <RouteMiniMap
           stops={bundle.stops}
           stamps={stamps}
-          width={Math.max(80, pageWidth - SPACE.xl * 2)}
-          height={Math.max(72, Math.min(130, bookHeight - 172))}
+          width={Math.max(80, pageWidth - SPACE.md - 20)}
+          height={Math.max(44, Math.min(110, bookHeight - 214))}
         />
       </View>
     );
@@ -621,7 +629,7 @@ export default function NotesAndSettingsScreen() {
             <View style={styles.bookWrap}>
               <View style={[styles.bookStage, { width: coverWidth + 24 }]}>
                 {/* 좌측 책갈피 탭: 진행 중 / 예정 / 완료 */}
-                <View style={styles.bookmarkTabs} pointerEvents="box-none">
+                <View style={[styles.bookmarkTabs, { height: bookHeight - 28 }]} pointerEvents="box-none">
                   {BOOKMARKS.map((mark) => {
                     const count = statusCounts[mark.status];
                     const active = currentStatus === mark.status;
@@ -667,7 +675,7 @@ export default function NotesAndSettingsScreen() {
                     courseStatuses[flipping ? flipping.to : bookPageIndex] || courseStatuses[0],
                     !flipping
                   )}
-                  <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 12, backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <View pointerEvents="none" style={{ position: 'absolute', top: 42, right: 12, backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
                     <Text style={styles.bookPageIndicator}>
                       {currentStatus ? `${t(BOOKMARKS.find((mark) => mark.status === currentStatus)?.label ?? '')} · ` : ''}
                       {visibleIndex + 1} / {courseStatuses.length}
@@ -731,12 +739,16 @@ export default function NotesAndSettingsScreen() {
           )}
         <View style={styles.memoSection}>
           <Text style={styles.cardHeading}>{t('현장 담벼락 메모')}</Text>
+          {wallError ? (
+            <Text style={styles.wallErrorText} accessibilityLiveRegion="polite">{wallError}</Text>
+          ) : null}
           {wallMemos.length > 0 ? (
             <>
             <ScrollView
               ref={wallScrollRef}
               horizontal
-              pagingEnabled
+              snapToInterval={wallCardStep}
+              decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.memoRow}
               scrollEventThrottle={16}
@@ -752,7 +764,7 @@ export default function NotesAndSettingsScreen() {
                 const course = allCourses.find((bundle) => bundle.course.id === memo.courseId)?.course;
                 const editing = wallEditingId === memo.id;
                 return (
-                  <View key={memo.id} style={styles.memoCard}>
+                  <View key={memo.id} style={[styles.memoCard, { width: wallCardWidth }]}>
                     <View style={styles.journalTop}>
                       <Text style={styles.journalName} numberOfLines={1}>
                         {spot ? spot.name : course?.title || t('현장 담벼락')}
@@ -813,7 +825,8 @@ export default function NotesAndSettingsScreen() {
             <Text style={styles.cardHeading}>{t('답사 메모')}</Text>
             <ScrollView
               horizontal
-              pagingEnabled
+              snapToInterval={wallCardStep}
+              decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.memoRow}
             >
@@ -823,10 +836,10 @@ export default function NotesAndSettingsScreen() {
                   onPress={() => router.push(`/heritage/${item.id}`)}
                   accessibilityRole="button"
                   accessibilityLabel={t('{name} 기록 보기', { name: item.name })}
-                  style={({ pressed }) => [styles.memoCard, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.memoCard, { width: wallCardWidth }, pressed && styles.pressed]}
                 >
                   <View style={styles.journalTop}>
-                    <Text style={styles.journalName}>{item.name}</Text>
+                    <Text style={styles.journalName} numberOfLines={2}>{item.name}</Text>
                     {stamps[item.id] ? (
                       <Text style={styles.journalDate}>{formatStampDate(stamps[item.id])}</Text>
                     ) : null}
@@ -967,7 +980,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.lg,
     paddingBottom: SPACE.sm,
     gap: SPACE.sm,
-    backgroundColor: 'transparent',
+    // 완전 투명이면 스크롤 본문 글자가 제목·탭과 겹쳐 읽히지 않는다.
+    // 종이 크림 반투명으로 본문 배경감은 유지하고 글자만 분리한다.
+    backgroundColor: 'rgba(250, 246, 238, 0.94)',
   },
   headerProfileWrap: {
     borderRadius: 21,
@@ -1011,7 +1026,8 @@ const styles = StyleSheet.create({
   },
   bookmarkTab: {
     width: 32,
-    minHeight: 62,
+    flex: 1,
+    minHeight: 0,
     paddingVertical: 6,
     paddingLeft: 2,
     alignItems: 'center',
@@ -1044,20 +1060,21 @@ const styles = StyleSheet.create({
   bookmarkLabel: {
     fontFamily: FONT.serif,
     fontSize: 12,
-    lineHeight: 14,
+    lineHeight: 13,
     fontWeight: '700',
     textAlign: 'center',
     color: THEME.onPrimary,
   },
   // 라틴 문자 책갈피: 단어 단위 그대로 -90도 회전해 책등처럼 세로로 읽는다
   bookmarkLabelVerticalWrap: {
-    height: 62,
+    flex: 1,
+    minHeight: 0,
     width: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   bookmarkLabelRotated: {
-    width: 62,
+    width: 88,
     flexShrink: 0,
     fontSize: 11,
     lineHeight: 14,
@@ -1065,7 +1082,8 @@ const styles = StyleSheet.create({
   },
   bookmarkCount: {
     minWidth: 18,
-    height: 18,
+    height: 16,
+    flexShrink: 0,
     paddingHorizontal: 4,
     borderRadius: RADIUS.pill,
     backgroundColor: THEME.card,
@@ -1103,8 +1121,9 @@ const styles = StyleSheet.create({
   bookPageLeft: {
     borderTopLeftRadius: RADIUS.sm,
     borderBottomLeftRadius: RADIUS.sm,
-    paddingRight: SPACE.xl,
-    paddingLeft: SPACE.xl,
+    // 책등 그림자(16px)만큼 안쪽 여백, 바깥쪽은 좁혀 미니지도 폭 확보
+    paddingRight: 20,
+    paddingLeft: SPACE.md,
   },
   bookPageRight: {
     borderTopRightRadius: RADIUS.sm,
@@ -1320,7 +1339,7 @@ const styles = StyleSheet.create({
   memoSection: { gap: SPACE.sm, marginTop: SPACE.md },
   memoRow: { gap: SPACE.sm, paddingRight: SPACE.lg },
   memoCard: {
-    width: 280, backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
+    backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
     borderRadius: RADIUS.lg, padding: SPACE.md, gap: SPACE.sm,
   },
   wallDots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: SPACE.xs },
@@ -1357,6 +1376,7 @@ const styles = StyleSheet.create({
   },
   journalNote: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
   helperText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.inkMuted },
+  wallErrorText: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.danger, marginTop: SPACE.xs },
   accountError: { ...TYPE.body, fontFamily: FONT.sans, color: THEME.danger },
   fontOption: {
     borderWidth: 1,

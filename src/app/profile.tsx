@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { applyFontSelection, CURRENT_FONT, FONT, FONT_OPTIONS, RADIUS, SPACE, THEME, TYPE } from '@/constants/theme';
 import { Card, PageTitle } from '@/components/ui';
 import { LANGUAGE_OPTIONS, useLanguage, useT } from '@/i18n';
-import { getSignedInUser, signOutAccount, updateAvatarUrl, updateDisplayName, type SignedInUser } from '@/services/auth';
+import { deleteOwnAccount, getSignedInUser, signOutAccount, updateAvatarUrl, updateDisplayName, type SignedInUser } from '@/services/auth';
 import { useDocent } from '@/context/DocentContext';
 
 // 프로필: 닉네임·계정관리·언어·글꼴, 관리자에게만 관리자 메뉴.
@@ -15,6 +15,7 @@ export default function ProfileScreen() {
   const { language, setLanguage } = useLanguage();
   const { resetAllProgress } = useDocent();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [checked, setChecked] = useState(false);
   const [nickname, setNickname] = useState('');
@@ -119,6 +120,19 @@ export default function ProfileScreen() {
     } catch {
       // 공유 취소는 조용히 넘긴다.
     }
+  };
+
+  // 계정 삭제: 서버 RPC(마이그레이션 20261219)가 적용돼야 실제로 지워진다.
+  // 적용 전이면 준비 중 안내만 뜨고 계정은 그대로다.
+  const handleDeleteAccount = async () => {
+    if (busy) return;
+    if (!confirmDelete) { setConfirmDelete(true); return; }
+    setBusy(true);
+    const result = await deleteOwnAccount();
+    setBusy(false);
+    setConfirmDelete(false);
+    if (result.ok) router.replace('/welcome');
+    else setMessage(t(result.messageKey || '계정 삭제에 실패했어요. 잠시 뒤 다시 시도해 주세요.'));
   };
 
   const handleSignOut = async () => {
@@ -240,6 +254,17 @@ export default function ProfileScreen() {
                 <Ionicons name="log-out-outline" size={20} color={THEME.danger} />
                 <Text style={[styles.rowTitle, { color: THEME.danger }]}>{t('로그아웃')}</Text>
               </Pressable>
+              <Pressable onPress={() => void handleDeleteAccount()} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Ionicons name="person-remove-outline" size={20} color={THEME.danger} />
+                <View style={styles.rowText}>
+                  <Text style={[styles.rowTitle, { color: THEME.danger }]}>
+                    {confirmDelete ? t('정말 삭제할까요? 한 번 더 누르세요') : t('계정 삭제')}
+                  </Text>
+                  <Text style={styles.helper}>
+                    {t('계정과 스탬프·담긴 코스·담벼락 메모가 모두 지워지고 되돌릴 수 없어요.')}
+                  </Text>
+                </View>
+              </Pressable>
             </>
           ) : (
             <>
@@ -278,9 +303,14 @@ export default function ProfileScreen() {
           <Pressable
             onPress={() => {
               if (!confirmReset) { setConfirmReset(true); return; }
-              resetAllProgress();
               setConfirmReset(false);
-              setMessage(t('기록을 초기화했어요.'));
+              void resetAllProgress().then((ok) => {
+                setMessage(
+                  ok
+                    ? t('기록을 초기화했어요.')
+                    : t('이 기기 기록은 지웠지만 서버 기록 삭제에 실패했어요. 다시 로그인하면 돌아올 수 있어요.'),
+                );
+              });
             }}
             accessibilityRole="button"
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}

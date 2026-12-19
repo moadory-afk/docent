@@ -9,7 +9,13 @@ import React, {
 } from 'react';
 import { Image, Platform, Vibration } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import {
+  AudioPlayer,
+  clearPreloadedSource,
+  createAudioPlayer,
+  preload as preloadAudioSource,
+  setAudioModeAsync,
+} from 'expo-audio';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript, getPersonaWalk, normalizeBundle } from '@/data/courses';
@@ -20,9 +26,11 @@ import {
   getCourseCachedStats,
   getOrCreateGeminiSpeechUri,
   getSpeechCacheKey,
+  hasPlayableNarrationAudio,
   isGeminiSpeechCached,
 } from '@/services/narrationTts';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabaseClient';
+import { removeWebPushSubscription } from '@/services/webPush';
 import {
   CoursePlanStatus,
   deleteRemoteCourse,
@@ -50,6 +58,7 @@ import {
   HeritagePoint,
 } from '@/types/heritage';
 import { getDistanceMeters } from '@/utils/geo';
+import { isGpsAccuracyUsable } from '@/services/gpsGuidance';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { translate, useLanguage, type Language } from '@/i18n';
 import {
@@ -96,6 +105,9 @@ const STORAGE_KEY = 'docent_app_state_v1';
 const REMOTE_COURSES_CACHE_KEY = 'docent_remote_courses_v1';
 
 interface PersistedState {
+  // 기기 기록(스탬프·담긴 코스·메모)의 주인. 계정 id 또는 'guest'.
+  // 로그아웃·계정 전환 시 이전 계정 기록이 다음 계정에 보이지 않게 가른다.
+  ownerId: string;
   activeCourseId: string;
   customCourses: HeritageCourseBundle[];
   stamps: Record<string, string>;
@@ -113,9 +125,15 @@ interface PersistedState {
 // 스팟별 인정 반경이 더 크면 그 값을 따른다.
 export const FOLLOW_APPROACH_RADIUS_METERS = 45;
 
+export {
+  GPS_ACCURACY_LIMIT_METERS,
+  isGpsAccuracyUsable,
+} from '@/services/gpsGuidance';
+
 const ENV_GEMINI_KEY = (process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '').trim();
 
 const DEFAULT_PERSISTED: PersistedState = {
+  ownerId: 'guest',
   activeCourseId: '',
   customCourses: [],
   stamps: {},
@@ -128,6 +146,23 @@ const DEFAULT_PERSISTED: PersistedState = {
   followModeEnabled: false,
   geminiApiKey: ENV_GEMINI_KEY,
 };
+
+// 계정에 속한 기기 기록만 비우고 주인을 바꾼다. 언어·페르소나 같은
+// 기기 설정과 선택한 코스는 그대로 둔다.
+function clearAccountScopedRecords(
+  prev: PersistedState,
+  ownerId: string
+): PersistedState {
+  return {
+    ...prev,
+    ownerId,
+    stamps: {},
+    checkedItems: {},
+    notes: {},
+    coursePlans: {},
+    courseOrderByUser: {},
+  };
+}
 
 interface DocentContextValue {
   allCourses: HeritageCourseBundle[];
@@ -147,6 +182,13 @@ interface DocentContextValue {
   gpsStatus: GpsStatus;
   gpsError: string | null;
   gpsHeading: number | null;
+  /** 마지막 GPS fix의 정확도 반경(m). 보고가 없으면 null. */
+  gpsAccuracyMeters: number | null;
+  /**
+   * 따라가기 안내가 실제로 보이는 화면(지도 모드·포커스)인지 live가
+   * 알려 준다. 접근 자동재생도 같은 범위에서만 동작하게 맞춘다.
+   */
+  setFollowViewActive: (active: boolean) => void;
   simStopIndex: number; // -1 = trailhead, 0..N-1 = heritage stop
   setSimStopIndex: (index: number) => void;
   setCustomSimCoords: (coords: Coordinates) => void;
@@ -202,7 +244,16 @@ interface DocentContextValue {
   ) => void;
   speakWalkingInterlude: (heritage: HeritagePoint) => void;
   stopSpeech: () => void;
-  resetAllProgress: () => Promise<void>;
+  /** 폴백·오류 안내(speechError)를 화면에서 닫을 때 쓴다. */
+  clearSpeechError: () => void;
+  /**
+   * 다음 스팟 해설 음원 1개만 미리 받아 둔다(포켓 연속 스와이프 무음
+   * 방지). 이전 프리로드는 버리므로 동시에 1개를 넘지 않는다.
+   * Supabase egress를 아끼려고 호출 쪽에서 대상을 하나로 제한한다.
+   */
+  preloadNarration: (heritage: HeritagePoint | null) => void;
+  // 로컬 기록을 지우고, 로그인 상태면 서버 기록까지 지운다. 성공 여부 반환.
+  resetAllProgress: () => Promise<boolean>;
 
   supabaseEnabled: boolean;
   remoteCoursesError: string | null;
@@ -398,6 +449,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [gpsCoords, setGpsCoords] = useState<Coordinates | null>(null);
   const [gpsHeading, setGpsHeading] = useState<number | null>(null);
+  const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(null);
+  const [followViewActive, setFollowViewActiveState] = useState(false);
+  const followViewActiveRef = useRef(false);
+  const setFollowViewActive = useCallback((active: boolean) => {
+    followViewActiveRef.current = active;
+    setFollowViewActiveState(active);
+  }, []);
 
   const [simStopIndex, setSimStopIndexState] = useState<number>(-1);
   const [customSimCoords, setCustomSimCoordsState] = useState<Coordinates | null>(null);
@@ -459,13 +517,38 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const audioModeReadyRef = useRef<boolean>(false);
   const playerRef = useRef<AudioPlayer | null>(null);
   const playerSubRef = useRef<{ remove: () => void } | null>(null);
+  // 웹 해설 재생은 오디오 요소 하나를 계속 재사용한다. 스와이프 뒤
+  // 재생은 사용자 제스처와 분리돼 있어, 매번 새 요소를 만들면 iOS
+  // 자동재생 차단에 걸려 무음이 된다. 한 번 재생된 요소는 잠금이
+  // 풀린 상태가 유지돼 src만 바꿔 이어 재생할 수 있다.
+  const webAudioRef = useRef<HTMLAudioElement | null>(null);
+  const webAudioCleanupRef = useRef<(() => void) | null>(null);
+  // 다음 스팟 프리로드 1개만 유지한다(egress 제한). 웹은 blob URL로
+  // 받아 재생 때 같은 데이터를 쓰고, 네이티브는 expo-audio preload를 쓴다.
+  const preloadedRef = useRef<{ url: string; blobUrl: string | null } | null>(null);
+  const preloadTokenRef = useRef(0);
+  // 재생 중인 blob은 바로 해제할 수 없어 모아 뒀다가 다음 기회에 해제한다.
+  const retiredBlobUrlsRef = useRef<string[]>([]);
   const watchSubRef = useRef<Location.LocationSubscription | null>(null);
   const autoPlayedZoneIdRef = useRef<string | null>(null);
   // 접근 자동재생은 사용자가 이 코스에서 재생을 한 번 누른 뒤에만 허용한다.
   // 코스 진입·GPS 전환 직후 이미 반경 안에 있던 스팟은 초기 존으로
   // 표시해, 1번 스팟 해설이 저절로 시작되지 않게 한다.
+  // 기기 기록 주인 추적: null=아직 모름, 'guest', 또는 계정 id.
+  const recordOwnerRef = useRef<string | null>(null);
+  const authUserIdRef = useRef<string | null | undefined>(undefined);
   const manualNarrationCourseIdRef = useRef<string | null>(null);
   const approachAutoPlayCourseIdRef = useRef<string | null>(null);
+  // setPersona가 뒤쪽에 정의되는 재생 함수들을 부를 수 있게 ref로 잇는다.
+  const stopSpeechRef = useRef<(() => void) | null>(null);
+  const speakHeritageRef = useRef<
+    | ((
+        heritage: HeritagePoint,
+        personaOverride?: DocentPersona,
+        options?: { autoPlay?: boolean }
+      ) => void)
+    | null
+  >(null);
 
   // Configure iOS/Android audio mode so TTS can play even when silent switch is on
   useEffect(() => {
@@ -482,37 +565,71 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   // Hydrate persisted state
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (!mounted || !raw) return;
-        try {
-          const parsed = JSON.parse(raw) as Partial<PersistedState> & {
-            // 구버전 '자동안내' 설정. 따라가기로 이어받는다.
-            autoPlayOnApproach?: boolean;
-            notifyRadiusMeters?: number;
-          };
-          const { autoPlayOnApproach: legacyAutoPlay, notifyRadiusMeters: _legacyRadius, ...rest } = parsed;
-          setPersisted((prev) => ({
-            ...prev,
+    (async () => {
+      try {
+        const [raw, sessionUserId] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          getSupabase()
+            ?.auth.getSession()
+            .then(({ data }) => data.session?.user.id ?? null)
+            .catch(() => null) ?? Promise.resolve(null),
+        ]);
+        if (!mounted) return;
+        authUserIdRef.current = sessionUserId;
+        if (!raw) {
+          recordOwnerRef.current = sessionUserId ?? 'guest';
+          if (sessionUserId) {
+            setPersisted((prev) => ({ ...prev, ownerId: sessionUserId }));
+          }
+          return;
+        }
+        const parsed = JSON.parse(raw) as Partial<PersistedState> & {
+          // 구버전 '자동안내' 설정. 따라가기로 이어받는다.
+          autoPlayOnApproach?: boolean;
+          notifyRadiusMeters?: number;
+        };
+        const { autoPlayOnApproach: legacyAutoPlay, notifyRadiusMeters: _legacyRadius, ...rest } = parsed;
+        // 저장된 기록 주인이 지금 세션과 다른 계정이면(로그아웃 후 재실행,
+        // 계정 전환) 그 기록을 버린다. 게스트 기록은 로그인 계정이 이어받는다.
+        const storedOwner = parsed.ownerId || 'guest';
+        const ownerMismatch =
+          storedOwner !== 'guest' && storedOwner !== sessionUserId;
+        const ownerId = sessionUserId ?? (ownerMismatch ? 'guest' : storedOwner);
+        recordOwnerRef.current = ownerId;
+        setPersisted((prev) => {
+          const base = ownerMismatch
+            ? clearAccountScopedRecords(prev, ownerId)
+            : prev;
+          return {
+            ...base,
             ...rest,
-            followModeEnabled: parsed.followModeEnabled ?? legacyAutoPlay ?? prev.followModeEnabled,
-            activeCourseId: parsed.activeCourseId ?? prev.activeCourseId,
+            ownerId,
+            followModeEnabled: parsed.followModeEnabled ?? legacyAutoPlay ?? base.followModeEnabled,
+            activeCourseId: parsed.activeCourseId ?? base.activeCourseId,
             customCourses: Array.isArray(parsed.customCourses)
               ? parsed.customCourses
-              : prev.customCourses,
+              : base.customCourses,
             geminiApiKey: (parsed.geminiApiKey ?? '').trim() || ENV_GEMINI_KEY,
-            stamps: parsed.stamps ?? prev.stamps,
-            checkedItems: parsed.checkedItems ?? prev.checkedItems,
-            courseOrderByUser: parsed.courseOrderByUser ?? prev.courseOrderByUser,
-            notes: parsed.notes ?? prev.notes,
-          }));
-        } catch {
-          // Ignore corrupted state
-        }
-      })
-      .finally(() => {
+            // 주인 일치 시에만 저장분을 살리고, 이미 동기화된 서버 기록(base)이 우선한다.
+            stamps: ownerMismatch ? base.stamps : { ...(parsed.stamps ?? {}), ...base.stamps },
+            checkedItems: ownerMismatch
+              ? base.checkedItems
+              : { ...(parsed.checkedItems ?? {}), ...base.checkedItems },
+            courseOrderByUser: ownerMismatch
+              ? base.courseOrderByUser
+              : { ...(parsed.courseOrderByUser ?? {}), ...base.courseOrderByUser },
+            coursePlans: ownerMismatch
+              ? base.coursePlans
+              : { ...(parsed.coursePlans ?? {}), ...base.coursePlans },
+            notes: ownerMismatch ? base.notes : { ...(parsed.notes ?? {}), ...base.notes },
+          };
+        });
+      } catch {
+        // Ignore corrupted state
+      } finally {
         if (mounted) setHydrated(true);
-      });
+      }
+    })();
     return () => {
       mounted = false;
     };
@@ -520,6 +637,32 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
 
   // Sync remote courses and auth session from Supabase
   const syncUserSessionData = useCallback(async (userId: string, emailFallback?: string) => {
+    // 기기 기록 주인이 다른 계정이면 비운 뒤 이 계정 서버 기록만 합친다.
+    // 게스트 기록은 로그인 계정이 이어받는다(스탬프가 사라지지 않게).
+    if (recordOwnerRef.current === null) {
+      // hydrate 전이면 저장분 주인부터 확인한다.
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const storedOwner = raw
+          ? ((JSON.parse(raw) as Partial<PersistedState>).ownerId || 'guest')
+          : 'guest';
+        if (storedOwner !== 'guest' && storedOwner !== userId) {
+          setPersisted((prev) => clearAccountScopedRecords(prev, userId));
+        }
+      } catch {
+        // 저장분 확인 실패 시 hydrate 쪽 판정에 맡긴다.
+      }
+    } else if (
+      recordOwnerRef.current !== 'guest' &&
+      recordOwnerRef.current !== userId
+    ) {
+      setPersisted((prev) => clearAccountScopedRecords(prev, userId));
+    }
+    recordOwnerRef.current = userId;
+    authUserIdRef.current = userId;
+    setPersisted((prev) =>
+      prev.ownerId === userId ? prev : { ...prev, ownerId: userId }
+    );
     const [profile, journals, plans, courseOrders] = await Promise.all([
       fetchUserProfile(userId),
       fetchUserJournals(userId),
@@ -635,10 +778,20 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         void syncUserSessionData(session.user.id, session.user.email);
       } else {
+        // 로그아웃하면 이 계정의 기기 기록을 비워 다음 계정·게스트에게
+        // 보이지 않게 한다. 서버 기록은 남아 재로그인 시 다시 동기화된다.
+        // 최초 세션 확인(INITIAL_SESSION, 게스트)에서는 게스트 기록을 지우지 않는다.
+        const wasSignedIn =
+          event === 'SIGNED_OUT' || Boolean(authUserIdRef.current);
+        if (wasSignedIn) {
+          recordOwnerRef.current = 'guest';
+          setPersisted((prev) => clearAccountScopedRecords(prev, 'guest'));
+        }
+        authUserIdRef.current = null;
         setUserProfile(null);
       }
     });
@@ -670,6 +823,10 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     let webWatchId: number | null = null;
 
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.geolocation) {
+      // GPS 구독 시작을 상태에 동기화하는 효과다.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setGpsStatus('requesting');
+      setGpsError(null);
       webWatchId = navigator.geolocation.watchPosition(
         (pos) => {
           if (cancelled) return;
@@ -677,14 +834,26 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
           });
+          setGpsAccuracyMeters(
+            typeof pos.coords.accuracy === 'number' &&
+              Number.isFinite(pos.coords.accuracy)
+              ? pos.coords.accuracy
+              : null
+          );
+          // 정지 중 heading은 낡은 값이 남기 쉬워, 실제로 움직일 때만
+          // 갱신하고 멈추면 지운다(배너가 이동 방향으로 대신 계산한다).
           if (
             typeof pos.coords.heading === 'number' &&
             !Number.isNaN(pos.coords.heading) &&
-            pos.coords.heading >= 0
+            pos.coords.heading >= 0 &&
+            (pos.coords.speed === null || pos.coords.speed >= 0.5)
           ) {
             setGpsHeading(pos.coords.heading);
+          } else if (pos.coords.speed !== null && pos.coords.speed < 0.5) {
+            setGpsHeading(null);
           }
           setGpsStatus('active');
+          setGpsError(null);
         },
         (err) => {
           if (cancelled) return;
@@ -731,7 +900,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             latitude: initial.coords.latitude,
             longitude: initial.coords.longitude,
           });
+          setGpsAccuracyMeters(initial.coords.accuracy ?? null);
           setGpsStatus('active');
+          setGpsError(null);
         }
 
         const sub = await Location.watchPositionAsync(
@@ -746,14 +917,19 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude,
             });
+            setGpsAccuracyMeters(loc.coords.accuracy ?? null);
             if (
               typeof loc.coords.heading === 'number' &&
               !Number.isNaN(loc.coords.heading) &&
-              loc.coords.heading >= 0
+              loc.coords.heading >= 0 &&
+              (loc.coords.speed === null || loc.coords.speed >= 0.5)
             ) {
               setGpsHeading(loc.coords.heading);
+            } else if (loc.coords.speed !== null && loc.coords.speed < 0.5) {
+              setGpsHeading(null);
             }
             setGpsStatus('active');
+            setGpsError(null);
           }
         );
 
@@ -781,6 +957,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     };
   }, [locationMode, tr]);
 
+  // 재생만 멈추고 플레이어/오디오 요소는 버리지 않는다. 요소를 매번
+  // 새로 만들면 제스처와 분리된 스와이프 자동재생이 자동재생 차단에
+  // 걸린다. 실제 해제는 언마운트 때만 한다.
   const cleanupAudioPlayer = useCallback(() => {
     if (playerSubRef.current) {
       playerSubRef.current.remove();
@@ -789,11 +968,45 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     if (playerRef.current) {
       try {
         playerRef.current.pause();
-        playerRef.current.remove();
       } catch {
         // Ignore cleanup errors
       }
-      playerRef.current = null;
+    }
+    if (webAudioCleanupRef.current) {
+      webAudioCleanupRef.current();
+      webAudioCleanupRef.current = null;
+    }
+    if (webAudioRef.current) {
+      try {
+        webAudioRef.current.pause();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }, []);
+
+  const clearPreloadedNarration = useCallback(() => {
+    preloadTokenRef.current += 1;
+    const prev = preloadedRef.current;
+    preloadedRef.current = null;
+    // 이전에 미뤄 둔 blob 중 지금 재생 중이 아닌 것은 해제한다.
+    retiredBlobUrlsRef.current = retiredBlobUrlsRef.current.filter(
+      (blobUrl) => {
+        if (webAudioRef.current?.src === blobUrl) return true;
+        URL.revokeObjectURL(blobUrl);
+        return false;
+      }
+    );
+    if (!prev) return;
+    if (prev.blobUrl) {
+      // 지금 재생 중인 src면 해제하면 재생이 끊길 수 있어 미룬다.
+      if (webAudioRef.current?.src !== prev.blobUrl) {
+        URL.revokeObjectURL(prev.blobUrl);
+      } else {
+        retiredBlobUrlsRef.current.push(prev.blobUrl);
+      }
+    } else if (Platform.OS !== 'web') {
+      void clearPreloadedSource(prev.url).catch(() => {});
     }
   }, []);
 
@@ -802,8 +1015,16 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     return () => {
       Speech.stop();
       cleanupAudioPlayer();
+      clearPreloadedNarration();
+      try {
+        playerRef.current?.remove();
+      } catch {
+        // Ignore cleanup errors
+      }
+      playerRef.current = null;
+      webAudioRef.current = null;
     };
-  }, [cleanupAudioPlayer]);
+  }, [cleanupAudioPlayer, clearPreloadedNarration]);
 
   const courseOrderUserKey = userProfile?.id ?? 'local';
 
@@ -894,6 +1115,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   }, [activeStops.length]);
 
   const setLocationMode = useCallback((mode: LocationMode) => {
+    if (mode === 'gps') {
+      // 이전 세션의 낡은 좌표·방위로 안내가 시작되지 않게 비우고,
+      // 새 fix가 올 때까지 '확인 중' 상태로 둔다.
+      setGpsCoords(null);
+      setGpsHeading(null);
+      setGpsAccuracyMeters(null);
+      setGpsStatus('requesting');
+      setGpsError(null);
+    }
     setLocationModeState(mode);
   }, []);
 
@@ -914,6 +1144,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
               longitude: pos.coords.longitude,
             };
             setGpsCoords(coords);
+            setGpsAccuracyMeters(
+              Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null
+            );
             setGpsStatus('active');
             setGpsError(null);
             resolve(coords);
@@ -948,6 +1181,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         longitude: position.coords.longitude,
       };
       setGpsCoords(coords);
+      setGpsAccuracyMeters(position.coords.accuracy ?? null);
       setGpsStatus('active');
       setGpsError(null);
       return coords;
@@ -997,9 +1231,27 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       };
     }, [activeBundle.intro, activeStops, currentCoords]);
 
-  const setPersona = useCallback((persona: DocentPersona) => {
-    setPersisted((prev) => ({ ...prev, persona }));
-  }, []);
+  const setPersona = useCallback(
+    (nextPersona: DocentPersona) => {
+      setPersisted((prev) => ({ ...prev, persona: nextPersona }));
+      // 이전 페르소나 음원으로 받아 둔 프리로드는 버린다.
+      clearPreloadedNarration();
+      // 재생 중 페르소나를 바꾸면 글은 새 페르소나인데 소리만 옛것이
+      // 남는다. 같은 스팟을 새 페르소나로 다시 재생하고, 준비된
+      // 음원이 없으면 멈춘다(버튼 비활성 표시와 일치).
+      const speaking = speakingIdRef.current ?? audioLoadingIdRef.current;
+      if (!speaking) return;
+      const pointId = speaking.split(':walk:')[0];
+      const point = [activeBundle.intro, ...activeBundle.stops].find(
+        (item) => item.id === pointId
+      );
+      stopSpeechRef.current?.();
+      if (point && !speaking.includes(':walk:')) {
+        speakHeritageRef.current?.(point, nextPersona, { autoPlay: true });
+      }
+    },
+    [activeBundle, clearPreloadedNarration]
+  );
 
 
   const setSpeechRate = useCallback((speechRate: number) => {
@@ -1011,6 +1263,14 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         // Ignore rate error if player is not ready
       }
     }
+    if (webAudioRef.current) {
+      try {
+        webAudioRef.current.playbackRate = speechRate;
+      } catch {
+        // Ignore rate error if element is not ready
+      }
+    }
+    // 기기 음성(TTS)은 재생 중 배속을 바꿀 수 없어 다음 재생부터 적용된다.
   }, []);
 
   const setFollowModeEnabled = useCallback((followModeEnabled: boolean) => {
@@ -1111,6 +1371,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (locationMode !== 'gps' || gpsStatus !== 'active' || !gpsCoords) return;
+    // 정확도가 낮은 fix로는 스탬프를 찍지 않는다(엉뚱한 스팟 방지).
+    if (!isGpsAccuracyUsable(gpsAccuracyMeters)) return;
     const seen = new Set<string>();
     const candidates: { stop: HeritagePoint; distance: number }[] = [];
     for (const bundle of allCourses) {
@@ -1138,6 +1400,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     locationMode,
     gpsStatus,
     gpsCoords,
+    gpsAccuracyMeters,
     allCourses,
     activeBundle.course.id,
     persisted.coursePlans,
@@ -1189,6 +1452,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setNarrationSource(null);
   }, [cleanupAudioPlayer, setAudioLoadingId, setSpeakingId]);
 
+  const clearSpeechError = useCallback(() => {
+    setSpeechError(null);
+  }, []);
+  useEffect(() => {
+    stopSpeechRef.current = stopSpeech;
+  }, [stopSpeech]);
+
   // 언어를 바꾸면 이전 언어로 재생 중인 해설을 멈춘다. 그대로 두면
   // 설정과 다른 언어가 계속 나오고, 재생 버튼도 정지로만 동작한다.
   const prevLanguageRef = useRef(language);
@@ -1196,7 +1466,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     if (prevLanguageRef.current === language) return;
     prevLanguageRef.current = language;
     stopSpeech();
-  }, [language, stopSpeech]);
+    // 이전 언어 음원으로 받아 둔 프리로드는 버린다.
+    clearPreloadedNarration();
+  }, [language, stopSpeech, clearPreloadedNarration]);
 
   const resolveVoiceId = useCallback(
     async (speechLanguage: Language): Promise<string | undefined> => {
@@ -1277,18 +1549,44 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
+        // 첫 문장이 시작조차 못 하면(자동재생 차단 등) 재생 중 표시만
+        // 남는 무음 고착이 되므로, 이유를 알리고 상태를 푼다.
+        let segmentStarted = false;
+        const startWatchdog =
+          index === 0
+            ? setTimeout(() => {
+                if (segmentStarted) return;
+                if (speechSessionRef.current !== sessionId) return;
+                Speech.stop().catch(() => {});
+                setSpeechError(
+                  tr('자동 재생이 막혔어요. 재생 버튼을 눌러 해설을 들어 주세요.')
+                );
+                setSpeakingId((cur) => (cur === speechId ? null : cur));
+                setNarrationSource(null);
+              }, 2000)
+            : null;
         Speech.speak(segments[index], {
           ...baseOptions,
+          onStart: () => {
+            segmentStarted = true;
+            if (startWatchdog) clearTimeout(startWatchdog);
+          },
           onDone: () => {
+            segmentStarted = true;
+            if (startWatchdog) clearTimeout(startWatchdog);
             if (speechSessionRef.current !== sessionId) return;
             setTimeout(() => speakSegment(index + 1), 280);
           },
           onStopped: () => {
+            segmentStarted = true;
+            if (startWatchdog) clearTimeout(startWatchdog);
             if (speechSessionRef.current !== sessionId) {
               setSpeakingId((cur) => (cur === speechId ? null : cur));
             }
           },
           onError: () => {
+            segmentStarted = true;
+            if (startWatchdog) clearTimeout(startWatchdog);
             if (speechSessionRef.current === sessionId) {
               setSpeechError(
                 tr('기기에서 한국어 음성(TTS)을 재생할 수 없습니다. 기기 음량과 무음 모드를 확인해 주세요.')
@@ -1303,6 +1601,223 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       speakSegment(0);
     },
     [resolveVoiceId, setSpeakingId, tr]
+  );
+
+  // 클라우드/캐시 음원을 재사용 플레이어(웹은 단일 오디오 요소)로 재생한다.
+  // 호출 시점에 동기적으로 play()까지 가야 버튼 탭 같은 사용자 제스처의
+  // 자동재생 허용이 끊기지 않는다. 그래서 이 함수는 await 없이 바로 재생을
+  // 시작하고, 오류·무재생 판정은 이벤트와 짧은 워치독으로 처리한다.
+  const startAudioPlayback = useCallback(
+    (params: {
+      audioUri: string;
+      speechId: string;
+      sessionId: number;
+      rate: number;
+      onFallbackToDeviceTts: () => void;
+    }) => {
+      const { audioUri, speechId, sessionId, rate, onFallbackToDeviceTts } =
+        params;
+      let settled = false;
+      let fallbackStarted = false;
+      let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const clearWatchdog = () => {
+        if (watchdogTimer) {
+          clearTimeout(watchdogTimer);
+          watchdogTimer = null;
+        }
+      };
+      const finish = () => {
+        if (settled || speechSessionRef.current !== sessionId) return;
+        settled = true;
+        clearWatchdog();
+        cleanupAudioPlayer();
+        setSpeakingId((cur) => (cur === speechId ? null : cur));
+        setNarrationSource(null);
+      };
+      const fallback = () => {
+        if (settled || fallbackStarted) return;
+        if (speechSessionRef.current !== sessionId) return;
+        fallbackStarted = true;
+        settled = true;
+        clearWatchdog();
+        cleanupAudioPlayer();
+        onFallbackToDeviceTts();
+      };
+      // 자동재생 차단(제스처 없음)으로 막힌 경우 기기 음성도 같은 이유로
+      // 막힐 수 있어, 조용히 무음이 되지 않게 이유를 표시하고 멈춘다.
+      // 사용자가 재생 버튼을 누르면 제스처 안에서 다시 재생된다.
+      const blockedByAutoplayPolicy = () => {
+        if (settled || speechSessionRef.current !== sessionId) return;
+        settled = true;
+        clearWatchdog();
+        cleanupAudioPlayer();
+        setSpeakingId((cur) => (cur === speechId ? null : cur));
+        setNarrationSource(null);
+        setSpeechError(
+          tr('자동 재생이 막혔어요. 재생 버튼을 눌러 해설을 들어 주세요.')
+        );
+      };
+      // 재생 중반 오류: 처음부터 기기 음성으로 다시 읽으면 오히려
+      // 혼란스러우므로, 상태 고착만 풀고 다시 누르라고 안내한다.
+      const failedMidPlayback = () => {
+        if (settled || speechSessionRef.current !== sessionId) return;
+        settled = true;
+        clearWatchdog();
+        cleanupAudioPlayer();
+        setSpeakingId((cur) => (cur === speechId ? null : cur));
+        setNarrationSource(null);
+        setSpeechError(
+          tr('음성 재생 중 오류가 발생했습니다. 재생 버튼을 눌러 다시 들어 주세요.')
+        );
+      };
+
+      setAudioLoadingId(null);
+      setNarrationSource('ai');
+      setSpeakingId(speechId);
+
+      if (Platform.OS === 'web' && typeof Audio !== 'undefined') {
+        if (!webAudioRef.current) {
+          webAudioRef.current = new Audio();
+          webAudioRef.current.preload = 'auto';
+        }
+        const element = webAudioRef.current;
+        // 프리로드해 둔 다음 스팟이면 받아 둔 blob을 그대로 쓴다
+        // (같은 파일을 다시 내려받지 않아 egress가 늘지 않는다).
+        const preloaded = preloadedRef.current;
+        const src =
+          preloaded && preloaded.url === audioUri && preloaded.blobUrl
+            ? preloaded.blobUrl
+            : audioUri;
+        let started = false;
+        const onPlaying = () => {
+          started = true;
+          clearWatchdog();
+        };
+        const onTimeUpdate = () => {
+          if (element.currentTime > 0.2) {
+            started = true;
+            clearWatchdog();
+          }
+        };
+        const onEnded = () => finish();
+        const onError = () => {
+          if (speechSessionRef.current !== sessionId) return;
+          if (started && element.currentTime >= 3) failedMidPlayback();
+          else fallback();
+        };
+        element.addEventListener('playing', onPlaying);
+        element.addEventListener('timeupdate', onTimeUpdate);
+        element.addEventListener('ended', onEnded);
+        element.addEventListener('error', onError);
+        webAudioCleanupRef.current = () => {
+          element.removeEventListener('playing', onPlaying);
+          element.removeEventListener('timeupdate', onTimeUpdate);
+          element.removeEventListener('ended', onEnded);
+          element.removeEventListener('error', onError);
+        };
+        try {
+          element.pause();
+          if (element.src !== src) element.src = src;
+          element.currentTime = 0;
+          element.playbackRate = rate;
+        } catch {
+          // src 설정 실패는 아래 play 거부/워치독으로 이어진다.
+        }
+        const playPromise = element.play();
+        if (playPromise) {
+          playPromise.catch((error: unknown) => {
+            if (speechSessionRef.current !== sessionId) return;
+            const name =
+              error instanceof Error ? error.name : '';
+            // 연속 스와이프로 src가 바뀌어 중단된 경우는 새 세션이
+            // 이미 재생을 맡았으므로 아무것도 하지 않는다.
+            if (name === 'AbortError') return;
+            if (name === 'NotAllowedError') blockedByAutoplayPolicy();
+            else fallback();
+          });
+        }
+        // 워치독: 1.2초 안에 재생이 시작되지 않으면, 버퍼링 중일 때만
+        // 한 번 더(1.8초) 기다리고 그래도 무음이면 기기 음성으로 잇는다.
+        // 예전 4초+4초 대기는 무음 구간이 너무 길었다.
+        const watchdog = (attempt: number) => {
+          watchdogTimer = setTimeout(
+            () => {
+              if (settled || speechSessionRef.current !== sessionId) return;
+              if (webAudioRef.current !== element) return;
+              if (started || element.currentTime > 0.2) {
+                return;
+              }
+              const buffering =
+                element.readyState < 3 &&
+                element.networkState === element.NETWORK_LOADING;
+              if (buffering && attempt === 0) {
+                watchdog(1);
+                return;
+              }
+              fallback();
+            },
+            attempt === 0 ? 1200 : 1800
+          );
+        };
+        watchdog(0);
+        return;
+      }
+
+      // 네이티브: 플레이어 객체 하나를 재사용하고 소스만 교체한다.
+      if (!playerRef.current) {
+        playerRef.current = createAudioPlayer(audioUri);
+      } else {
+        playerRef.current.replace(audioUri);
+      }
+      const player = playerRef.current;
+      try {
+        player.setPlaybackRate(rate);
+      } catch {
+        // Ignore rate error if player is not ready
+      }
+      let lastStatus: {
+        playing: boolean;
+        currentTime: number;
+        isBuffering: boolean;
+      } | null = null;
+      playerSubRef.current = player.addListener(
+        'playbackStatusUpdate',
+        (status) => {
+          if (speechSessionRef.current !== sessionId) return;
+          lastStatus = status;
+          if (status.currentTime > 0.2) clearWatchdog();
+          if (status.didJustFinish) {
+            finish();
+            return;
+          }
+          if (status.error) {
+            if (status.currentTime >= 3) failedMidPlayback();
+            else fallback();
+          }
+        }
+      );
+      player.play();
+      const watchdog = (attempt: number) => {
+        watchdogTimer = setTimeout(
+          () => {
+            if (settled || speechSessionRef.current !== sessionId) return;
+            if (playerRef.current !== player) return;
+            if ((lastStatus?.currentTime ?? 0) > 0.2) {
+              return;
+            }
+            if (lastStatus?.isBuffering && attempt === 0) {
+              watchdog(1);
+              return;
+            }
+            fallback();
+          },
+          attempt === 0 ? 1200 : 1800
+        );
+      };
+      watchdog(0);
+    },
+    [cleanupAudioPlayer, setAudioLoadingId, setSpeakingId, tr]
   );
 
   const playGuidedSpeech = useCallback(
@@ -1334,8 +1849,49 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       const sessionId = ++speechSessionRef.current;
       setSpeechError(null);
       cleanupAudioPlayer();
+      // 기기 음성이 읽고 있었다면 겹치지 않게 바로 멈춘다. await로
+      // 기다리면 제스처의 자동재생 허용이 끊기므로 기다리지 않는다.
+      Speech.stop().catch(() => {});
+
+      const fallbackToDeviceTts = () => {
+        if (speechSessionRef.current !== sessionId) return;
+        setSpeechError(
+          tr('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.')
+        );
+        void speakWithDeviceTts(
+          speechId,
+          title,
+          body,
+          sessionId,
+          persisted.speechRate,
+          speechLanguage
+        );
+      };
 
       try {
+        // 클라우드 음원 URL을 이미 알고 있으면 await 없이 동기적으로
+        // 재생을 시작한다(버튼 탭 제스처 유지 + 프리로드 활용).
+        const cloudAudioUrl = remoteAudioUrl?.trim();
+        if (cloudAudioUrl) {
+          if (Platform.OS !== 'web' && !audioModeReadyRef.current) {
+            void setAudioModeAsync({ playsInSilentMode: true })
+              .then(() => {
+                audioModeReadyRef.current = true;
+              })
+              .catch(() => {
+                audioModeReadyRef.current = false;
+              });
+          }
+          startAudioPlayback({
+            audioUri: cloudAudioUrl,
+            speechId,
+            sessionId,
+            rate: persisted.speechRate,
+            onFallbackToDeviceTts: fallbackToDeviceTts,
+          });
+          return;
+        }
+
         if (Platform.OS !== 'web') {
           await setAudioModeAsync({ playsInSilentMode: true })
             .then(() => {
@@ -1345,112 +1901,32 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
               audioModeReadyRef.current = false;
             });
         }
-
-        const alreadySpeaking = await Speech.isSpeakingAsync().catch(() => false);
-        if (alreadySpeaking) {
-          await Speech.stop().catch(() => {});
-          await new Promise((resolve) => setTimeout(resolve, 90));
-        }
-
         if (speechSessionRef.current !== sessionId) return;
 
-        // Prefer locally cached audio, then Supabase cloud audio URL, then Gemini TTS
+        // Prefer locally cached audio, then Gemini TTS generation
         const isCachedLocally = isGeminiSpeechCached(cacheId, targetPersona, speechLanguage);
-        const hasCloudAudio = Boolean(remoteAudioUrl?.trim());
         const inCooldown = Date.now() < ttsCooldownUntilRef.current;
 
-        if (
-          isCachedLocally ||
-          hasCloudAudio ||
-          (persisted.geminiApiKey.trim() && !inCooldown)
-        ) {
+        if (isCachedLocally || (persisted.geminiApiKey.trim() && !inCooldown)) {
           setAudioLoadingId(speechId);
           try {
-            const audioUri = isCachedLocally
-              ? await getOrCreateGeminiSpeechUri({
-                  cacheId,
-                  title,
-                  body,
-                  persona: targetPersona,
-                  language: speechLanguage,
-                  apiKey: persisted.geminiApiKey,
-                })
-              : hasCloudAudio
-                ? remoteAudioUrl!.trim()
-                : await getOrCreateGeminiSpeechUri({
-                    cacheId,
-                    title,
-                    body,
-                    persona: targetPersona,
-                    language: speechLanguage,
-                    apiKey: persisted.geminiApiKey,
-                  });
+            const audioUri = await getOrCreateGeminiSpeechUri({
+              cacheId,
+              title,
+              body,
+              persona: targetPersona,
+              language: speechLanguage,
+              apiKey: persisted.geminiApiKey,
+            });
             setCacheVersion((v) => v + 1);
             if (speechSessionRef.current !== sessionId) return;
-
-            const player = createAudioPlayer(audioUri);
-            playerRef.current = player;
-            player.setPlaybackRate(persisted.speechRate);
-
-            // iOS 웹 자동재생 차단 등으로 play()가 거부되면 오류 이벤트만
-            // 오고 소리는 안 난다. 예전에는 이를 무시해 재생 중 표시만
-            // 남고 해설이 안 나왔다. 오류·무재생이면 기기 음성으로 잇는다.
-            let deviceFallbackStarted = false;
-            let lastStatus: { playing: boolean; currentTime: number; isBuffering: boolean } | null =
-              null;
-            const fallbackToDeviceTts = () => {
-              if (deviceFallbackStarted) return;
-              if (speechSessionRef.current !== sessionId) return;
-              deviceFallbackStarted = true;
-              cleanupAudioPlayer();
-              setSpeechError(
-                tr('AI 나레이션 연결이 원활하지 않아 기기 음성으로 재생합니다.')
-              );
-              void speakWithDeviceTts(
-                speechId,
-                title,
-                body,
-                sessionId,
-                persisted.speechRate,
-                speechLanguage
-              );
-            };
-            playerSubRef.current = player.addListener(
-              'playbackStatusUpdate',
-              (status) => {
-                if (speechSessionRef.current !== sessionId) return;
-                lastStatus = status;
-                if (status.didJustFinish) {
-                  cleanupAudioPlayer();
-                  setSpeakingId((cur) => (cur === speechId ? null : cur));
-                  setNarrationSource(null);
-                  return;
-                }
-                if (status.error && status.currentTime < 3) {
-                  fallbackToDeviceTts();
-                }
-              }
-            );
-
-            setAudioLoadingId(null);
-            setNarrationSource('ai');
-            setSpeakingId(speechId);
-            player.play();
-            // 오류 이벤트조차 없이 재생이 시작되지 않는 경우의 워치독.
-            // 버퍼링 중이면 한 번 더 기다리고, 그래도 0초면 기기 음성으로.
-            const watchdog = (attempt: number) => {
-              setTimeout(() => {
-                if (speechSessionRef.current !== sessionId) return;
-                if (playerRef.current !== player) return;
-                if (lastStatus?.playing || (lastStatus?.currentTime ?? 0) > 0.2) return;
-                if (lastStatus?.isBuffering && attempt === 0) {
-                  watchdog(1);
-                  return;
-                }
-                fallbackToDeviceTts();
-              }, 4000);
-            };
-            watchdog(0);
+            startAudioPlayback({
+              audioUri,
+              speechId,
+              sessionId,
+              rate: persisted.speechRate,
+              onFallbackToDeviceTts: fallbackToDeviceTts,
+            });
             return;
           } catch (err) {
             if (speechSessionRef.current !== sessionId) return;
@@ -1499,9 +1975,70 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       setAudioLoadingId,
       setSpeakingId,
       speakWithDeviceTts,
+      startAudioPlayback,
       stopSpeech,
       tr,
     ]
+  );
+
+  // 다음 스팟 음원 1개만 미리 받아 둔다. 포켓 연속 스와이프에서
+  // 다음 해설이 네트워크를 기다리지 않고 바로 시작되게 하기 위함이다.
+  // 이전 프리로드는 버리므로 동시에 유지되는 파일은 1개를 넘지 않고,
+  // 재생 때 같은 blob/캐시를 써서 같은 파일을 두 번 받지 않는다.
+  const preloadNarration = useCallback(
+    (heritage: HeritagePoint | null) => {
+      if (!heritage) {
+        clearPreloadedNarration();
+        return;
+      }
+      const lang = languageRef.current;
+      const point = localizePoint(heritage, lang);
+      const { translated: hasTranslation } = getDisplayScript(point, persona);
+      const translated = lang !== 'ko' && hasTranslation;
+      const url = (
+        translated
+          ? point.audioUrls?.[
+              `${persona}_${lang}` as keyof typeof point.audioUrls
+            ]
+          : point.audioUrls?.[persona]
+      )?.trim();
+      // 준비된 음원이 없는 칸은 프리로드할 것도 없다(기기 음성으로
+      // 미리 읽어 두는 일도 하지 않는다).
+      if (!url) {
+        clearPreloadedNarration();
+        return;
+      }
+      if (preloadedRef.current?.url === url) return;
+      clearPreloadedNarration();
+      const token = ++preloadTokenRef.current;
+      preloadedRef.current = { url, blobUrl: null };
+      if (Platform.OS === 'web') {
+        if (typeof fetch === 'undefined' || typeof URL === 'undefined') return;
+        fetch(url)
+          .then((response) => {
+            if (!response.ok) throw new Error(`preload ${response.status}`);
+            return response.blob();
+          })
+          .then((blob) => {
+            if (preloadTokenRef.current !== token) return;
+            if (preloadedRef.current?.url !== url) return;
+            preloadedRef.current = { url, blobUrl: URL.createObjectURL(blob) };
+          })
+          .catch(() => {
+            // 프리로드 실패는 재생 때 직접 받으면 되므로 조용히 넘긴다.
+            if (preloadTokenRef.current === token) {
+              preloadedRef.current = null;
+            }
+          });
+      } else {
+        void preloadAudioSource(url).catch(() => {
+          if (preloadTokenRef.current === token) {
+            preloadedRef.current = null;
+          }
+        });
+      }
+    },
+    [clearPreloadedNarration, persona]
   );
 
   // 가벼운 번들(대본 없음)로 재생이 시작되면 상세를 먼저 받아온다.
@@ -1544,6 +2081,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         const { body: displayBody, translated: hasTranslation } =
           getDisplayScript(point, targetPersona);
         const translated = lang !== 'ko' && hasTranslation;
+        // 자동재생(포켓 스와이프·GPS 접근)은 준비된 음원이 없는 칸을
+        // 기기 음성으로 읽지 않는다. 포켓 버튼 비활성과 같은 기준이다.
+        // 수동 재생은 기존대로 기기 음성/Gemini 생성 경로를 쓴다.
+        if (
+          options?.autoPlay &&
+          hasPlayableNarrationAudio(point, targetPersona, lang) === false
+        ) {
+          return;
+        }
         void playGuidedSpeech({
           speechId: point.id,
           cacheId: translated ? `${point.id}_${lang}` : point.id,
@@ -1570,6 +2116,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     },
     [persona, playGuidedSpeech, resolvePointWithDetail, activeBundle.course.id]
   );
+  useEffect(() => {
+    speakHeritageRef.current = speakHeritage;
+  }, [speakHeritage]);
 
   const speakWalkingInterlude = useCallback(
     (heritage: HeritagePoint) => {
@@ -1608,16 +2157,33 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     [persona, playGuidedSpeech, resolvePointWithDetail, activeBundle.course.id]
   );
 
-  const resetAllProgress = useCallback(async () => {
+  const resetAllProgress = useCallback(async (): Promise<boolean> => {
     cleanupAudioPlayer();
     Speech.stop();
     setSpeakingId(null);
     setPersisted((prev) => ({
       ...DEFAULT_PERSISTED,
+      ownerId: prev.ownerId,
       activeCourseId: prev.activeCourseId,
       customCourses: prev.customCourses,
       geminiApiKey: prev.geminiApiKey,
     }));
+    // 로그인 상태면 서버 기록(스탬프·메모·담긴 코스)까지 지운다.
+    // 로컬만 지우면 재로그인·재실행 동기화 때 기록이 되살아난다.
+    const supabase = getSupabase();
+    if (!supabase) return true;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user.id;
+      if (!userId) return true;
+      const [journals, plans] = await Promise.all([
+        supabase.from('user_journals').delete().eq('user_id', userId),
+        supabase.from('user_course_plans').delete().eq('user_id', userId),
+      ]);
+      return !journals.error && !plans.error;
+    } catch {
+      return false;
+    }
   }, [cleanupAudioPlayer, setSpeakingId]);
 
   const selectCourse = useCallback(
@@ -1627,6 +2193,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       manualNarrationCourseIdRef.current = null;
       approachAutoPlayCourseIdRef.current = null;
       cleanupAudioPlayer();
+      clearPreloadedNarration();
       Speech.stop().catch(() => {});
       setAudioLoadingId(null);
       setSpeakingId(null);
@@ -1641,7 +2208,13 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       }));
       void ensureCourseDetail(courseId);
     },
-    [cleanupAudioPlayer, ensureCourseDetail, setAudioLoadingId, setSpeakingId]
+    [
+      cleanupAudioPlayer,
+      clearPreloadedNarration,
+      ensureCourseDetail,
+      setAudioLoadingId,
+      setSpeakingId,
+    ]
   );
 
   const addCustomCourse = useCallback(
@@ -1736,6 +2309,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const supabase = getSupabase();
     if (!supabase) return;
+    await removeWebPushSubscription().catch(() => {});
     await supabase.auth.signOut();
     setUserProfile(null);
     setCloudMessage(tr('로그아웃되었습니다.'));
@@ -1829,14 +2403,24 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
   // 코스에서 재생을 한 번도 누르지 않았으면 자동재생하지 않는다.
   // 한 번 재생한 뒤에는 다음 스팟부터 기존처럼 자동재생이 이어진다.
   // GPS 자동 스탬프는 별도 효과라 이 제한과 무관하게 그대로 동작한다.
+  // 범위는 따라가기 토글·배너와 같은 지도 모드 화면으로 맞추고,
+  // 재생 중인 해설은 끊지 않으며, 준비된 음원이 없는 칸은 기기
+  // 음성으로 읽지 않는다(포켓 자동재생과 같은 기준).
   useEffect(() => {
     if (!hydrated) return;
     if (!persisted.followModeEnabled) return;
-    if (locationMode !== 'gps' || gpsStatus !== 'active' || !gpsCoords) {
+    if (
+      !followViewActive ||
+      locationMode !== 'gps' ||
+      gpsStatus !== 'active' ||
+      !gpsCoords
+    ) {
       approachAutoPlayCourseIdRef.current = null;
       autoPlayedZoneIdRef.current = null;
       return;
     }
+    // 정확도가 낮은 fix로는 접근 판정을 하지 않는다.
+    if (!isGpsAccuracyUsable(gpsAccuracyMeters)) return;
 
     if (approachAutoPlayCourseIdRef.current !== activeBundle.course.id) {
       approachAutoPlayCourseIdRef.current = activeBundle.course.id;
@@ -1853,30 +2437,56 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    autoPlayedZoneIdRef.current = activeZoneHeritage.id;
+    const targetHeritage = activeZoneHeritage;
     if (manualNarrationCourseIdRef.current !== activeBundle.course.id) {
+      // 수동 재생 전 존은 소비한다. 나중에 수동 재생이 끝난 직후
+      // 같은 스팟이 자동재생으로 다시 시작되지 않게 하기 위함이다.
+      autoPlayedZoneIdRef.current = targetHeritage.id;
       return;
     }
-    const targetHeritage = activeZoneHeritage;
-    if (
-      speakingId !== targetHeritage.id &&
-      audioLoadingId !== targetHeritage.id
-    ) {
-      const timer = setTimeout(() => {
-        speakHeritage(targetHeritage, undefined, { autoPlay: true });
-      }, 150);
-      return () => clearTimeout(timer);
+    // 다른 해설이 재생·로딩 중이면 끊지 않고 존도 소비하지 않는다.
+    // 해설이 끝나면 이 효과가 다시 돌아 그때 접근 재생을 한다.
+    if (speakingId || audioLoadingId) {
+      if (speakingId === targetHeritage.id || audioLoadingId === targetHeritage.id) {
+        autoPlayedZoneIdRef.current = targetHeritage.id;
+      }
+      return;
     }
+    const playable = hasPlayableNarrationAudio(
+      targetHeritage,
+      persona,
+      language
+    );
+    if (playable === null) {
+      // 대본 상세 로딩 전에는 판정을 미루고 존을 소비하지 않는다.
+      void ensureCourseDetail(activeBundle.course.id);
+      return;
+    }
+    if (playable === false) return;
+
+    autoPlayedZoneIdRef.current = targetHeritage.id;
+    const timer = setTimeout(() => {
+      // 예약 뒤 화면을 떠났거나 다른 해설이 시작됐으면 재생하지 않는다.
+      if (!followViewActiveRef.current) return;
+      if (speakingIdRef.current || audioLoadingIdRef.current) return;
+      speakHeritage(targetHeritage, undefined, { autoPlay: true });
+    }, 150);
+    return () => clearTimeout(timer);
   }, [
     hydrated,
     persisted.followModeEnabled,
+    followViewActive,
     locationMode,
     gpsStatus,
     gpsCoords,
+    gpsAccuracyMeters,
     activeBundle.course.id,
     activeZoneHeritage,
     speakingId,
     audioLoadingId,
+    persona,
+    language,
+    ensureCourseDetail,
     speakHeritage,
   ]);
 
@@ -2220,6 +2830,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     gpsStatus,
     gpsError,
     gpsHeading,
+    gpsAccuracyMeters,
+    setFollowViewActive,
     simStopIndex,
     setSimStopIndex,
     setCustomSimCoords,
@@ -2261,6 +2873,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     speakHeritage,
     speakWalkingInterlude,
     stopSpeech,
+    clearSpeechError,
+    preloadNarration,
     resetAllProgress,
     supabaseEnabled,
     remoteCoursesError,

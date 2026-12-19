@@ -362,6 +362,18 @@ const dict: TranslationDict = {
     zh: '留在留言墙上',
     fr: 'Laisser sur le mur',
   },
+  '메모 펼치기': {
+    en: 'Expand memo',
+    ja: 'メモを広げる',
+    zh: '展开留言',
+    fr: 'Déplier le message',
+  },
+  '메모 접기': {
+    en: 'Collapse memo',
+    ja: 'メモを閉じる',
+    zh: '收起留言',
+    fr: 'Replier le message',
+  },
   '화면을 불러오지 못했어요': {
     en: 'Couldn’t load this screen',
     ja: '画面を読み込めませんでした',
@@ -689,6 +701,15 @@ const dict: TranslationDict = {
   // 해설 폴백 문구
   "해설 준비 중": { en: "Guide coming soon", ja: "解説は準備中です", zh: "讲解准备中", fr: "Commentaire bientôt disponible" },
   "이 장소의 해설은 아직 준비 중입니다.": { en: "The guide for this place is still being prepared.", ja: "この場所の解説はまだ準備中です。", zh: "这个地点的讲解还在准备中。", fr: "Le commentaire de ce lieu est encore en préparation." },
+  // 해설 재생·GPS 안내 (2026-12-19 배치 A)
+  '자동 재생이 막혔어요. 재생 버튼을 눌러 해설을 들어 주세요.': { en: 'Autoplay was blocked. Tap the play button to hear the guide.', ja: '自動再生がブロックされました。再生ボタンを押して解説を聞いてください。', zh: '自动播放被阻止。请点播放按钮收听讲解。', fr: "La lecture automatique a été bloquée. Touchez le bouton de lecture pour écouter le commentaire." },
+  '음성 재생 중 오류가 발생했습니다. 재생 버튼을 눌러 다시 들어 주세요.': { en: 'Audio playback ran into an error. Tap play to try again.', ja: '音声再生中にエラーが発生しました。再生ボタンを押して再度お聞きください。', zh: '音频播放出错。请点播放按钮重试。', fr: 'Une erreur de lecture audio est survenue. Touchez Lecture pour réessayer.' },
+  'GPS 정확도가 낮아요': { en: 'GPS accuracy is low', ja: 'GPSの精度が低くなっています', zh: 'GPS 精度较低', fr: 'Précision GPS faible' },
+  '도보 경로를 불러오는 중이에요': { en: 'Loading the walking route', ja: '徒歩ルートを読み込んでいます', zh: '正在加载步行路线', fr: "Chargement de l'itinéraire à pied" },
+  '모든 스팟을 다 찍었어요': { en: 'You stamped every spot', ja: 'すべてのスポットを集めました', zh: '所有景点都已盖章', fr: 'Vous avez tamponné tous les arrêts' },
+  '수고하셨어요': { en: 'Well done', ja: 'お疲れさまでした', zh: '辛苦了', fr: 'Bravo' },
+  'GPS 위치를 확인하는 중이에요': { en: 'Checking your GPS location', ja: 'GPSの位置を確認しています', zh: '正在确认 GPS 位置', fr: 'Vérification de votre position GPS' },
+  '가상 모드로 전환했어요. GPS 따라가기는 지도 모드에서 다시 켤 수 있어요.': { en: 'Switched to virtual mode. You can turn GPS follow back on in map mode.', ja: 'バーチャルモードに切り替わりました。GPSフォローは地図モードで再度オンにできます。', zh: '已切换到虚拟模式。可在地图模式中重新开启 GPS 跟随。', fr: 'Mode virtuel activé. Vous pouvez réactiver le suivi GPS en mode carte.' },
 };
 
 export default dict;

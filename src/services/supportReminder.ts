@@ -4,6 +4,7 @@ import {
   removeSupportReminderFromServer,
   syncSupportReminderToServer,
 } from './webPush';
+import { ownerStorageKey } from './ownerStorage';
 
 // 반값여행 신청일 하루 전 알림 예약(기기 저장 + 서버 동기화).
 // 앱을 열 때 D-1 이하가 된 예약을 확인해 알림/배너로 보여주고,
@@ -20,6 +21,7 @@ export type SupportReminder = {
   lastNotifiedOn?: string;
 };
 
+// 계정별 키로 나눠 저장한다(ownerStorage). 로그아웃하면 다음 계정에 안 보인다.
 const KEY = 'nagildong-support-reminders-v1';
 
 function sameReminder(
@@ -39,11 +41,11 @@ function pruneExpired(list: SupportReminder[], todayStr: string): SupportReminde
 
 export async function loadSupportReminders(): Promise<SupportReminder[]> {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
+    const raw = await AsyncStorage.getItem(await ownerStorageKey(KEY));
     const list = raw ? (JSON.parse(raw) as SupportReminder[]) : [];
     const pruned = pruneExpired(list, kstTodayStr());
     if (pruned.length !== list.length) {
-      await AsyncStorage.setItem(KEY, JSON.stringify(pruned)).catch(() => {});
+      await AsyncStorage.setItem(await ownerStorageKey(KEY), JSON.stringify(pruned)).catch(() => {});
     }
     return pruned;
   } catch {
@@ -66,7 +68,7 @@ export async function saveSupportReminder(reminder: SupportReminder): Promise<vo
     ...list.filter((r) => !sameReminder(r, reminder.courseId, kind)),
     { ...reminder, lastNotifiedOn },
   ];
-  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  await AsyncStorage.setItem(await ownerStorageKey(KEY), JSON.stringify(next));
   // 서버 발송용 동기화는 실패해도 기기 예약은 유효하므로 기다리지 않는다.
   void syncSupportReminderToServer(reminder).catch(() => {});
 }
@@ -74,7 +76,7 @@ export async function saveSupportReminder(reminder: SupportReminder): Promise<vo
 export async function removeSupportReminder(courseId: string, kind: 'apply' | 'settle' = 'apply'): Promise<void> {
   const list = await loadSupportReminders();
   await AsyncStorage.setItem(
-    KEY,
+    await ownerStorageKey(KEY),
     JSON.stringify(list.filter((r) => !sameReminder(r, courseId, kind))),
   );
   void removeSupportReminderFromServer(courseId, kind).catch(() => {});
@@ -133,7 +135,7 @@ export function claimDueSupportRemindersForNotification(
         ? { ...r, lastNotifiedOn: todayStr }
         : r,
     );
-    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+    await AsyncStorage.setItem(await ownerStorageKey(KEY), JSON.stringify(next));
     return claimed;
   });
   claimQueue = run.catch(() => {});

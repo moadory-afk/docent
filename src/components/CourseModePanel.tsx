@@ -189,6 +189,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.accent,
   },
   currentBadge: {
+    flexShrink: 0,
     backgroundColor: THEME.accent,
     paddingHorizontal: SPACE.sm,
     paddingVertical: 2,
@@ -214,6 +215,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACE.md,
     flex: 1,
+    minWidth: 0,
   },
   orderCircle: {
     width: 36,
@@ -234,6 +236,7 @@ const styles = StyleSheet.create({
   },
   stopTitleCol: {
     flex: 1,
+    minWidth: 0,
   },
   stopNameRow: {
     flexDirection: 'row',
@@ -242,6 +245,7 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   spotAudioBadge: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.xs,
@@ -261,6 +265,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontFamily: FONT.serif,
     color: THEME.ink,
+    flexShrink: 1,
+    minWidth: 0,
   },
   stopSub: {
     ...TYPE.caption,

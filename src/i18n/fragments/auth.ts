@@ -265,6 +265,28 @@ const dict: TranslationDict = {
   // 2026-12-17 전 화면 점검 누락분 (인증 메시지)
   "로그인이 필요해요.": { en: "Please sign in first.", ja: "ログインが必要です。", zh: "需要先登录。", fr: "Veuillez d’abord vous connecter." },
   "프로필 사진 저장에 실패했어요.": { en: "Could not save your profile photo.", ja: "プロフィール写真を保存できませんでした。", zh: "无法保存头像。", fr: "Impossible d’enregistrer votre photo de profil." },
+  "새 비밀번호 정하기": { en: "Set a new password", ja: "新しいパスワードを設定", zh: "设置新密码", fr: "Définir un nouveau mot de passe" },
+  "새 비밀번호를 입력하면 바로 로그인돼요": { en: "Enter a new password to sign in right away", ja: "新しいパスワードを入力するとすぐにログインできます", zh: "输入新密码即可直接登录", fr: "Saisissez un nouveau mot de passe pour vous connecter aussitôt" },
+  "새 비밀번호": { en: "New password", ja: "新しいパスワード", zh: "新密码", fr: "Nouveau mot de passe" },
+  "새 비밀번호 확인": { en: "Confirm new password", ja: "新しいパスワードの確認", zh: "确认新密码", fr: "Confirmer le nouveau mot de passe" },
+  "한 번 더 입력해 주세요": { en: "Enter it once more", ja: "もう一度入力してください", zh: "请再输入一次", fr: "Saisissez-le encore une fois" },
+  "새 비밀번호로 시작하기": { en: "Start with the new password", ja: "新しいパスワードではじめる", zh: "使用新密码开始", fr: "Commencer avec le nouveau mot de passe" },
+  "비밀번호가 서로 달라요. 다시 입력해 주세요.": { en: "The passwords do not match. Please try again.", ja: "パスワードが一致しません。もう一度入力してください。", zh: "两次输入的密码不一致，请重新输入。", fr: "Les mots de passe ne correspondent pas. Réessayez." },
+  "링크가 만료됐어요. 비밀번호 재설정을 다시 요청해 주세요.": { en: "This link has expired. Please request a password reset again.", ja: "リンクの有効期限が切れています。パスワード再設定をもう一度リクエストしてください。", zh: "链接已过期，请重新申请重置密码。", fr: "Ce lien a expiré. Demandez à nouveau une réinitialisation du mot de passe." },
+  "링크가 만료됐나요?": { en: "Has the link expired?", ja: "リンクの期限が切れましたか？", zh: "链接过期了吗？", fr: "Le lien a expiré ?" },
+  "이전과 다른 비밀번호로 정해 주세요.": { en: "Please choose a password different from the previous one.", ja: "前とは違うパスワードを設定してください。", zh: "请设置与之前不同的密码。", fr: "Choisissez un mot de passe différent du précédent." },
+  "아이디로 가입하면 비밀번호를 잊었을 때 재설정 메일을 받을 수 없어요.": { en: "With a username account, you cannot receive a password reset email if you forget your password.", ja: "IDで登録すると、パスワードを忘れたときに再設定メールを受け取れません。", zh: "使用账号注册时，忘记密码将无法收到重置邮件。", fr: "Avec un identifiant, vous ne pourrez pas recevoir d’e-mail de réinitialisation si vous oubliez votre mot de passe." },
+  "아이디 가입이 아직 활성화되지 않았어요. 이메일이나 구글·카카오로 가입해 주세요.": { en: "Username sign-up is not active yet. Please sign up with email, Google, or Kakao.", ja: "ID登録はまだ有効になっていません。メール、Google、Kakaoのいずれかで登録してください。", zh: "账号注册尚未开通，请使用邮箱、Google 或 Kakao 注册。", fr: "L’inscription par identifiant n’est pas encore active. Inscrivez-vous par e-mail, Google ou Kakao." },
+  "이 아이디는 아직 활성화되지 않았어요. 이메일이나 구글·카카오로 가입해 주세요.": { en: "This username is not active yet. Please sign up with email, Google, or Kakao.", ja: "このIDはまだ有効になっていません。メール、Google、Kakaoのいずれかで登録してください。", zh: "此账号尚未开通，请使用邮箱、Google 或 Kakao 注册。", fr: "Cet identifiant n’est pas encore actif. Inscrivez-vous par e-mail, Google ou Kakao." },
+  "로그인이 취소됐어요. 다시 시도해 주세요.": { en: "Sign-in was cancelled. Please try again.", ja: "ログインがキャンセルされました。もう一度お試しください。", zh: "登录已取消，请重试。", fr: "La connexion a été annulée. Réessayez." },
+  "로그인에 실패했어요. 잠시 뒤 다시 시도해 주세요.": { en: "Sign-in failed. Please try again in a moment.", ja: "ログインに失敗しました。しばらくしてからもう一度お試しください。", zh: "登录失败，请稍后重试。", fr: "La connexion a échoué. Réessayez dans un instant." },
+  "이 로그인 방법은 아직 준비 중이에요. 아이디나 이메일로 먼저 시작해 주세요.": { en: "This sign-in method is not ready yet. Please start with a username or email.", ja: "このログイン方法はまだ準備中です。まずはIDまたはメールではじめてください。", zh: "此登录方式尚未开通，请先使用账号或邮箱。", fr: "Cette méthode de connexion n’est pas encore prête. Commencez par identifiant ou e-mail." },
+  "계정 삭제": { en: "Delete account", ja: "アカウント削除", zh: "删除账号", fr: "Supprimer le compte" },
+  "정말 삭제할까요? 한 번 더 누르세요": { en: "Really delete? Tap once more", ja: "本当に削除しますか？もう一度タップしてください", zh: "确定删除吗？请再点一次", fr: "Vraiment supprimer ? Touchez encore une fois" },
+  "계정과 스탬프·담긴 코스·담벼락 메모가 모두 지워지고 되돌릴 수 없어요.": { en: "Your account, stamps, saved courses, and wall memos will all be deleted and cannot be restored.", ja: "アカウント、スタンプ、保存したコース、掲示板メモがすべて削除され、元に戻せません。", zh: "账号、印章、收藏的路线和留言将全部删除，无法恢复。", fr: "Votre compte, vos tampons, vos parcours enregistrés et vos mémos seront supprimés sans retour possible." },
+  "계정 삭제는 아직 준비 중이에요. 관리자에게 삭제를 요청해 주세요.": { en: "Account deletion is not ready yet. Please ask the administrator to delete your account.", ja: "アカウント削除はまだ準備中です。管理者に削除を依頼してください。", zh: "账号删除功能尚未开通，请联系管理员删除。", fr: "La suppression de compte n’est pas encore prête. Demandez-la à l’administrateur." },
+  "계정 삭제에 실패했어요. 잠시 뒤 다시 시도해 주세요.": { en: "Could not delete your account. Please try again in a moment.", ja: "アカウント削除に失敗しました。しばらくしてからもう一度お試しください。", zh: "删除账号失败，请稍后重试。", fr: "La suppression du compte a échoué. Réessayez dans un instant." },
+  "이 기기 기록은 지웠지만 서버 기록 삭제에 실패했어요. 다시 로그인하면 돌아올 수 있어요.": { en: "Records on this device were cleared, but server records could not be deleted. They may return when you sign in again.", ja: "この端末の記録は消しましたが、サーバーの記録を削除できませんでした。再ログインすると戻る場合があります。", zh: "已清除本机记录，但服务器记录删除失败，重新登录后可能会恢复。", fr: "Les données de cet appareil ont été effacées, mais pas celles du serveur. Elles peuvent revenir à la reconnexion." },
 };
 
 export default dict;

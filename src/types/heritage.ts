@@ -174,6 +174,12 @@ export interface CourseInfo {
   stamp?: CourseStamp;
   /** 언어별 표시 문구 번역(DB courses.translations_json). */
   translations?: CourseTranslations;
+  /**
+   * 반값여행 대상 지역(한국어 지역명). 한국어 원본 제목·지역으로
+   * normalizeBundle이 판정해 넣는다. 외국어 표시 번들은 title/region이
+   * 번역돼 한국어 지역명이 사라지므로, 반값 판정은 이 값을 쓴다.
+   */
+  supportRegion?: string;
 }
 
 export interface HeritageCourseBundle {

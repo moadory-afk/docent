@@ -5,14 +5,43 @@ export const SUPPORT_REGIONS = [
   '안동', '영천', '밀양', '하동', '합천', '거창', '남해', '고성', '산청', '함양',
 ];
 
-export function isSupportCourse(course: { title: string; region: string; id: string }) {
-  const hay = `${course.id} ${course.title} ${course.region}`;
-  return SUPPORT_REGIONS.some((r) => hay.includes(r));
+// 코스 id의 로마자 지역 토큰. 표시 언어가 바뀌어도 id는 그대로라
+// supportRegion이 없는 번들(옛 캐시 등)에서도 판정이 유지된다.
+const SUPPORT_REGION_ID_TOKENS: Record<string, string> = {
+  평창: 'pyeongchang', 영월: 'yeongwol', 횡성: 'hoengseong', 화천: 'hwacheon',
+  제천: 'jecheon', 서천: 'seocheon', 태안: 'taean', 고창: 'gochang',
+  강진: 'gangjin', 영광: 'yeonggwang', 해남: 'haenam', 고흥: 'goheung',
+  완도: 'wando', 영암: 'yeongam', 장흥: 'jangheung', 안동: 'andong',
+  영천: 'yeongcheon', 밀양: 'miryang', 하동: 'hadong', 합천: 'hapcheon',
+  거창: 'geochang', 남해: 'namhae', 고성: 'goseong', 산청: 'sancheong',
+  함양: 'hamyang',
+};
+
+export type SupportCourseLike = {
+  title: string;
+  region: string;
+  id: string;
+  supportRegion?: string;
+};
+
+// 반값 판정은 표시 언어와 무관해야 한다. 외국어 번들은 title/region이
+// 번역돼 한국어 지역명이 없으므로, 한국어 원본에서 판정한 supportRegion을
+// 먼저 보고, 없으면 한국어 제목·지역, 마지막으로 id 로마자 토큰 순으로 본다.
+export function supportRegionName(course: SupportCourseLike): string {
+  if (course.supportRegion && SUPPORT_REGIONS.includes(course.supportRegion)) {
+    return course.supportRegion;
+  }
+  const hay = `${course.title} ${course.region}`;
+  const byName = SUPPORT_REGIONS.find((r) => hay.includes(r));
+  if (byName) return byName;
+  const tokens = new Set(course.id.toLowerCase().split(/[^a-z0-9]+/));
+  return (
+    SUPPORT_REGIONS.find((r) => tokens.has(SUPPORT_REGION_ID_TOKENS[r])) || ''
+  );
 }
 
-export function supportRegionName(course: { title: string; region: string; id: string }): string {
-  const hay = `${course.id} ${course.title} ${course.region}`;
-  return SUPPORT_REGIONS.find((r) => hay.includes(r)) || '';
+export function isSupportCourse(course: SupportCourseLike) {
+  return supportRegionName(course) !== '';
 }
 
 // 반값여행 신청 일정·링크. 지역별 차수 운영이라 오픈일·마감일이 다르고,
@@ -73,7 +102,10 @@ export const SUPPORT_PROGRAMS: SupportProgram[] = [
   // 거창·강진: 공식 페이지에서 숙박 필수/당일 가능을 명시한 문구를 확인하지 못해 미표시
   { region: '거창', openDate: '2026-11-27', closeDate: '2026-12-16', travelStart: '2026-12-01', travelEnd: '2026-12-20', note: '출발 3일 전까지 신청' },
   { region: '강진', openDate: '2026-11-30', closeDate: '2027-01-02', travelStart: '2026-12-01', travelEnd: '2027-01-03', note: '출발 하루 전까지, 선착순' },
-  // 밀양: 공식 안내 '여행기간 4일(3박) 이상인 경우 숙박 필수'로 당일 가능(2026-12-17 확인, mybanhada.com)
+  // 밀양: 공식 신청 마감은 12-18이었으나 1,000팀 선착순 예산 소진으로
+  // 12-14 11시에 조기 마감됐다(2026-12-19 확인). DB(support_programs)의
+  // 12-18은 공식 마감일이라 실제 신청 가능일과 어긋나, 아래 SQL로 맞춘다.
+  // 공식 안내 '여행기간 4일(3박) 이상인 경우 숙박 필수'로 당일 가능(2026-12-17 확인, mybanhada.com)
   { region: '밀양', openDate: '2026-12-07', closeDate: '2026-12-14', travelStart: '2026-12-08', travelEnd: '2026-12-21', lodging: 'daytrip', note: '출발 하루 전까지, 1,000팀 선착순' },
 ];
 

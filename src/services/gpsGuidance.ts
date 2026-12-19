@@ -29,6 +29,16 @@ export interface GpsGuidance {
   targetBearing: number;
 }
 
+// GPS 정확도 반경이 이보다 크면 스탬프·접근 자동재생·이탈 안내 같은
+// 위치 판정을 하지 않는다. 정확도 50~100m인 fix로 40~45m 반경을
+// 판정하면 엉뚱한 스팟이 찍히거나 이탈 오안내가 나간다. 정확도를
+// 보고하지 않는 기기(null)는 판정을 막지 않는다.
+export const GPS_ACCURACY_LIMIT_METERS = 50;
+
+export function isGpsAccuracyUsable(accuracyMeters: number | null): boolean {
+  return accuracyMeters === null || accuracyMeters <= GPS_ACCURACY_LIMIT_METERS;
+}
+
 const TURN_MIN_ANGLE_DEG = 35;
 const TURN_LOOKAHEAD_METERS = 150;
 // 회전 판정 시 정점 앞뒤로 이만큼 떨어진 점끼리 방향을 비교한다.

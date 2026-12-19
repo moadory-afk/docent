@@ -6,6 +6,7 @@ import {
   HeritageCourseBundle,
   HeritagePoint,
 } from '@/types/heritage';
+import { supportRegionName } from '@/data/supportRegions';
 
 export const REGION_FILTERS: ('전체' | CourseRegionCategory)[] = [
   '전체',
@@ -261,6 +262,16 @@ export function normalizeBundle(
         bundle.course?.region,
         bundle.course?.title
       ),
+      // 반값 지역은 한국어 원본인 이 시점에 판정해 고정한다. 외국어
+      // 표시 번들은 제목·지역이 번역돼 한국어 지역명이 사라진다.
+      supportRegion:
+        bundle.course?.supportRegion ||
+        supportRegionName({
+          id: bundle.course?.id ?? '',
+          title: bundle.course?.title ?? '',
+          region: bundle.course?.region ?? '',
+        }) ||
+        undefined,
     },
     intro: normalizePoint(
       bundle.intro,

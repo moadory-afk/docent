@@ -2275,6 +2275,23 @@ function stripTranslationBodies(translations) {
   return out;
 }
 
+// PostgREST 기본 1,000행 절단 방지. 스팟 957개(2026-12-19)라 조금만 늘어도
+// 현황판에서 스팟이 조용히 잘린다. 페이지는 순차로 받고(병렬 청크는 DB
+// statement timeout 유발 이력), 쿼리는 고유 키까지 정렬해 경계를 고정한다.
+const STUDIO_PAGE_SIZE = 500;
+async function fetchAllPagesStudio(makeQuery, label) {
+  const rows = [];
+  for (let from = 0; ; from += STUDIO_PAGE_SIZE) {
+    const { data, error } = await withTimeout(
+      makeQuery(from, from + STUDIO_PAGE_SIZE - 1), 20000, label);
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < STUDIO_PAGE_SIZE) break;
+  }
+  return { data: rows, error: null };
+}
+
 async function fetchLightCourseBundlesFromDb() {
   // 본문(scripts_json·translations_json의 scriptBodies 등)은 받지 않는다.
   // 해설 제목과 번역 표시 필드만 경로 select로 받고, 본문 유무는 id 조회로 확인한다.
@@ -2291,14 +2308,18 @@ async function fetchLightCourseBundlesFromDb() {
       ...SPOT_TR_JSON_FIELDS.map((f) => `tr_${lang}_${f}:translations_json->${lang}->${f}`),
     ]),
   ].join(',');
-  const spotQuery = withTimeout(
+  const spotQuery = fetchAllPagesStudio((from, to) =>
     getSupabase().from('heritage_spots').select(spotSelect)
       .order('course_id', { ascending: true })
-      .order('order_num', { ascending: true }),
-    20000, 'Supabase 스팟 목록 조회');
-  const courseQuery = withTimeout(
-    getSupabase().from('courses').select(COURSE_FULL_COLUMNS),
-    20000, 'Supabase 코스 목록 조회');
+      .order('order_num', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+    'Supabase 스팟 목록 조회');
+  const courseQuery = fetchAllPagesStudio((from, to) =>
+    getSupabase().from('courses').select(COURSE_FULL_COLUMNS)
+      .order('id', { ascending: true })
+      .range(from, to),
+    'Supabase 코스 목록 조회');
   // 본문은 받지 않고, 본문이 있는 스팟 id만 페르소나·언어별로 받는다.
   const presenceSpecs = [
     ...STUDIO_PERSONA_KEYS.map((persona) => ({
@@ -2312,10 +2333,13 @@ async function fetchLightCourseBundlesFromDb() {
           path: `translations_json->${lang}->${kind}->>${persona}`,
         })))),
   ];
-  const presenceQueries = presenceSpecs.map(({ path }) => withTimeout(
-    // 공백뿐인 본문은 현황판에서 없는 것으로 세므로 비공백 문자가 있을 때만 인정한다.
-    getSupabase().from('heritage_spots').select('id').filter(path, 'match', '\\S'),
-    20000, 'Supabase 본문 조회'));
+  const presenceQueries = presenceSpecs.map(({ path }) => fetchAllPagesStudio(
+    (from, to) =>
+      // 공백뿐인 본문은 현황판에서 없는 것으로 세므로 비공백 문자가 있을 때만 인정한다.
+      getSupabase().from('heritage_spots').select('id').filter(path, 'match', '\\S')
+        .order('id', { ascending: true })
+        .range(from, to),
+    'Supabase 본문 조회'));
 
   const [courseRes, spotRes, ...presenceRes] = await Promise.all(
     [courseQuery, spotQuery, ...presenceQueries]);

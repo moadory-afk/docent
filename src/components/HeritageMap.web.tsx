@@ -917,7 +917,7 @@ export function HeritageMap({
           ? Math.min(1.12, SEAL_COURSE_MAX_SIZE / courseSize)
           : 1;
         const courseNameLabel = isActiveCourse
-          ? `<div style="position:absolute;left:50%;bottom:${courseLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;white-space:nowrap;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;">${escapeHtml(cm.title)}<div style="font-size:10px;font-weight:600;opacity:0.75;">${escapeHtml(t('한 번 더 누르면 스팟 보기'))}</div></div>`
+          ? `<div style="position:absolute;left:50%;bottom:${courseLabelBottom}px;transform:translateX(-50%);width:max-content;max-width:min(230px,72vw);background:rgba(31,36,33,0.94);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.3;padding:6px 10px;border-radius:8px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.26);pointer-events:none;"><div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;">${escapeHtml(cm.title)}</div><div style="font-size:10px;font-weight:600;opacity:0.75;white-space:nowrap;">${escapeHtml(t('한 번 더 누르면 스팟 보기'))}</div></div>`
           : '';
         const courseIcon = L.divIcon({
           className: 'docent-course-pin',
@@ -1065,7 +1065,7 @@ export function HeritageMap({
         : '';
       const spotLabelBottom = Math.round(buttonWrap / 2 + buttonSize / 2 + 8);
       const activeNameLabel = isActive
-        ? `<div style="position:absolute;left:50%;bottom:${spotLabelBottom}px;transform:translateX(-50%);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;white-space:nowrap;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;">${escapeHtml(item.name)}</div>`
+        ? `<div style="position:absolute;left:50%;bottom:${spotLabelBottom}px;transform:translateX(-50%);width:max-content;max-width:min(210px,66vw);background:rgba(31,36,33,0.92);color:#FFFFFF;font-size:11px;font-weight:800;line-height:1.25;padding:4px 8px;border-radius:7px;text-align:center;box-shadow:0 2px 7px rgba(0,0,0,0.24);pointer-events:none;"><div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all;">${escapeHtml(item.name)}</div></div>`
         : '';
 
       const icon = L.divIcon({

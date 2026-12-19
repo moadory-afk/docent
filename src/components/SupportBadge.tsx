@@ -10,7 +10,8 @@ export default function SupportBadge({
   style,
   variant = 'pill',
 }: {
-  course: { title: string; region: string; id: string };
+  // supportRegion이 있어야 외국어(번역된 제목·지역)에서도 판정이 유지된다.
+  course: { title: string; region: string; id: string; supportRegion?: string };
   style?: ViewStyle;
   variant?: 'pill' | 'circle' | 'compact';
 }) {
@@ -21,7 +22,7 @@ export default function SupportBadge({
     return (
       <View style={[styles.compactBadge, style]}>
         <Text style={styles.compactPercent}>%</Text>
-        <Text style={styles.compactText} numberOfLines={1}>{t('반값')}</Text>
+        <Text style={styles.compactText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('반값')}</Text>
       </View>
     );
   }
@@ -36,7 +37,7 @@ export default function SupportBadge({
   return (
     <View style={[styles.badge, style]}>
       <Text style={styles.percent}>%</Text>
-      <Text style={styles.text}>{t('반값')}</Text>
+      <Text style={styles.text} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('반값')}</Text>
     </View>
   );
 }
@@ -46,6 +47,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     left: 8,
+    maxWidth: '52%',
     zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
@@ -61,6 +63,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 4,
     left: 4,
+    maxWidth: '72%',
     zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
@@ -72,12 +75,14 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 6,
   },
-  compactText: { color: THEME.accent, fontSize: 10, lineHeight: 13, fontWeight: '700', fontFamily: FONT.sans },
+  compactText: { color: THEME.accent, fontSize: 10, lineHeight: 13, fontWeight: '700', fontFamily: FONT.sans, flexShrink: 1, minWidth: 0 },
   compactPercent: { color: THEME.accent, fontSize: 10, lineHeight: 13, fontWeight: '800', fontFamily: FONT.sans },
   circleBadge: {
     position: 'absolute',
-    width: 44,
+    minWidth: 44,
+    maxWidth: 76,
     height: 44,
+    paddingHorizontal: 6,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
@@ -87,7 +92,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   circlePercent: { color: THEME.accent, fontSize: 13, lineHeight: 15, fontWeight: '800', textAlign: 'center', fontFamily: FONT.sans },
-  circleText: { color: THEME.accent, fontSize: 12, lineHeight: 15, fontWeight: '700', textAlign: 'center', fontFamily: FONT.sans, maxWidth: 38 },
-  text: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', fontFamily: FONT.sans },
+  circleText: { color: THEME.accent, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', fontFamily: FONT.sans, maxWidth: 64 },
+  text: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', fontFamily: FONT.sans, flexShrink: 1, minWidth: 0 },
   percent: { color: THEME.accent, fontSize: 12, lineHeight: 17, fontWeight: '800', fontFamily: FONT.sans },
 });

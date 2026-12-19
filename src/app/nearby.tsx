@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
@@ -21,7 +21,9 @@ import { useT } from '@/i18n';
 
 // 핸들(44) + 탭(48) 터치 타깃을 담는 접힌 높이
 const COLLAPSED_HEIGHT = 124;
-const EXPANDED_HEIGHT = Math.min(520, Math.round(Dimensions.get('window').height * 0.62));
+// 펼친 시트 높이는 화면 높이로 계산한다(회전 대응, 하한/상한).
+const expandedHeightFor = (windowHeight: number) =>
+  Math.max(340, Math.min(520, Math.round(windowHeight * 0.62)));
 // '지금 나의 주변'은 현재 위치 반경 10km 이내만 보여준다.
 const NEARBY_RADIUS_METERS = 10_000;
 
@@ -39,6 +41,8 @@ export default function NearbyHeritageScreen() {
     selectCourse,
   } = useDocent();
 
+  const { height: windowHeight } = useWindowDimensions();
+  const EXPANDED_HEIGHT = expandedHeightFor(windowHeight);
   const [tab, setTab] = useState<'courses' | 'spots'>('courses');
   const [expanded, setExpanded] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
@@ -64,7 +68,7 @@ export default function NearbyHeritageScreen() {
         bounciness: 4,
       }).start();
     },
-    [sheetHeight]
+    [sheetHeight, EXPANDED_HEIGHT]
   );
 
   const panResponder = useMemo(
@@ -91,7 +95,7 @@ export default function NearbyHeritageScreen() {
           }
         },
       }),
-    [animateSheet, sheetHeight]
+    [animateSheet, sheetHeight, EXPANDED_HEIGHT]
   );
 
   const sortedCourses = useMemo(() => {

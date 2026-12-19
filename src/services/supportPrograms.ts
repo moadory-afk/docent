@@ -100,7 +100,10 @@ export async function fetchSupportProgram(
           ? data.conditions.filter(
               (c: string) =>
                 !/선착순|사전신청|출발.*신청/.test(c) &&
-                !/숙박.*당일|당일.*가능|숙박.*필수|1박/.test(c)
+                !/숙박.*당일|당일.*가능|숙박.*필수|1박/.test(c) &&
+                // 아래 둘은 화면 고정 행(필요서류·기타)과 중복이라 뺀다.
+                c !== '영수증 제출' &&
+                c !== '거주지 인접지역 신청 불가'
             )
           : fallback.conditions,
       // DB에 포털 주소가 들어 있어도 지자체 신청 화면을 우선한다.

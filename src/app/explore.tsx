@@ -222,6 +222,31 @@ export default function ExploreCoursesScreen() {
     };
   }, [allCourses, coursePlans, stamps]);
 
+  // 검색 색인: 코스 제목뿐 아니라 스팟명·별칭·주소(번역 포함)로도 찾게 한다.
+  // 스팟 957개를 입력할 때마다 다시 잇지 않도록 코스 목록이 바뀔 때만 만든다.
+  const searchIndex = useMemo(() => {
+    const index = new Map<string, string>();
+    for (const { course, stops } of allCourses) {
+      const parts: string[] = [
+        course.title,
+        course.subtitle,
+        course.region,
+        getCourseThemes(course).join(' '),
+        course.difficulty,
+        JSON.stringify(course.translations ?? {}),
+      ];
+      for (const stop of stops) {
+        parts.push(stop.name, stop.address ?? '', stop.hanja, ...(stop.aliases ?? []));
+        for (const tr of Object.values(stop.translations ?? {})) {
+          if (!tr) continue;
+          parts.push(tr.name ?? '', tr.address ?? '', ...(tr.aliases ?? []));
+        }
+      }
+      index.set(course.id, parts.join(' ').toLowerCase());
+    }
+    return index;
+  }, [allCourses]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allCourses.filter(({ course, stops }) => {
@@ -274,9 +299,7 @@ export default function ExploreCoursesScreen() {
         return false;
       }
       if (!q) return true;
-      const hay =
-        `${course.title} ${course.subtitle} ${course.region} ${getCourseThemes(course).join(' ')} ${course.difficulty} ${JSON.stringify(course.translations ?? {})}`.toLowerCase();
-      return hay.includes(q);
+      return (searchIndex.get(course.id) ?? '').includes(q);
     });
   }, [
     allCourses,
@@ -293,6 +316,7 @@ export default function ExploreCoursesScreen() {
     applyFrom,
     applyTo,
     themeFilter,
+    searchIndex,
   ]);
 
   const handleSelectCourse = (courseId: string) => {
@@ -308,6 +332,11 @@ export default function ExploreCoursesScreen() {
     setSupportOnly(false);
     setSupportPeriod('all');
     setQuery('');
+    // 날짜 필터가 남아 있으면 초기화해도 목록이 비어 보인다.
+    setTravelFrom('');
+    setTravelTo('');
+    setApplyFrom('');
+    setApplyTo('');
   };
 
   // 한 줄 필터 칩: 미선택이면 이름만, 선택되면 값만 보여준다(개수 없음).
@@ -423,6 +452,7 @@ export default function ExploreCoursesScreen() {
                     styles.saveBtnText,
                     isSaved && styles.saveBtnTextActive,
                   ]}
+                  numberOfLines={1}
                 >
                   {isSaved ? t('담김') : t('담기')}
                 </Text>
@@ -432,11 +462,11 @@ export default function ExploreCoursesScreen() {
             <View style={styles.courseTextCol}>
               <Text
                 style={styles.gridCourseTitle}
-                numberOfLines={2}
+                numberOfLines={3}
               >
                 {course.title}
               </Text>
-              <Text style={styles.gridCourseInfo} numberOfLines={1}>
+              <Text style={styles.gridCourseInfo} numberOfLines={2}>
                 {t(regionLabel)} ·{' '}
                 {t('{minutes}분', { minutes: course.totalWalkMinutes })} ·{' '}
                 {t('{n}개 스팟', { n: stops.length })}
@@ -465,9 +495,12 @@ export default function ExploreCoursesScreen() {
               <Ionicons name="chevron-back" size={22} color={THEME.ink} />
             </Pressable>
             <PageTitle title={t('코스 검색')} icon="route" />
-            <View style={styles.resultCountBadge}>
-              <Text style={styles.resultCountBadgeText}>
-                {t('{n}개 코스', { n: filtered.length })}
+            <View
+              style={styles.resultCountBadge}
+              accessibilityLabel={t('{n}개 코스', { n: filtered.length })}
+            >
+              <Text style={styles.resultCountBadgeText} numberOfLines={1}>
+                {windowWidth < 400 ? filtered.length : t('{n}개 코스', { n: filtered.length })}
               </Text>
             </View>
             <Pressable
@@ -487,7 +520,9 @@ export default function ExploreCoursesScreen() {
               style={({ pressed }) => [styles.myCourseBtn, statusFilter !== null && styles.myCourseBtnActive, pressed && styles.pressed]}
             >
               <Ionicons name={statusFilter !== null ? 'bookmark' : 'bookmark-outline'} size={16} color={statusFilter !== null ? THEME.onAccent : THEME.accent} />
-              <Text style={[styles.myCourseBtnText, statusFilter !== null && styles.myCourseBtnTextActive]}>{t('나의코스')}</Text>
+              {windowWidth >= 400 ? (
+                <Text style={[styles.myCourseBtnText, statusFilter !== null && styles.myCourseBtnTextActive]} numberOfLines={1}>{t('나의코스')}</Text>
+              ) : null}
             </Pressable>
           </View>
         </View>
@@ -501,7 +536,7 @@ export default function ExploreCoursesScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder={t('코스명, 지역, 키워드 검색')}
+            placeholder={t('코스명, 스팟명, 지역, 키워드 검색')}
             placeholderTextColor={THEME.inkLight}
             accessibilityLabel={t('코스 검색')}
             returnKeyType="search"
@@ -784,7 +819,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dropdownWrap: { gap: SPACE.sm },
-  myCourseBtn: { flexDirection: 'row', alignItems: 'center', gap: 4,
+  myCourseBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 40, minHeight: 40, flexShrink: 0, gap: 4,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
     borderWidth: 1, borderColor: THEME.border, backgroundColor: 'rgba(255,253,248,0.92)',
   },
@@ -792,7 +827,7 @@ const styles = StyleSheet.create({
   myCourseBtnText: { fontFamily: FONT.sans, fontWeight: '700', color: THEME.accent },
   myCourseBtnTextActive: { color: THEME.onAccent },
   headerIconBtn: {
-    marginLeft: 'auto', width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
+    marginLeft: 'auto', width: 40, height: 40, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
     borderRadius: 999, borderWidth: 1, borderColor: THEME.border, backgroundColor: THEME.card,
   },
   filterChipRow: { flexDirection: 'row', gap: 6, paddingRight: SPACE.sm },
@@ -819,6 +854,7 @@ const styles = StyleSheet.create({
   },
   myStatusChipTextActive: { color: THEME.accent, fontWeight: '700' },
   resultCountBadge: {
+    flexShrink: 0,
     backgroundColor: THEME.accent, borderRadius: RADIUS.pill,
     paddingHorizontal: 10, paddingVertical: 4,
   },
@@ -922,6 +958,7 @@ const styles = StyleSheet.create({
   gridCourseTitle: {
     fontSize: 15,
     lineHeight: 20,
+    minHeight: 60,
     fontWeight: '700',
     fontFamily: FONT.serif,
     color: THEME.ink,
@@ -936,6 +973,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: SPACE.sm,
     right: SPACE.sm,
+    maxWidth: '46%',
     zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
@@ -956,6 +994,8 @@ const styles = StyleSheet.create({
     borderColor: THEME.accent,
   },
   saveBtnText: {
+    flexShrink: 1,
+    minWidth: 0,
     ...TYPE.caption,
     fontWeight: '700',
     fontFamily: FONT.sans,

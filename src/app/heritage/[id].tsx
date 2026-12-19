@@ -177,7 +177,7 @@ function HeritageDetailContent({
           ) : null}
 
           <View style={styles.titleBlock}>
-            <PageTitle title={heritage.name} icon="pin" />
+            <PageTitle title={heritage.name} icon="pin" lines={2} />
             {subMeta ? <Text style={styles.subMeta}>{subMeta}</Text> : null}
           </View>
 
@@ -198,7 +198,7 @@ function HeritageDetailContent({
               <Text style={styles.courseContextTitle} numberOfLines={2}>
                 {bundle.course.title}
               </Text>
-              <Text style={styles.courseContextMeta} numberOfLines={1}>
+              <Text style={styles.courseContextMeta} numberOfLines={2}>
                 {courseMeta}
               </Text>
             </View>

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,15 +30,21 @@ import type { CourseInfo, HeritageCourseBundle } from '@/types/heritage';
 const FALLBACK_COURSE_IMAGE =
   'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Dabotap_02.jpg/960px-Dabotap_02.jpg';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const SCREEN_HEIGHT = Dimensions.get('window').height;
-const CONTENT_WIDTH = Math.min(SCREEN_WIDTH, 640);
-const HERO_HEIGHT = Math.round(SCREEN_HEIGHT / 3);
-const HERO_WIDTH = CONTENT_WIDTH - SPACE.lg * 2;
+// 치수는 모듈 로드 시점에 고정하지 않는다. 회전·태블릿에서 히어로 비율이
+// 벌어지고 풍경카드가 긴 띠가 되던 문제 — 렌더에서 useWindowDimensions로
+// 계산하고 높이·폭에 상한을 둔다.
 const HERO_GAP = SPACE.md;
-const HERO_INTERVAL = HERO_WIDTH + HERO_GAP;
-const PHOTO_CARD_WIDTH = Math.max(220, CONTENT_WIDTH - 60);
 const PHOTO_GAP = SPACE.sm;
+function homeMetrics(windowWidth: number, windowHeight: number) {
+  const contentWidth = Math.min(windowWidth, 640);
+  const heroWidth = contentWidth - SPACE.lg * 2;
+  return {
+    HERO_WIDTH: heroWidth,
+    HERO_HEIGHT: Math.max(248, Math.min(340, Math.round(windowHeight / 3))),
+    HERO_INTERVAL: heroWidth + HERO_GAP,
+    PHOTO_CARD_WIDTH: Math.min(420, Math.max(220, contentWidth - 60)),
+  };
+}
 
 // 자동 넘김 간격은 6초 이상, 사용자가 만지면 한동안 멈춘다.
 const AUTO_ADVANCE_MS = 7000;
@@ -389,6 +395,9 @@ export default function MainHomeScreen() {
       })().catch(() => {});
     });
   }, []);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { HERO_WIDTH, HERO_HEIGHT, HERO_INTERVAL, PHOTO_CARD_WIDTH } =
+    homeMetrics(windowWidth, windowHeight);
   const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -491,7 +500,7 @@ export default function MainHomeScreen() {
       });
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
-  }, [heroSlideCount]);
+  }, [heroSlideCount, HERO_INTERVAL]);
 
   // 내 답사 현황 카드: 진행 중 코스의 다음 스팟과 스탬프 도장 표시
   const activeStops = activeBundle.stops;
@@ -531,7 +540,7 @@ export default function MainHomeScreen() {
       });
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
-  }, [photoSpots.length]);
+  }, [photoSpots.length, PHOTO_CARD_WIDTH]);
 
   const handleOpenCourse = (courseId: string) => {
     if (courseId && courseId !== 'loading') {
@@ -569,7 +578,7 @@ export default function MainHomeScreen() {
           <View style={styles.topHeader}>
             <View style={styles.topHeaderText}>
               <PageTitle title="나길동" icon="home" />
-              <Text style={styles.brandSub}>{t('길동무가 들려주는 여행 이야기')}</Text>
+              <Text style={styles.brandSub} numberOfLines={2}>{t('길동무가 들려주는 여행 이야기')}</Text>
             </View>
             <Pressable
               onPress={() => router.push('/profile')}
@@ -631,7 +640,7 @@ export default function MainHomeScreen() {
           {/* 기획전 히어로 */}
           <View style={styles.heroSection}>
             {allCourses.length === 0 ? (
-              <View style={styles.heroSkeleton}>
+              <View style={[styles.heroSkeleton, { height: HERO_HEIGHT }]}>
                 <Text style={styles.heroSkeletonText}>{t('코스를 불러오는 중…')}</Text>
               </View>
             ) : (
@@ -681,7 +690,7 @@ export default function MainHomeScreen() {
                       onPressIn={pauseHero}
                       accessibilityRole="button"
                       accessibilityLabel={t('{title} 기획전 열기', { title: t(exhibition.title) })}
-                      style={({ pressed }) => [styles.featuredCard, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.featuredCard, { width: HERO_WIDTH, height: HERO_HEIGHT }, pressed && styles.pressed]}
                     >
                       <View style={styles.featuredBg}>
                         {img ? <CoverImage width={800} source={{ uri: img }} /> : null}
@@ -689,13 +698,13 @@ export default function MainHomeScreen() {
                         <View style={styles.featuredContent}>
                           <View style={styles.popularBadge}>
                             <Ionicons name={isSupport ? 'ticket-outline' : 'leaf-outline'} size={14} color={THEME.onAccent} />
-                            <Text style={styles.popularBadgeText}>{t(exhibition.badge)}</Text>
+                            <Text style={styles.popularBadgeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t(exhibition.badge)}</Text>
                           </View>
                           <View style={styles.featuredBottom}>
-                            <Text style={[styles.featuredTitle, isSupport && { color: '#9E472A' }]} numberOfLines={2}>
+                            <Text style={[styles.featuredTitle, isSupport && { color: '#9E472A' }]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.62} maxFontSizeMultiplier={1.15}>
                               {t(exhibition.title)}
                             </Text>
-                            <Text style={[styles.featuredMeta, isSupport && { color: '#9E472A' }]} numberOfLines={1}>
+                            <Text style={[styles.featuredMeta, isSupport && { color: '#9E472A' }]} numberOfLines={2}>
                               {isSupport
                                 ? t('현재 {n}곳 접수중', { n: SUPPORT_REGIONS.filter((r) => supportPeriodFor(r) === 'open').length })
                                 : `${t(exhibition.subtitle)} · ${t('코스 {n}개', { n: exhibition.courseIds.length })}`}
@@ -818,7 +827,7 @@ export default function MainHomeScreen() {
                     color={THEME.onPrimary}
                     accentColor={THEME.accentSoft}
                   />
-                  <Text style={styles.nearbyTileLabel}>{t('나의 주변')}</Text>
+                  <Text style={styles.nearbyTileLabel} numberOfLines={2}>{t('나의 주변')}</Text>
                 </Pressable>
               ) : null}
 
@@ -852,7 +861,7 @@ export default function MainHomeScreen() {
                     </>
                   ) : null}
                   <View style={styles.regionLabelWrap}>
-                    <Text style={styles.regionLabel}>{t(tile.label)}</Text>
+                    <Text style={styles.regionLabel} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(tile.label)}</Text>
                   </View>
                 </Pressable>
               ))}
@@ -1019,6 +1028,7 @@ export default function MainHomeScreen() {
                       accessibilityLabel={t('{name} 자세히 보기', { name: spot.name })}
                       style={({ pressed }) => [
                         styles.photoSpotCard,
+                        { width: PHOTO_CARD_WIDTH },
                         pressed && styles.pressed,
                       ]}
                     >
@@ -1045,12 +1055,12 @@ export default function MainHomeScreen() {
                           </Text>
                         </View>
                         <View style={styles.photoSpotOverlay}>
-                          <Text style={styles.photoSpotName} numberOfLines={1}>
+                          <Text style={styles.photoSpotName} numberOfLines={2}>
                             {spot.name}
                           </Text>
                           <Text
                             style={styles.photoSpotCourse}
-                            numberOfLines={1}
+                            numberOfLines={2}
                           >
                             {courseTitle}
                           </Text>
@@ -1061,7 +1071,7 @@ export default function MainHomeScreen() {
                 )}
               </ScrollView>
               {/* 자동 넘김 위치 표시 (읽기 전용) — 카드 안 하단 */}
-              <View style={styles.photoDotsRow} pointerEvents="none">
+              <View style={[styles.photoDotsRow, { width: PHOTO_CARD_WIDTH }]} pointerEvents="none">
                 {photoSpots.map((entry, i) => (
                   <View
                     key={entry.spot.id}
@@ -1147,7 +1157,6 @@ const styles = StyleSheet.create({
   dataErrorRetry: { alignSelf: 'flex-start' },
   heroSection: { marginBottom: SPACE.lg },
   heroSkeleton: {
-    height: HERO_HEIGHT,
     marginHorizontal: SPACE.lg,
     borderRadius: RADIUS.lg,
     backgroundColor: THEME.primary,
@@ -1167,8 +1176,6 @@ const styles = StyleSheet.create({
     gap: HERO_GAP,
   },
   featuredCard: {
-    width: HERO_WIDTH,
-    height: HERO_HEIGHT,
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     // 이미지가 아직 안 뜬 순간에도 크림색 빈 면이 보이지 않도록 딥그린 바탕.
@@ -1190,6 +1197,7 @@ const styles = StyleSheet.create({
   },
   popularBadge: {
     alignSelf: 'flex-start',
+    maxWidth: '86%',
     backgroundColor: THEME.accent,
     paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
@@ -1199,12 +1207,14 @@ const styles = StyleSheet.create({
     gap: SPACE.xs,
   },
   popularBadgeText: {
+    flexShrink: 1,
+    minWidth: 0,
     ...TYPE.caption,
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.onAccent,
   },
-  featuredBottom: { gap: SPACE.xs, paddingBottom: SPACE.md },
+  featuredBottom: { gap: SPACE.xs, paddingBottom: SPACE.md, maxHeight: '76%' },
   featuredTitle: {
     ...TYPE.display,
     fontFamily: FONT.serif,
@@ -1263,6 +1273,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FONT.sans,
     color: THEME.onPrimary,
+    textAlign: 'center',
+    paddingHorizontal: SPACE.xs,
   },
   regionTile: {
     width: 88,
@@ -1370,8 +1382,7 @@ const styles = StyleSheet.create({
   photoSpotWrap: { position: 'relative' },
   photoSpotScroll: { paddingHorizontal: SPACE.lg, gap: PHOTO_GAP },
   photoSpotCard: {
-    width: PHOTO_CARD_WIDTH,
-    height: 132,
+    height: 148,
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     backgroundColor: THEME.cardWarm,
@@ -1421,7 +1432,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: SPACE.sm,
     left: SPACE.lg,
-    width: PHOTO_CARD_WIDTH,
     zIndex: 3,
     flexDirection: 'row',
     justifyContent: 'center',

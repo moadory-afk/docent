@@ -447,15 +447,18 @@ export function PageTitle({
   title,
   icon,
   style,
+  lines = 1,
 }: {
   title: string;
   icon?: DocentIconName;
   style?: StyleProp<ViewStyle>;
+  /** 긴 스팟명 등 1줄로 잘리면 안 되는 제목은 2줄까지 허용 */
+  lines?: number;
 }) {
   return (
     <View style={[styles.pageTitleRow, style]}>
       {icon ? <TitleIcon name={icon} size={26} /> : null}
-      <Text style={styles.pageTitleText} numberOfLines={1}>
+      <Text style={styles.pageTitleText} numberOfLines={lines}>
         {title}
       </Text>
     </View>
@@ -601,6 +604,7 @@ export function CoverImage({
   onLoadEnd,
   onError,
   width,
+  resizeMode = 'cover',
 }: {
   source: ImageSourcePropType;
   style?: StyleProp<ImageStyle>;
@@ -610,6 +614,7 @@ export function CoverImage({
   onError?: () => void;
   /** 원격 사진이면 이 너비로 리사이즈 프록시를 경유한다(마커 160/카드 480/히어로·포켓 800). */
   width?: ImageWidth;
+  resizeMode?: 'cover' | 'contain';
 }) {
   // 프록시 실패 시 원본으로 한 번 더 시도한 뒤에야 onError를 알린다.
   const [proxyFailedFor, setProxyFailedFor] = useState<string | null>(null);
@@ -626,7 +631,7 @@ export function CoverImage({
   return (
     <Image
       source={effectiveSource}
-      resizeMode="cover"
+      resizeMode={resizeMode}
       fadeDuration={0}
       accessibilityLabel={accessibilityLabel}
       onLoad={onLoad}
@@ -641,7 +646,7 @@ export function CoverImage({
       style={[
         styles.coverImage,
         Platform.OS === 'web'
-          ? ({ objectFit: 'cover' } as ImageStyle)
+          ? ({ objectFit: resizeMode } as ImageStyle)
           : null,
         style,
       ]}
@@ -811,6 +816,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT.serif,
     color: THEME.ink,
     flex: 1,
+    minWidth: 0,
   },
   sectionTitlePressable: {
     flex: 1,
@@ -820,8 +826,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   sectionAction: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  pageTitleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
-  pageTitleText: { ...TYPE.pageTitle, fontFamily: FONT.serif, color: THEME.ink, flex: 1 },
+  pageTitleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1, minWidth: 0 },
+  pageTitleText: { ...TYPE.pageTitle, fontFamily: FONT.serif, color: THEME.ink, flex: 1, minWidth: 0 },
   bottomTabBar: {
     flexDirection: 'row',
     backgroundColor: THEME.card,

@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ownerStorageKey } from './ownerStorage';
 
 // 반값여행 신청 도우미 기기 로컬 저장.
 // 개인정보(대표자·동반자)는 서버로 보내지 않고 이 기기에만 둔다.
+// 저장 키는 계정별로 나눠(ownerStorage) 로그아웃 후 다음 계정에 보이지 않게 한다.
 export type SupportApplicant = {
   name: string;
   phone: string;
@@ -43,14 +45,14 @@ export type SupportReceipt = {
 
 export async function loadApplicant(): Promise<SupportApplicant> {
   try {
-    const raw = await AsyncStorage.getItem(APPLICANT_KEY);
+    const raw = await AsyncStorage.getItem(await ownerStorageKey(APPLICANT_KEY));
     if (raw) return { name: '', phone: '', residence: '', companions: '', ...JSON.parse(raw) };
   } catch {}
   return { name: '', phone: '', residence: '', companions: '' };
 }
 
 export async function saveApplicant(applicant: SupportApplicant): Promise<void> {
-  await AsyncStorage.setItem(APPLICANT_KEY, JSON.stringify(applicant)).catch(() => {});
+  await AsyncStorage.setItem(await ownerStorageKey(APPLICANT_KEY), JSON.stringify(applicant)).catch(() => {});
 }
 
 export function newDocId(): string {
@@ -86,14 +88,14 @@ function normalizeTrip(raw: Partial<SupportTrip>, regionFallback = ''): SupportT
 // 같은 지역을 날짜가 다르게 여러 번 가도 각각 별도 여행으로 유지한다.
 export async function loadTrips(): Promise<SupportTrip[]> {
   try {
-    const raw = await AsyncStorage.getItem(TRIPS_KEY);
+    const raw = await AsyncStorage.getItem(await ownerStorageKey(TRIPS_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as SupportTrip[] | Record<string, SupportTrip>;
     const list = Array.isArray(parsed)
       ? parsed.map((trip) => normalizeTrip(trip))
       : Object.entries(parsed).map(([region, trip]) => normalizeTrip(trip, region));
     if (!Array.isArray(parsed)) {
-      await AsyncStorage.setItem(TRIPS_KEY, JSON.stringify(list)).catch(() => {});
+      await AsyncStorage.setItem(await ownerStorageKey(TRIPS_KEY), JSON.stringify(list)).catch(() => {});
     }
     return list;
   } catch {
@@ -102,7 +104,7 @@ export async function loadTrips(): Promise<SupportTrip[]> {
 }
 
 export async function saveTrips(trips: SupportTrip[]): Promise<void> {
-  await AsyncStorage.setItem(TRIPS_KEY, JSON.stringify(trips)).catch(() => {});
+  await AsyncStorage.setItem(await ownerStorageKey(TRIPS_KEY), JSON.stringify(trips)).catch(() => {});
 }
 
 // 도우미에서 열 여행 고르기: 여행 중 > 다가오는 여행 > 최근 수정 순.
@@ -142,7 +144,7 @@ export async function deleteTrip(tripId: string): Promise<void> {
 
 export async function loadReceipts(): Promise<SupportReceipt[]> {
   try {
-    const raw = await AsyncStorage.getItem(RECEIPTS_KEY);
+    const raw = await AsyncStorage.getItem(await ownerStorageKey(RECEIPTS_KEY));
     return raw ? (JSON.parse(raw) as SupportReceipt[]) : [];
   } catch {
     return [];
@@ -150,7 +152,7 @@ export async function loadReceipts(): Promise<SupportReceipt[]> {
 }
 
 export async function saveReceipts(receipts: SupportReceipt[]): Promise<void> {
-  await AsyncStorage.setItem(RECEIPTS_KEY, JSON.stringify(receipts)).catch(() => {});
+  await AsyncStorage.setItem(await ownerStorageKey(RECEIPTS_KEY), JSON.stringify(receipts)).catch(() => {});
 }
 
 // tripId 없는 기존 서류를 여행에 연결한다. 날짜가 여행 기간 안에 드는 여행을

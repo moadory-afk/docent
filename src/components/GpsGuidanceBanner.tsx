@@ -7,6 +7,8 @@ import { useT, type Language } from '@/i18n';
 import {
   bearingDegrees,
   computeGpsGuidance,
+  isGpsAccuracyUsable,
+  signedAngleDiff,
 } from '@/services/gpsGuidance';
 import { getWalkingRoute, walkingRouteSignature } from '@/services/walkingRoute';
 import {
@@ -51,6 +53,7 @@ interface Props {
   routePoints?: HeritageRoutePoint[];
   currentCoords: Coordinates;
   gpsHeading: number | null;
+  gpsAccuracyMeters: number | null;
   stamps: Record<string, string>;
   narrationPlaying: boolean;
   language: Language;
@@ -65,6 +68,7 @@ export default function GpsGuidanceBanner({
   routePoints = [],
   currentCoords,
   gpsHeading,
+  gpsAccuracyMeters,
   stamps,
   narrationPlaying,
   language,
@@ -96,13 +100,27 @@ export default function GpsGuidanceBanner({
   const routeSignature = walkingRouteSignature(straightRoute);
   const routeIsWalking = walkingRoute?.signature === routeSignature;
   const route = routeIsWalking ? walkingRoute.coords : straightRoute;
+  // 도보 경로 도착 전에는 직선 경로 기준으로 이탈·회전을 판정하지
+  // 않는다(도심 정상 이동이 이탈로 안내되는 오안내 방지). 조회가
+  // 실패하면 직선 거리·방향 안내만 하고 이탈·회전 음성은 하지 않는다.
+  const [routeLoadFailedFor, setRouteLoadFailedFor] = useState<string | null>(
+    null
+  );
+  const routeState: 'loading' | 'ready' | 'failed' = routeIsWalking
+    ? 'ready'
+    : routeLoadFailedFor === routeSignature
+      ? 'failed'
+      : 'loading';
 
   useEffect(() => {
     if (!visible || straightRoute.length < 2 || routeIsWalking) return;
     let cancelled = false;
     void getWalkingRoute(straightRoute).then((coords) => {
-      if (!cancelled && coords && coords.length >= 2) {
+      if (cancelled) return;
+      if (coords && coords.length >= 2) {
         setWalkingRoute({ signature: routeSignature, coords });
+      } else {
+        setRouteLoadFailedFor(routeSignature);
       }
     });
     return () => {
@@ -146,18 +164,37 @@ export default function GpsGuidanceBanner({
   }, [currentCoords]);
 
   const heading = gpsHeading ?? movementHeading;
-  const guidance = useMemo(
-    () =>
-      visible && target
-        ? computeGpsGuidance({
-            route,
-            user: currentCoords,
-            target: target.coords,
-            heading,
-          })
-        : null,
-    [visible, target, route, currentCoords, heading]
-  );
+  const accuracyUsable = isGpsAccuracyUsable(gpsAccuracyMeters);
+  const guidance = useMemo(() => {
+    if (!visible || !target) return null;
+    const computed = computeGpsGuidance({
+      route,
+      user: currentCoords,
+      target: target.coords,
+      heading,
+    });
+    if (!computed) return null;
+    if (routeState === 'ready') return computed;
+    // 도보 경로가 아직 없으면 직선 투영값을 쓰지 않는다. 남은 거리는
+    // 다음 스팟까지 직선 거리, 방향은 스팟 방위 기준으로만 안내하고
+    // 이탈 거리·회전은 판정하지 않는다.
+    const targetBearing = bearingDegrees(currentCoords, target.coords);
+    let relativeDirection = computed.relativeDirection;
+    if (heading !== null && Number.isFinite(heading)) {
+      const diff = signedAngleDiff(heading, targetBearing);
+      const abs = Math.abs(diff);
+      relativeDirection =
+        abs <= 35 ? 'straight' : abs >= 145 ? 'back' : diff > 0 ? 'right' : 'left';
+    }
+    return {
+      ...computed,
+      offRouteMeters: 0,
+      remainingMeters: getDistanceMeters(currentCoords, target.coords),
+      turn: null,
+      relativeDirection,
+      targetBearing,
+    };
+  }, [visible, target, route, routeState, currentCoords, heading]);
 
   // ---- 음성 안내 ----
   const guidanceSpeakingRef = useRef(false);
@@ -199,6 +236,10 @@ export default function GpsGuidanceBanner({
 
   useEffect(() => {
     if (!visible || !target || !guidance) return;
+    // 정확도가 낮거나 도보 경로를 아직 불러오는 중이면 음성 안내를
+    // 하지 않는다(화면 표시만 유지). 경로 조회 실패 시에는 직선
+    // 기준 시작·거리 안내만 허용하고 이탈·회전·반대방향은 막는다.
+    if (!accuracyUsable || routeState === 'loading') return;
 
     const speak = (text: string, force = false): boolean => {
       if (voiceMutedRef.current || narrationPlayingRef.current) return false;
@@ -209,24 +250,41 @@ export default function GpsGuidanceBanner({
       }
       lastAnnounceAtRef.current = now;
       guidanceSpeakingRef.current = true;
+      // onDone 등이 오지 않아도 안내 상태가 고착되지 않게, 문장 길이에
+      // 비례한 시간 뒤에는 강제로 푼다.
+      const watchdog = setTimeout(
+        () => {
+          guidanceSpeakingRef.current = false;
+        },
+        Math.min(15000, 4000 + text.length * 180)
+      );
       const clear = () => {
+        clearTimeout(watchdog);
         guidanceSpeakingRef.current = false;
       };
-      Speech.speak(text, {
-        language: SPEECH_LOCALES[language],
-        rate: 1.0,
-        onDone: clear,
-        onStopped: clear,
-        onError: clear,
-      });
+      try {
+        Speech.speak(text, {
+          language: SPEECH_LOCALES[language],
+          rate: 1.0,
+          onDone: clear,
+          onStopped: clear,
+          onError: clear,
+        });
+      } catch {
+        clear();
+        return false;
+      }
       return true;
     };
 
     const announced = announcedRef.current;
     const remaining = guidance.remainingMeters;
 
-    // 1) 경로 이탈·복귀 (가장 우선)
-    if (guidance.offRouteMeters > OFF_ROUTE_ENTER_METERS) {
+    // 1) 경로 이탈·복귀 (가장 우선, 실제 도보 경로가 있을 때만)
+    if (
+      routeState === 'ready' &&
+      guidance.offRouteMeters > OFF_ROUTE_ENTER_METERS
+    ) {
       if (!offRouteAnnouncedRef.current) {
         const directionText =
           guidance.relativeDirection === 'left'
@@ -248,6 +306,7 @@ export default function GpsGuidanceBanner({
       return;
     }
     if (
+      routeState === 'ready' &&
       offRouteAnnouncedRef.current &&
       guidance.offRouteMeters < OFF_ROUTE_EXIT_METERS
     ) {
@@ -257,7 +316,28 @@ export default function GpsGuidanceBanner({
       return;
     }
 
-    // 2) GPS 안내 시작: 다음 스팟과 거리
+    // 2) 회전 안내 (실제 도보 경로가 있을 때만)
+    if (
+      routeIsWalking &&
+      guidance.turn &&
+      guidance.turn.distanceMeters <= TURN_ANNOUNCE_METERS
+    ) {
+      const turnKey = `turn:${guidance.turn.vertexIndex}:${guidance.turn.direction}`;
+      if (!announced.has(turnKey)) {
+        const text =
+          guidance.turn.direction === 'left'
+            ? t('{distance} 앞 왼쪽으로 가세요.', {
+                distance: `${roundToTen(guidance.turn.distanceMeters)}m`,
+              })
+            : t('{distance} 앞 오른쪽으로 가세요.', {
+                distance: `${roundToTen(guidance.turn.distanceMeters)}m`,
+              });
+        if (speak(text, guidance.turn.distanceMeters <= 20)) announced.add(turnKey);
+        return;
+      }
+    }
+
+    // 3) GPS 안내 시작: 다음 스팟과 거리
     const startKey = `start:${target.id}`;
     if (!announced.has(startKey)) {
       if (
@@ -276,29 +356,8 @@ export default function GpsGuidanceBanner({
       return;
     }
 
-    // 3) 회전 안내 (실제 도보 경로가 있을 때만)
-    if (
-      routeIsWalking &&
-      guidance.turn &&
-      guidance.turn.distanceMeters <= TURN_ANNOUNCE_METERS
-    ) {
-      const turnKey = `turn:${guidance.turn.vertexIndex}:${guidance.turn.direction}`;
-      if (!announced.has(turnKey)) {
-        const text =
-          guidance.turn.direction === 'left'
-            ? t('{distance} 앞 왼쪽으로 가세요.', {
-                distance: `${roundToTen(guidance.turn.distanceMeters)}m`,
-              })
-            : t('{distance} 앞 오른쪽으로 가세요.', {
-                distance: `${roundToTen(guidance.turn.distanceMeters)}m`,
-              });
-        if (speak(text)) announced.add(turnKey);
-        return;
-      }
-    }
-
     // 4) 반대 방향으로 걷는 경우
-    if (guidance.relativeDirection === 'back' && remaining > 60) {
+    if (routeState === 'ready' && guidance.relativeDirection === 'back' && remaining > 60) {
       const backKey = `back:${target.id}:${Math.floor(remaining / 100)}`;
       if (!announced.has(backKey)) {
         if (speak(t('반대 방향으로 가고 있어요. 방향을 돌려 가세요.'))) {
@@ -325,19 +384,55 @@ export default function GpsGuidanceBanner({
         return;
       }
     }
-  }, [visible, target, guidance, routeIsWalking, language, t]);
+  }, [visible, target, guidance, routeIsWalking, routeState, accuracyUsable, language, t]);
 
-  if (!visible || !target || !guidance) return null;
+  if (!visible) return null;
+  // 전부 찍었으면 배너가 말없이 사라지지 않게 완료를 알린다.
+  if (!target && stops.length > 0) {
+    return (
+      <View pointerEvents="box-none" style={[styles.wrap, { top }]}>
+        <View
+          style={styles.banner}
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={t('모든 스팟을 다 찍었어요')}
+        >
+          <View style={styles.iconCircle}>
+            <Ionicons name="flag-outline" size={22} color={THEME.onPrimary} />
+          </View>
+          <View style={styles.textWrap}>
+            <Text style={styles.mainText} numberOfLines={1}>
+              {t('모든 스팟을 다 찍었어요')}
+            </Text>
+            <Text style={styles.subText} numberOfLines={1}>
+              {t('수고하셨어요')}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+  if (!target || !guidance) return null;
 
-  const offRoute = guidance.offRouteMeters > OFF_ROUTE_ENTER_METERS;
+  const offRoute =
+    routeState === 'ready' &&
+    accuracyUsable &&
+    guidance.offRouteMeters > OFF_ROUTE_ENTER_METERS;
   const turnSoon =
-    routeIsWalking && guidance.turn && guidance.turn.distanceMeters <= 60
+    routeState === 'ready' &&
+    accuracyUsable &&
+    guidance.turn &&
+    guidance.turn.distanceMeters <= 60
       ? guidance.turn
       : null;
-  const arriving = guidance.remainingMeters <= target.triggerRadiusMeters;
+  const arriving =
+    accuracyUsable &&
+    guidance.remainingMeters <= target.triggerRadiusMeters;
+  const routeLoading = routeState === 'loading';
 
-  const iconName = offRoute
-    ? 'warning-outline'
+  const iconName = !accuracyUsable || routeLoading
+    ? 'locate-outline'
+    : offRoute
+      ? 'warning-outline'
     : arriving
       ? 'flag-outline'
       : turnSoon
@@ -352,8 +447,12 @@ export default function GpsGuidanceBanner({
               ? 'arrow-forward'
               : 'arrow-up';
 
-  const mainText = offRoute
-    ? t('경로에서 벗어났어요')
+  const mainText = !accuracyUsable
+    ? t('GPS 정확도가 낮아요')
+    : routeLoading
+      ? t('도보 경로를 불러오는 중이에요')
+      : offRoute
+        ? t('경로에서 벗어났어요')
     : arriving
       ? t('곧 도착해요')
       : turnSoon

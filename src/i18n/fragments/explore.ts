@@ -133,6 +133,7 @@ const dict: TranslationDict = {
   "필요서류": { en: "Required documents", ja: "必要書類", zh: "所需文件", fr: "Documents requis" },
   "환급 지역화폐 사용기한 내 사용": { en: "Use refunded local currency before it expires", ja: "還付された地域通貨を使用期限内に使用", zh: "在有效期内使用返还的地方货币", fr: "Utiliser la monnaie locale remboursée avant son expiration" },
   "결제 영수증·카드 매출전표": { en: "Payment receipt / card sales slip", ja: "決済領収書・カード売上票", zh: "付款收据·卡消费凭证", fr: "Reçu de paiement / ticket de carte" },
+  "코스명, 스팟명, 지역, 키워드 검색": { en: "Search courses, spots, regions, keywords", ja: "コース名、スポット名、地域、キーワード検索", zh: "搜索路线、景点、地区、关键词", fr: "Rechercher parcours, lieux, régions, mots-clés" },
 };
 
 export default dict;

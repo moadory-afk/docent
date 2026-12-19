@@ -88,7 +88,7 @@ export function SpotPhotoCard({
           <PhotoScrim height="42%" />
           <View style={styles.captionBar}>
             <Ionicons name="camera-outline" size={14} color={THEME.onPrimary} />
-            <Text style={styles.captionText} numberOfLines={1}>
+            <Text style={styles.captionText} numberOfLines={2}>
               {caption}
             </Text>
           </View>

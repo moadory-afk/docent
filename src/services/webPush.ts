@@ -18,7 +18,30 @@ export type WebPushStatus =
   | 'denied' // 알림 권한 거부
   | 'unconfigured' // 서버 VAPID 키 미설정
   | 'no-user' // 로그인 안 돼 있어 구독을 서버에 연결 못 함
+  | 'not-subscribed' // 권한 미요청/미구독 (예약 버튼을 누르면 구독 시도)
   | 'error';
+
+// 푸시 상태를 화면 문구(한국어 원문 키)로 바꾼다. 번역은 i18n 사전이 맡는다.
+// 어떤 상태든 기기 예약 자체는 저장되므로, 앱을 열면 배너·기기 알림은 뜬다.
+// 그 차이를 사용자가 알 수 있게 상태별로 다르게 안내한다.
+export function webPushStatusMessageKey(status: WebPushStatus): string {
+  switch (status) {
+    case 'subscribed':
+      return '알림 예약됨 — 앱을 열지 않아도 푸시로 알려드려요.';
+    case 'denied':
+      return '알림 예약됨 — 알림 권한이 꺼져 있어 앱을 열 때만 보여요. 기기 설정에서 알림을 허용해 주세요.';
+    case 'unconfigured':
+      return '알림 예약됨 — 서버 푸시가 아직 준비 중이라 앱을 열 때만 알려드려요.';
+    case 'no-user':
+      return '알림 예약됨 — 게스트라 이 기기에만 저장됐어요. 로그인하면 앱을 열지 않아도 알려드려요.';
+    case 'unsupported':
+      return '알림 예약됨 — 이 기기는 푸시를 지원하지 않아 앱을 열 때만 알려드려요.';
+    case 'not-subscribed':
+      return '알림 예약됨 — 앱을 열 때 알려드려요.';
+    default:
+      return '알림 예약됨 — 푸시 연결에 실패해 앱을 열 때만 알려드려요.';
+  }
+}
 
 function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
@@ -79,6 +102,49 @@ async function fetchVapidPublicKey(): Promise<string> {
   }
 }
 
+// 권한을 새로 묻지 않고 지금 상태만 확인한다(예약된 버튼 옆 상태 표시용).
+// 판정 순서: 미지원 > 권한 거부 > 서버 미설정 > 게스트 > 구독 여부.
+export async function getWebPushStatus(): Promise<WebPushStatus> {
+  if (!isWebPushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  const publicKey = await fetchVapidPublicKey();
+  if (!publicKey) return 'unconfigured';
+  const supabase = getSupabase();
+  if (!supabase) return 'unconfigured';
+  const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+  if (!data.session?.user.id) return 'no-user';
+  if (Notification.permission !== 'granted') return 'not-subscribed';
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    return subscription ? 'subscribed' : 'not-subscribed';
+  } catch {
+    return 'error';
+  }
+}
+
+// 로그아웃·계정 삭제 때 이 기기 구독을 서버에서 떼어낸다.
+// 안 떼면 다음 계정이 로그인하기 전까지 옛 계정 알림이 이 기기로 올 수 있다.
+export async function removeWebPushSubscription(): Promise<void> {
+  if (!isWebPushSupported()) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return;
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase
+        .from('push_subscriptions')
+        .delete()
+        .eq('endpoint', subscription.endpoint)
+        .then(() => undefined, () => undefined);
+    }
+    await subscription.unsubscribe().catch(() => false);
+  } catch {
+    // best-effort: 실패해도 로그아웃 자체는 막지 않는다.
+  }
+}
+
 // 알림 버튼을 눌렀을 때 호출한다. 권한 -> 구독 -> 서버 저장까지 한 번에.
 // 이미 구독돼 있으면 서버 저장만 다시 확인한다(계정 전환·기기 재등록 대비).
 export async function ensureWebPushSubscription(): Promise<WebPushStatus> {
@@ -88,6 +154,13 @@ export async function ensureWebPushSubscription(): Promise<WebPushStatus> {
 
   const publicKey = await fetchVapidPublicKey();
   if (!publicKey) return 'unconfigured';
+
+  // 게스트면 구독을 만들지 않는다. 서버에 연결 못 한 구독만 남으면
+  // 상태 표시가 '구독됨'으로 잘못 보이고, 로그인 후 재등록도 꼬인다.
+  const supabaseEarly = getSupabase();
+  if (!supabaseEarly) return 'unconfigured';
+  const { data: earlySession } = await supabaseEarly.auth.getSession();
+  if (!earlySession.session?.user.id) return 'no-user';
 
   try {
     const registration =
