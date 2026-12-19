@@ -24,7 +24,19 @@ export function iosSwipeSwitchTransform(width: number, shiftX: number) {
  * 햅틱을 끈 경우와 네이티브/안드로이드에서는 렌더하지 않아
  * 기존 Pressable 동작 그대로다.
  */
-export function HapticTapOverlay({ onPress }: { onPress?: () => void }) {
+export function HapticTapOverlay({
+  onPress,
+  touchAction = 'manipulation',
+}: {
+  onPress?: () => void;
+  // 드래그 제스처가 있는 영역(하단 시트 손잡이·제목)은 'none'으로
+  // 브라우저 스크롤 제스처에 터치를 빼앗기지 않게 한다.
+  touchAction?: string;
+}) {
+  // 드래그 뒤에 따라오는 click으로 토글이 되돌아가지 않게,
+  // 손가락이 10px 넘게 움직였으면 click 실행을 건너뛴다.
+  const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const draggedRef = React.useRef(false);
   if (Platform.OS !== 'web' || !onPress || !isHapticsEnabled()) return null;
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     return null;
@@ -38,13 +50,35 @@ export function HapticTapOverlay({ onPress }: { onPress?: () => void }) {
         inset: 0,
         margin: 0,
         cursor: 'pointer',
-        touchAction: 'manipulation',
+        touchAction,
         WebkitTapHighlightColor: 'transparent',
+      },
+      onTouchStart: (event: any) => {
+        const touch = event.touches?.[0];
+        touchStartRef.current = touch
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
+        draggedRef.current = false;
+      },
+      onTouchMove: (event: any) => {
+        const touch = event.touches?.[0];
+        const start = touchStartRef.current;
+        if (!touch || !start) return;
+        if (
+          Math.abs(touch.clientX - start.x) > 10 ||
+          Math.abs(touch.clientY - start.y) > 10
+        ) {
+          draggedRef.current = true;
+        }
       },
       onClick: (event: any) => {
         event.stopPropagation();
         // 스위치로 전달된 클릭은 틱만 내고, 실행은 label 클릭에서 1회만.
         if (event.target && event.target.tagName === 'INPUT') return;
+        if (draggedRef.current) {
+          draggedRef.current = false;
+          return;
+        }
         markIosTapHaptic();
         onPress();
       },

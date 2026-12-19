@@ -347,6 +347,13 @@ function LiveDocentScreenInner() {
     [sheetHeight, EXPANDED_HEIGHT]
   );
 
+  // 스팟 세부정보(하단 시트) 열기/닫기 탭 햅틱. iOS는 오버레이 틱이
+  // 나고 스크립트 틱은 400ms 중복 방지로 건너뛴다.
+  const toggleSheetWithHaptic = React.useCallback(() => {
+    triggerHaptic('light');
+    animateSheet(!expanded);
+  }, [animateSheet, expanded]);
+
   const panResponder = useMemo(
     () =>
       // eslint-disable-next-line react-hooks/refs
@@ -1488,7 +1495,7 @@ function LiveDocentScreenInner() {
         <View style={styles.sheetHeader}>
           <Pressable
             {...panResponder.panHandlers}
-            onPress={() => animateSheet(!expanded)}
+            onPress={toggleSheetWithHaptic}
             hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
             style={({ pressed }) => [styles.handleTouch, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -1496,12 +1503,16 @@ function LiveDocentScreenInner() {
             accessibilityState={{ expanded }}
           >
             <View style={styles.handleBar} />
+            <HapticTapOverlay onPress={toggleSheetWithHaptic} touchAction="none" />
           </Pressable>
 
           <View style={styles.sheetBarRow}>
             <Pressable
               disabled={!prevStop}
-              onPress={() => goToStop(currentStopIdx - 1)}
+              onPress={() => {
+                triggerHaptic('light');
+                goToStop(currentStopIdx - 1);
+              }}
               hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
@@ -1522,13 +1533,21 @@ function LiveDocentScreenInner() {
               >
                 {prevSpotName}
               </Text>
+              {prevStop ? (
+                <HapticTapOverlay
+                  onPress={() => {
+                    triggerHaptic('light');
+                    goToStop(currentStopIdx - 1);
+                  }}
+                />
+              ) : null}
             </Pressable>
 
             {/* 제목을 이전/다음 사이 정중앙에 정렬한다(재생 버튼 없음) */}
             <View style={styles.sheetCenterGroup}>
             <Pressable
               {...panResponder.panHandlers}
-              onPress={() => animateSheet(!expanded)}
+              onPress={toggleSheetWithHaptic}
             hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
               style={({ pressed }) => [styles.sheetTitleWrap, pressed && styles.pressed]}
               accessibilityRole="button"
@@ -1550,12 +1569,16 @@ function LiveDocentScreenInner() {
                     : t('전체 {total}개 스팟', { total: activeStops.length })}
                 </Text>
               </View>
+              <HapticTapOverlay onPress={toggleSheetWithHaptic} touchAction="none" />
             </Pressable>
             </View>
 
             <Pressable
               disabled={!nextStop}
-              onPress={() => goToStop(currentStopIdx + 1)}
+              onPress={() => {
+                triggerHaptic('light');
+                goToStop(currentStopIdx + 1);
+              }}
               hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={({ pressed }) => [
                 styles.sheetNavBtn,
@@ -1577,6 +1600,14 @@ function LiveDocentScreenInner() {
                 {nextSpotName}
               </Text>
               <Ionicons name="chevron-forward" size={16} color={THEME.primary} />
+              {nextStop ? (
+                <HapticTapOverlay
+                  onPress={() => {
+                    triggerHaptic('light');
+                    goToStop(currentStopIdx + 1);
+                  }}
+                />
+              ) : null}
             </Pressable>
           </View>
         </View>
@@ -1693,7 +1724,10 @@ function LiveDocentScreenInner() {
               return (
                 <Pressable
                   key={tab.key}
-                  onPress={() => setDetailTab(tab.key)}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setDetailTab(tab.key);
+                  }}
                   style={({ pressed }) => [
                     styles.detailTab,
                     selected && styles.detailTabActive,
@@ -1711,6 +1745,12 @@ function LiveDocentScreenInner() {
                   >
                     {tab.label}
                   </Text>
+                  <HapticTapOverlay
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setDetailTab(tab.key);
+                    }}
+                  />
                 </Pressable>
               );
             })}
