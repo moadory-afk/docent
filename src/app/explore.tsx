@@ -958,7 +958,6 @@ const styles = StyleSheet.create({
   gridCourseTitle: {
     fontSize: 15,
     lineHeight: 20,
-    minHeight: 60,
     fontWeight: '700',
     fontFamily: FONT.serif,
     color: THEME.ink,
