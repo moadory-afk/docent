@@ -722,6 +722,11 @@ const dict: TranslationDict = {
   '수고하셨어요': { en: 'Well done', ja: 'お疲れさまでした', zh: '辛苦了', fr: 'Bravo' },
   'GPS 위치를 확인하는 중이에요': { en: 'Checking your GPS location', ja: 'GPSの位置を確認しています', zh: '正在确认 GPS 位置', fr: 'Vérification de votre position GPS' },
   '가상 모드로 전환했어요. GPS 따라가기는 지도 모드에서 다시 켤 수 있어요.': { en: 'Switched to virtual mode. You can turn GPS follow back on in map mode.', ja: 'バーチャルモードに切り替わりました。GPSフォローは地図モードで再度オンにできます。', zh: '已切换到虚拟模式。可在地图模式中重新开启 GPS 跟随。', fr: 'Mode virtuel activé. Vous pouvez réactiver le suivi GPS en mode carte.' },
+  // 도착 알림·햅틱
+  '스팟에 도착했어요': { en: 'You have arrived at the spot', ja: 'スポットに到着しました', zh: '已到达景点', fr: "Vous êtes arrivé à l'arrêt" },
+  '스팟에 곧 도착해요': { en: 'Arriving at the spot soon', ja: 'まもなくスポットに到着します', zh: '即将到达景点', fr: "Arrivée imminente à l'arrêt" },
+  '{name} · 스탬프를 찍었어요': { en: '{name} · Stamp collected', ja: '{name} · スタンプを集めました', zh: '{name} · 已盖章', fr: '{name} · Tampon collecté' },
+  '도착했어요 · 스탬프를 찍었어요 · {stamped}/{total}': { en: 'Arrived · Stamp collected · {stamped}/{total}', ja: '到着しました · スタンプを集めました · {stamped}/{total}', zh: '已到达 · 已盖章 · {stamped}/{total}', fr: 'Arrivé · Tampon collecté · {stamped}/{total}' },
 };
 
 export default dict;

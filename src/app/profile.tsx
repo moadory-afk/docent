@@ -13,7 +13,7 @@ import { useDocent } from '@/context/DocentContext';
 export default function ProfileScreen() {
   const t = useT();
   const { language, setLanguage } = useLanguage();
-  const { resetAllProgress } = useDocent();
+  const { resetAllProgress, hapticsEnabled, setHapticsEnabled } = useDocent();
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [user, setUser] = useState<SignedInUser | null>(null);
@@ -354,6 +354,27 @@ export default function ProfileScreen() {
                   style={[styles.chip, selected && styles.chipSelected]}
                 >
                   <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{t(option.label)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[styles.cardHeading, styles.fontHeading]}>{t('진동')}</Text>
+          <Text style={styles.helper}>{t('스팟 도착·스탬프·담기·방향 안내 때 진동으로 알려요. 기기가 지원하지 않으면 화면 안내만 나와요.')}</Text>
+          <View style={styles.chipRow}>
+            {[
+              { value: true, label: t('진동 켜기') },
+              { value: false, label: t('진동 끄기') },
+            ].map((option) => {
+              const selected = option.value === hapticsEnabled;
+              return (
+                <Pressable
+                  key={String(option.value)}
+                  onPress={() => setHapticsEnabled(option.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.label}</Text>
                 </Pressable>
               );
             })}

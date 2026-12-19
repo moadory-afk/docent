@@ -367,6 +367,8 @@ self.addEventListener('push', (event) => {
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     data: { url: payload.url || '/' },
+    // 서버가 진동 패턴을 실어 보내면 안드로이드 알림 진동으로 쓴다.
+    ...(Array.isArray(payload.vibrate) ? { vibrate: payload.vibrate } : {}),
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });

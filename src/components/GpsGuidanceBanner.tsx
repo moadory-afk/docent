@@ -12,6 +12,11 @@ import {
 } from '@/services/gpsGuidance';
 import { getWalkingRoute, walkingRouteSignature } from '@/services/walkingRoute';
 import {
+  notifyArrivalWhileHidden,
+  triggerHaptic,
+  type HapticKind,
+} from '@/services/haptics';
+import {
   Coordinates,
   HeritagePoint,
   HeritageRoutePoint,
@@ -200,6 +205,8 @@ export default function GpsGuidanceBanner({
   const guidanceSpeakingRef = useRef(false);
   const lastAnnounceAtRef = useRef(0);
   const announcedRef = useRef<Set<string>>(new Set());
+  // 햅틱은 음성 성공 여부와 무관하게 사건당 한 번만 울린다.
+  const hapticAnnouncedRef = useRef<Set<string>>(new Set());
   const offRouteAnnouncedRef = useRef(false);
   const narrationPlayingRef = useRef(narrationPlaying);
   const voiceMutedRef = useRef(voiceMuted);
@@ -213,6 +220,7 @@ export default function GpsGuidanceBanner({
   // 코스가 바뀌면 안내 이력을 초기화한다.
   useEffect(() => {
     announcedRef.current = new Set();
+    hapticAnnouncedRef.current = new Set();
     offRouteAnnouncedRef.current = false;
   }, [courseId]);
 
@@ -278,6 +286,11 @@ export default function GpsGuidanceBanner({
     };
 
     const announced = announcedRef.current;
+    const hapticOnce = (key: string, kind: HapticKind) => {
+      if (hapticAnnouncedRef.current.has(key)) return;
+      hapticAnnouncedRef.current.add(key);
+      triggerHaptic(kind);
+    };
     const remaining = guidance.remainingMeters;
 
     // 1) 경로 이탈·복귀 (가장 우선, 실제 도보 경로가 있을 때만)
@@ -286,6 +299,7 @@ export default function GpsGuidanceBanner({
       guidance.offRouteMeters > OFF_ROUTE_ENTER_METERS
     ) {
       if (!offRouteAnnouncedRef.current) {
+        hapticOnce('offroute', 'guidance');
         const directionText =
           guidance.relativeDirection === 'left'
             ? t('왼쪽으로 가면 경로로 돌아갑니다.')
@@ -310,8 +324,12 @@ export default function GpsGuidanceBanner({
       offRouteAnnouncedRef.current &&
       guidance.offRouteMeters < OFF_ROUTE_EXIT_METERS
     ) {
+      hapticOnce('onroute', 'guidance');
       if (speak(t('경로로 돌아왔어요.'), true)) {
         offRouteAnnouncedRef.current = false;
+        // 다시 벗어나면 이탈·복귀 햅틱이 또 울리게 초기화한다.
+        hapticAnnouncedRef.current.delete('offroute');
+        hapticAnnouncedRef.current.delete('onroute');
       }
       return;
     }
@@ -324,6 +342,7 @@ export default function GpsGuidanceBanner({
     ) {
       const turnKey = `turn:${guidance.turn.vertexIndex}:${guidance.turn.direction}`;
       if (!announced.has(turnKey)) {
+        hapticOnce(turnKey, 'guidance');
         const text =
           guidance.turn.direction === 'left'
             ? t('{distance} 앞 왼쪽으로 가세요.', {
@@ -360,6 +379,7 @@ export default function GpsGuidanceBanner({
     if (routeState === 'ready' && guidance.relativeDirection === 'back' && remaining > 60) {
       const backKey = `back:${target.id}:${Math.floor(remaining / 100)}`;
       if (!announced.has(backKey)) {
+        hapticOnce(backKey, 'guidance');
         if (speak(t('반대 방향으로 가고 있어요. 방향을 돌려 가세요.'))) {
           announced.add(backKey);
         }
@@ -371,6 +391,18 @@ export default function GpsGuidanceBanner({
     for (const milestone of [100, 50]) {
       const key = `near${milestone}:${target.id}`;
       if (remaining <= milestone && !announced.has(key)) {
+        // 100m는 미리 가볍게, 50m는 강하게 알린다. 화면이 꺼져
+        // 있으면 50m에서 기기 알림도 함께 띄운다.
+        hapticOnce(key, milestone === 50 ? 'arrival' : 'guidance');
+        if (milestone === 50) {
+          notifyArrivalWhileHidden(
+            t('스팟에 곧 도착해요'),
+            t('{name}까지 {distance} 남았어요.', {
+              name: target.name,
+              distance: '50m',
+            })
+          );
+        }
         if (
           speak(
             t('{name}까지 {distance} 남았어요.', {

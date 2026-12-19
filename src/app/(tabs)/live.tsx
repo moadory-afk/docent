@@ -46,6 +46,7 @@ import SupportInfoSheet from '@/components/SupportInfoSheet';
 import { isSupportCourse } from '@/data/supportRegions';
 import { isCourseCoordVerified } from '@/utils/coordVerification';
 import { getSignedInUser } from '@/services/auth';
+import { triggerHaptic } from '@/services/haptics';
 
 // 헤더 높이: 상하 패딩 8+8 + GPS 칩 44 + 하단 보더 1 (안전영역 제외)
 const HEADER_HEIGHT = 61;
@@ -791,6 +792,8 @@ function LiveDocentScreenInner() {
           const nextIndex = isNext
             ? Math.min(activeStops.length - 1, currentStopIdx + 1)
             : Math.max(-1, currentStopIdx - 1);
+          // 페이지가 넘어가는 순간 가볍게 반응한다.
+          triggerHaptic('light');
           // 스와이프로 스팟 이동이 확정되면 해설을 바로 멈춘다.
           // 재생 중이었다면 이동한 스팟 해설이 스냅이 끝난 뒤 자동 재생된다.
           stopNarrationOnMove(
@@ -1767,10 +1770,15 @@ function LiveDocentScreenInner() {
               {lastStampEvent.name}
             </Text>
             <Text style={styles.stampToastSub} numberOfLines={1}>
-              {t('스탬프를 찍었어요 · {stamped}/{total}', {
-                stamped: stampedCount,
-                total: activeStops.length,
-              })}
+              {lastStampEvent.source === 'gps'
+                ? t('도착했어요 · 스탬프를 찍었어요 · {stamped}/{total}', {
+                    stamped: stampedCount,
+                    total: activeStops.length,
+                  })
+                : t('스탬프를 찍었어요 · {stamped}/{total}', {
+                    stamped: stampedCount,
+                    total: activeStops.length,
+                  })}
             </Text>
           </View>
         </Pressable>

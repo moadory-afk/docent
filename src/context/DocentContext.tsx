@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Image, Platform, Vibration } from 'react-native';
+import { Image, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AudioPlayer,
@@ -31,6 +31,11 @@ import {
 } from '@/services/narrationTts';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabaseClient';
 import { removeWebPushSubscription } from '@/services/webPush';
+import {
+  notifyArrivalWhileHidden,
+  setHapticsEnabled as syncHapticsEnabled,
+  triggerHaptic,
+} from '@/services/haptics';
 import {
   CoursePlanStatus,
   deleteRemoteCourse,
@@ -118,6 +123,7 @@ interface PersistedState {
   persona: DocentPersona;
   speechRate: number;
   followModeEnabled: boolean;
+  hapticsEnabled: boolean;
   geminiApiKey: string;
 }
 
@@ -144,6 +150,7 @@ const DEFAULT_PERSISTED: PersistedState = {
   persona: 'story',
   speechRate: 1.0,
   followModeEnabled: false,
+  hapticsEnabled: true,
   geminiApiKey: ENV_GEMINI_KEY,
 };
 
@@ -208,6 +215,8 @@ interface DocentContextValue {
   notifyRadiusMeters: number;
   followModeEnabled: boolean;
   setFollowModeEnabled: (enabled: boolean) => void;
+  hapticsEnabled: boolean;
+  setHapticsEnabled: (enabled: boolean) => void;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
 
@@ -605,6 +614,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
             ...rest,
             ownerId,
             followModeEnabled: parsed.followModeEnabled ?? legacyAutoPlay ?? base.followModeEnabled,
+            hapticsEnabled: parsed.hapticsEnabled ?? base.hapticsEnabled,
             activeCourseId: parsed.activeCourseId ?? base.activeCourseId,
             customCourses: Array.isArray(parsed.customCourses)
               ? parsed.customCourses
@@ -1279,6 +1289,15 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     setPersisted((prev) => ({ ...prev, followModeEnabled }));
   }, []);
 
+  const setHapticsEnabled = useCallback((hapticsEnabled: boolean) => {
+    setPersisted((prev) => ({ ...prev, hapticsEnabled }));
+  }, []);
+
+  // 햅틱 끄기 설정을 공용 서비스에 동기화한다(복원된 저장값 포함).
+  useEffect(() => {
+    syncHapticsEnabled(persisted.hapticsEnabled);
+  }, [persisted.hapticsEnabled]);
+
   const setGeminiApiKey = useCallback((geminiApiKey: string) => {
     ttsCooldownUntilRef.current = 0;
     setPersisted((prev) => ({ ...prev, geminiApiKey }));
@@ -1338,20 +1357,21 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
           source,
         });
       }
-      // 주머니 속 폰에서도 알아차리도록 짧게 진동한다(지원 기기만).
-      try {
-        if (Platform.OS === 'web') {
-          const nav = typeof navigator !== 'undefined' ? navigator : undefined;
-          nav?.vibrate?.([60, 40, 60]);
-        } else {
-          Vibration.vibrate([0, 60, 40, 60]);
-        }
-      } catch {
-        // 진동 미지원 기기는 배너 표시만으로 충분하다.
+      // 주머니 속 폰에서도 알아차리도록 진동한다(지원 기기만).
+      // GPS 도착 스탬프는 가장 강하게, 수동 스탬프는 성공 패턴으로.
+      triggerHaptic(source === 'gps' ? 'arrival' : 'success');
+      if (source === 'gps' && typeof heritage !== 'string') {
+        // 화면이 꺼져 있으면 기기 알림으로도 도착을 알린다.
+        notifyArrivalWhileHidden(
+          tr('스팟에 도착했어요'),
+          tr('{name} · 스탬프를 찍었어요', {
+            name: localizePoint(heritage, languageRef.current).name,
+          })
+        );
       }
       return true;
     },
-    [persisted.stamps, persisted.notes, persisted.checkedItems, syncHeritageJournal]
+    [persisted.stamps, persisted.notes, persisted.checkedItems, syncHeritageJournal, tr]
   );
 
   // 스탬프 알림 배너는 잠시만 띄운다.
@@ -2070,6 +2090,9 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     ) => {
       if (!options?.autoPlay) {
         manualNarrationCourseIdRef.current = activeBundle.course.id;
+        // 재생 버튼을 누른 순간 가볍게 반응한다. 자동재생(스와이프·
+        // GPS 접근)은 스와이프/도착 햅틱과 겹치지 않게 제외한다.
+        triggerHaptic('light');
       }
       const targetPersona = personaOverride ?? persona;
       const play = (rawPoint: HeritagePoint) => {
@@ -2382,6 +2405,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     (courseId: string) => {
       const current = persisted.coursePlans[courseId];
       updateCoursePlanStatus(courseId, current === 'planned' ? null : 'planned');
+      // 담기 완료 순간에만 가볍게 알린다(취소는 무음).
+      if (current !== 'planned') triggerHaptic('success');
     },
     [persisted.coursePlans, updateCoursePlanStatus]
   );
@@ -2851,6 +2876,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
     notifyRadiusMeters: FOLLOW_APPROACH_RADIUS_METERS,
     followModeEnabled: persisted.followModeEnabled,
     setFollowModeEnabled,
+    hapticsEnabled: persisted.hapticsEnabled,
+    setHapticsEnabled,
     geminiApiKey: persisted.geminiApiKey,
     setGeminiApiKey,
     stamps: persisted.stamps,

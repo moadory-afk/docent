@@ -368,6 +368,10 @@ const dict: TranslationDict = {
   "프로필 사진은 웹에서 올릴 수 있어요.": { en: "Profile photos can be uploaded on the web.", ja: "プロフィール写真はウェブからアップロードできます。", zh: "头像可以在网页端上传。", fr: "Les photos de profil peuvent être téléversées sur le web." },
   "프로필 사진을 바꿨어요.": { en: "Profile photo updated.", ja: "プロフィール写真を変更しました。", zh: "已更换头像。", fr: "Photo de profil mise à jour." },
   "현장 담벼락 메모": { en: "On-site wall notes", ja: "現場の壁メモ", zh: "现场留言墙笔记", fr: "Notes du mur sur place" },
+  '진동': { en: 'Vibration', ja: 'バイブレーション', zh: '振动', fr: 'Vibration' },
+  '스팟 도착·스탬프·담기·방향 안내 때 진동으로 알려요. 기기가 지원하지 않으면 화면 안내만 나와요.': { en: 'Vibrates for spot arrival, stamps, saving a course, and directions. If your device does not support it, only on-screen guidance appears.', ja: 'スポット到着・スタンプ・コース保存・方向案内のときに振動で知らせます。対応していない機器では画面案内のみ表示されます。', zh: '到达景点、盖章、收藏路线和方向提示时会振动提醒。设备不支持时只显示屏幕提示。', fr: "Vibre à l'arrivée, lors d'un tampon, d'un enregistrement de parcours et des indications. Si l'appareil ne le prend pas en charge, seul l'affichage à l'écran apparaît." },
+  '진동 켜기': { en: 'Vibration on', ja: 'バイブレーション オン', zh: '开启振动', fr: 'Vibration activée' },
+  '진동 끄기': { en: 'Vibration off', ja: 'バイブレーション オフ', zh: '关闭振动', fr: 'Vibration désactivée' },
 };
 
 export default dict;
