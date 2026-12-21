@@ -395,14 +395,20 @@ function LiveDocentScreenInner() {
     [activeIntro.id, activeCourse.coverImageUrl]
   );
 
-  // 출발점(-1)으로 명시 이동한 경우, 출발점이 1번 스팟 반경 안에 있어도
-  // 포커스가 1번으로 되돌아가지 않는다. 지도에서 가상 위치를 직접 옮긴
+  // 가상 모드에서 스팟을 명시 이동한 경우(스와이프·이전/다음·코스 목록)
+  // 그 인덱스를 그대로 포커스로 삼는다. 루브르 작품 코스처럼 모든 스팟이
+  // 같은 대표 좌표를 쓰면 거리 판정이 동점이라 가장 가까운 스팟이 항상
+  // 1번으로 고정돼, 이동해도 화면이 1번으로 되돌아가는 오류가 있었다.
+  // 출발점(-1)도 마찬가지다. 지도에서 가상 위치를 직접 옮긴
   // 경우(hasCustomSimCoords)만 반경 포커스를 따른다.
-  const isAtTrailhead =
-    locationMode === 'sim' && simStopIndex === -1 && !hasCustomSimCoords;
-  const focusHeritage = isAtTrailhead
-    ? activeIntro
-    : (activeZoneHeritage ?? nearestHeritage);
+  const explicitSimStop =
+    locationMode === 'sim' && !hasCustomSimCoords
+      ? simStopIndex === -1
+        ? activeIntro
+        : activeStops[simStopIndex]
+      : undefined;
+  const focusHeritage =
+    explicitSimStop ?? activeZoneHeritage ?? nearestHeritage;
 
   // 현재 페르소나·언어의 준비된 음성 데이터가 없으면 재생 버튼을
   // A안 슬래시 비활성으로 표시한다. 상세 로딩 전(null)에는 판정을 미룬다.
