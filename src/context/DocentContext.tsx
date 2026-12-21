@@ -18,6 +18,7 @@ import {
 } from 'expo-audio';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
+import { BTS_COVER_IMAGES } from '@/data/btsCoverImages';
 import { BUILTIN_COURSES, getAvailablePersonas, getPersonaScript, getPersonaWalk, normalizeBundle } from '@/data/courses';
 import {
   downloadCourseNarration,
@@ -107,7 +108,99 @@ export interface StampEvent {
 }
 
 const STORAGE_KEY = 'docent_app_state_v1';
-const REMOTE_COURSES_CACHE_KEY = 'docent_remote_courses_v1';
+const REMOTE_COURSES_CACHE_KEY = 'docent_remote_courses_v2';
+const REMOTE_COURSES_CACHE_KEY_OLD = 'docent_remote_courses_v1';
+
+// 코스 전체를 그대로 저장하면 BTS 그래픽(data URI)과 번역 요약까지 합쳐
+// 웹 localStorage 한도(약 5MB)를 넘겨 저장이 조용히 실패하고 낡은 캐시가
+// 남는다. 캐시에는 첫 화면 표시에 필요한 값만 남기고, BTS 커버는 복원
+// 시 다시 입힌다. 최신 조회가 끝나면 어차피 전체 데이터로 교체된다.
+function slimCoursesForCache(
+  courses: HeritageCourseBundle[]
+): HeritageCourseBundle[] {
+  const stripDataUri = (url?: string) =>
+    url && url.startsWith('data:') ? '' : url;
+  const nameOnly = (
+    translations: HeritagePoint['translations']
+  ): HeritagePoint['translations'] => {
+    if (!translations) return translations;
+    const out: Record<string, { name?: string }> = {};
+    for (const [lang, tr] of Object.entries(translations)) {
+      if (tr?.name) out[lang] = { name: tr.name };
+    }
+    return Object.keys(out).length
+      ? (out as HeritagePoint['translations'])
+      : undefined;
+  };
+  return courses.map((bundle) => ({
+    ...bundle,
+    course: {
+      ...bundle.course,
+      coverImageUrl: stripDataUri(bundle.course.coverImageUrl) ?? '',
+      stamp: bundle.course.stamp
+        ? { ...bundle.course.stamp, imageUrl: stripDataUri(bundle.course.stamp.imageUrl) }
+        : bundle.course.stamp,
+      translations: bundle.course.translations
+        ? (Object.fromEntries(
+            Object.entries(bundle.course.translations).map(([lang, tr]) => [
+              lang,
+              { title: tr?.title, subtitle: tr?.subtitle, region: tr?.region },
+            ])
+          ) as typeof bundle.course.translations)
+        : bundle.course.translations,
+    },
+    intro: {
+      ...bundle.intro,
+      imageUrl: stripDataUri(bundle.intro.imageUrl) ?? '',
+      summary: '',
+      translations: nameOnly(bundle.intro.translations),
+    },
+    stops: bundle.stops.map((stop) => ({
+      ...stop,
+      summary: '',
+      approachCue: '',
+      imageCaption: '',
+      translations: nameOnly(stop.translations),
+    })),
+  }));
+}
+
+function restoreCachedCourses(
+  cached: HeritageCourseBundle[]
+): HeritageCourseBundle[] {
+  return cached.map((bundle) => {
+    const cover = BTS_COVER_IMAGES[bundle.course.id];
+    if (!cover) return bundle;
+    return {
+      ...bundle,
+      course: { ...bundle.course, coverImageUrl: cover },
+      intro: { ...bundle.intro, imageUrl: cover },
+    };
+  });
+}
+
+async function saveRemoteCoursesCache(
+  courses: HeritageCourseBundle[]
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      REMOTE_COURSES_CACHE_KEY,
+      JSON.stringify(slimCoursesForCache(courses))
+    );
+    await AsyncStorage.removeItem(REMOTE_COURSES_CACHE_KEY_OLD).catch(
+      () => undefined
+    );
+  } catch {
+    // 용량 초과 등으로 실패하면 낡은 캐시를 지워 다음 실행에 옛 목록이
+    // 먼저 뜨지 않게 한다.
+    await AsyncStorage.removeItem(REMOTE_COURSES_CACHE_KEY).catch(
+      () => undefined
+    );
+    await AsyncStorage.removeItem(REMOTE_COURSES_CACHE_KEY_OLD).catch(
+      () => undefined
+    );
+  }
+}
 
 interface PersistedState {
   // 기기 기록(스탬프·담긴 코스·메모)의 주인. 계정 id 또는 'guest'.
@@ -716,6 +809,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       const courses = await fetchRemoteCourses();
       detailLoadedRef.current.clear();
       setRemoteCourses(courses);
+      if (courses.length > 0) void saveRemoteCoursesCache(courses);
       setRemoteCoursesError(
         courses.length > 0
           ? null
@@ -749,7 +843,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         try {
           const cached = JSON.parse(raw) as HeritageCourseBundle[];
           if (Array.isArray(cached) && cached.length > 0) {
-            setRemoteCourses((prev) => (prev.length > 0 ? prev : cached));
+            setRemoteCourses((prev) => (prev.length > 0 ? prev : restoreCachedCourses(cached)));
           }
         } catch {
           // 캐시 손상은 무시하고 네트워크 결과만 기다린다
@@ -762,10 +856,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         detailLoadedRef.current.clear();
         setRemoteCourses(courses);
         if (courses.length > 0) {
-          AsyncStorage.setItem(
-            REMOTE_COURSES_CACHE_KEY,
-            JSON.stringify(courses)
-          ).catch(() => undefined);
+          void saveRemoteCoursesCache(courses);
         }
         setRemoteCoursesError(
           courses.length > 0

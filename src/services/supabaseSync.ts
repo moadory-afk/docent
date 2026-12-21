@@ -18,7 +18,7 @@ import {
 // 스팟이 957개(2026-12-19)라 4~5코스만 늘어도 목록에서 스팟이 잘려
 // 코스가 통째로 사라진다. 전량 조회는 반드시 페이지로 나눠 받는다.
 // 페이지 경계가 흔들리지 않게 호출 쪽 쿼리는 고유 키까지 정렬해야 한다.
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 
 type PageResult<Row> = {
   data: Row[] | null;
@@ -165,7 +165,7 @@ function orderSpotsByRoute(spots: HeritagePoint[]): HeritagePoint[] {
 // 대본은 코스 진입 시 fetchCourseDetail이 다시 받으므로 목록에선 낭비다.
 const TRANSLATION_LANGS = ['en', 'ja', 'zh', 'fr'] as const;
 const SPOT_TRANSLATION_FIELDS = [
-  'name', 'address', 'designation', 'era', 'summary', 'approachCue', 'imageCaption',
+  'name', 'address', 'designation', 'era',
 ] as const;
 function lightTranslationColumns(prefix: string, jsonPath: string): string {
   return TRANSLATION_LANGS.flatMap((lang) => [
@@ -203,7 +203,33 @@ const COURSE_LIST_COLUMNS_BASE =
   lightTranslationColumns('intro_tr', 'intro_json->translations');
 // translations_json 컬럼(마이그레이션 20261213) 적용 전 DB에서도 목록이
 // 깨지지 않게, 컬럼이 없으면 빼고 다시 조회한다.
-const COURSE_LIST_COLUMNS = COURSE_LIST_COLUMNS_BASE + ', translations_json, address';
+const COURSE_TRANSLATION_FIELDS = [
+  'title', 'address', 'subtitle', 'region', 'referenceBook', 'trailheadName', 'stampLabel',
+] as const;
+function lightCourseTranslationColumns(): string {
+  return TRANSLATION_LANGS.flatMap((lang) =>
+    COURSE_TRANSLATION_FIELDS.map(
+      (f) => `course_tr_${lang}_${f}:translations_json->${lang}->>${f}`
+    )
+  ).join(', ');
+}
+function lightCourseTranslations(
+  row: Record<string, unknown>
+): CourseTranslations | undefined {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const lang of TRANSLATION_LANGS) {
+    const entry: Record<string, unknown> = {};
+    for (const f of COURSE_TRANSLATION_FIELDS) {
+      const v = row[`course_tr_${lang}_${f}`];
+      if (typeof v === 'string' && v) entry[f] = v;
+    }
+    if (Object.keys(entry).length) out[lang] = entry;
+  }
+  return Object.keys(out).length ? (out as CourseTranslations) : undefined;
+}
+// translations_json 전체 대신 표시 필드만 뽑는다(목록 전송량 축소).
+const COURSE_LIST_COLUMNS =
+  COURSE_LIST_COLUMNS_BASE + ', address, ' + lightCourseTranslationColumns();
 
 const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
@@ -212,10 +238,6 @@ const SPOT_LIST_COLUMNS_BASE =
 const SPOT_LIST_COLUMNS_NO_COORD =
   SPOT_LIST_COLUMNS_BASE +
   ', address, pocket_image_url, ' +
-  lightTranslationColumns('tr', 'translations_json');
-const SPOT_LIST_COLUMNS =
-  SPOT_LIST_COLUMNS_BASE +
-  ', address, pocket_image_url, coord_status, coord_source, coord_verified_at, ' +
   lightTranslationColumns('tr', 'translations_json');
 
 function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
@@ -294,21 +316,41 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
         .order('id', { ascending: true })
         .range(from, to)
     );
-  let [courseResult, spotResult] = await Promise.all([
+  // coord_* 컬럼은 마이그레이션 전 DB에 없어 기본 조회에 넣으면 매번
+  // 400 실패 후 재조회한다. 존재 여부만 병렬로 확인하고, 있을 때만
+  // 가벼운 좌표 검증 필드를 따로 받아 합친다.
+  const coordProbe = supabase
+    .from('heritage_spots')
+    .select('coord_status')
+    .limit(1);
+  let [courseResult, spotResult, coordProbeResult] = await Promise.all([
     fetchCourses(COURSE_LIST_COLUMNS),
-    fetchSpots(SPOT_LIST_COLUMNS),
+    fetchSpots(SPOT_LIST_COLUMNS_NO_COORD),
+    coordProbe,
   ]);
   if (isMissingTranslationsColumn(courseResult.error)) {
     courseResult = await fetchCourses(COURSE_LIST_COLUMNS_BASE);
   }
   if (isMissingTranslationsColumn(spotResult.error)) {
-    // 좌표 검증 컬럼(coord_*) 마이그레이션 전 DB에서는 그 컬럼만 빼고
-    // 다시 조회한다. 기본 컬럼으로 바로 떨어지면 번역까지 함께 빠져
-    // 담벼락 등 목록 기반 화면의 스팟명이 한국어로 표시된다.
-    spotResult = await fetchSpots(SPOT_LIST_COLUMNS_NO_COORD);
-  }
-  if (isMissingTranslationsColumn(spotResult.error)) {
     spotResult = await fetchSpots(SPOT_LIST_COLUMNS_BASE);
+  }
+  let coordBySpotId = new Map<string, Record<string, unknown>>();
+  if (!coordProbeResult.error && !spotResult.error) {
+    const coordResult = await fetchAllPages((from, to) =>
+      supabase
+        .from('heritage_spots')
+        .select('id, coord_status, coord_source, coord_verified_at')
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
+    if (!coordResult.error && coordResult.data) {
+      coordBySpotId = new Map(
+        (coordResult.data as Record<string, unknown>[]).map((r) => [
+          String(r.id),
+          r,
+        ])
+      );
+    }
   }
 
   if (courseResult.error) {
@@ -327,7 +369,8 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
   }
 
   const spotsByCourse = new Map<string, HeritagePoint[]>();
-  for (const row of spotRows as unknown as SpotRow[]) {
+  for (const rawRow of spotRows as unknown as SpotRow[]) {
+    const row = { ...rawRow, ...(coordBySpotId.get(rawRow.id) ?? {}) } as SpotRow;
     const point: HeritagePoint = {
       id: row.id,
       order: row.order_num,
@@ -410,7 +453,7 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
           longitude: c.trailhead_lng,
         },
         isCustom: true,
-        translations: c.translations_json ?? undefined,
+        translations: lightCourseTranslations(c),
         address: c.address ?? '',
         stamp: {
           ...(c.stamp_json ?? {}),
