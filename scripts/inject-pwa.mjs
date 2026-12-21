@@ -84,8 +84,25 @@ const pwaHead = `
           window.dispatchEvent(new Event('docent-install-ready'));
         });
         if ('serviceWorker' in navigator) {
+          // 새 배포가 올라오면 열려 있던 PWA가 옛 번들을 계속 붙잡지 않게
+          // 서비스워커 교체를 감지해 한 번만 새로고침한다. 첫 설치
+          // (기존 컨트롤러 없음)에서는 새로고침하지 않는다.
+          var hadController = !!navigator.serviceWorker.controller;
+          var reloadingForUpdate = false;
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (!hadController || reloadingForUpdate) return;
+            reloadingForUpdate = true;
+            window.location.reload();
+          });
           window.addEventListener('load', function () {
-            navigator.serviceWorker.register('/sw.js').catch(function () {});
+            navigator.serviceWorker.register('/sw.js').then(function (registration) {
+              registration.update().catch(function () {});
+              document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState === 'visible') {
+                  registration.update().catch(function () {});
+                }
+              });
+            }).catch(function () {});
             // 사진 캐시가 저장 공간 압박으로 통째로 지워지지 않게
             // 영구 저장을 요청한다. 허용 여부는 브라우저가 정한다.
             if (navigator.storage && navigator.storage.persist) {

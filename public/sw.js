@@ -11,7 +11,7 @@
 // - Hashed JS bundles, fonts, and font CSS keep using
 //   stale-while-revalidate in the original runtime cache.
 const IMAGE_CACHE = 'nagildong-images-v2';
-const STATIC_CACHE = 'nagildong-runtime-v1';
+const STATIC_CACHE = 'nagildong-runtime-v2';
 
 const MAX_IMAGE_ENTRIES = 800;
 const MAX_IMAGE_BYTES = 96 * 1024 * 1024;

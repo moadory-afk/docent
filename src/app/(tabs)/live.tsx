@@ -395,14 +395,17 @@ function LiveDocentScreenInner() {
     [activeIntro.id, activeCourse.coverImageUrl]
   );
 
-  // 가상 모드에서 스팟을 명시 이동한 경우(스와이프·이전/다음·코스 목록)
-  // 그 인덱스를 그대로 포커스로 삼는다. 루브르 작품 코스처럼 모든 스팟이
-  // 같은 대표 좌표를 쓰면 거리 판정이 동점이라 가장 가까운 스팟이 항상
-  // 1번으로 고정돼, 이동해도 화면이 1번으로 되돌아가는 오류가 있었다.
+  // 포켓 모드와 가상 모드에서 스팟을 명시 이동한 경우(스와이프·이전/다음·
+  // 코스 목록) 그 인덱스를 그대로 포커스로 삼는다. 루브르 작품 코스처럼
+  // 모든 스팟이 같은 대표 좌표를 쓰면 거리 판정이 동점이라 가장 가까운
+  // 스팟이 항상 1번으로 고정돼, 이동해도 화면이 1번으로 되돌아가는
+  // 오류가 있었다. GPS가 켜진 채 포켓으로 들어온 경우도 마찬가지라
+  // 포켓에서는 위치 모드와 무관하게 명시 인덱스를 따른다(스와이프 커밋이
+  // 가상 모드로 전환하기 전에도 현재 페이지가 1번으로 끌려가지 않게).
   // 출발점(-1)도 마찬가지다. 지도에서 가상 위치를 직접 옮긴
   // 경우(hasCustomSimCoords)만 반경 포커스를 따른다.
   const explicitSimStop =
-    locationMode === 'sim' && !hasCustomSimCoords
+    pocketMode || (locationMode === 'sim' && !hasCustomSimCoords)
       ? simStopIndex === -1
         ? activeIntro
         : activeStops[simStopIndex]
@@ -549,7 +552,12 @@ function LiveDocentScreenInner() {
   );
 
 
-  const currentStopIdx = activeStops.findIndex((s) => s.id === focusHeritage.id);
+  // 포켓 현재 페이지는 포커스 역산이 아니라 명시 인덱스를 직접 쓴다.
+  // 동일 좌표 코스에서 포커스가 1번으로 고정돼도 다음 페이지 계산이
+  // 2번을 가리키도록 하기 위함이다.
+  const currentStopIdx = pocketMode
+    ? Math.max(-1, Math.min(activeStops.length - 1, simStopIndex))
+    : activeStops.findIndex((s) => s.id === focusHeritage.id);
   const prevStop =
     currentStopIdx > 0
       ? activeStops[currentStopIdx - 1]
