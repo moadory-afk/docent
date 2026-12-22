@@ -39,7 +39,7 @@ import { useLanguage, useT } from '@/i18n';
 import { getDisplayScriptBody } from '@/i18n/content';
 import { hasPlayableNarrationAudio } from '@/services/narrationTts';
 import SpotWall from '@/components/SpotWall';
-import { isBtsPosterUri } from '@/data/btsCoverImages';
+import { BTS_POCKET_IMAGES, isBtsPosterUri } from '@/data/btsCoverImages';
 import ProfileButton from '@/components/ProfileButton';
 import GpsGuidanceBanner from '@/components/GpsGuidanceBanner';
 import SupportInfoSheet from '@/components/SupportInfoSheet';
@@ -387,12 +387,17 @@ function LiveDocentScreenInner() {
   const activeStops = activeBundle.stops;
 
   // 포켓 첫 페이지(출발점)는 인트로 사진이 아니라 코스 메인사진부터 시작한다.
+  // BTS 코스는 가로 포스터를 cover로 채우면 글자가 잘리고 contain이면
+  // 위아래가 비므로, 포스터 전체를 얹은 세로 합성본을 쓴다(cover로 가득 참).
   const pocketImageFor = React.useCallback(
     (page: { id: string; imageUrl?: string; pocketImageUrl?: string }) =>
       page.id === activeIntro.id
-        ? activeCourse.coverImageUrl || page.imageUrl || FALLBACK_IMG
+        ? BTS_POCKET_IMAGES[activeCourse.id] ||
+          activeCourse.coverImageUrl ||
+          page.imageUrl ||
+          FALLBACK_IMG
         : page.pocketImageUrl || page.imageUrl || activeCourse.coverImageUrl || FALLBACK_IMG,
-    [activeIntro.id, activeCourse.coverImageUrl]
+    [activeIntro.id, activeCourse.id, activeCourse.coverImageUrl]
   );
 
   // 포켓 모드와 가상 모드에서 스팟을 명시 이동한 경우(스와이프·이전/다음·
