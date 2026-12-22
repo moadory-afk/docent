@@ -7,9 +7,11 @@ import { Coordinates, HeritagePoint } from '@/types/heritage';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import {
   clampSealZoom,
+  courseStartCoords,
   HeritageMapProps,
   SEAL_COURSE_MAX_SIZE,
   sealMarkerSizesForZoom,
+  spotMarkerOffsets,
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
 import {
@@ -373,6 +375,7 @@ function createNaverAdapter(api: NaverMapsApi): LeafletGlobal {
       const icon = options?.icon as { html?: string; iconSize?: [number, number]; iconAnchor?: [number, number]; className?: string } | undefined;
       const markerOptions: Record<string, unknown> = { position: point(coords) };
       if (icon?.className === 'docent-user-pin') markerOptions.zIndex = 1000;
+      if (icon?.className === 'docent-endpoint-pin') markerOptions.zIndex = 600;
       if (icon?.html) {
         markerOptions.icon = toNaverIcon(icon);
       }
@@ -950,8 +953,9 @@ export function HeritageMap({
       return;
     }
 
+    const startCoords = courseStartCoords(trailheadCoords, items);
     const routeCoords: [number, number][] = [
-      [trailheadCoords.latitude, trailheadCoords.longitude],
+      [startCoords.latitude, startCoords.longitude],
       ...items.flatMap((item): [number, number][] => [
         [item.coords.latitude, item.coords.longitude],
         ...routePoints
@@ -1028,24 +1032,42 @@ export function HeritageMap({
       });
     }
 
-    const startIcon = L.divIcon({
-      className: 'docent-start-pin',
-      html: `<div style="background:${THEME.ink};color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:10px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">${escapeHtml(t('출발'))}</div>`,
-      iconSize: [36, 20],
-      iconAnchor: [18, 10],
-    });
+    // 출발·도착은 같은 모양의 알약 표시로 통일한다(색만 구분).
+    // 스팟 번호를 가리지 않게 지점 위쪽에 띄우고 짧은 줄로 잇는다.
+    const endpointIcon = (label: string, background: string) =>
+      L.divIcon({
+        className: 'docent-endpoint-pin',
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;"><div style="background:${background};color:#fff;font-size:10px;font-weight:800;line-height:1;padding:4px 8px;border-radius:999px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">${escapeHtml(label)}</div><div style="width:2px;height:7px;background:${background};"></div></div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
     const startMarker = L.marker(
-      [trailheadCoords.latitude, trailheadCoords.longitude],
-      { icon: startIcon }
+      [startCoords.latitude, startCoords.longitude],
+      { icon: endpointIcon(t('출발'), THEME.primary), zIndexOffset: 600 }
     ).addTo(map);
     stopLayersRef.current.push(startMarker);
+    const lastItem = items[items.length - 1];
+    if (lastItem) {
+      const finishMarker = L.marker(
+        [lastItem.coords.latitude, lastItem.coords.longitude],
+        { icon: endpointIcon(t('도착'), THEME.accent), zIndexOffset: 600 }
+      ).addTo(map);
+      stopLayersRef.current.push(finishMarker);
+    }
+
+    // 겹치는 스팟 마커는 실제 좌표를 바꾸지 않고 화면에서만 벌린다.
+    const markerButtonSize = Math.round(
+      Math.min(52, Math.max(34, sealSizes.spot * 0.5))
+    );
+    const markerOffsets = spotMarkerOffsets(items, sealZoom, markerButtonSize);
 
     items.forEach((item: HeritagePoint) => {
       const isActive = item.id === activeId;
       const isStamped = Boolean(stamps[item.id]);
       // 스팟 마커는 사진 없이 원형 번호 버튼만 표시한다. 찍은 스팟은
       // 딥그린 채움+✓ 배지, 선택된 스팟은 테라코타 채움+링+스팟명 라벨.
-      const buttonSize = Math.round(Math.min(56, Math.max(38, sealSizes.spot * 0.5)));
+      const buttonSize = markerButtonSize;
+      const markerOffset = markerOffsets.get(item.id) ?? { x: 0, y: 0 };
       const buttonWrap = buttonSize + 16;
       const numberFont = Math.round(buttonSize * 0.44);
       const checkSize = Math.max(16, Math.round(buttonSize * 0.42));
@@ -1070,7 +1092,7 @@ export function HeritageMap({
 
       const icon = L.divIcon({
         className: 'docent-stop-pin',
-        html: `<div style="position:relative;width:${buttonWrap}px;height:${buttonWrap}px;transform:translate(-50%,-50%);cursor:pointer;">
+        html: `<div style="position:relative;width:${buttonWrap}px;height:${buttonWrap}px;transform:translate(calc(-50% + ${markerOffset.x}px),calc(-50% + ${markerOffset.y}px));cursor:pointer;">
           ${activeNameLabel}
           <div style="position:absolute;left:50%;top:50%;width:${buttonSize}px;height:${buttonSize}px;border-radius:50%;background:${buttonBg};color:${buttonColor};border:2.5px solid ${buttonBorder};box-sizing:border-box;box-shadow:0 2px 7px rgba(0,0,0,0.26)${isActive ? `,0 0 0 3px ${THEME.primary}` : ''};transform:translate(-50%,-50%)${isActive ? ' scale(1.12)' : ''};font-size:${numberFont}px;font-weight:900;line-height:${buttonSize - 5}px;text-align:center;">
             ${item.order}

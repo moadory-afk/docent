@@ -478,6 +478,12 @@ const dict: TranslationDict = {
     zh: '出发',
     fr: 'Départ',
   },
+  '도착': {
+    en: 'Finish',
+    ja: '到着',
+    zh: '到达',
+    fr: 'Arrivée',
+  },
   '지도 확대': {
     en: 'Zoom in on the map',
     ja: '地図を拡大',

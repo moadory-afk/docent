@@ -2823,6 +2823,9 @@ const styles = StyleSheet.create({
   },
   lyricsTitle: {
     ...TYPE.title,
+    // 해설 본문(21px)보다 조금 크게. 폰트 종류(serif)는 그대로 둔다.
+    fontSize: 23,
+    lineHeight: 30,
     fontWeight: '700',
     fontFamily: FONT.serif,
     flex: 1,

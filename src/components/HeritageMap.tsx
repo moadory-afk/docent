@@ -6,10 +6,12 @@ import { DocentIcon } from './icons';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import {
   clampSealZoom,
+  courseStartCoords,
   HeritageMapProps,
   SEAL_COURSE_MAX_SIZE,
   SEAL_SPOT_MAX_SIZE,
   sealMarkerSizesForZoom,
+  spotMarkerOffsets,
 } from './HeritageMap.types';
 import { useT } from '@/i18n';
 import {
@@ -119,10 +121,12 @@ export function HeritageMap({
   // 환산하며, 크기가 실제로 변하는 단계에서만 상태가 바뀐다.
   const [sealZoom, setSealZoom] = useState(16);
   const sealSizes = sealMarkerSizesForZoom(sealZoom);
+  const startCoords = courseStartCoords(trailheadCoords, items);
+  const markerOffsets = spotMarkerOffsets(items, sealZoom, sealSizes.spot);
 
   // 웹 지도와 같은 순서: 출발지 → 스팟(사이에 수동 경유 포인트) → 나머지 경유 포인트.
   const straightRouteCoordinates: Coordinates[] = [
-    trailheadCoords,
+    startCoords,
     ...items.flatMap((item) => [
       item.coords,
       ...routePoints
@@ -399,15 +403,38 @@ export function HeritageMap({
             })
           : null}
 
-        {!isCourseOverview ? <Marker
-          coordinate={trailheadCoords}
-          title={t('선암사 매표소 · 출발지')}
-          anchor={{ x: 0.5, y: 0.5 }}
-        >
-          <View style={styles.trailheadPin}>
-            <Text style={styles.trailheadText}>{t('출발')}</Text>
-          </View>
-        </Marker> : null}
+        {!isCourseOverview ? (
+          <>
+            <Marker
+              coordinate={startCoords}
+              title={t('출발')}
+              anchor={{ x: 0.5, y: 1 }}
+              zIndex={600}
+            >
+              <View style={styles.endpointWrap}>
+                <View style={[styles.endpointPin, styles.endpointStart]}>
+                  <Text style={styles.endpointText}>{t('출발')}</Text>
+                </View>
+                <View style={[styles.endpointStem, styles.endpointStart]} />
+              </View>
+            </Marker>
+            {items.length > 0 ? (
+              <Marker
+                coordinate={items[items.length - 1].coords}
+                title={t('도착')}
+                anchor={{ x: 0.5, y: 1 }}
+                zIndex={600}
+              >
+                <View style={styles.endpointWrap}>
+                  <View style={[styles.endpointPin, styles.endpointFinish]}>
+                    <Text style={styles.endpointText}>{t('도착')}</Text>
+                  </View>
+                  <View style={[styles.endpointStem, styles.endpointFinish]} />
+                </View>
+              </Marker>
+            ) : null}
+          </>
+        ) : null}
 
         {items.map((item) => {
           const isActive = item.id === activeId;
@@ -427,7 +454,17 @@ export function HeritageMap({
               onPress={() => onSelectHeritage(item)}
               anchor={{ x: 0.5, y: 0.5 }}
             >
-              <View style={styles.markerSealWrap}>
+              <View
+                style={[
+                  styles.markerSealWrap,
+                  {
+                    transform: [
+                      { translateX: markerOffsets.get(item.id)?.x ?? 0 },
+                      { translateY: markerOffsets.get(item.id)?.y ?? 0 },
+                    ],
+                  },
+                ]}
+              >
                 <View
                   style={[
                     styles.markerSeal,
@@ -571,18 +608,31 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#FFFFFF',
   },
-  trailheadPin: {
-    backgroundColor: THEME.ink,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 10,
+  endpointWrap: {
+    alignItems: 'center',
+  },
+  endpointPin: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  trailheadText: {
+  endpointStart: {
+    backgroundColor: THEME.primary,
+  },
+  endpointFinish: {
+    backgroundColor: THEME.accent,
+  },
+  endpointStem: {
+    width: 2,
+    height: 7,
+  },
+  endpointText: {
     color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '700',
+    lineHeight: 12,
+    fontWeight: '800',
   },
   markerSealWrap: {
     padding: 6,
