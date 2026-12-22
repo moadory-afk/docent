@@ -15,7 +15,13 @@ import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { BottomTabBar, Button, CoverImage, PageTitle, PhotoScrim, SectionTitle, SegmentedControl } from '@/components/ui';
 import { DocentIcon } from '@/components/icons';
 import { useDocent } from '@/context/DocentContext';
-import { getCourseThemes, normalizeRegionCategory } from '@/data/courses';
+import {
+  getCourseThemes,
+  matchesOverseasPlace,
+  normalizeRegionCategory,
+  OVERSEAS_FILTERS,
+  type OverseasPlace,
+} from '@/data/courses';
 import { isSupportCourse, supportPeriodFor, supportRegionName, SUPPORT_REGIONS } from '@/data/supportRegions';
 import { EXHIBITIONS } from '@/data/exhibitions';
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
@@ -55,8 +61,9 @@ const PHOTO_SPOT_LABELS = ['오늘의 풍경', '오늘의 문화유산', '사진
 type BrowseTile = {
   key: string;
   label: string;
-  regionFilter?: '서울·경기' | '경상' | '전라' | '해외';
+  regionFilter?: '서울·경기' | '경상' | '전라';
   themeFilter?: CourseInfo['theme'];
+  overseasFilter?: OverseasPlace;
   supportFilter?: boolean;
   // 실제 코스와의 일치도. 0이면 해당 지역·테마 코스가 아니다.
   matchScore: (course: CourseInfo) => number;
@@ -127,19 +134,6 @@ const REGION_TILES: BrowseTile[] = [
         : 0;
     },
   },
-  {
-    key: 'overseas',
-    label: '해외',
-    regionFilter: '해외',
-    matchScore: (course) =>
-      normalizeRegionCategory(
-        course.regionCategory,
-        course.region,
-        course.title
-      ) === '해외'
-        ? 100
-        : 0,
-  },
 ];
 
 // 테마 타일은 새 테마 분류 8개. 옛 테마 코스는 정규화 매핑으로 잡힌다.
@@ -169,6 +163,17 @@ const THEME_TILES: BrowseTile[] = [
     getCourseThemes(course).includes(theme) ? 100 : 0,
 })),
 ];
+
+// 해외 타일은 국가·도시별(프랑스·파리 등). 판정은 courses.ts 키워드 표 재사용.
+const OVERSEAS_TILES: BrowseTile[] = OVERSEAS_FILTERS.filter(
+  (place): place is OverseasPlace => place !== '해외 전체'
+).map((place) => ({
+  key: place,
+  label: place,
+  overseasFilter: place,
+  matchScore: (course: CourseInfo) =>
+    matchesOverseasPlace(course, place) ? 100 : 0,
+}));
 
 /**
  * 타일마다 대표 코스 이미지를 고른다.
@@ -398,7 +403,7 @@ export default function MainHomeScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { HERO_WIDTH, HERO_HEIGHT, HERO_INTERVAL, PHOTO_CARD_WIDTH } =
     homeMetrics(windowWidth, windowHeight);
-  const [browseMode, setBrowseMode] = useState<'region' | 'theme'>('region');
+  const [browseMode, setBrowseMode] = useState<'region' | 'theme' | 'overseas'>('region');
   const [activeSlide, setActiveSlide] = useState(0);
   const mainScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const carouselRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -559,7 +564,23 @@ export default function MainHomeScreen() {
     });
   };
 
-  const tiles = browseMode === 'theme' ? THEME_TILES : REGION_TILES;
+  const tiles =
+    browseMode === 'theme'
+      ? THEME_TILES
+      : browseMode === 'overseas'
+        ? OVERSEAS_TILES
+        : REGION_TILES;
+  // 해외 타일에는 국가별 코스 수를 함께 보여준다.
+  const tileCounts = useMemo(() => {
+    if (browseMode !== 'overseas') return {} as Record<string, number>;
+    const counts: Record<string, number> = {};
+    for (const tile of OVERSEAS_TILES) {
+      counts[tile.key] = allCourses.filter((bundle) =>
+        matchesOverseasPlace(bundle.course, tile.overseasFilter as OverseasPlace)
+      ).length;
+    }
+    return counts;
+  }, [browseMode, allCourses]);
   const tileImages = useMemo(
     () => pickTileImages(tiles, allCourses.map((bundle) => bundle.course)),
     [tiles, allCourses]
@@ -798,6 +819,7 @@ export default function MainHomeScreen() {
                     options={[
                       { value: 'region', label: t('지역') },
                       { value: 'theme', label: t('테마') },
+                      { value: 'overseas', label: t('해외') },
                     ]}
                     value={browseMode}
                     onChange={setBrowseMode}
@@ -839,9 +861,11 @@ export default function MainHomeScreen() {
                       pathname: '/explore',
                       params: tile.supportFilter
                         ? { support: '1' }
-                        : tile.regionFilter
-                          ? { region: tile.regionFilter }
-                          : { theme: tile.themeFilter },
+                        : tile.overseasFilter
+                          ? { overseas: tile.overseasFilter }
+                          : tile.regionFilter
+                            ? { region: tile.regionFilter }
+                            : { theme: tile.themeFilter },
                     })
                   }
                   accessibilityRole="button"
@@ -862,6 +886,11 @@ export default function MainHomeScreen() {
                   ) : null}
                   <View style={styles.regionLabelWrap}>
                     <Text style={styles.regionLabel} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(tile.label)}</Text>
+                    {browseMode === 'overseas' ? (
+                      <Text style={styles.regionCount} numberOfLines={1}>
+                        {t('코스 {n}개', { n: tileCounts[tile.key] ?? 0 })}
+                      </Text>
+                    ) : null}
                   </View>
                 </Pressable>
               ))}
@@ -1301,6 +1330,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
+    textAlign: 'center',
+  },
+  regionCount: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.onPrimary,
+    opacity: 0.85,
     textAlign: 'center',
   },
   // 내 답사 현황 A안: 커버 썸네일 + 다음 스팟 + 스탬프 도장, 카드 전체가 이어하기

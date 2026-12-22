@@ -379,6 +379,16 @@ export default function ExploreCoursesScreen() {
     clear: () => void;
   }[] = [
     {
+      key: 'support',
+      label: '반값',
+      selected: supportOnly,
+      value: supportPeriodLabel,
+      clear: () => {
+        setSupportOnly(false);
+        setSupportPeriod('all');
+      },
+    },
+    {
       key: 'region',
       label: '지역',
       selected: regionFilter !== '전체',
@@ -398,16 +408,6 @@ export default function ExploreCoursesScreen() {
       selected: overseasFilter !== null,
       value: overseasFilter ?? '해외',
       clear: () => setOverseasFilter(null),
-    },
-    {
-      key: 'support',
-      label: '반값',
-      selected: supportOnly,
-      value: supportPeriodLabel,
-      clear: () => {
-        setSupportOnly(false);
-        setSupportPeriod('all');
-      },
     },
     {
       key: 'difficulty',
@@ -589,7 +589,7 @@ export default function ExploreCoursesScreen() {
         </View>
         ) : null}
 
-        {/* 지역·테마·해외 구분 + 반값·강도 한 줄 칩 */}
+        {/* 반값 맨 앞 + 지역·테마·해외·강도 한 줄 칩 */}
         <View style={styles.dropdownWrap}>
           <ScrollView
             horizontal
