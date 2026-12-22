@@ -570,17 +570,6 @@ export default function MainHomeScreen() {
       : browseMode === 'overseas'
         ? OVERSEAS_TILES
         : REGION_TILES;
-  // 해외 타일에는 국가별 코스 수를 함께 보여준다.
-  const tileCounts = useMemo(() => {
-    if (browseMode !== 'overseas') return {} as Record<string, number>;
-    const counts: Record<string, number> = {};
-    for (const tile of OVERSEAS_TILES) {
-      counts[tile.key] = allCourses.filter((bundle) =>
-        matchesOverseasPlace(bundle.course, tile.overseasFilter as OverseasPlace)
-      ).length;
-    }
-    return counts;
-  }, [browseMode, allCourses]);
   const tileImages = useMemo(
     () => pickTileImages(tiles, allCourses.map((bundle) => bundle.course)),
     [tiles, allCourses]
@@ -886,11 +875,6 @@ export default function MainHomeScreen() {
                   ) : null}
                   <View style={styles.regionLabelWrap}>
                     <Text style={styles.regionLabel} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(tile.label)}</Text>
-                    {browseMode === 'overseas' ? (
-                      <Text style={styles.regionCount} numberOfLines={1}>
-                        {t('코스 {n}개', { n: tileCounts[tile.key] ?? 0 })}
-                      </Text>
-                    ) : null}
                   </View>
                 </Pressable>
               ))}
@@ -1330,13 +1314,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
-    textAlign: 'center',
-  },
-  regionCount: {
-    ...TYPE.caption,
-    fontFamily: FONT.sans,
-    color: THEME.onPrimary,
-    opacity: 0.85,
     textAlign: 'center',
   },
   // 내 답사 현황 A안: 커버 썸네일 + 다음 스팟 + 스탬프 도장, 카드 전체가 이어하기
