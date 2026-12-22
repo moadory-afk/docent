@@ -19,11 +19,14 @@ import { Chip, EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import {
+  DOMESTIC_REGION_FILTERS,
   getCourseThemes,
+  matchesOverseasPlace,
   normalizeCourseTheme,
   normalizeRegionCategory,
-  REGION_FILTERS,
+  OVERSEAS_FILTERS,
   THEME_FILTERS,
+  type OverseasPlace,
 } from '@/data/courses';
 import { useT } from '@/i18n';
 import { isSupportCourse, supportPeriodFor, supportProgramFor, supportRegionName } from '@/data/supportRegions';
@@ -136,13 +139,14 @@ export default function ExploreCoursesScreen() {
 
   const params = useLocalSearchParams<{
     region?: string;
+    overseas?: string;
     theme?: string;
     status?: string;
     support?: string;
     period?: string;
   }>();
 
-  const paramKey = `${params.region ?? ''}|${params.theme ?? ''}|${params.status ?? ''}|${params.support ?? ''}|${params.period ?? ''}`;
+  const paramKey = `${params.region ?? ''}|${params.overseas ?? ''}|${params.theme ?? ''}|${params.status ?? ''}|${params.support ?? ''}|${params.period ?? ''}`;
   const [lastParamKey, setLastParamKey] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter | null>(null);
@@ -152,6 +156,10 @@ export default function ExploreCoursesScreen() {
     '전체' | CourseRegionCategory
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
+  // 해외는 지역과 별도 구분이다. null이면 해외 구분을 고르지 않은 상태.
+  const [overseasFilter, setOverseasFilter] = useState<
+    '해외 전체' | OverseasPlace | null
+  >(null);
   const [supportOnly, setSupportOnly] = useState(false);
   const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'nextMonth' | 'preparing'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -169,7 +177,7 @@ export default function ExploreCoursesScreen() {
   const [applyTo, setApplyTo] = useState('');
   const [query, setQuery] = useState('');
   const [openFilter, setOpenFilter] = useState<
-    'region' | 'theme' | 'difficulty' | 'support' | null
+    'region' | 'theme' | 'overseas' | 'difficulty' | 'support' | null
   >(null);
   const { width: windowWidth } = useWindowDimensions();
 
@@ -180,7 +188,7 @@ export default function ExploreCoursesScreen() {
 
   if (paramKey !== lastParamKey) {
     setLastParamKey(paramKey);
-    if (params.region || params.theme || params.status || params.support) {
+    if (params.region || params.overseas || params.theme || params.status || params.support) {
       setSupportOnly(params.support === '1');
       if (params.period === 'open' || params.period === 'nextMonth' || params.period === 'preparing' || params.period === 'all') setSupportPeriod(params.period);
       setStatusFilter(
@@ -191,7 +199,17 @@ export default function ExploreCoursesScreen() {
           ? params.status
           : null
       );
-      setRegionFilter(normalizeRegionParam(params.region));
+      // 홈 해외 타일 등 옛 링크(region=해외)도 새 해외 구분으로 받는다.
+      const overseasParam =
+        params.overseas === '1' || params.region === '해외'
+          ? '해외 전체'
+          : (OVERSEAS_FILTERS as string[]).includes(params.overseas ?? '')
+            ? (params.overseas as '해외 전체' | OverseasPlace)
+            : null;
+      setOverseasFilter(overseasParam);
+      setRegionFilter(
+        overseasParam ? '전체' : normalizeRegionParam(params.region)
+      );
       setThemeFilter(normalizeThemeParam(params.theme));
     }
   }
@@ -278,6 +296,9 @@ export default function ExploreCoursesScreen() {
       ) {
         return false;
       }
+      if (overseasFilter && !matchesOverseasPlace(course, overseasFilter)) {
+        return false;
+      }
       if (supportOnly && !isSupportCourse(course)) return false;
       if (supportOnly) {
         const program = supportProgramFor(supportRegionName(course));
@@ -305,6 +326,7 @@ export default function ExploreCoursesScreen() {
     allCourses,
     coursePlans,
     difficultyFilter,
+    overseasFilter,
     query,
     regionFilter,
     stamps,
@@ -329,6 +351,7 @@ export default function ExploreCoursesScreen() {
     setDifficultyFilter('전체');
     setRegionFilter('전체');
     setThemeFilter('전체');
+    setOverseasFilter(null);
     setSupportOnly(false);
     setSupportPeriod('all');
     setQuery('');
@@ -349,22 +372,12 @@ export default function ExploreCoursesScreen() {
           ? '준비중'
           : '반값 전체';
   const filterChips: {
-    key: 'support' | 'region' | 'theme' | 'difficulty';
+    key: 'region' | 'theme' | 'overseas' | 'support' | 'difficulty';
     label: string;
     selected: boolean;
     value: string;
     clear: () => void;
   }[] = [
-    {
-      key: 'support',
-      label: '반값',
-      selected: supportOnly,
-      value: supportPeriodLabel,
-      clear: () => {
-        setSupportOnly(false);
-        setSupportPeriod('all');
-      },
-    },
     {
       key: 'region',
       label: '지역',
@@ -378,6 +391,23 @@ export default function ExploreCoursesScreen() {
       selected: themeFilter !== '전체',
       value: themeFilter,
       clear: () => setThemeFilter('전체'),
+    },
+    {
+      key: 'overseas',
+      label: '해외',
+      selected: overseasFilter !== null,
+      value: overseasFilter ?? '해외',
+      clear: () => setOverseasFilter(null),
+    },
+    {
+      key: 'support',
+      label: '반값',
+      selected: supportOnly,
+      value: supportPeriodLabel,
+      clear: () => {
+        setSupportOnly(false);
+        setSupportPeriod('all');
+      },
     },
     {
       key: 'difficulty',
@@ -559,7 +589,7 @@ export default function ExploreCoursesScreen() {
         </View>
         ) : null}
 
-        {/* 반값·지역·테마·강도 한 줄 칩 */}
+        {/* 지역·테마·해외 구분 + 반값·강도 한 줄 칩 */}
         <View style={styles.dropdownWrap}>
           <ScrollView
             horizontal
@@ -648,13 +678,15 @@ export default function ExploreCoursesScreen() {
           ) : null}
           {openFilter === 'region' ? (
             <View style={styles.dropdownPanel}>
-              {REGION_FILTERS.map((region) => (
+              {DOMESTIC_REGION_FILTERS.map((region) => (
                 <Chip
                   key={region}
                   label={t(region)}
                   selected={regionFilter === region}
                   onPress={() => {
                     setRegionFilter(region);
+                    // 지역(국내)과 해외는 겹쳐 고르면 빈 목록이 되므로 서로 해제한다.
+                    if (region !== '전체') setOverseasFilter(null);
                     setOpenFilter(null);
                   }}
                 />
@@ -670,6 +702,25 @@ export default function ExploreCoursesScreen() {
                   selected={themeFilter === theme}
                   onPress={() => {
                     setThemeFilter(theme);
+                    setOpenFilter(null);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+          {openFilter === 'overseas' ? (
+            <View style={styles.dropdownPanel}>
+              {OVERSEAS_FILTERS.map((place) => (
+                <Chip
+                  key={place}
+                  label={t(place)}
+                  selected={overseasFilter === place}
+                  onPress={() => {
+                    setOverseasFilter(place);
+                    setRegionFilter('전체');
+                    // 반값여행은 국내 지역 대상이라 해외와 겹치면 빈 목록이 된다.
+                    setSupportOnly(false);
+                    setSupportPeriod('all');
                     setOpenFilter(null);
                   }}
                 />
@@ -705,6 +756,7 @@ export default function ExploreCoursesScreen() {
                   selected={supportOnly && supportPeriod === item.value}
                   onPress={() => {
                     setSupportOnly(true);
+                    setOverseasFilter(null);
                     setSupportPeriod(item.value);
                     setOpenFilter(null);
                   }}
@@ -746,7 +798,7 @@ export default function ExploreCoursesScreen() {
             <EmptyState
               icon="leaf-outline"
               title={t('조건에 맞는 답사 코스가 없습니다')}
-              message={t('지역이나 테마를 바꿔 다시 살펴보세요.')}
+              message={t('지역·테마·해외 구분을 바꿔 다시 살펴보세요.')}
               actionLabel={t('필터 초기화')}
               onAction={resetFilters}
             />

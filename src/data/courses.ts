@@ -19,6 +19,51 @@ export const REGION_FILTERS: ('전체' | CourseRegionCategory)[] = [
   '기타',
 ];
 
+// 코스찾기 구분은 지역(국내)·테마·해외 세 가지다.
+// '해외'는 지역 목록 안에 섞지 않고 별도 구분으로 빼고,
+// 지역 목록은 국내 권역만 보여준다.
+export const DOMESTIC_REGION_FILTERS: ('전체' | CourseRegionCategory)[] =
+  REGION_FILTERS.filter((region) => region !== '해외');
+
+export type OverseasPlace =
+  | '프랑스·파리'
+  | '일본·오사카'
+  | '태국·방콕'
+  | '베트남·푸꾸옥';
+
+export const OVERSEAS_FILTERS: ('해외 전체' | OverseasPlace)[] = [
+  '해외 전체',
+  '프랑스·파리',
+  '일본·오사카',
+  '태국·방콕',
+  '베트남·푸꾸옥',
+];
+
+const OVERSEAS_PLACE_KEYWORDS: [OverseasPlace, string[]][] = [
+  ['프랑스·파리', ['프랑스', '파리', '루브르', 'france', 'paris', 'louvre']],
+  ['일본·오사카', ['일본', '오사카', 'japan', 'osaka']],
+  ['태국·방콕', ['태국', '방콕', '아유타야', '빠툼타니', 'thailand', 'bangkok', 'ayutthaya']],
+  ['베트남·푸꾸옥', ['베트남', '푸꾸옥', 'vietnam', 'phu quoc', 'phuquoc']],
+];
+
+/** 해외 구분 판정. 새 해외 도시가 생기면 위 키워드 표에 한 줄 추가한다. */
+export function matchesOverseasPlace(
+  course: { id?: string; title?: string; region?: string; regionCategory?: string },
+  place: '해외 전체' | OverseasPlace
+): boolean {
+  if (
+    normalizeRegionCategory(course.regionCategory, course.region, course.title) !==
+    '해외'
+  ) {
+    return false;
+  }
+  if (place === '해외 전체') return true;
+  const haystack = `${course.id ?? ''} ${course.title ?? ''} ${course.region ?? ''}`.toLowerCase();
+  const keywords =
+    OVERSEAS_PLACE_KEYWORDS.find(([name]) => name === place)?.[1] ?? [];
+  return keywords.some((keyword) => haystack.includes(keyword));
+}
+
 export const THEME_FILTERS: ('전체' | CourseTheme)[] = [
   '전체',
   '사찰·신앙',
@@ -152,7 +197,9 @@ const REGION_ALIASES: [CourseRegionCategory, string[]][] = [
     [
       '해외', '푸꾸옥', '베트남', 'phu quoc', 'phuquoc', 'vietnam',
       '일본', '도쿄', '교토', '오사카', '대만', '타이베이',
-      '중국', '베이징', '상하이', '태국', '방콕',
+      '중국', '베이징', '상하이', '태국', '방콕', '아유타야', '빠툼타니',
+      '프랑스', '파리', '루브르', 'france', 'paris', 'japan', 'osaka',
+      'thailand', 'bangkok', 'ayutthaya',
     ],
   ],
   [
