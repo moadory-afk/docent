@@ -372,6 +372,16 @@ const dict: TranslationDict = {
   '스팟 도착·스탬프·담기·방향 안내 때 진동으로 알려요. 기기가 지원하지 않으면 화면 안내만 나와요.': { en: 'Vibrates for spot arrival, stamps, saving a course, and directions. If your device does not support it, only on-screen guidance appears.', ja: 'スポット到着・スタンプ・コース保存・方向案内のときに振動で知らせます。対応していない機器では画面案内のみ表示されます。', zh: '到达景点、盖章、收藏路线和方向提示时会振动提醒。设备不支持时只显示屏幕提示。', fr: "Vibre à l'arrivée, lors d'un tampon, d'un enregistrement de parcours et des indications. Si l'appareil ne le prend pas en charge, seul l'affichage à l'écran apparaît." },
   '진동 켜기': { en: 'Vibration on', ja: 'バイブレーション オン', zh: '开启振动', fr: 'Vibration activée' },
   '진동 끄기': { en: 'Vibration off', ja: 'バイブレーション オフ', zh: '关闭振动', fr: 'Vibration désactivée' },
+  '알림': { en: 'Notifications', ja: '通知', zh: '通知', fr: 'Notifications' },
+  '반값여행 신청·정산 알림을 앱이 꺼져 있어도 푸시로 받아요.': { en: 'Get Half-Price Travel application and settlement reminders by push, even when the app is closed.', ja: '半額旅行の申請・精算のお知らせを、アプリを閉じていてもプッシュで受け取れます。', zh: '即使关闭应用，也能通过推送收到半价旅行申请和结算提醒。', fr: "Recevez les rappels de demande et de règlement du voyage à moitié prix par notification, même application fermée." },
+  '알림 켜기': { en: 'Notifications on', ja: '通知オン', zh: '开启通知', fr: 'Notifications activées' },
+  '알림 끄기': { en: 'Notifications off', ja: '通知オフ', zh: '关闭通知', fr: 'Notifications désactivées' },
+  '알림을 켰어요. 앱을 열지 않아도 알려드려요.': { en: 'Notifications are on. We will let you know even if you do not open the app.', ja: '通知をオンにしました。アプリを開かなくてもお知らせします。', zh: '通知已开启。即使不打开应用也会提醒您。', fr: "Notifications activées. Nous vous préviendrons même sans ouvrir l'application." },
+  '알림 권한이 꺼져 있어요. 기기 설정에서 알림을 허용해 주세요.': { en: 'Notification permission is off. Please allow notifications in your device settings.', ja: '通知の許可がオフです。機器の設定で通知を許可してください。', zh: '通知权限已关闭。请在设备设置中允许通知。', fr: "L'autorisation de notification est désactivée. Autorisez les notifications dans les réglages de l'appareil." },
+  '이 기기는 푸시 알림을 지원하지 않아요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.': { en: 'This device does not support push notifications. On iPhone, turn them on in the app added to your home screen.', ja: 'この機器はプッシュ通知に対応していません。iPhoneではホーム画面に追加したアプリでオンにできます。', zh: '此设备不支持推送通知。iPhone 请在添加到主屏幕的应用中开启。', fr: "Cet appareil ne prend pas en charge les notifications push. Sur iPhone, activez-les dans l'application ajoutée à l'écran d'accueil." },
+  '로그인하면 알림을 켤 수 있어요.': { en: 'Sign in to turn on notifications.', ja: 'ログインすると通知をオンにできます。', zh: '登录后即可开启通知。', fr: 'Connectez-vous pour activer les notifications.' },
+  '알림을 켜지 못했어요. 잠시 뒤 다시 시도해 주세요.': { en: 'Could not turn on notifications. Please try again shortly.', ja: '通知をオンにできませんでした。しばらくしてからもう一度お試しください。', zh: '未能开启通知。请稍后再试。', fr: "Impossible d'activer les notifications. Réessayez dans un instant." },
+  '알림을 껐어요. 앱을 열 때만 보여요.': { en: 'Notifications are off. Reminders will show only when you open the app.', ja: '通知をオフにしました。アプリを開いたときだけ表示されます。', zh: '通知已关闭。仅在打开应用时显示。', fr: "Notifications désactivées. Les rappels ne s'afficheront qu'à l'ouverture de l'application." },
 };
 
 export default dict;

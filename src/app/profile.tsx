@@ -8,6 +8,7 @@ import { Card, PageTitle } from '@/components/ui';
 import { LANGUAGE_OPTIONS, useLanguage, useT } from '@/i18n';
 import { deleteOwnAccount, getSignedInUser, signOutAccount, updateAvatarUrl, updateDisplayName, type SignedInUser } from '@/services/auth';
 import { useDocent } from '@/context/DocentContext';
+import { ensureWebPushSubscription, getWebPushStatus, removeWebPushSubscription, type WebPushStatus } from '@/services/webPush';
 
 // 프로필: 닉네임·계정관리·언어·글꼴, 관리자에게만 관리자 메뉴.
 export default function ProfileScreen() {
@@ -22,6 +23,9 @@ export default function ProfileScreen() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingNickname, setEditingNickname] = useState(false);
+  const [pushStatus, setPushStatus] = useState<WebPushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
 
   useEffect(() => {
     getSignedInUser().then((u) => {
@@ -29,7 +33,35 @@ export default function ProfileScreen() {
       setNickname(u?.displayName || '');
       setChecked(true);
     });
+    void getWebPushStatus().then(setPushStatus);
   }, []);
+
+  // 알림 켜기/끄기: 켜면 권한 요청+구독, 끄면 이 기기 구독 해지.
+  // 예약 자체는 남아 있어 꺼도 앱을 열면 배너·기기 알림은 뜬다.
+  const togglePush = async (on: boolean) => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    if (on) {
+      const status = await ensureWebPushSubscription();
+      setPushStatus(status);
+      setPushMessage(t(
+        status === 'subscribed'
+          ? '알림을 켰어요. 앱을 열지 않아도 알려드려요.'
+          : status === 'denied'
+            ? '알림 권한이 꺼져 있어요. 기기 설정에서 알림을 허용해 주세요.'
+            : status === 'unsupported'
+              ? '이 기기는 푸시 알림을 지원하지 않아요. 아이폰은 홈 화면에 추가한 앱에서 켤 수 있어요.'
+              : status === 'no-user'
+                ? '로그인하면 알림을 켤 수 있어요.'
+                : '알림을 켜지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+      ));
+    } else {
+      await removeWebPushSubscription();
+      setPushStatus(await getWebPushStatus());
+      setPushMessage(t('알림을 껐어요. 앱을 열 때만 보여요.'));
+    }
+    setPushBusy(false);
+  };
 
   const name = user?.displayName || user?.username || user?.email || '';
   const initial = (name || '?').trim().charAt(0).toUpperCase();
@@ -379,6 +411,29 @@ export default function ProfileScreen() {
               );
             })}
           </View>
+          <Text style={[styles.cardHeading, styles.fontHeading]}>{t('알림')}</Text>
+          <Text style={styles.helper}>{t('반값여행 신청·정산 알림을 앱이 꺼져 있어도 푸시로 받아요.')}</Text>
+          <View style={styles.chipRow}>
+            {[
+              { value: true, label: t('알림 켜기') },
+              { value: false, label: t('알림 끄기') },
+            ].map((option) => {
+              const selected = pushStatus !== null && option.value === (pushStatus === 'subscribed');
+              return (
+                <Pressable
+                  key={String(option.value)}
+                  onPress={() => void togglePush(option.value)}
+                  disabled={pushBusy}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: pushBusy }}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {pushMessage ? <Text style={styles.helper}>{pushMessage}</Text> : null}
         </Card>
 
         {user?.isAdmin ? (

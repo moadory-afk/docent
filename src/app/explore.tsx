@@ -59,19 +59,17 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
 // 세부 메뉴가 있는 구분. 반값은 세부 메뉴가 아니라 켜고 끄는 토글이라 제외한다.
 type FilterMenuKey = 'place' | 'theme' | 'difficulty';
 
-// 해외 메뉴는 나라 → 도시 계층이다. 나라 행은 펼침 전용이고,
-// 도시가 여럿인 일본만 '일본 전체'(나라 단위 선택) 행을 따로 둔다.
+// 장소 메뉴는 나라 기준이다(국내/해외 구분 없음). 나라 행은 펼침 전용이고,
+// 한국은 지역, 다른 나라는 도시가 펼쳐진다. 도시가 여럿인 일본만
+// '일본 전체'(나라 단위 선택) 행을 따로 둔다.
 type OverseasCountry = '프랑스' | '일본' | '태국' | '베트남';
+type PlaceCountry = '한국' | OverseasCountry;
 const OVERSEAS_COUNTRIES: {
   country: OverseasCountry;
   cities: { label: string; value: OverseasPlace }[];
   allValue?: OverseasFilter;
   allLabel?: string;
 }[] = [
-  {
-    country: '프랑스',
-    cities: [{ label: '파리', value: '프랑스·파리' }],
-  },
   {
     country: '일본',
     allValue: '일본 전체',
@@ -80,6 +78,10 @@ const OVERSEAS_COUNTRIES: {
       { label: '오사카', value: '일본·오사카' },
       { label: '교토', value: '일본·교토' },
     ],
+  },
+  {
+    country: '프랑스',
+    cities: [{ label: '파리', value: '프랑스·파리' }],
   },
   {
     country: '태국',
@@ -220,6 +222,8 @@ export default function ExploreCoursesScreen() {
   // 해외는 지역과 별도 구분이다. null이면 해외 구분을 고르지 않은 상태.
   const [overseasFilter, setOverseasFilter] =
     useState<OverseasFilter | null>(null);
+  // '한국 전체' 선택. 지역 전체+해외 없음은 모든 나라를 뜻하므로 따로 둔다.
+  const [koreaOnly, setKoreaOnly] = useState(false);
   const [supportOnly, setSupportOnly] = useState(false);
   const [supportPeriod, setSupportPeriod] = useState<SupportPeriod>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -243,11 +247,9 @@ export default function ExploreCoursesScreen() {
     useState<FilterMenuKey | null>(null);
   const [menuClosing, setMenuClosing] = useState(false);
   const [menuAnim] = useState(() => new Animated.Value(0));
-  // 장소 메뉴에서 펼쳐 둔 구역(국내/해외)과 나라. 각각 한 번에 하나만 펼친다.
-  const [expandedPlaceSection, setExpandedPlaceSection] =
-    useState<'domestic' | 'overseas' | null>('domestic');
+  // 장소 메뉴에서 펼쳐 둔 나라. 한 번에 하나만 펼친다.
   const [expandedCountry, setExpandedCountry] =
-    useState<OverseasCountry | null>(null);
+    useState<PlaceCountry | null>('한국');
   const { width: windowWidth } = useWindowDimensions();
 
   // 필터 유무와 관계없이 항상 2열 그리드로 보여준다.
@@ -278,6 +280,10 @@ export default function ExploreCoursesScreen() {
             ? (params.overseas as OverseasFilter)
             : null;
       setOverseasFilter(overseasParam);
+      setKoreaOnly(
+        !overseasParam &&
+          (params.region === '한국' || params.region === '한국 전체')
+      );
       setRegionFilter(
         overseasParam ? '전체' : normalizeRegionParam(params.region)
       );
@@ -345,6 +351,7 @@ export default function ExploreCoursesScreen() {
     region: '전체' | CourseRegionCategory;
     theme: '전체' | CourseTheme;
     overseas: OverseasFilter | null;
+    koreaOnly: boolean;
     difficulty: DifficultyFilter;
     supportOnly: boolean;
     supportPeriod: SupportPeriod;
@@ -354,6 +361,7 @@ export default function ExploreCoursesScreen() {
     region: regionFilter,
     theme: themeFilter,
     overseas: overseasFilter,
+    koreaOnly,
     difficulty: difficultyFilter,
     supportOnly,
     supportPeriod,
@@ -394,6 +402,9 @@ export default function ExploreCoursesScreen() {
       return false;
     }
     if (state.overseas && !matchesOverseasPlace(course, state.overseas)) {
+      return false;
+    }
+    if (state.koreaOnly && matchesOverseasPlace(course, '해외 전체')) {
       return false;
     }
     if (state.supportOnly && !isSupportCourse(course)) return false;
@@ -437,6 +448,7 @@ export default function ExploreCoursesScreen() {
       coursePlans,
       difficultyFilter,
       overseasFilter,
+      koreaOnly,
       query,
       regionFilter,
       stamps,
@@ -473,6 +485,7 @@ export default function ExploreCoursesScreen() {
     setRegionFilter('전체');
     setThemeFilter('전체');
     setOverseasFilter(null);
+    setKoreaOnly(false);
     setSupportOnly(false);
     setSupportPeriod('all');
     setQuery('');
@@ -484,7 +497,6 @@ export default function ExploreCoursesScreen() {
   };
 
   // 한 줄 필터 칩: 미선택이면 이름만, 선택되면 값만 보여준다(개수 없음).
-  // 해외 전체를 고른 상태에서는 칩에 '해외'로 표시하되 선택 상태로 둔다.
   const supportPeriodLabel =
     supportPeriod === 'open'
       ? '신청중'
@@ -523,9 +535,12 @@ export default function ExploreCoursesScreen() {
 
   const openFilterMenu = (key: FilterMenuKey) => {
     if (key === 'place') {
-      // 현재 선택이 있는 구역을 펼치고, 선택이 없으면 국내를 펼친다.
-      setExpandedPlaceSection(overseasFilter ? 'overseas' : 'domestic');
-      setExpandedCountry(overseasCountryOf(overseasFilter) ?? '일본');
+      // 현재 선택이 있는 나라를 펼치고, 선택이 없으면 한국을 펼친다.
+      setExpandedCountry(
+        overseasFilter
+          ? overseasCountryOf(overseasFilter)
+          : '한국'
+      );
     }
     setOpenFilter(key);
     setRenderedFilter(key);
@@ -578,8 +593,9 @@ export default function ExploreCoursesScreen() {
     {
       key: 'place',
       label: '장소',
-      selected: regionFilter !== '전체' || overseasFilter !== null,
-      value: overseasFilter ?? regionFilter,
+      selected:
+        regionFilter !== '전체' || overseasFilter !== null || koreaOnly,
+      value: overseasFilter ?? (koreaOnly ? '한국 전체' : regionFilter),
       onPress: () => toggleFilterMenu('place'),
     },
     {
@@ -612,161 +628,150 @@ export default function ExploreCoursesScreen() {
 
   const selectRegion = (region: '전체' | CourseRegionCategory) => {
     setRegionFilter(region);
-    // 지역(국내)과 해외는 겹쳐 고르면 빈 목록이 되므로 서로 해제한다.
-    // '지역 전체'는 장소 구분 초기화라 해외 선택도 함께 푼다.
+    // 한국 지역과 다른 나라는 겹쳐 고르면 빈 목록이 되므로 서로 해제한다.
+    // '전체'는 장소 구분 초기화라 나라 선택도 함께 푼다.
     setOverseasFilter(null);
+    setKoreaOnly(false);
+    closeFilterMenu();
+  };
+
+  const selectKoreaAll = () => {
+    setRegionFilter('전체');
+    setOverseasFilter(null);
+    setKoreaOnly(true);
     closeFilterMenu();
   };
 
   const selectOverseas = (place: OverseasFilter) => {
     setOverseasFilter(place);
     setRegionFilter('전체');
+    setKoreaOnly(false);
     // 반값여행은 국내 지역 대상이라 해외와 겹치면 빈 목록이 된다.
     setSupportOnly(false);
     setSupportPeriod('all');
     closeFilterMenu();
   };
 
-  const domesticPlaceCount = DOMESTIC_REGION_FILTERS.filter(
+  const koreaPlaceCount = DOMESTIC_REGION_FILTERS.filter(
     (region) => region !== '전체'
   ).reduce(
-    (sum, region) => sum + countForFilter({ region, overseas: null }),
+    (sum, region) =>
+      sum + countForFilter({ region, overseas: null, koreaOnly: false }),
     0
   );
+
+  // 다른 나라를 고르면 한국 지역·반값이 해제되므로 개수에도 반영한다.
+  const overseasCountFor = (place: OverseasFilter) =>
+    countForFilter({
+      overseas: place,
+      region: '전체',
+      koreaOnly: false,
+      supportOnly: false,
+      supportPeriod: 'all',
+    });
 
   const filterMenu: { title: string; subtitle?: string; items: FilterMenuItem[] } | null =
     renderedFilter === 'place'
       ? {
           title: '장소',
-          subtitle: '국내·해외를 눌러 펼쳐요',
+          subtitle: '나라를 누르면 도시가 펼쳐져요',
           items: [
             {
               key: 'place-all',
               label: '전체',
-              count: countForFilter({ region: '전체', overseas: null }),
-              selected: regionFilter === '전체' && overseasFilter === null,
+              count: countForFilter({
+                region: '전체',
+                overseas: null,
+                koreaOnly: false,
+              }),
+              selected:
+                regionFilter === '전체' && overseasFilter === null && !koreaOnly,
               onPress: () => selectRegion('전체'),
             },
             {
-              key: 'place-domestic',
-              label: '국내',
-              count: domesticPlaceCount,
-              expanded: expandedPlaceSection === 'domestic',
+              key: '한국',
+              label: '한국',
+              count: koreaPlaceCount,
+              expanded: expandedCountry === '한국',
               section: true,
               onPress: () =>
-                setExpandedPlaceSection(
-                  expandedPlaceSection === 'domestic' ? null : 'domestic'
+                setExpandedCountry(
+                  expandedCountry === '한국' ? null : '한국'
                 ),
             },
-            ...(expandedPlaceSection === 'domestic'
-              ? DOMESTIC_REGION_FILTERS.filter(
-                  (region) => region !== '전체'
-                ).map((region) => ({
-                  key: `domestic-${region}`,
-                  label: region,
-                  // 국내 지역을 고르면 해외가 해제되므로 개수에도 반영한다.
-                  count: countForFilter({ region, overseas: null }),
-                  selected:
-                    regionFilter === region && overseasFilter === null,
-                  indent: true,
-                  onPress: () => selectRegion(region),
-                }))
-              : []),
-            {
-              key: 'place-overseas',
-              label: '해외',
-              // 해외를 고르면 지역·반값이 해제되므로 개수에도 반영한다.
-              count: countForFilter({
-                overseas: '해외 전체',
-                region: '전체',
-                supportOnly: false,
-                supportPeriod: 'all',
-              }),
-              expanded: expandedPlaceSection === 'overseas',
-              section: true,
-              onPress: () =>
-                setExpandedPlaceSection(
-                  expandedPlaceSection === 'overseas' ? null : 'overseas'
-                ),
-            },
-            ...(expandedPlaceSection === 'overseas'
+            ...(expandedCountry === '한국'
               ? [
                   {
-                    key: '해외 전체',
-                    label: '해외 전체',
+                    key: '한국 전체',
+                    label: '한국 전체',
                     count: countForFilter({
-                      overseas: '해외 전체',
                       region: '전체',
-                      supportOnly: false,
-                      supportPeriod: 'all',
+                      overseas: null,
+                      koreaOnly: true,
                     }),
-                    selected: overseasFilter === '해외 전체',
+                    selected: koreaOnly,
                     indent: true,
-                    onPress: () => selectOverseas('해외 전체'),
+                    onPress: selectKoreaAll,
                   },
-                  ...OVERSEAS_COUNTRIES.flatMap((entry) => {
-                    const expanded = expandedCountry === entry.country;
-                    const countryCount = entry.cities.reduce(
-                      (sum, city) =>
-                        sum +
-                        countForFilter({
-                          overseas: city.value,
-                          region: '전체',
-                          supportOnly: false,
-                          supportPeriod: 'all',
-                        }),
-                      0
-                    );
-                    const items: FilterMenuItem[] = [
-                      {
-                        key: entry.country,
-                        label: entry.country,
-                        count: countryCount,
-                        expanded,
-                        indent: true,
-                        // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
-                        onPress: () =>
-                          setExpandedCountry(expanded ? null : entry.country),
-                      },
-                    ];
-                    if (expanded) {
-                      if (entry.allValue && entry.allLabel) {
-                        items.push({
-                          key: entry.allValue,
-                          label: entry.allLabel,
-                          count: countForFilter({
-                            overseas: entry.allValue,
-                            region: '전체',
-                            supportOnly: false,
-                            supportPeriod: 'all',
-                          }),
-                          selected: overseasFilter === entry.allValue,
-                          indent: true,
-                          extraIndent: true,
-                          onPress: () => selectOverseas(entry.allValue!),
-                        });
-                      }
-                      for (const city of entry.cities) {
-                        items.push({
-                          key: city.value,
-                          label: city.label,
-                          count: countForFilter({
-                            overseas: city.value,
-                            region: '전체',
-                            supportOnly: false,
-                            supportPeriod: 'all',
-                          }),
-                          selected: overseasFilter === city.value,
-                          indent: true,
-                          extraIndent: true,
-                          onPress: () => selectOverseas(city.value),
-                        });
-                      }
-                    }
-                    return items;
-                  }),
+                  ...DOMESTIC_REGION_FILTERS.filter(
+                    (region) => region !== '전체'
+                  ).map((region) => ({
+                    key: `korea-${region}`,
+                    label: region,
+                    count: countForFilter({
+                      region,
+                      overseas: null,
+                      koreaOnly: false,
+                    }),
+                    selected:
+                      regionFilter === region && overseasFilter === null,
+                    indent: true,
+                    onPress: () => selectRegion(region),
+                  })),
                 ]
               : []),
+            ...OVERSEAS_COUNTRIES.flatMap((entry) => {
+              const expanded = expandedCountry === entry.country;
+              const countryCount = entry.cities.reduce(
+                (sum, city) => sum + overseasCountFor(city.value),
+                0
+              );
+              const items: FilterMenuItem[] = [
+                {
+                  key: entry.country,
+                  label: entry.country,
+                  count: countryCount,
+                  expanded,
+                  section: true,
+                  // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
+                  onPress: () =>
+                    setExpandedCountry(expanded ? null : entry.country),
+                },
+              ];
+              if (expanded) {
+                if (entry.allValue && entry.allLabel) {
+                  items.push({
+                    key: entry.allValue,
+                    label: entry.allLabel,
+                    count: overseasCountFor(entry.allValue),
+                    selected: overseasFilter === entry.allValue,
+                    indent: true,
+                    onPress: () => selectOverseas(entry.allValue!),
+                  });
+                }
+                for (const city of entry.cities) {
+                  items.push({
+                    key: city.value,
+                    label: city.label,
+                    count: overseasCountFor(city.value),
+                    selected: overseasFilter === city.value,
+                    indent: true,
+                    onPress: () => selectOverseas(city.value),
+                  });
+                }
+              }
+              return items;
+            }),
           ],
         }
       : renderedFilter === 'theme'

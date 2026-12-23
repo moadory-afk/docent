@@ -29,6 +29,8 @@ const dict: TranslationDict = {
   "일본·오사카": { en: "Japan · Osaka", ja: "日本・大阪", zh: "日本·大阪", fr: "Japon · Osaka" },
   "일본·교토": { en: "Japan · Kyoto", ja: "日本・京都", zh: "日本·京都", fr: "Japon · Kyoto" },
   "일본 전체": { en: "All Japan", ja: "日本すべて", zh: "全部日本", fr: "Tout le Japon" },
+  "한국": { en: "Korea", ja: "韓国", zh: "韩国", fr: "Corée" },
+  "한국 전체": { en: "All Korea", ja: "韓国すべて", zh: "全部韩国", fr: "Toute la Corée" },
   "프랑스": { en: "France", ja: "フランス", zh: "法国", fr: "France" },
   "일본": { en: "Japan", ja: "日本", zh: "日本", fr: "Japon" },
   "태국": { en: "Thailand", ja: "タイ", zh: "泰国", fr: "Thaïlande" },
