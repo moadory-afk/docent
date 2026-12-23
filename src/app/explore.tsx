@@ -57,7 +57,7 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
 ];
 
 // 세부 메뉴가 있는 구분. 반값은 세부 메뉴가 아니라 켜고 끄는 토글이라 제외한다.
-type FilterMenuKey = 'region' | 'theme' | 'overseas' | 'difficulty';
+type FilterMenuKey = 'place' | 'theme' | 'difficulty';
 
 // 해외 메뉴는 나라 → 도시 계층이다. 나라 행은 펼침 전용이고,
 // 도시가 여럿인 일본만 '일본 전체'(나라 단위 선택) 행을 따로 둔다.
@@ -243,7 +243,9 @@ export default function ExploreCoursesScreen() {
     useState<FilterMenuKey | null>(null);
   const [menuClosing, setMenuClosing] = useState(false);
   const [menuAnim] = useState(() => new Animated.Value(0));
-  // 해외 메뉴에서 펼쳐 둔 나라. 한 번에 한 나라만 펼친다.
+  // 장소 메뉴에서 펼쳐 둔 구역(국내/해외)과 나라. 각각 한 번에 하나만 펼친다.
+  const [expandedPlaceSection, setExpandedPlaceSection] =
+    useState<'domestic' | 'overseas' | null>('domestic');
   const [expandedCountry, setExpandedCountry] =
     useState<OverseasCountry | null>(null);
   const { width: windowWidth } = useWindowDimensions();
@@ -520,8 +522,9 @@ export default function ExploreCoursesScreen() {
   };
 
   const openFilterMenu = (key: FilterMenuKey) => {
-    if (key === 'overseas') {
-      // 현재 선택한 나라를 펼쳐 두고, 없으면 도시가 여럿인 일본을 펼친다.
+    if (key === 'place') {
+      // 현재 선택이 있는 구역을 펼치고, 선택이 없으면 국내를 펼친다.
+      setExpandedPlaceSection(overseasFilter ? 'overseas' : 'domestic');
       setExpandedCountry(overseasCountryOf(overseasFilter) ?? '일본');
     }
     setOpenFilter(key);
@@ -573,11 +576,11 @@ export default function ExploreCoursesScreen() {
       onPress: toggleSupport,
     },
     {
-      key: 'region',
-      label: '지역',
-      selected: regionFilter !== '전체',
-      value: regionFilter,
-      onPress: () => toggleFilterMenu('region'),
+      key: 'place',
+      label: '장소',
+      selected: regionFilter !== '전체' || overseasFilter !== null,
+      value: overseasFilter ?? regionFilter,
+      onPress: () => toggleFilterMenu('place'),
     },
     {
       key: 'theme',
@@ -585,16 +588,6 @@ export default function ExploreCoursesScreen() {
       selected: themeFilter !== '전체',
       value: themeFilter,
       onPress: () => toggleFilterMenu('theme'),
-    },
-    {
-      key: 'overseas',
-      label: '해외',
-      selected: overseasFilter !== null,
-      value:
-        overseasFilter === '해외 전체'
-          ? '해외'
-          : (overseasFilter ?? '해외'),
-      onPress: () => toggleFilterMenu('overseas'),
     },
     {
       key: 'difficulty',
@@ -612,6 +605,8 @@ export default function ExploreCoursesScreen() {
     selected?: boolean;
     expanded?: boolean;
     indent?: boolean;
+    section?: boolean;
+    extraIndent?: boolean;
     onPress: () => void;
   };
 
@@ -632,18 +627,147 @@ export default function ExploreCoursesScreen() {
     closeFilterMenu();
   };
 
+  const domesticPlaceCount = DOMESTIC_REGION_FILTERS.filter(
+    (region) => region !== '전체'
+  ).reduce(
+    (sum, region) => sum + countForFilter({ region, overseas: null }),
+    0
+  );
+
   const filterMenu: { title: string; subtitle?: string; items: FilterMenuItem[] } | null =
-    renderedFilter === 'region'
+    renderedFilter === 'place'
       ? {
-          title: '지역',
-          items: DOMESTIC_REGION_FILTERS.map((region) => ({
-            key: region,
-            label: region === '전체' ? '지역 전체' : region,
-            // 지역을 고르면 해외가 해제되므로 개수에도 반영한다.
-            count: countForFilter({ region, overseas: null }),
-            selected: regionFilter === region && overseasFilter === null,
-            onPress: () => selectRegion(region),
-          })),
+          title: '장소',
+          subtitle: '국내·해외를 눌러 펼쳐요',
+          items: [
+            {
+              key: 'place-all',
+              label: '전체',
+              count: countForFilter({ region: '전체', overseas: null }),
+              selected: regionFilter === '전체' && overseasFilter === null,
+              onPress: () => selectRegion('전체'),
+            },
+            {
+              key: 'place-domestic',
+              label: '국내',
+              count: domesticPlaceCount,
+              expanded: expandedPlaceSection === 'domestic',
+              section: true,
+              onPress: () =>
+                setExpandedPlaceSection(
+                  expandedPlaceSection === 'domestic' ? null : 'domestic'
+                ),
+            },
+            ...(expandedPlaceSection === 'domestic'
+              ? DOMESTIC_REGION_FILTERS.filter(
+                  (region) => region !== '전체'
+                ).map((region) => ({
+                  key: `domestic-${region}`,
+                  label: region,
+                  // 국내 지역을 고르면 해외가 해제되므로 개수에도 반영한다.
+                  count: countForFilter({ region, overseas: null }),
+                  selected:
+                    regionFilter === region && overseasFilter === null,
+                  indent: true,
+                  onPress: () => selectRegion(region),
+                }))
+              : []),
+            {
+              key: 'place-overseas',
+              label: '해외',
+              // 해외를 고르면 지역·반값이 해제되므로 개수에도 반영한다.
+              count: countForFilter({
+                overseas: '해외 전체',
+                region: '전체',
+                supportOnly: false,
+                supportPeriod: 'all',
+              }),
+              expanded: expandedPlaceSection === 'overseas',
+              section: true,
+              onPress: () =>
+                setExpandedPlaceSection(
+                  expandedPlaceSection === 'overseas' ? null : 'overseas'
+                ),
+            },
+            ...(expandedPlaceSection === 'overseas'
+              ? [
+                  {
+                    key: '해외 전체',
+                    label: '해외 전체',
+                    count: countForFilter({
+                      overseas: '해외 전체',
+                      region: '전체',
+                      supportOnly: false,
+                      supportPeriod: 'all',
+                    }),
+                    selected: overseasFilter === '해외 전체',
+                    indent: true,
+                    onPress: () => selectOverseas('해외 전체'),
+                  },
+                  ...OVERSEAS_COUNTRIES.flatMap((entry) => {
+                    const expanded = expandedCountry === entry.country;
+                    const countryCount = entry.cities.reduce(
+                      (sum, city) =>
+                        sum +
+                        countForFilter({
+                          overseas: city.value,
+                          region: '전체',
+                          supportOnly: false,
+                          supportPeriod: 'all',
+                        }),
+                      0
+                    );
+                    const items: FilterMenuItem[] = [
+                      {
+                        key: entry.country,
+                        label: entry.country,
+                        count: countryCount,
+                        expanded,
+                        indent: true,
+                        // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
+                        onPress: () =>
+                          setExpandedCountry(expanded ? null : entry.country),
+                      },
+                    ];
+                    if (expanded) {
+                      if (entry.allValue && entry.allLabel) {
+                        items.push({
+                          key: entry.allValue,
+                          label: entry.allLabel,
+                          count: countForFilter({
+                            overseas: entry.allValue,
+                            region: '전체',
+                            supportOnly: false,
+                            supportPeriod: 'all',
+                          }),
+                          selected: overseasFilter === entry.allValue,
+                          indent: true,
+                          extraIndent: true,
+                          onPress: () => selectOverseas(entry.allValue!),
+                        });
+                      }
+                      for (const city of entry.cities) {
+                        items.push({
+                          key: city.value,
+                          label: city.label,
+                          count: countForFilter({
+                            overseas: city.value,
+                            region: '전체',
+                            supportOnly: false,
+                            supportPeriod: 'all',
+                          }),
+                          selected: overseasFilter === city.value,
+                          indent: true,
+                          extraIndent: true,
+                          onPress: () => selectOverseas(city.value),
+                        });
+                      }
+                    }
+                    return items;
+                  }),
+                ]
+              : []),
+          ],
         }
       : renderedFilter === 'theme'
         ? {
@@ -673,85 +797,7 @@ export default function ExploreCoursesScreen() {
                 },
               })),
             }
-          : renderedFilter === 'overseas'
-            ? {
-                title: '해외',
-                subtitle: '나라를 누르면 도시가 펼쳐져요',
-                items: [
-                  {
-                    key: '해외 전체',
-                    label: '해외 전체',
-                    // 해외를 고르면 지역·반값이 해제되므로 개수에도 반영한다.
-                    count: countForFilter({
-                      overseas: '해외 전체',
-                      region: '전체',
-                      supportOnly: false,
-                      supportPeriod: 'all',
-                    }),
-                    selected: overseasFilter === '해외 전체',
-                    onPress: () => selectOverseas('해외 전체'),
-                  },
-                  ...OVERSEAS_COUNTRIES.flatMap((entry) => {
-                    const expanded = expandedCountry === entry.country;
-                    const countryCount = entry.cities.reduce(
-                      (sum, city) =>
-                        sum +
-                        countForFilter({
-                          overseas: city.value,
-                          region: '전체',
-                          supportOnly: false,
-                          supportPeriod: 'all',
-                        }),
-                      0
-                    );
-                    const items: FilterMenuItem[] = [
-                      {
-                        key: entry.country,
-                        label: entry.country,
-                        count: countryCount,
-                        expanded,
-                        // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
-                        onPress: () =>
-                          setExpandedCountry(expanded ? null : entry.country),
-                      },
-                    ];
-                    if (expanded) {
-                      if (entry.allValue && entry.allLabel) {
-                        items.push({
-                          key: entry.allValue,
-                          label: entry.allLabel,
-                          count: countForFilter({
-                            overseas: entry.allValue,
-                            region: '전체',
-                            supportOnly: false,
-                            supportPeriod: 'all',
-                          }),
-                          selected: overseasFilter === entry.allValue,
-                          indent: true,
-                          onPress: () => selectOverseas(entry.allValue!),
-                        });
-                      }
-                      for (const city of entry.cities) {
-                        items.push({
-                          key: city.value,
-                          label: city.label,
-                          count: countForFilter({
-                            overseas: city.value,
-                            region: '전체',
-                            supportOnly: false,
-                            supportPeriod: 'all',
-                          }),
-                          selected: overseasFilter === city.value,
-                          indent: true,
-                          onPress: () => selectOverseas(city.value),
-                        });
-                      }
-                    }
-                    return items;
-                  }),
-                ],
-              }
-            : null;
+          : null;
 
   const renderCourseCard = (
     bundle: (typeof allCourses)[number],
@@ -923,7 +969,7 @@ export default function ExploreCoursesScreen() {
         </View>
         ) : null}
 
-        {/* 반값 맨 앞 + 지역·테마·해외·강도 한 줄 칩 */}
+        {/* 반값 맨 앞 + 장소·테마·강도 한 줄 칩 */}
         <View style={styles.dropdownWrap}>
           <ScrollView
             horizontal
@@ -1067,7 +1113,7 @@ export default function ExploreCoursesScreen() {
             <EmptyState
               icon="leaf-outline"
               title={t('조건에 맞는 답사 코스가 없습니다')}
-              message={t('지역·테마·해외 구분을 바꿔 다시 살펴보세요.')}
+              message={t('장소·테마 구분을 바꿔 다시 살펴보세요.')}
               actionLabel={t('필터 초기화')}
               onAction={resetFilters}
             />
@@ -1149,7 +1195,9 @@ export default function ExploreCoursesScreen() {
                 style={({ pressed }) => [
                   styles.menuItem,
                   item.indent && styles.menuItemIndent,
+                  item.extraIndent && styles.menuItemExtraIndent,
                   item.expanded && styles.menuItemExpanded,
+                  item.section && styles.menuItemSection,
                   item.selected && styles.menuItemSelected,
                   item.count === 0 && !item.selected && styles.menuItemEmpty,
                   pressed && styles.pressed,
@@ -1166,6 +1214,7 @@ export default function ExploreCoursesScreen() {
                 <Text
                   style={[
                     styles.menuItemText,
+                    item.section && styles.menuItemSectionText,
                     item.selected && styles.menuItemTextSelected,
                     item.count === 0 &&
                       !item.selected &&
@@ -1438,7 +1487,14 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   menuItemIndent: { marginLeft: SPACE.lg, paddingLeft: SPACE.md },
+  menuItemExtraIndent: { marginLeft: SPACE.xl + SPACE.md },
   menuItemExpanded: { backgroundColor: THEME.primarySoft },
+  menuItemSection: {
+    minHeight: 44,
+    marginTop: SPACE.xs,
+    backgroundColor: THEME.primarySoft,
+  },
+  menuItemSectionText: { color: THEME.primary, fontWeight: '800' },
   menuItemSelected: { backgroundColor: THEME.primary },
   // 결과가 0개인 항목은 흐리게만 하고 선택 자체는 막지 않는다.
   menuItemEmpty: { opacity: 0.45 },
