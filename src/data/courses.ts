@@ -77,6 +77,53 @@ export function matchesOverseasPlace(
   return keywords.some((keyword) => haystack.includes(keyword));
 }
 
+// 코스검색 장소 메뉴의 한국 세분화. 권역은 코스 많은 순으로 두고,
+// 주요 도시는 한국 펼침 맨 위에 따로 보여준다(코스가 늘면 여기에 추가).
+export const KOREA_REGION_FILTERS: CourseRegionCategory[] = [
+  '경상',
+  '전라',
+  '강원·제주',
+  '충청',
+  '서울·경기',
+  '기타',
+];
+
+export const MAJOR_KOREA_CITIES: string[] = ['부산', '서울'];
+
+// DB region 값의 첫 토큰이 도(道) 이름이면 두 번째 토큰이 도시다.
+// 예: '경남 합천군' → 합천, '전남 순천시' → 순천.
+const KOREA_PROVINCE_TOKENS = new Set([
+  '경남', '경북', '전남', '전북', '충남', '충북', '강원', '경기', '제주',
+]);
+
+/**
+ * 한국 코스의 도시 판정. DB region 값 기준이다.
+ * '부산 동래구'·'부산 해운대·달맞이' → 부산, '서울 종로구' → 서울,
+ * '경남 합천군' → 합천, '안동' → 안동. 해외 코스면 null.
+ * 외국어 표시 번들은 region이 번역되므로, 판정은 한국어 원본이
+ * 남아 있는 regionCategory·제목과 함께 본다.
+ */
+export function koreaCityOf(course: {
+  title?: string;
+  region?: string;
+  regionCategory?: string;
+}): string | null {
+  if (
+    normalizeRegionCategory(course.regionCategory, course.region, course.title) ===
+    '해외'
+  ) {
+    return null;
+  }
+  const tokens = (course.region ?? '').trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return null;
+  const cityToken = KOREA_PROVINCE_TOKENS.has(tokens[0])
+    ? tokens[1]
+    : tokens[0];
+  if (!cityToken) return null;
+  // '합천군'·'통영시' 같은 행정 접미사를 떼어 도시명으로 맞춘다.
+  return cityToken.replace(/(시|군)$/, '');
+}
+
 export const THEME_FILTERS: ('전체' | CourseTheme)[] = [
   '전체',
   '사찰·신앙',
