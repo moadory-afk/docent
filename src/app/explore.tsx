@@ -62,20 +62,18 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
 type FilterMenuKey = 'place' | 'theme' | 'difficulty';
 
 // 장소 메뉴는 나라 기준이다(국내/해외 구분 없음). 나라 행은 펼침 전용이고,
-// 한국은 지역, 다른 나라는 도시가 펼쳐진다. 도시가 여럿인 일본만
-// '일본 전체'(나라 단위 선택) 행을 따로 둔다.
+// 한국은 지역, 다른 나라는 도시가 펼쳐진다. 나라 행을 누르면 나라 전체
+// 선택, 화살표로만 펼친다. '일본 전체' 같은 중복 전체 행은 두지 않는다.
 type OverseasCountry = '프랑스' | '일본' | '태국' | '베트남';
 type PlaceCountry = '한국' | OverseasCountry;
 const OVERSEAS_COUNTRIES: {
   country: OverseasCountry;
   cities: { label: string; value: OverseasPlace }[];
-  allValue?: OverseasFilter;
-  allLabel?: string;
+  allValue: OverseasFilter;
 }[] = [
   {
     country: '일본',
     allValue: '일본 전체',
-    allLabel: '일본 전체',
     cities: [
       { label: '오사카', value: '일본·오사카' },
       { label: '교토', value: '일본·교토' },
@@ -83,14 +81,17 @@ const OVERSEAS_COUNTRIES: {
   },
   {
     country: '프랑스',
+    allValue: '프랑스 전체',
     cities: [{ label: '파리', value: '프랑스·파리' }],
   },
   {
     country: '태국',
+    allValue: '태국 전체',
     cities: [{ label: '방콕', value: '태국·방콕' }],
   },
   {
     country: '베트남',
+    allValue: '베트남 전체',
     cities: [{ label: '푸꾸옥', value: '베트남·푸꾸옥' }],
   },
 ];
@@ -282,7 +283,7 @@ export default function ExploreCoursesScreen() {
       const overseasParam: OverseasFilter | null =
         params.overseas === '1' || params.region === '해외'
           ? '해외 전체'
-          : params.overseas === '일본 전체' ||
+          : (params.overseas ?? '').endsWith(' 전체') ||
               (OVERSEAS_FILTERS as string[]).includes(params.overseas ?? '')
             ? (params.overseas as OverseasFilter)
             : null;
@@ -639,9 +640,11 @@ export default function ExploreCoursesScreen() {
         koreaOnly ||
         cityFilter !== null,
       value:
-        overseasFilter ??
+        (overseasFilter
+          ? overseasFilter.replace(/ 전체$/, '')
+          : null) ??
         cityFilter ??
-        (koreaOnly ? '한국 전체' : regionFilter),
+        (koreaOnly ? '한국' : regionFilter),
       onPress: () => toggleFilterMenu('place'),
     },
     {
@@ -671,6 +674,7 @@ export default function ExploreCoursesScreen() {
     header?: boolean;
     extraIndent?: boolean;
     onPress: () => void;
+    onToggleExpand?: () => void;
   };
 
   const selectRegion = (region: '전체' | CourseRegionCategory) => {
@@ -778,7 +782,7 @@ export default function ExploreCoursesScreen() {
     renderedFilter === 'place'
       ? {
           title: '장소',
-          subtitle: '나라를 누르면 도시가 펼쳐져요',
+          subtitle: '나라를 누르면 선택돼요. 화살표로 도시를 펼쳐요',
           items: [
             {
               key: 'place-all',
@@ -802,7 +806,9 @@ export default function ExploreCoursesScreen() {
               count: koreaPlaceCount,
               expanded: expandedCountry === '한국',
               section: true,
-              onPress: () => {
+              selected: koreaOnly,
+              onPress: selectKoreaAll,
+              onToggleExpand: () => {
                 setExpandedCountry(
                   expandedCountry === '한국' ? null : '한국'
                 );
@@ -811,19 +817,6 @@ export default function ExploreCoursesScreen() {
             },
             ...(expandedCountry === '한국'
               ? [
-                  {
-                    key: '한국 전체',
-                    label: '한국 전체',
-                    count: countForFilter({
-                      region: '전체',
-                      overseas: null,
-                      koreaOnly: true,
-                      city: null,
-                    }),
-                    selected: koreaOnly,
-                    indent: true,
-                    onPress: selectKoreaAll,
-                  },
                   {
                     key: '주요 도시',
                     label: '주요 도시',
@@ -857,25 +850,14 @@ export default function ExploreCoursesScreen() {
                         }),
                         expanded,
                         indent: true,
-                        onPress: () =>
+                        selected:
+                          regionFilter === region && overseasFilter === null,
+                        onPress: () => selectRegion(region),
+                        onToggleExpand: () =>
                           setExpandedKoreaRegion(expanded ? null : region),
                       },
                     ];
                     if (expanded) {
-                      items.push({
-                        key: `korea-${region}-all`,
-                        label: `${region} 전체`,
-                        count: countForFilter({
-                          region,
-                          overseas: null,
-                          koreaOnly: false,
-                          city: null,
-                        }),
-                        selected:
-                          regionFilter === region && overseasFilter === null,
-                        extraIndent: true,
-                        onPress: () => selectRegion(region),
-                      });
                       for (const city of koreaCitiesByRegion.get(region) ??
                         []) {
                         items.push({
@@ -902,24 +884,15 @@ export default function ExploreCoursesScreen() {
                   count: countryCount,
                   expanded,
                   section: true,
-                  // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
-                  onPress: () => {
+                  selected: overseasFilter === entry.allValue,
+                  onPress: () => selectOverseas(entry.allValue),
+                  onToggleExpand: () => {
                     setExpandedCountry(expanded ? null : entry.country);
                     setExpandedKoreaRegion(null);
                   },
                 },
               ];
               if (expanded) {
-                if (entry.allValue && entry.allLabel) {
-                  items.push({
-                    key: entry.allValue,
-                    label: entry.allLabel,
-                    count: overseasCountFor(entry.allValue),
-                    selected: overseasFilter === entry.allValue,
-                    indent: true,
-                    onPress: () => selectOverseas(entry.allValue!),
-                  });
-                }
                 for (const city of entry.cities) {
                   items.push({
                     key: city.value,
@@ -1412,11 +1385,27 @@ export default function ExploreCoursesScreen() {
                   </Text>
                 ) : null}
                 {item.expanded !== undefined ? (
-                  <Ionicons
-                    name={item.expanded ? 'chevron-down' : 'chevron-forward'}
-                    size={16}
-                    color={THEME.inkMuted}
-                  />
+                  <Pressable
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      item.onToggleExpand?.();
+                    }}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      item.expanded ? '접기' : '펼치기'
+                    )}
+                    accessibilityState={{ expanded: item.expanded }}
+                    style={styles.menuChevronBtn}
+                  >
+                    <Ionicons
+                      name={item.expanded ? 'chevron-down' : 'chevron-forward'}
+                      size={16}
+                      color={
+                        item.selected ? THEME.onPrimary : THEME.inkMuted
+                      }
+                    />
+                  </Pressable>
                 ) : null}
               </Pressable>
               )
@@ -1680,6 +1669,13 @@ const styles = StyleSheet.create({
   menuItemSelected: { backgroundColor: THEME.primary },
   // 결과가 0개인 항목은 흐리게만 하고 선택 자체는 막지 않는다.
   menuItemEmpty: { opacity: 0.45 },
+  menuChevronBtn: {
+    width: 32,
+    height: 32,
+    marginRight: -SPACE.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   menuItemDot: {
     width: 5,
     height: 5,

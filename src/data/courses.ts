@@ -43,7 +43,13 @@ export const OVERSEAS_FILTERS: ('해외 전체' | OverseasPlace)[] = [
 
 // 코스검색 해외 메뉴의 선택값. '일본 전체'는 오사카+교토를 함께 보는
 // 나라 단위 선택이라 홈 해외 타일 목록(OVERSEAS_FILTERS)에는 넣지 않는다.
-export type OverseasFilter = '해외 전체' | '일본 전체' | OverseasPlace;
+export type OverseasFilter =
+  | '해외 전체'
+  | '일본 전체'
+  | '프랑스 전체'
+  | '태국 전체'
+  | '베트남 전체'
+  | OverseasPlace;
 
 const OVERSEAS_PLACE_KEYWORDS: [OverseasPlace, string[]][] = [
   ['프랑스·파리', ['프랑스', '파리', '루브르', 'france', 'paris', 'louvre']],
@@ -71,6 +77,10 @@ export function matchesOverseasPlace(
       matchesOverseasPlace(course, '일본·교토')
     );
   }
+  // 도시가 하나인 나라는 나라 전체 선택이 그 도시와 같다.
+  if (place === '프랑스 전체') return matchesOverseasPlace(course, '프랑스·파리');
+  if (place === '태국 전체') return matchesOverseasPlace(course, '태국·방콕');
+  if (place === '베트남 전체') return matchesOverseasPlace(course, '베트남·푸꾸옥');
   const haystack = `${course.id ?? ''} ${course.title ?? ''} ${course.region ?? ''}`.toLowerCase();
   const keywords =
     OVERSEAS_PLACE_KEYWORDS.find(([name]) => name === place)?.[1] ?? [];

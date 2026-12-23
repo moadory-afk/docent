@@ -70,6 +70,9 @@ export default function WelcomeScreen() {
           />
           <Text style={styles.title}>나길동</Text>
           <Text style={styles.subtitle}>{t('길동무가 들려주는 여행 이야기')}</Text>
+          <Text style={styles.webNote}>
+            {t('설치 없이 링크 하나로 바로 시작해요. 홈 화면에 추가하면 앱처럼 열리고, 새 코스·개선도 바로 반영돼요.')}
+          </Text>
         </View>
 
         <View style={styles.actions}>
@@ -175,6 +178,15 @@ const styles = StyleSheet.create({
     marginTop: SPACE.sm,
     fontSize: 16,
     lineHeight: 25,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+    textAlign: 'center',
+  },
+  webNote: {
+    marginTop: SPACE.md,
+    maxWidth: 340,
+    fontSize: 13,
+    lineHeight: 20,
     fontFamily: FONT.sans,
     color: THEME.inkMuted,
     textAlign: 'center',

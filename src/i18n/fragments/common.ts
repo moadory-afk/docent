@@ -32,6 +32,12 @@ const dict: TranslationDict = {
   },
 
   // PWA 설치 안내
+  '설치 없이 링크 하나로 바로 시작해요. 홈 화면에 추가하면 앱처럼 열리고, 새 코스·개선도 바로 반영돼요.': {
+    en: 'Start right away from a single link, no install needed. Add it to your home screen to open it like an app, and new courses and improvements appear instantly.',
+    ja: 'インストール不要、リンクひとつですぐ始められます。ホーム画面に追加すればアプリのように開き、新コースや改善もすぐ反映されます。',
+    zh: '无需安装，一个链接即可开始。添加到主屏幕后可像应用一样打开，新路线和改进也会立即生效。',
+    fr: "Commencez tout de suite avec un seul lien, sans installation. Ajoutez-le à l'écran d'accueil pour l'ouvrir comme une app ; les nouveaux parcours et améliorations apparaissent aussitôt.",
+  },
   '나길동을 홈 화면에 추가해 보세요': {
     en: 'Add 나길동 to your home screen',
     ja: '나길동をホーム画面に追加してみましょう',
