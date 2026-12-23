@@ -1,18 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { Coordinates } from '@/types/heritage';
 import { getDistanceMeters } from '@/utils/geo';
 
 // 실제 도보 동선(경로 형상) 조회·캐시.
 //
-// 예전에는 OSRM 데모 서버(router.project-osrm.org)를 썼는데, 그 서버는
-// 사실상 차량 프로필만 제공해 'foot'으로 요청해도 도로 따라가는 차량
-// 경로가 돌아왔다. FOSSGIS가 운영하는 routing.openstreetmap.de의
-// routed-foot는 실제 도보 프로필이며 무료·키 없음이다. 응답 형식은
-// OSRM과 같다.
+// 국내 코스는 카카오맵 도보 경로 API를 서버 프록시(api/walking-route)를
+// 거쳐 쓴다. OSM에는 국내 골목·계단·마을 내부길이 빠져 있어 라우터가
+// 큰길로 둘러가는 사례가 반복됐기 때문이다(통영 충렬사→강구안 등).
+// 카카오 정책상 도보 경로 응답은 저장·캐시 금지라 국내 경로는 세션
+// 메모리 캐시만 쓰고 AsyncStorage 영구 캐시에 넣지 않는다. 프록시 키가
+// 없거나(501) 쿼터 초과·실패하면 아래 OSM 경로로 폴백한다.
 //
-// 캐시: 좌표 목록 자체가 키라서 스팟 좌표가 바뀌면 자동으로 무효화된다.
-// 메모리 캐시 + AsyncStorage(웹에서는 localStorage) 영구 캐시를 함께 써서
-// 같은 코스를 다시 열 때 서버를 다시 호출하지 않는다.
+// 해외 코스는 종전대로 FOSSGIS routing.openstreetmap.de의 routed-foot
+// (실제 도보 프로필, 무료·키 없음, OSRM 형식)를 쓴다. 예전 OSRM 데모
+// 서버(router.project-osrm.org)는 사실상 차량 프로필만 제공해 버렸다.
+//
+// 해외 캐시: 좌표 목록 자체가 키라서 스팟 좌표가 바뀌면 자동으로
+// 무효화된다. 메모리 캐시 + AsyncStorage(웹에서는 localStorage) 영구
+// 캐시를 함께 써서 같은 코스를 다시 열 때 서버를 다시 호출하지 않는다.
+// 국내 코스는 옛 OSM 우회 경로가 영구 캐시에 남아 있어도 읽지 않는다.
 //
 // 조회는 코스 전체가 아니라 구간(스팟→다음 스팟) 단위로 한다. OSM에
 // 산책로·마을 내부 도로가 빠져 있으면 라우터가 그 구간만 수 km씩
@@ -246,6 +253,53 @@ async function fetchWalkingRoute(
   };
 }
 
+// 국내 판정: 지도 엔진 선택(HeritageMap.web isDomesticMapCoords)과 같은
+// 좌표 범위. 전 지점이 국내일 때만 카카오를 쓴다.
+function isDomesticRoute(coords: Coordinates[]): boolean {
+  return coords.every(
+    (c) =>
+      c.latitude >= 33 &&
+      c.latitude <= 39.8 &&
+      c.longitude >= 124 &&
+      c.longitude <= 132
+  );
+}
+
+// 카카오 도보 경로를 서버 프록시로 조회한다. 키는 서버 환경변수에만
+// 있어 클라이언트에는 노출되지 않는다. 실패(키 없음·쿼터·네트워크)면
+// null — 호출 쪽이 OSM으로 폴백한다. 응답은 영구 저장하지 않는다.
+async function fetchKakaoRoute(
+  coords: Coordinates[]
+): Promise<Coordinates[] | null> {
+  try {
+    // 네이티브 앱에는 상대 경로가 없어 프로덕션 도메인의 프록시를 쓴다.
+    const base = Platform.OS === 'web' ? '' : 'https://docent1.vercel.app';
+    const response = await fetch(`${base}/api/walking-route`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        points: coords.map((c) => [c.longitude, c.latitude]),
+      }),
+    });
+    if (!response.ok) return null;
+    const json = (await response.json()) as {
+      coords?: [number, number][];
+    };
+    if (!Array.isArray(json.coords)) return null;
+    const route = json.coords
+      .filter(
+        (pair) =>
+          Array.isArray(pair) &&
+          Number.isFinite(pair[0]) &&
+          Number.isFinite(pair[1])
+      )
+      .map(([longitude, latitude]) => ({ latitude, longitude }));
+    return route.length >= 2 ? route : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 스팟들을 잇는 실제 도보 경로 좌표를 돌려준다.
  * 실패하면 null — 호출 쪽은 직선 폴백을 유지하고, 다음 기회에 다시
@@ -259,6 +313,7 @@ export function getWalkingRoute(
   );
   if (valid.length < 2) return Promise.resolve(null);
 
+  const domestic = isDomesticRoute(valid);
   const signature = walkingRouteSignature(valid);
   const cached = memoryCache.get(signature);
   if (cached) return Promise.resolve(cached);
@@ -267,12 +322,29 @@ export function getWalkingRoute(
   if (pending) return pending;
 
   const request = (async (): Promise<Coordinates[] | null> => {
-    const stored = await readStoredRoute(signature);
-    if (stored) {
-      memoryCache.set(signature, stored);
-      return stored;
-    }
     try {
+      if (domestic) {
+        // 국내: 카카오 우선, 실패하면 OSM 폴백. 어느 쪽이든 카카오
+        // 정책(저장 금지)과 옛 우회 캐시 문제 때문에 영구 캐시는
+        // 읽지도 쓰지도 않고 세션 메모리만 쓴다. 폴백 결과도 메모리에
+        // 남겨 같은 세션에서 쿼터를 반복 소모하지 않는다.
+        const kakao = await fetchKakaoRoute(valid);
+        if (kakao) {
+          memoryCache.set(signature, kakao);
+          return kakao;
+        }
+        const fallback = await fetchWalkingRoute(valid);
+        if (fallback) {
+          memoryCache.set(signature, fallback.route);
+          return fallback.route;
+        }
+        return null;
+      }
+      const stored = await readStoredRoute(signature);
+      if (stored) {
+        memoryCache.set(signature, stored);
+        return stored;
+      }
       const fetched = await fetchWalkingRoute(valid);
       if (fetched) {
         memoryCache.set(signature, fetched.route);
