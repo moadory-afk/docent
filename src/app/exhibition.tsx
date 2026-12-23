@@ -12,6 +12,7 @@ import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { useT } from '@/i18n';
 import { courseDurationLabel } from '@/utils/courseDuration';
+import { BTS_THUMB_IMAGES } from '@/data/btsCoverImages';
 
 const INITIAL_COURSE_COUNT = 4;
 // 모듈 로드 시점 고정 높이 대신 화면 높이에 비례+하한/상한.
@@ -119,7 +120,11 @@ export default function ExhibitionScreen() {
                       <View style={styles.thumbPlaceholder}>
                         <Ionicons name="image-outline" size={22} color={THEME.primary} />
                       </View>
-                      {c.coverImageUrl ? <CoverImage width={160} source={{ uri: c.coverImageUrl }} /> : null}
+                      {/* BTS 가로 커버는 안에 여백이 있어 썸네일에서 작게 뜬다.
+                          썸네일 비율로 자른 전용본으로 가득 채운다. */}
+                      {(BTS_THUMB_IMAGES[c.id] || c.coverImageUrl) ? (
+                        <CoverImage width={160} source={{ uri: BTS_THUMB_IMAGES[c.id] || c.coverImageUrl }} />
+                      ) : null}
                       <SupportBadge course={c} variant="compact" style={{ top: 4, left: 4 }} />
                     </View>
                     <View style={styles.courseBody}>
