@@ -24,6 +24,12 @@ const dict: TranslationDict = {
   '공유': { en: 'Share', ja: '共有', zh: '分享', fr: 'Partager' },
   '다시 시도': { en: 'Try again', ja: '再試行', zh: '重试', fr: 'Réessayer' },
   '준비 중': { en: 'Coming soon', ja: '準備中', zh: '准备中', fr: 'Bientôt disponible' },
+  '걷기 약 {walking}분 · 전체 약 {total}분': {
+    en: 'Walk about {walking} min · Total about {total} min',
+    ja: '徒歩約{walking}分・全体約{total}分',
+    zh: '步行约{walking}分钟 · 全程约{total}分钟',
+    fr: 'Marche environ {walking} min · Total environ {total} min',
+  },
 
   // PWA 설치 안내
   '나길동을 홈 화면에 추가해 보세요': {

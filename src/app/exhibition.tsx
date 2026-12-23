@@ -11,6 +11,7 @@ import { isSupportCourse, supportPeriodFor, supportRegionName, SUPPORT_REGIONS }
 import { SUPPORT_HERO_IMAGE } from '../data/supportHero';
 import SupportBadge from '@/components/SupportBadge';
 import { useT } from '@/i18n';
+import { courseDurationLabel } from '@/utils/courseDuration';
 
 const INITIAL_COURSE_COUNT = 4;
 // 모듈 로드 시점 고정 높이 대신 화면 높이에 비례+하한/상한.
@@ -124,7 +125,7 @@ export default function ExhibitionScreen() {
                     <View style={styles.courseBody}>
                       <Text style={styles.courseTitle} numberOfLines={2}>{c.title}</Text>
                       <Text style={styles.courseMeta} numberOfLines={2}>
-                        {t(c.region || '대한민국')} · {t('약 {minutes}분', { minutes: c.totalWalkMinutes || 60 })} · {t('스팟 {n}곳', { n: bundle.stops.length })}
+                        {t(c.region || '대한민국')} · {courseDurationLabel(c, t)} · {t('스팟 {n}곳', { n: bundle.stops.length })}
                       </Text>
                       {isOpen ? <Text style={styles.openLabel}>{t('접수중')}</Text> : null}
                     </View>

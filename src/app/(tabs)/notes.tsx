@@ -9,6 +9,7 @@ import { useDocent } from '@/context/DocentContext';
 import { LANGUAGE_OPTIONS, useLanguage } from '@/i18n';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { formatRecordDate } from '@/utils/dateFormat';
+import { courseDurationLabel } from '@/utils/courseDuration';
 import { getSignedInUser, signOutAccount, type SignedInUser } from '@/services/auth';
 import SupportVault from '@/components/SupportVault';
 import ProfileButton from '@/components/ProfileButton';
@@ -384,7 +385,7 @@ export default function NotesAndSettingsScreen() {
         <Text style={[styles.bookCourseTitle, { color: THEME.accent, wordBreak: 'keep-all' } as any]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{bundle.course.title}</Text>
         <Text style={[styles.bookOverview, { wordBreak: 'keep-all' } as any]} numberOfLines={2}>{bundle.course.subtitle || bundle.course.region || t('코스 개요')}</Text>
         <View style={styles.bookDivider} />
-        <Text style={styles.bookOverview} numberOfLines={2}>{bundle.course.region}{bundle.course.totalWalkMinutes ? ` · ${t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes })}` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
+        <Text style={styles.bookOverview} numberOfLines={2}>{bundle.course.region}{courseDurationLabel(bundle.course, t) ? ` · ${courseDurationLabel(bundle.course, t)}` : ''}{bundle.course.difficulty ? ` · ${t(bundle.course.difficulty)}` : ''}</Text>
         <View style={styles.bookProgressHead}>
           <Text style={styles.bookMeta}>{t('답사 스팟')}</Text>
           <Text style={styles.bookMetaValue}>{done}<Text style={styles.bookMetaTotal}> / {total}</Text></Text>

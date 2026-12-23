@@ -21,6 +21,7 @@ import {
   getDistanceMeters,
 } from '@/utils/geo';
 import { useLanguage, useT } from '@/i18n';
+import { courseDurationLabel } from '@/utils/courseDuration';
 import { formatDurationLabel, getDisplayWalkBody } from '@/i18n/content';
 
 
@@ -132,7 +133,7 @@ function HeritageDetailContent({
   // 코스 맥락: 풍경 사진 등에서 바로 들어와도 어느 코스 소속인지 알 수 있게 한다.
   const courseMeta = [
     bundle.course.region ? t(bundle.course.region) : '',
-    t('약 {minutes}분', { minutes: bundle.course.totalWalkMinutes || 60 }),
+    courseDurationLabel(bundle.course, t),
     t('스팟 {count}개', { count: bundle.stops.length }),
   ]
     .filter(Boolean)

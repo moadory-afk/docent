@@ -165,7 +165,12 @@ export interface CourseInfo {
   themes?: CourseTheme[];
   difficulty: '가벼운 산책' | '보통 답사' | '심화 코스';
   coverImageUrl: string;
+  /** 하위호환용 전체 소요시간. 새 표시는 walkingMinutes/totalMinutes를 쓴다. */
   totalWalkMinutes: number;
+  /** 순수 도보 구간 합계(분). 미마이그레이션·옛 캐시면 undefined. */
+  walkingMinutes?: number;
+  /** 걷기+이동+해설+체류 전체 소요시간(분). */
+  totalMinutes?: number;
   referenceBook: string;
   trailheadName: string;
   address?: string;

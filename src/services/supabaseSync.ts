@@ -56,6 +56,8 @@ interface CourseRow {
   difficulty: string;
   cover_image_url: string;
   total_walk_minutes: number;
+  walking_minutes?: number | null;
+  total_minutes?: number | null;
   reference_book: string;
   trailhead_name: string;
   trailhead_lat: number;
@@ -229,7 +231,9 @@ function lightCourseTranslations(
 }
 // translations_json 전체 대신 표시 필드만 뽑는다(목록 전송량 축소).
 const COURSE_LIST_COLUMNS =
-  COURSE_LIST_COLUMNS_BASE + ', address, ' + lightCourseTranslationColumns();
+  COURSE_LIST_COLUMNS_BASE +
+  ', address, walking_minutes, total_minutes, ' +
+  lightCourseTranslationColumns();
 
 const SPOT_LIST_COLUMNS_BASE =
   'id, course_id, order_num, name, hanja, designation, era, lat, lng, ' +
@@ -243,7 +247,7 @@ const SPOT_LIST_COLUMNS_NO_COORD =
 function isMissingTranslationsColumn(error: { message?: string } | null): boolean {
   return Boolean(
     error?.message &&
-      /translations_json|address|pocket_image_url|coord_status|coord_source|coord_verified_at/.test(
+      /translations_json|address|pocket_image_url|coord_status|coord_source|coord_verified_at|walking_minutes|total_minutes/.test(
         error.message
       )
   );
@@ -445,7 +449,9 @@ export async function fetchRemoteCourses(): Promise<HeritageCourseBundle[]> {
             ? c.difficulty
             : '보통 답사',
         coverImageUrl: BTS_COVER_IMAGES[c.id] ?? c.cover_image_url,
-        totalWalkMinutes: c.total_walk_minutes ?? 30,
+        totalWalkMinutes: c.total_minutes ?? c.total_walk_minutes ?? 30,
+        walkingMinutes: c.walking_minutes ?? undefined,
+        totalMinutes: c.total_minutes ?? undefined,
         referenceBook: c.reference_book ?? '',
         trailheadName: c.trailhead_name ?? '',
         trailheadCoords: {
@@ -586,7 +592,7 @@ export async function saveRemoteCourse(
     theme: course.themes?.length ? course.themes.join(',') : course.theme,
     difficulty: course.difficulty,
     cover_image_url: course.coverImageUrl,
-    total_walk_minutes: course.totalWalkMinutes,
+    total_walk_minutes: course.totalMinutes ?? course.totalWalkMinutes,
     reference_book: course.referenceBook,
     trailhead_name: course.trailheadName,
     trailhead_lat: course.trailheadCoords.latitude,
@@ -596,6 +602,8 @@ export async function saveRemoteCourse(
     is_published: true,
     created_by: userId,
   };
+  if (course.walkingMinutes != null) coursePayload.walking_minutes = course.walkingMinutes;
+  if (course.totalMinutes != null) coursePayload.total_minutes = course.totalMinutes;
   if (course.translations) coursePayload.translations_json = course.translations;
   if (course.address) coursePayload.address = course.address;
 
@@ -603,6 +611,8 @@ export async function saveRemoteCourse(
   if (courseErr && isMissingTranslationsColumn(courseErr)) {
     delete coursePayload.translations_json;
     delete coursePayload.address;
+    delete coursePayload.walking_minutes;
+    delete coursePayload.total_minutes;
     ({ error: courseErr } = await supabase.from('courses').upsert(coursePayload));
   }
   if (courseErr) {

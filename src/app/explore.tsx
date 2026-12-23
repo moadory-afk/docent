@@ -29,6 +29,7 @@ import {
   type OverseasPlace,
 } from '@/data/courses';
 import { useT } from '@/i18n';
+import { courseDurationLabel } from '@/utils/courseDuration';
 import { isSupportCourse, supportPeriodFor, supportProgramFor, supportRegionName } from '@/data/supportRegions';
 import type {
   CourseInfo,
@@ -498,7 +499,7 @@ export default function ExploreCoursesScreen() {
               </Text>
               <Text style={styles.gridCourseInfo} numberOfLines={2}>
                 {t(regionLabel)} ·{' '}
-                {t('{minutes}분', { minutes: course.totalWalkMinutes })} ·{' '}
+                {courseDurationLabel(course, t)} ·{' '}
                 {t('{n}개 스팟', { n: stops.length })}
               </Text>
             </View>

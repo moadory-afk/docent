@@ -36,6 +36,7 @@ import { getAvailablePersonas, getPersonaScript, PERSONA_ORDER } from '@/data/co
 import { formatDistance, getBearingDirection, getDistanceMeters } from '@/utils/geo';
 import { optimizedImageUrl } from '@/utils/imageProxy';
 import { useLanguage, useT } from '@/i18n';
+import { courseDurationLabel } from '@/utils/courseDuration';
 import { getDisplayScriptBody } from '@/i18n/content';
 import { hasPlayableNarrationAudio } from '@/services/narrationTts';
 import SpotWall from '@/components/SpotWall';
@@ -1670,10 +1671,10 @@ function LiveDocentScreenInner() {
                   <Ionicons name="location-outline" size={14} color={THEME.primary} />
                   <Text style={styles.courseMetaText}>{t('{n}개 스팟', { n: activeStops.length })}</Text>
                 </View>
-                {activeCourse.totalWalkMinutes > 0 ? (
+                {(activeCourse.totalMinutes ?? activeCourse.totalWalkMinutes) > 0 ? (
                   <View style={styles.courseMetaBadge}>
                     <Ionicons name="time-outline" size={14} color={THEME.primary} />
-                    <Text style={styles.courseMetaText}>{t('약 {minutes}분', { minutes: activeCourse.totalWalkMinutes })}</Text>
+                    <Text style={styles.courseMetaText}>{courseDurationLabel(activeCourse, t)}</Text>
                   </View>
                 ) : null}
                 {activeCourse.difficulty ? (
