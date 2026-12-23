@@ -15,7 +15,7 @@ import { SpotPhotoCard } from '@/components/SpotPhotoCard';
 import SupportBadge from '@/components/SupportBadge';
 import { StaggerCard } from '@/components/BouncyMotion';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Chip, EmptyState, PageTitle } from '@/components/ui';
+import { EmptyState, PageTitle } from '@/components/ui';
 import { FONT, RADIUS, SHADOW, SPACE, THEME, TYPE } from '@/constants/theme';
 import { useDocent } from '@/context/DocentContext';
 import {
@@ -26,6 +26,7 @@ import {
   normalizeRegionCategory,
   OVERSEAS_FILTERS,
   THEME_FILTERS,
+  type OverseasFilter,
   type OverseasPlace,
 } from '@/data/courses';
 import { useT } from '@/i18n';
@@ -51,6 +52,63 @@ const DIFFICULTY_FILTERS: DifficultyFilter[] = [
   '가벼운 산책',
   '보통 답사',
   '심화 코스',
+];
+
+// 세부 메뉴가 있는 구분. 반값은 세부 메뉴가 아니라 켜고 끄는 토글이라 제외한다.
+type FilterMenuKey = 'region' | 'theme' | 'overseas' | 'difficulty';
+
+// 해외 메뉴는 나라 → 도시 계층이다. 나라 행은 펼침 전용이고,
+// 도시가 여럿인 일본만 '일본 전체'(나라 단위 선택) 행을 따로 둔다.
+type OverseasCountry = '프랑스' | '일본' | '태국' | '베트남';
+const OVERSEAS_COUNTRIES: {
+  country: OverseasCountry;
+  cities: { label: string; value: OverseasPlace }[];
+  allValue?: OverseasFilter;
+  allLabel?: string;
+}[] = [
+  {
+    country: '프랑스',
+    cities: [{ label: '파리', value: '프랑스·파리' }],
+  },
+  {
+    country: '일본',
+    allValue: '일본 전체',
+    allLabel: '일본 전체',
+    cities: [
+      { label: '오사카', value: '일본·오사카' },
+      { label: '교토', value: '일본·교토' },
+    ],
+  },
+  {
+    country: '태국',
+    cities: [{ label: '방콕', value: '태국·방콕' }],
+  },
+  {
+    country: '베트남',
+    cities: [{ label: '푸꾸옥', value: '베트남·푸꾸옥' }],
+  },
+];
+
+/** 현재 해외 선택값이 속한 나라. 메뉴를 열 때 그 나라를 펼쳐 둔다. */
+function overseasCountryOf(
+  filter: OverseasFilter | null
+): OverseasCountry | null {
+  if (!filter || filter === '해외 전체') return null;
+  return (
+    OVERSEAS_COUNTRIES.find(
+      (entry) =>
+        entry.allValue === filter ||
+        entry.cities.some((city) => city.value === filter)
+    )?.country ?? null
+  );
+}
+
+type SupportPeriod = 'all' | 'open' | 'nextMonth' | 'preparing';
+const SUPPORT_PERIODS: { value: SupportPeriod; label: string }[] = [
+  { value: 'all', label: '전체' },
+  { value: 'open', label: '신청중' },
+  { value: 'nextMonth', label: '다음달 신청' },
+  { value: 'preparing', label: '준비중' },
 ];
 
 // '나의 코스' 필터는 담기(저장)된 코스만 대상으로 한다.
@@ -158,11 +216,10 @@ export default function ExploreCoursesScreen() {
   >('전체');
   const [themeFilter, setThemeFilter] = useState<'전체' | CourseTheme>('전체');
   // 해외는 지역과 별도 구분이다. null이면 해외 구분을 고르지 않은 상태.
-  const [overseasFilter, setOverseasFilter] = useState<
-    '해외 전체' | OverseasPlace | null
-  >(null);
+  const [overseasFilter, setOverseasFilter] =
+    useState<OverseasFilter | null>(null);
   const [supportOnly, setSupportOnly] = useState(false);
-  const [supportPeriod, setSupportPeriod] = useState<'all' | 'open' | 'nextMonth' | 'preparing'>('all');
+  const [supportPeriod, setSupportPeriod] = useState<SupportPeriod>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
@@ -177,9 +234,10 @@ export default function ExploreCoursesScreen() {
   const [applyFrom, setApplyFrom] = useState('');
   const [applyTo, setApplyTo] = useState('');
   const [query, setQuery] = useState('');
-  const [openFilter, setOpenFilter] = useState<
-    'region' | 'theme' | 'overseas' | 'difficulty' | 'support' | null
-  >(null);
+  const [openFilter, setOpenFilter] = useState<FilterMenuKey | null>(null);
+  // 해외 메뉴에서 펼쳐 둔 나라. 한 번에 한 나라만 펼친다.
+  const [expandedCountry, setExpandedCountry] =
+    useState<OverseasCountry | null>(null);
   const { width: windowWidth } = useWindowDimensions();
 
   // 필터 유무와 관계없이 항상 2열 그리드로 보여준다.
@@ -201,11 +259,12 @@ export default function ExploreCoursesScreen() {
           : null
       );
       // 홈 해외 타일 등 옛 링크(region=해외)도 새 해외 구분으로 받는다.
-      const overseasParam =
+      const overseasParam: OverseasFilter | null =
         params.overseas === '1' || params.region === '해외'
           ? '해외 전체'
-          : (OVERSEAS_FILTERS as string[]).includes(params.overseas ?? '')
-            ? (params.overseas as '해외 전체' | OverseasPlace)
+          : params.overseas === '일본 전체' ||
+              (OVERSEAS_FILTERS as string[]).includes(params.overseas ?? '')
+            ? (params.overseas as OverseasFilter)
             : null;
       setOverseasFilter(overseasParam);
       setRegionFilter(
@@ -240,6 +299,35 @@ export default function ExploreCoursesScreen() {
       completed,
     };
   }, [allCourses, coursePlans, stamps]);
+
+  // 세부 메뉴 행 오른쪽 코스 개수. 빈 구분을 눌러 빈 목록을 보는 일을 막는다.
+  const menuCounts = useMemo(() => {
+    const region = new Map<string, number>();
+    const theme = new Map<string, number>();
+    const difficulty = new Map<string, number>();
+    const overseas = new Map<string, number>();
+    for (const { course } of allCourses) {
+      const regionKey = normalizeRegionCategory(
+        course.regionCategory,
+        course.region,
+        course.title
+      );
+      region.set(regionKey, (region.get(regionKey) ?? 0) + 1);
+      for (const courseTheme of getCourseThemes(course)) {
+        theme.set(courseTheme, (theme.get(courseTheme) ?? 0) + 1);
+      }
+      difficulty.set(
+        course.difficulty,
+        (difficulty.get(course.difficulty) ?? 0) + 1
+      );
+      for (const place of [...OVERSEAS_FILTERS, '일본 전체'] as OverseasFilter[]) {
+        if (matchesOverseasPlace(course, place)) {
+          overseas.set(place, (overseas.get(place) ?? 0) + 1);
+        }
+      }
+    }
+    return { region, theme, difficulty, overseas };
+  }, [allCourses]);
 
   // 검색 색인: 코스 제목뿐 아니라 스팟명·별칭·주소(번역 포함)로도 찾게 한다.
   // 스팟 957개를 입력할 때마다 다시 잇지 않도록 코스 목록이 바뀔 때만 만든다.
@@ -364,6 +452,7 @@ export default function ExploreCoursesScreen() {
   };
 
   // 한 줄 필터 칩: 미선택이면 이름만, 선택되면 값만 보여준다(개수 없음).
+  // 해외 전체를 고른 상태에서는 칩에 '해외'로 표시하되 선택 상태로 둔다.
   const supportPeriodLabel =
     supportPeriod === 'open'
       ? '신청중'
@@ -372,53 +461,214 @@ export default function ExploreCoursesScreen() {
         : supportPeriod === 'preparing'
           ? '준비중'
           : '반값 전체';
+
+  // 반값은 국내 전용 토글이다. 켜면 해외 선택을 해제하고,
+  // 해외를 고르면 반값을 해제한다(마지막에 고른 쪽이 이긴다).
+  const toggleSupport = () => {
+    setOpenFilter(null);
+    if (supportOnly) {
+      setSupportOnly(false);
+      setSupportPeriod('all');
+    } else {
+      setSupportOnly(true);
+      setOverseasFilter(null);
+    }
+  };
+
+  const toggleFilterMenu = (key: FilterMenuKey) => {
+    if (openFilter === key) {
+      setOpenFilter(null);
+      return;
+    }
+    if (key === 'overseas') {
+      // 현재 선택한 나라를 펼쳐 두고, 없으면 도시가 여럿인 일본을 펼친다.
+      setExpandedCountry(overseasCountryOf(overseasFilter) ?? '일본');
+    }
+    setOpenFilter(key);
+  };
+
   const filterChips: {
-    key: 'region' | 'theme' | 'overseas' | 'support' | 'difficulty';
+    key: 'support' | FilterMenuKey;
     label: string;
     selected: boolean;
     value: string;
-    clear: () => void;
+    onPress: () => void;
   }[] = [
     {
       key: 'support',
       label: '반값',
       selected: supportOnly,
       value: supportPeriodLabel,
-      clear: () => {
-        setSupportOnly(false);
-        setSupportPeriod('all');
-      },
+      onPress: toggleSupport,
     },
     {
       key: 'region',
       label: '지역',
       selected: regionFilter !== '전체',
       value: regionFilter,
-      clear: () => setRegionFilter('전체'),
+      onPress: () => toggleFilterMenu('region'),
     },
     {
       key: 'theme',
       label: '테마',
       selected: themeFilter !== '전체',
       value: themeFilter,
-      clear: () => setThemeFilter('전체'),
+      onPress: () => toggleFilterMenu('theme'),
     },
     {
       key: 'overseas',
       label: '해외',
       selected: overseasFilter !== null,
-      value: overseasFilter ?? '해외',
-      clear: () => setOverseasFilter(null),
+      value:
+        overseasFilter === '해외 전체'
+          ? '해외'
+          : (overseasFilter ?? '해외'),
+      onPress: () => toggleFilterMenu('overseas'),
     },
     {
       key: 'difficulty',
       label: '강도',
       selected: difficultyFilter !== '전체',
       value: difficultyFilter,
-      clear: () => setDifficultyFilter('전체'),
+      onPress: () => toggleFilterMenu('difficulty'),
     },
   ];
 
+  type FilterMenuItem = {
+    key: string;
+    label: string;
+    count?: number;
+    selected?: boolean;
+    expanded?: boolean;
+    indent?: boolean;
+    onPress: () => void;
+  };
+
+  const closeFilterMenu = () => setOpenFilter(null);
+
+  const selectRegion = (region: '전체' | CourseRegionCategory) => {
+    setRegionFilter(region);
+    // 지역(국내)과 해외는 겹쳐 고르면 빈 목록이 되므로 서로 해제한다.
+    // '지역 전체'는 장소 구분 초기화라 해외 선택도 함께 푼다.
+    setOverseasFilter(null);
+    closeFilterMenu();
+  };
+
+  const selectOverseas = (place: OverseasFilter) => {
+    setOverseasFilter(place);
+    setRegionFilter('전체');
+    // 반값여행은 국내 지역 대상이라 해외와 겹치면 빈 목록이 된다.
+    setSupportOnly(false);
+    setSupportPeriod('all');
+    closeFilterMenu();
+  };
+
+  const filterMenu: { title: string; subtitle?: string; items: FilterMenuItem[] } | null =
+    openFilter === 'region'
+      ? {
+          title: '지역',
+          items: DOMESTIC_REGION_FILTERS.map((region) => ({
+            key: region,
+            label: region === '전체' ? '지역 전체' : region,
+            count:
+              region === '전체'
+                ? allCourses.length
+                : (menuCounts.region.get(region) ?? 0),
+            selected: regionFilter === region && overseasFilter === null,
+            onPress: () => selectRegion(region),
+          })),
+        }
+      : openFilter === 'theme'
+        ? {
+            title: '테마',
+            items: THEME_FILTERS.map((theme) => ({
+              key: theme,
+              label: theme,
+              count:
+                theme === '전체'
+                  ? allCourses.length
+                  : (menuCounts.theme.get(theme) ?? 0),
+              selected: themeFilter === theme,
+              onPress: () => {
+                setThemeFilter(theme);
+                closeFilterMenu();
+              },
+            })),
+          }
+        : openFilter === 'difficulty'
+          ? {
+              title: '강도',
+              items: DIFFICULTY_FILTERS.map((difficulty) => ({
+                key: difficulty,
+                label: difficulty,
+                count:
+                  difficulty === '전체'
+                    ? allCourses.length
+                    : (menuCounts.difficulty.get(difficulty) ?? 0),
+                selected: difficultyFilter === difficulty,
+                onPress: () => {
+                  setDifficultyFilter(difficulty);
+                  closeFilterMenu();
+                },
+              })),
+            }
+          : openFilter === 'overseas'
+            ? {
+                title: '해외',
+                subtitle: '나라를 누르면 도시가 펼쳐져요',
+                items: [
+                  {
+                    key: '해외 전체',
+                    label: '해외 전체',
+                    count: menuCounts.overseas.get('해외 전체') ?? 0,
+                    selected: overseasFilter === '해외 전체',
+                    onPress: () => selectOverseas('해외 전체'),
+                  },
+                  ...OVERSEAS_COUNTRIES.flatMap((entry) => {
+                    const expanded = expandedCountry === entry.country;
+                    const countryCount = entry.cities.reduce(
+                      (sum, city) =>
+                        sum + (menuCounts.overseas.get(city.value) ?? 0),
+                      0
+                    );
+                    const items: FilterMenuItem[] = [
+                      {
+                        key: entry.country,
+                        label: entry.country,
+                        count: countryCount,
+                        expanded,
+                        // 나라 행은 펼침 전용이라 선택 상태로 칠하지 않는다.
+                        onPress: () =>
+                          setExpandedCountry(expanded ? null : entry.country),
+                      },
+                    ];
+                    if (expanded) {
+                      if (entry.allValue && entry.allLabel) {
+                        items.push({
+                          key: entry.allValue,
+                          label: entry.allLabel,
+                          count: menuCounts.overseas.get(entry.allValue) ?? 0,
+                          selected: overseasFilter === entry.allValue,
+                          indent: true,
+                          onPress: () => selectOverseas(entry.allValue!),
+                        });
+                      }
+                      for (const city of entry.cities) {
+                        items.push({
+                          key: city.value,
+                          label: city.label,
+                          count: menuCounts.overseas.get(city.value) ?? 0,
+                          selected: overseasFilter === city.value,
+                          indent: true,
+                          onPress: () => selectOverseas(city.value),
+                        });
+                      }
+                    }
+                    return items;
+                  }),
+                ],
+              }
+            : null;
 
   const renderCourseCard = (
     bundle: (typeof allCourses)[number],
@@ -597,54 +847,44 @@ export default function ExploreCoursesScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filterChipRow}
           >
-            {filterChips.map((chip) => (
+            {filterChips.map((chip) => {
+              const isOpen = chip.key !== 'support' && openFilter === chip.key;
+              const highlighted = chip.selected || isOpen;
+              return (
               <Pressable
                 key={chip.key}
-                onPress={() =>
-                  setOpenFilter(openFilter === chip.key ? null : chip.key)
-                }
+                onPress={chip.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={t('{label} 선택', { label: t(chip.label) })}
-                accessibilityState={{ expanded: openFilter === chip.key, selected: chip.selected }}
+                accessibilityState={{
+                  expanded: chip.key === 'support' ? undefined : isOpen,
+                  selected: chip.selected,
+                }}
                 style={({ pressed }) => [
                   styles.filterChip,
-                  chip.selected && styles.filterChipSelected,
-                  openFilter === chip.key && styles.dropdownBtnOpen,
+                  highlighted && styles.filterChipSelected,
                   pressed && styles.pressed,
                 ]}
               >
                 <Text
                   style={[
                     styles.filterChipText,
-                    chip.selected && styles.filterChipTextSelected,
+                    highlighted && styles.filterChipTextSelected,
                   ]}
                   numberOfLines={1}
                 >
                   {chip.selected ? t(chip.value) : t(chip.label)}
                 </Text>
-                {chip.selected ? (
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      chip.clear();
-                      if (openFilter === chip.key) setOpenFilter(null);
-                    }}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('{label} 필터 해제', { label: t(chip.label) })}
-                    style={({ pressed }) => [styles.filterChipClear, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="close" size={14} color={THEME.accent} />
-                  </Pressable>
-                ) : (
+                {chip.key !== 'support' ? (
                   <Ionicons
-                    name={openFilter === chip.key ? 'chevron-up' : 'chevron-down'}
+                    name={isOpen ? 'chevron-up' : 'chevron-down'}
                     size={14}
-                    color={THEME.inkMuted}
+                    color={highlighted ? THEME.onPrimary : THEME.inkMuted}
                   />
-                )}
+                ) : null}
               </Pressable>
-            ))}
+              );
+            })}
           </ScrollView>
           {statusFilter !== null ? (
             <View style={styles.myStatusRow}>
@@ -677,98 +917,43 @@ export default function ExploreCoursesScreen() {
               ))}
             </View>
           ) : null}
-          {openFilter === 'region' ? (
-            <View style={styles.dropdownPanel}>
-              {DOMESTIC_REGION_FILTERS.map((region) => (
-                <Chip
-                  key={region}
-                  label={t(region)}
-                  selected={regionFilter === region}
-                  onPress={() => {
-                    setRegionFilter(region);
-                    // 지역(국내)과 해외는 겹쳐 고르면 빈 목록이 되므로 서로 해제한다.
-                    if (region !== '전체') setOverseasFilter(null);
-                    setOpenFilter(null);
-                  }}
-                />
-              ))}
-            </View>
-          ) : null}
-          {openFilter === 'theme' ? (
-            <View style={styles.dropdownPanel}>
-              {THEME_FILTERS.map((theme) => (
-                <Chip
-                  key={theme}
-                  label={t(theme)}
-                  selected={themeFilter === theme}
-                  onPress={() => {
-                    setThemeFilter(theme);
-                    setOpenFilter(null);
-                  }}
-                />
-              ))}
-            </View>
-          ) : null}
-          {openFilter === 'overseas' ? (
-            <View style={styles.dropdownPanel}>
-              {OVERSEAS_FILTERS.map((place) => (
-                <Chip
-                  key={place}
-                  label={t(place)}
-                  selected={overseasFilter === place}
-                  onPress={() => {
-                    setOverseasFilter(place);
-                    setRegionFilter('전체');
-                    // 반값여행은 국내 지역 대상이라 해외와 겹치면 빈 목록이 된다.
-                    setSupportOnly(false);
-                    setSupportPeriod('all');
-                    setOpenFilter(null);
-                  }}
-                />
-              ))}
-            </View>
-          ) : null}
-          {openFilter === 'difficulty' ? (
-            <View style={styles.dropdownPanel}>
-              {DIFFICULTY_FILTERS.map((difficulty) => (
-                <Chip
-                  key={difficulty}
-                  label={t(difficulty)}
-                  selected={difficultyFilter === difficulty}
-                  onPress={() => {
-                    setDifficultyFilter(difficulty);
-                    setOpenFilter(null);
-                  }}
-                />
-              ))}
-            </View>
-          ) : null}
-          {openFilter === 'support' ? (
-            <View style={styles.dropdownPanel}>
-              {([
-                { value: 'all', label: '전체' },
-                { value: 'open', label: '신청중' },
-                { value: 'nextMonth', label: '다음달 신청' },
-                { value: 'preparing', label: '준비중' },
-              ] as const).map((item) => (
-                <Chip
+          {supportOnly ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.myStatusRow}
+            >
+              {SUPPORT_PERIODS.map((item) => (
+                <Pressable
                   key={item.value}
-                  label={t(item.label)}
-                  selected={supportOnly && supportPeriod === item.value}
-                  onPress={() => {
-                    setSupportOnly(true);
-                    setOverseasFilter(null);
-                    setSupportPeriod(item.value);
-                    setOpenFilter(null);
-                  }}
-                />
+                  onPress={() => setSupportPeriod(item.value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(item.value === 'all' ? '반값 전체' : item.label)}
+                  accessibilityState={{ selected: supportPeriod === item.value }}
+                  style={({ pressed }) => [
+                    styles.myStatusChip,
+                    supportPeriod === item.value && styles.myStatusChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.myStatusChipText,
+                      supportPeriod === item.value && styles.myStatusChipTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t(item.value === 'all' ? '반값 전체' : item.label)}
+                  </Text>
+                </Pressable>
               ))}
-            </View>
+            </ScrollView>
           ) : null}
         </View>
 
       </View>
       </View>
+    <View style={styles.listWrap}>
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
@@ -811,6 +996,111 @@ export default function ExploreCoursesScreen() {
         )}
       </View>
     </ScrollView>
+    {filterMenu ? (
+      <View style={styles.menuOverlay}>
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={closeFilterMenu}
+          accessibilityRole="button"
+          accessibilityLabel={t('메뉴 닫기')}
+        />
+        <View
+          style={[
+            styles.menuPanel,
+            { width: Math.min(300, Math.round(windowWidth * 0.82)) },
+          ]}
+        >
+          <View style={styles.menuHeader}>
+            <View style={styles.menuHeaderText}>
+              <Text style={styles.menuTitle} numberOfLines={1}>
+                {t(filterMenu.title)}
+              </Text>
+              {filterMenu.subtitle ? (
+                <Text style={styles.menuSubtitle} numberOfLines={2}>
+                  {t(filterMenu.subtitle)}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={closeFilterMenu}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('메뉴 닫기')}
+              style={({ pressed }) => [styles.menuCloseBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="close" size={20} color={THEME.inkMuted} />
+            </Pressable>
+          </View>
+          <ScrollView
+            style={styles.menuScroll}
+            contentContainerStyle={styles.menuScrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {filterMenu.items.map((item) => (
+              <Pressable
+                key={item.key}
+                onPress={item.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={t(item.label)}
+                accessibilityState={{
+                  selected: item.selected,
+                  expanded: item.expanded,
+                }}
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  item.indent && styles.menuItemIndent,
+                  item.expanded && styles.menuItemExpanded,
+                  item.selected && styles.menuItemSelected,
+                  pressed && styles.pressed,
+                ]}
+              >
+                {item.indent ? (
+                  <View
+                    style={[
+                      styles.menuItemDot,
+                      item.selected && styles.menuItemDotSelected,
+                    ]}
+                  />
+                ) : null}
+                <Text
+                  style={[
+                    styles.menuItemText,
+                    item.selected && styles.menuItemTextSelected,
+                  ]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
+                  {t(item.label)}
+                </Text>
+                {item.count !== undefined ? (
+                  <Text
+                    style={[
+                      styles.menuItemCount,
+                      item.selected && styles.menuItemCountSelected,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t('{n}개', { n: item.count })}
+                  </Text>
+                ) : null}
+                {item.expanded !== undefined ? (
+                  <Ionicons
+                    name={item.expanded ? 'chevron-down' : 'chevron-forward'}
+                    size={16}
+                    color={THEME.inkMuted}
+                  />
+                ) : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Text style={styles.menuHint} numberOfLines={1}>
+            {t('바깥을 누르면 닫혀요')}
+          </Text>
+        </View>
+      </View>
+    ) : null}
+    </View>
     </SafeAreaView>
   );
 }
@@ -889,11 +1179,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.pill,
     backgroundColor: THEME.card, borderWidth: 1, borderColor: THEME.border,
   },
-  filterChipSelected: { borderColor: THEME.accent, backgroundColor: THEME.accentSoft },
+  filterChipSelected: { borderColor: THEME.primary, backgroundColor: THEME.primary },
   filterChipText: {
     fontSize: 14, fontWeight: '600', fontFamily: FONT.sans, color: THEME.ink,
   },
-  filterChipTextSelected: { color: THEME.accent, fontWeight: '700' },
+  filterChipTextSelected: { color: THEME.onPrimary, fontWeight: '700' },
   filterChipClear: { alignItems: 'center', justifyContent: 'center' },
   myStatusRow: { flexDirection: 'row', gap: 6 },
   myStatusChip: {
@@ -964,15 +1254,109 @@ const styles = StyleSheet.create({
     color: THEME.ink,
   },
   dropdownValueActive: { color: THEME.accent },
-  dropdownPanel: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACE.sm,
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
+  // 세부 메뉴는 목록 폭을 바꾸지 않고 목록 위에 겹쳐 열린다.
+  listWrap: { flex: 1, position: 'relative' },
+  menuOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 20,
+  },
+  menuBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(43,38,32,0.45)',
+  },
+  menuPanel: {
+    position: 'absolute',
+    left: SPACE.md,
+    top: SPACE.sm,
+    bottom: SPACE.md,
+    maxWidth: 300,
     backgroundColor: THEME.card,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: THEME.border,
+    paddingHorizontal: SPACE.md,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.sm,
+    ...SHADOW.card,
+  },
+  menuHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.sm,
+    paddingBottom: SPACE.sm,
+  },
+  menuHeaderText: { flex: 1, minWidth: 0, gap: 2 },
+  menuTitle: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '800',
+    fontFamily: FONT.serif,
+    color: THEME.primary,
+  },
+  menuSubtitle: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  menuCloseBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADIUS.pill,
+  },
+  menuScroll: { flex: 1 },
+  menuScrollContent: { gap: 2, paddingBottom: SPACE.sm },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 48,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+  },
+  menuItemIndent: { marginLeft: SPACE.lg, paddingLeft: SPACE.md },
+  menuItemExpanded: { backgroundColor: THEME.primarySoft },
+  menuItemSelected: { backgroundColor: THEME.primary },
+  menuItemDot: {
+    width: 5,
+    height: 5,
+    borderRadius: RADIUS.pill,
+    backgroundColor: THEME.accent,
+    flexShrink: 0,
+  },
+  menuItemDotSelected: { backgroundColor: THEME.onPrimary },
+  menuItemText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600',
+    fontFamily: FONT.sans,
+    color: THEME.ink,
+  },
+  menuItemTextSelected: { color: THEME.onPrimary, fontWeight: '700' },
+  menuItemCount: {
+    flexShrink: 0,
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkMuted,
+  },
+  menuItemCountSelected: { color: THEME.onPrimary },
+  menuHint: {
+    ...TYPE.caption,
+    fontFamily: FONT.sans,
+    color: THEME.inkLight,
+    paddingTop: SPACE.xs,
   },
   gridList: {
     flexDirection: 'row',
