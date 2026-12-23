@@ -46,7 +46,7 @@ export default function ProfileScreen() {
       setPushStatus(status);
       setPushMessage(t(
         status === 'subscribed'
-          ? '알림을 켰어요. 앱을 열지 않아도 알려드려요.'
+          ? '알림을 켰어요. 새 코스·공지 소식도 앱을 열지 않아도 알려드려요.'
           : status === 'denied'
             ? '알림 권한이 꺼져 있어요. 기기 설정에서 알림을 허용해 주세요.'
             : status === 'unsupported'
@@ -58,7 +58,7 @@ export default function ProfileScreen() {
     } else {
       await removeWebPushSubscription();
       setPushStatus(await getWebPushStatus());
-      setPushMessage(t('알림을 껐어요. 앱을 열 때만 보여요.'));
+      setPushMessage(t('알림을 껐어요. 공지 푸시도 오지 않고, 앱을 열 때만 보여요.'));
     }
     setPushBusy(false);
   };
@@ -412,7 +412,7 @@ export default function ProfileScreen() {
             })}
           </View>
           <Text style={[styles.cardHeading, styles.fontHeading]}>{t('알림')}</Text>
-          <Text style={styles.helper}>{t('반값여행 신청·정산 알림을 앱이 꺼져 있어도 푸시로 받아요.')}</Text>
+          <Text style={styles.helper}>{t('반값여행 신청·정산 알림과 새 코스·공지 소식을 앱이 꺼져 있어도 푸시로 받아요. 끄면 공지 푸시도 오지 않아요.')}</Text>
           <View style={styles.chipRow}>
             {[
               { value: true, label: t('알림 켜기') },

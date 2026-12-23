@@ -82,11 +82,11 @@
   "functions": {
     "api/studio.js": {
       "maxDuration": 60,
-      "includeFiles": "scripts/tts-web-server.mjs"
+      "includeFiles": "{scripts/tts-web-server.mjs,api/push/_webpush.js}"
     },
     "api/studio/[...path].js": {
       "maxDuration": 60,
-      "includeFiles": "scripts/tts-web-server.mjs"
+      "includeFiles": "{scripts/tts-web-server.mjs,api/push/_webpush.js}"
     }
   },
   "images": {

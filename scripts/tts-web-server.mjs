@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
 import { createClient } from '@supabase/supabase-js';
 import textToSpeech from '@google-cloud/text-to-speech';
 
@@ -3993,6 +3994,7 @@ const HTML_UI = `<!doctype html>
       <button id="tabScenarioBtn" class="tab-btn" type="button">시나리오 생성</button>
       <button id="tabTtsBtn" class="tab-btn" type="button">TTS 생성</button>
       <button id="tabStatusBtn" class="tab-btn" type="button">코스 현황</button>
+      <button id="tabPushBtn" class="tab-btn" type="button">공지 푸시</button>
       <button id="tabLogBtn" class="tab-btn" type="button">실행 로그</button>
       <a class="tab-btn" href="https://docent1.vercel.app/" style="text-decoration:none;">홈으로</a>
       <a class="tab-btn" href="logout" style="text-decoration:none;">로그아웃</a>
@@ -4467,6 +4469,36 @@ const HTML_UI = `<!doctype html>
     </div>
   </div>
 
+  <!-- 탭: 관리자 공지 푸시 (알림 동의한 구독자에게만 발송) -->
+  <div id="pushBroadcastView" class="hidden">
+    <div class="card">
+      <div class="section-title">공지 푸시 보내기</div>
+      <p class="meta">알림을 켠 회원(푸시 구독자)에게만 갑니다. 끈 사람은 자동으로 빠집니다. 너무 자주 보내면 알림을 꺼 버리니 월 몇 번으로 절제하세요.</p>
+      <p class="meta" id="pushSubscriberInfo">구독자 수를 불러오는 중...</p>
+      <label for="pushTitleInput">제목 (최대 80자)</label>
+      <input id="pushTitleInput" type="text" maxlength="80" placeholder="예: 부산 새 코스 4개가 열렸어요" />
+      <label for="pushBodyInput">내용 (최대 300자)</label>
+      <textarea id="pushBodyInput" rows="3" maxlength="300" placeholder="예: 해운대·송정·기장·흰여울 코스를 새로 만들었어요."></textarea>
+      <label for="pushUrlSelect">눌렀을 때 열 화면</label>
+      <select id="pushUrlSelect">
+        <option value="/">홈</option>
+        <option value="/explore">코스검색</option>
+        <option value="/exhibition">기획전</option>
+        <option value="custom">직접 입력 (앱 내부 경로)</option>
+      </select>
+      <input id="pushUrlCustomInput" type="text" class="hidden" placeholder="예: /explore?overseas=일본·교토" style="margin-top:8px;" />
+      <div class="toolbar" style="margin-top:14px;">
+        <button id="pushSendBtn" class="emerald" type="button">공지 푸시 보내기</button>
+        <button id="pushRefreshBtn" class="secondary" type="button">구독자·기록 새로고침</button>
+      </div>
+      <p class="meta" id="pushResultInfo"></p>
+    </div>
+    <div class="card">
+      <div class="section-title">최근 발송 기록</div>
+      <div id="pushHistoryList"><p class="meta">불러오는 중...</p></div>
+    </div>
+  </div>
+
   <!-- 탭: 실행 로그 (다른 화면에는 표시하지 않는다) -->
   <div id="executionLogView" class="hidden">
     <div class="card">
@@ -4485,6 +4517,7 @@ const HTML_UI = `<!doctype html>
         ['tabScenarioBtn', 'ttsStudioView'],
         ['tabTtsBtn', 'ttsStudioView'],
         ['tabStatusBtn', 'courseStatusView'],
+        ['tabPushBtn', 'pushBroadcastView'],
         ['tabLogBtn', 'executionLogView'],
       ];
       tabs.forEach(function (pair) {
@@ -4974,12 +5007,14 @@ const tabCreateBtn = document.getElementById('tabCreateBtn');
 const tabManageBtn = document.getElementById('tabManageBtn');
 const tabStatusBtn = document.getElementById('tabStatusBtn');
 const tabLogBtn = document.getElementById('tabLogBtn');
+const tabPushBtn = document.getElementById('tabPushBtn');
 const tabScenarioBtn = document.getElementById('tabScenarioBtn');
 const tabTtsBtn = document.getElementById('tabTtsBtn');
 const courseCreateView = document.getElementById('courseCreateView');
 const courseManageView = document.getElementById('courseManageView');
 const courseStatusView = document.getElementById('courseStatusView');
 const executionLogView = document.getElementById('executionLogView');
+const pushBroadcastView = document.getElementById('pushBroadcastView');
 const ttsStudioView = document.getElementById('ttsStudioView');
 const statusTableWrap = document.getElementById('statusTableWrap');
 const statusDetail = document.getElementById('statusDetail');
@@ -6524,12 +6559,14 @@ function switchMainTab(tab, preferredCourseId = '') {
   tabManageBtn.classList.toggle('active', tab === 'manage');
   tabStatusBtn.classList.toggle('active', tab === 'status');
   tabLogBtn.classList.toggle('active', tab === 'log');
+  tabPushBtn.classList.toggle('active', tab === 'push');
   tabScenarioBtn.classList.toggle('active', isScenario);
   tabTtsBtn.classList.toggle('active', isTts);
   courseCreateView.classList.toggle('hidden', tab !== 'create');
   courseManageView.classList.toggle('hidden', tab !== 'manage');
   courseStatusView.classList.toggle('hidden', tab !== 'status');
   executionLogView.classList.toggle('hidden', tab !== 'log');
+  pushBroadcastView.classList.toggle('hidden', tab !== 'push');
   ttsStudioView.classList.toggle('hidden', !(isScenario || isTts));
   if (isScenario || isTts) {
     // 시나리오·TTS 모두 언어 구분·조회·설정·일괄생성 버튼과 페르소나별 조회 결과로 구성하고,
@@ -6563,6 +6600,9 @@ function switchMainTab(tab, preferredCourseId = '') {
   if (tab === 'status') {
     renderStatusDashboard();
   }
+  if (tab === 'push') {
+    refreshPushBroadcastInfo();
+  }
   if (tab === 'log') {
     logEl.scrollTop = logEl.scrollHeight;
   }
@@ -6583,6 +6623,123 @@ tabCreateBtn.addEventListener('click', () => switchMainTab('create'));
 tabManageBtn.addEventListener('click', () => switchMainTab('manage'));
 tabStatusBtn.addEventListener('click', () => switchMainTab('status'));
 tabLogBtn.addEventListener('click', () => switchMainTab('log'));
+tabPushBtn.addEventListener('click', () => switchMainTab('push'));
+
+// ================= 탭: 관리자 공지 푸시 =================
+const pushTitleInput = document.getElementById('pushTitleInput');
+const pushBodyInput = document.getElementById('pushBodyInput');
+const pushUrlSelect = document.getElementById('pushUrlSelect');
+const pushUrlCustomInput = document.getElementById('pushUrlCustomInput');
+const pushSendBtn = document.getElementById('pushSendBtn');
+const pushRefreshBtn = document.getElementById('pushRefreshBtn');
+const pushSubscriberInfo = document.getElementById('pushSubscriberInfo');
+const pushResultInfo = document.getElementById('pushResultInfo');
+const pushHistoryList = document.getElementById('pushHistoryList');
+let pushRequestKey = '';
+let pushRequestPayloadKey = '';
+
+pushUrlSelect.addEventListener('change', () => {
+  pushUrlCustomInput.classList.toggle('hidden', pushUrlSelect.value !== 'custom');
+});
+
+function renderPushHistory(history, historyError) {
+  pushHistoryList.textContent = '';
+  if (historyError) {
+    const p = document.createElement('p');
+    p.className = 'meta';
+    p.textContent = historyError;
+    pushHistoryList.appendChild(p);
+    return;
+  }
+  if (!history || !history.length) {
+    const p = document.createElement('p');
+    p.className = 'meta';
+    p.textContent = '아직 발송 기록이 없습니다.';
+    pushHistoryList.appendChild(p);
+    return;
+  }
+  for (const item of history) {
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:10px 0;border-bottom:1px solid #eef2f7;';
+    const head = document.createElement('div');
+    head.style.cssText = 'font-weight:700;';
+    head.textContent = item.title;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const when = item.created_at ? new Date(item.created_at).toLocaleString('ko-KR') : '';
+    meta.textContent = when + ' · ' + item.status + ' · 대상 ' + item.recipient_count
+      + ' · 성공 ' + item.sent_count + ' · 실패 ' + item.failed_count
+      + (item.removed_count ? ' · 만료 정리 ' + item.removed_count : '')
+      + ' · ' + item.url;
+    const body = document.createElement('div');
+    body.className = 'meta';
+    body.textContent = item.body;
+    row.append(head, body, meta);
+    pushHistoryList.appendChild(row);
+  }
+}
+
+async function refreshPushBroadcastInfo() {
+  try {
+    const res = await fetch('api/push/broadcast', { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('조회 실패 (' + res.status + ')'));
+    pushSubscriberInfo.textContent = data.configured
+      ? '현재 구독자: 회원 ' + data.subscriberUsers + '명 · 기기 ' + data.subscriberDevices + '대'
+      : '서버 푸시 키(VAPID)가 설정되지 않아 발송할 수 없습니다.';
+    renderPushHistory(data.history, data.historyError);
+  } catch (e) {
+    pushSubscriberInfo.textContent = '구독자 조회 실패: ' + e.message;
+  }
+}
+
+pushRefreshBtn.addEventListener('click', refreshPushBroadcastInfo);
+
+pushSendBtn.addEventListener('click', async () => {
+  const title = pushTitleInput.value.trim();
+  const body = pushBodyInput.value.trim();
+  const url = pushUrlSelect.value === 'custom' ? pushUrlCustomInput.value.trim() : pushUrlSelect.value;
+  if (!title || !body) {
+    pushResultInfo.textContent = '제목과 내용을 입력해 주세요.';
+    return;
+  }
+  if (!url.startsWith('/') || url.startsWith('//')) {
+    pushResultInfo.textContent = '연결 화면은 / 로 시작하는 앱 내부 경로여야 합니다.';
+    return;
+  }
+  const ok = await showConfirmModal(
+    '알림을 켠 회원 전체에게 이 공지를 보낼까요?\\n\\n' + title + '\\n' + body + '\\n연결: ' + url,
+    { title: '공지 푸시 발송', confirmLabel: '보내기' },
+  );
+  if (!ok) return;
+  // 같은 내용을 다시 눌러도 중복 발송되지 않게 요청 키를 유지한다.
+  const payloadKey = title + '\\n' + body + '\\n' + url;
+  if (payloadKey !== pushRequestPayloadKey) {
+    pushRequestPayloadKey = payloadKey;
+    pushRequestKey = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random());
+  }
+  pushSendBtn.disabled = true;
+  pushResultInfo.textContent = '발송 중...';
+  try {
+    const data = await postJson('api/push/broadcast', {
+      title, body, url, requestId: pushRequestKey,
+    });
+    pushResultInfo.textContent = data.duplicate
+      ? '이미 발송된 공지입니다. 중복 발송하지 않았습니다. (성공 ' + data.sent + '건)'
+      : '발송 완료: 대상 ' + data.recipients + '대 · 성공 ' + data.sent + ' · 실패 ' + data.failed
+        + (data.removed ? ' · 만료 구독 정리 ' + data.removed : '');
+    appendLog('[공지 푸시] ' + pushResultInfo.textContent);
+    pushRequestKey = '';
+    pushRequestPayloadKey = '';
+    refreshPushBroadcastInfo();
+  } catch (e) {
+    pushResultInfo.textContent = '발송 실패: ' + e.message;
+    appendLog('! 공지 푸시 실패: ' + e.message);
+  } finally {
+    pushSendBtn.disabled = false;
+  }
+});
+
 tabScenarioBtn.addEventListener('click', () => switchMainTab('scenario'));
 tabTtsBtn.addEventListener('click', () => switchMainTab('tts'));
 
@@ -11850,6 +12007,183 @@ function readFormBody(req) {
   });
 }
 
+
+// ================= 관리자 공지 푸시 =================
+// 스튜디오 인증(위 handleStudioRequest의 로그인 검사)을 통과한 요청만
+// 여기 닿는다. 발송 대상은 push_subscriptions에 있는 구독자, 즉
+// 알림을 동의하고 켠 사람뿐이다. 끈 사람은 구독이 지워져 자동 제외된다.
+// 발송 기록(push_broadcasts, 마이그레이션 20261223)을 먼저 남기고
+// dedupe_key unique로 같은 요청의 중복 발송을 막는다.
+const requireCjs = createRequire(import.meta.url);
+let sendWebPushFn = null;
+function getSendWebPush() {
+  if (!sendWebPushFn) {
+    sendWebPushFn = requireCjs('../api/push/_webpush.js').sendWebPush;
+  }
+  return sendWebPushFn;
+}
+
+function pushVapidConfig() {
+  return {
+    publicKey: (env.VAPID_PUBLIC_KEY || '').trim(),
+    privateKey: (env.VAPID_PRIVATE_KEY || '').trim(),
+    subject: (env.VAPID_SUBJECT || 'mailto:admin@nagildong.app').trim(),
+  };
+}
+
+const PUSH_BROADCAST_MIGRATION_HINT =
+  '발송 기록 테이블이 없습니다. supabase/migrations/20261223_push_broadcasts.sql 을 DB에 적용해 주세요.';
+
+async function fetchAllPushSubscriptions() {
+  const supabase = getSupabase();
+  const all = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('push_subscriptions')
+      .select('id,user_id,endpoint,p256dh,auth')
+      .range(from, from + pageSize - 1);
+    if (error) throw new Error('구독자 조회 실패: ' + error.message);
+    all.push(...(data || []));
+    if (!data || data.length < pageSize) break;
+  }
+  return all;
+}
+
+async function getPushBroadcastInfo() {
+  const vapid = pushVapidConfig();
+  const subscriptions = await fetchAllPushSubscriptions();
+  const { data: history, error } = await getSupabase()
+    .from('push_broadcasts')
+    .select('id,title,body,url,status,recipient_count,sent_count,failed_count,removed_count,created_at,sent_at')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  return {
+    configured: Boolean(vapid.publicKey && vapid.privateKey),
+    subscriberDevices: subscriptions.length,
+    subscriberUsers: new Set(subscriptions.map((sub) => sub.user_id)).size,
+    history: error ? [] : (history || []),
+    historyError: error ? PUSH_BROADCAST_MIGRATION_HINT : '',
+  };
+}
+
+async function sendPushBroadcast({ title, body, url, requestId }) {
+  const cleanTitle = String(title || '').trim().slice(0, 80);
+  const cleanBody = String(body || '').trim().slice(0, 300);
+  const cleanUrl = String(url || '/').trim();
+  const dedupeKey = String(requestId || '').trim();
+  if (!cleanTitle || !cleanBody) {
+    const err = new Error('제목과 내용을 입력해 주세요.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!cleanUrl.startsWith('/') || cleanUrl.startsWith('//') || cleanUrl.length > 500) {
+    const err = new Error('연결 화면은 / 로 시작하는 앱 내부 경로여야 합니다.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!dedupeKey || dedupeKey.length > 100) {
+    const err = new Error('요청 키가 필요합니다.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const vapid = pushVapidConfig();
+  if (!vapid.publicKey || !vapid.privateKey) {
+    const err = new Error('서버 푸시 키(VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY)가 설정되지 않았습니다.');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const supabase = getSupabase();
+  // 기록을 먼저 남긴다. 같은 dedupe_key면 이미 보낸 것이므로 재발송하지 않는다.
+  const { data: record, error: insertError } = await supabase
+    .from('push_broadcasts')
+    .insert({ dedupe_key: dedupeKey, title: cleanTitle, body: cleanBody, url: cleanUrl })
+    .select('id')
+    .single();
+  if (insertError) {
+    if (insertError.code === '23505') {
+      const { data: existing } = await supabase
+        .from('push_broadcasts')
+        .select('id,status,recipient_count,sent_count,failed_count,removed_count')
+        .eq('dedupe_key', dedupeKey)
+        .single();
+      return {
+        duplicate: true,
+        broadcastId: existing?.id || null,
+        recipients: existing?.recipient_count || 0,
+        sent: existing?.sent_count || 0,
+        failed: existing?.failed_count || 0,
+        removed: existing?.removed_count || 0,
+      };
+    }
+    const err = new Error(
+      /push_broadcasts/.test(insertError.message || '')
+        ? PUSH_BROADCAST_MIGRATION_HINT
+        : '발송 기록 저장 실패: ' + insertError.message,
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const subscriptions = await fetchAllPushSubscriptions();
+  const payload = {
+    title: cleanTitle,
+    body: cleanBody,
+    tag: 'nagildong-broadcast-' + record.id,
+    url: cleanUrl,
+  };
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+  const sendWebPush = getSendWebPush();
+  const queue = [...subscriptions];
+  async function worker() {
+    while (queue.length) {
+      const sub = queue.shift();
+      try {
+        const result = await sendWebPush(sub, payload, vapid);
+        if (result.ok) {
+          sent += 1;
+        } else {
+          failed += 1;
+          if (result.gone) {
+            const { error } = await supabase.from('push_subscriptions').delete().eq('id', sub.id);
+            if (!error) removed += 1;
+          }
+        }
+      } catch {
+        failed += 1;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(10, queue.length || 1) }, worker));
+
+  const status = subscriptions.length === 0 || sent === subscriptions.length
+    ? 'sent'
+    : sent > 0 ? 'partial' : 'failed';
+  await supabase
+    .from('push_broadcasts')
+    .update({
+      status,
+      recipient_count: subscriptions.length,
+      sent_count: sent,
+      failed_count: failed,
+      removed_count: removed,
+      sent_at: new Date().toISOString(),
+    })
+    .eq('id', record.id);
+
+  return {
+    duplicate: false,
+    broadcastId: record.id,
+    recipients: subscriptions.length,
+    sent,
+    failed,
+    removed,
+  };
+}
+
 export async function handleStudioRequest(req, res) {
   try {
     const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
@@ -11972,6 +12306,14 @@ export async function handleStudioRequest(req, res) {
 
     if (req.method === 'GET' && urlPath === '/api/tts-usage') {
       return sendJson(res, 200, await getTtsUsageSummary());
+    }
+
+    if (req.method === 'GET' && urlPath === '/api/push/broadcast') {
+      return sendJson(res, 200, await getPushBroadcastInfo());
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/push/broadcast') {
+      return sendJson(res, 200, await sendPushBroadcast(await readJsonBody(req)));
     }
 
     if (req.method === 'GET' && urlPath === '/api/courses') {
