@@ -64,6 +64,8 @@ type BrowseTile = {
   regionFilter?: '서울·경기' | '경상' | '전라';
   themeFilter?: CourseInfo['theme'];
   overseasFilter?: OverseasPlace;
+  // 해외 타일은 코스 대표사진 대신 도시를 바로 알아보는 랜드마크 스팟 사진을 쓴다.
+  landmarkSpotId?: string;
   supportFilter?: boolean;
   // 실제 코스와의 일치도. 0이면 해당 지역·테마 코스가 아니다.
   matchScore: (course: CourseInfo) => number;
@@ -165,12 +167,20 @@ const THEME_TILES: BrowseTile[] = [
 ];
 
 // 해외 타일은 국가·도시별(프랑스·파리 등). 판정은 courses.ts 키워드 표 재사용.
+const OVERSEAS_LANDMARK_SPOT_IDS: Partial<Record<OverseasPlace, string>> = {
+  '프랑스·파리': 'paris-eiffel-invalides-3', // 에펠탑
+  '일본·오사카': 'osaka-castle-4', // 오사카성 천수각
+  '태국·방콕': 'bangkok-rattanakosin-6', // 왓아룬
+  '베트남·푸꾸옥': 'phuquoc-south-2', // 선셋타운 시계탑
+};
+
 const OVERSEAS_TILES: BrowseTile[] = OVERSEAS_FILTERS.filter(
   (place): place is OverseasPlace => place !== '해외 전체'
 ).map((place) => ({
   key: place,
   label: place,
   overseasFilter: place,
+  landmarkSpotId: OVERSEAS_LANDMARK_SPOT_IDS[place],
   matchScore: (course: CourseInfo) =>
     matchesOverseasPlace(course, place) ? 100 : 0,
 }));
@@ -182,13 +192,22 @@ const OVERSEAS_TILES: BrowseTile[] = OVERSEAS_FILTERS.filter(
  */
 function pickTileImages(
   tiles: BrowseTile[],
-  courses: CourseInfo[]
+  bundles: HeritageCourseBundle[]
 ): Record<string, string | null> {
   const usedCourseIds = new Set<string>();
   const result: Record<string, string | null> = {};
   for (const tile of tiles) {
-    const candidates = courses
-      .map((course, index) => ({ course, index, score: tile.matchScore(course) }))
+    const landmarkImageUrl = tile.landmarkSpotId
+      ? bundles
+          .flatMap((bundle) => bundle.stops)
+          .find((spot) => spot.id === tile.landmarkSpotId)?.imageUrl
+      : undefined;
+    if (landmarkImageUrl) {
+      result[tile.key] = landmarkImageUrl;
+      continue;
+    }
+    const candidates = bundles
+      .map((bundle, index) => ({ course: bundle.course, index, score: tile.matchScore(bundle.course) }))
       .filter(({ course, score }) => score > 0 && !!course.coverImageUrl)
       .sort((a, b) => b.score - a.score || a.index - b.index);
     const picked =
@@ -571,7 +590,7 @@ export default function MainHomeScreen() {
         ? OVERSEAS_TILES
         : REGION_TILES;
   const tileImages = useMemo(
-    () => pickTileImages(tiles, allCourses.map((bundle) => bundle.course)),
+    () => pickTileImages(tiles, allCourses),
     [tiles, allCourses]
   );
 
@@ -869,12 +888,13 @@ export default function MainHomeScreen() {
                       <CoverImage
                         width={320}
                         source={{ uri: tileImages[tile.key] as string }}
+                        style={tile.overseasFilter ? styles.overseasTileImage : undefined}
                       />
-                      <PhotoScrim height="58%" />
+                      <PhotoScrim height={tile.overseasFilter ? '42%' : '58%'} />
                     </>
                   ) : null}
                   <View style={styles.regionLabelWrap}>
-                    <Text style={styles.regionLabel} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>{t(tile.label)}</Text>
+                    <Text style={[styles.regionLabel, tile.overseasFilter && styles.overseasRegionLabel]} numberOfLines={tile.overseasFilter ? 1 : 2} adjustsFontSizeToFit minimumFontScale={tile.overseasFilter ? 0.68 : 0.8}>{t(tile.label)}</Text>
                   </View>
                 </Pressable>
               ))}
@@ -1299,6 +1319,10 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     ...SHADOW.card,
   },
+  overseasTileImage: {
+    // 작은 타일에서도 랜드마크가 먼저 보이도록 중심부를 조금 확대한다.
+    transform: [{ scale: 1.16 }, { translateY: -4 }],
+  },
   regionLabelWrap: {
     position: 'absolute',
     zIndex: 2,
@@ -1315,6 +1339,12 @@ const styles = StyleSheet.create({
     fontFamily: FONT.serif,
     color: THEME.onPrimary,
     textAlign: 'center',
+  },
+  overseasRegionLabel: {
+    // '베트남·푸꾸옥'처럼 긴 이름도 한 줄로 들어가게 한다.
+    fontSize: 13,
+    lineHeight: 18,
+    letterSpacing: -0.5,
   },
   // 내 답사 현황 A안: 커버 썸네일 + 다음 스팟 + 스탬프 도장, 카드 전체가 이어하기
   statusCard: {
