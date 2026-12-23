@@ -170,6 +170,7 @@ const THEME_TILES: BrowseTile[] = [
 const OVERSEAS_LANDMARK_SPOT_IDS: Partial<Record<OverseasPlace, string>> = {
   '프랑스·파리': 'paris-eiffel-invalides-3', // 에펠탑
   '일본·오사카': 'osaka-castle-4', // 오사카성 천수각
+  '일본·교토': 'kyoto-northwest-1', // 킨카쿠지 사리전
   '태국·방콕': 'bangkok-rattanakosin-6', // 왓아룬
   '베트남·푸꾸옥': 'phuquoc-south-2', // 선셋타운 시계탑
 };

@@ -28,6 +28,7 @@ export const DOMESTIC_REGION_FILTERS: ('전체' | CourseRegionCategory)[] =
 export type OverseasPlace =
   | '프랑스·파리'
   | '일본·오사카'
+  | '일본·교토'
   | '태국·방콕'
   | '베트남·푸꾸옥';
 
@@ -35,13 +36,15 @@ export const OVERSEAS_FILTERS: ('해외 전체' | OverseasPlace)[] = [
   '해외 전체',
   '프랑스·파리',
   '일본·오사카',
+  '일본·교토',
   '태국·방콕',
   '베트남·푸꾸옥',
 ];
 
 const OVERSEAS_PLACE_KEYWORDS: [OverseasPlace, string[]][] = [
   ['프랑스·파리', ['프랑스', '파리', '루브르', 'france', 'paris', 'louvre']],
-  ['일본·오사카', ['일본', '오사카', 'japan', 'osaka']],
+  ['일본·오사카', ['오사카', 'osaka']],
+  ['일본·교토', ['교토', 'kyoto']],
   ['태국·방콕', ['태국', '방콕', '아유타야', '빠툼타니', 'thailand', 'bangkok', 'ayutthaya']],
   ['베트남·푸꾸옥', ['베트남', '푸꾸옥', 'vietnam', 'phu quoc', 'phuquoc']],
 ];
