@@ -745,7 +745,8 @@ export async function upsertUserJournal(params: {
 export async function uploadNarrationAudioToStorage(params: {
   courseId: string;
   fileName: string;
-  wavBytes: Uint8Array;
+  audioBytes: Uint8Array;
+  contentType?: string;
 }): Promise<{ ok: boolean; publicUrl?: string; error?: string }> {
   const supabase = getSupabase();
   if (!supabase) return { ok: false, error: 'Supabase가 설정되지 않았습니다.' };
@@ -753,8 +754,11 @@ export async function uploadNarrationAudioToStorage(params: {
   const storagePath = `audio/${params.courseId}/${params.fileName}`;
   const { error: uploadErr } = await supabase.storage
     .from('docent-media')
-    .upload(storagePath, params.wavBytes, {
-      contentType: 'audio/wav',
+    .upload(storagePath, params.audioBytes, {
+      contentType: params.contentType ?? 'audio/mpeg',
+      // 파일 내용이 바뀌면 재생성으로 URL이 같아도 SW가 주기적으로
+      // 갱신하므로, CDN·브라우저 캐시는 길게 잡아 egress를 줄인다.
+      cacheControl: '31536000',
       upsert: true,
     });
 

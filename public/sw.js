@@ -11,6 +11,7 @@
 // - Hashed JS bundles, fonts, and font CSS keep using
 //   stale-while-revalidate in the original runtime cache.
 const IMAGE_CACHE = 'nagildong-images-v2';
+const AUDIO_CACHE = 'nagildong-audio-v1';
 const STATIC_CACHE = 'nagildong-runtime-v2';
 
 const MAX_IMAGE_ENTRIES = 800;
@@ -18,6 +19,13 @@ const MAX_IMAGE_BYTES = 96 * 1024 * 1024;
 const PRESSURE_IMAGE_BYTES = 64 * 1024 * 1024;
 const MAX_SINGLE_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_STATIC_ENTRIES = 200;
+// 해설 음성(mp3 평균 수백 KB)은 재실행·재방문 때마다 다시 받지 않게
+// 기기에 캐시한다. 같은 URL로 재생성될 수 있어 일주일 뒤에는
+// 캐시를 먼저 재생하면서 뒤에서 한 번 갱신한다.
+const MAX_AUDIO_ENTRIES = 300;
+const MAX_SINGLE_AUDIO_BYTES = 8 * 1024 * 1024;
+const AUDIO_REVALIDATE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const AUDIO_EXTENSION = /\.(?:mp3|wav|m4a|ogg)$/i;
 // 프록시 이미지는 내용이 사실상 고정이라 한 달간 네트워크 없이 쓴다.
 // 그 뒤에는 캐시를 먼저 보여주면서 뒤에서 한 번 갱신한다.
 const IMAGE_REVALIDATE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
@@ -52,7 +60,7 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key !== IMAGE_CACHE && key !== STATIC_CACHE)
+          .filter((key) => key !== IMAGE_CACHE && key !== AUDIO_CACHE && key !== STATIC_CACHE)
           .map((key) => caches.delete(key))
       );
       const imageCache = await caches.open(IMAGE_CACHE);
@@ -294,6 +302,128 @@ async function handleImage(event, request) {
   return fetchAndCacheImage(cache, request, event);
 }
 
+
+function isAudioRequest(request, url) {
+  if (request.method !== 'GET') return false;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (request.cache === 'no-store' || request.cache === 'reload') return false;
+  if (request.destination === 'audio') return true;
+  return AUDIO_EXTENSION.test(url.pathname);
+}
+
+function isCacheableAudioResponse(response) {
+  if (!response.ok || response.status !== 200) return false;
+  const cacheControl = response.headers.get('cache-control') || '';
+  if (/\bno-store\b/i.test(cacheControl)) return false;
+  const length = Number(response.headers.get('content-length'));
+  if (Number.isFinite(length) && length > MAX_SINGLE_AUDIO_BYTES) return false;
+  return true;
+}
+
+async function trimAudioCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_AUDIO_ENTRIES) return;
+  await Promise.all(
+    keys
+      .slice(0, keys.length - MAX_AUDIO_ENTRIES)
+      .map((key) => cache.delete(key))
+  );
+}
+
+function audioCacheKey(request) {
+  // Range 헤더는 키에 들어가지 않으므로 URL 그대로가 파일 단위 키다.
+  // 서명 쿼리가 있는 URL도 깨지지 않게 쿼리는 유지한다.
+  return request.url;
+}
+
+async function putAudio(cache, key, response) {
+  if (!isCacheableAudioResponse(response)) return false;
+  const copy = response.clone();
+  return enqueueWrite(async () => {
+    try {
+      await cache.put(key, copy);
+    } catch {
+      await trimAudioCache(cache);
+      try {
+        await cache.put(key, copy.clone());
+      } catch {
+        return false;
+      }
+    }
+    await trimAudioCache(cache);
+    return true;
+  });
+}
+
+function shouldRevalidateAudio(response) {
+  const date = response.headers.get('date');
+  if (!date) return true;
+  const parsed = Date.parse(date);
+  if (!Number.isFinite(parsed)) return true;
+  return Date.now() - parsed > AUDIO_REVALIDATE_AFTER_MS;
+}
+
+// 브라우저(특히 iOS Safari)는 음성을 Range로 요청한다. 캐시된 전체
+// 파일에서 요청 구간만 잘라 206으로 돌려줘야 재생이 끊기지 않는다.
+async function audioResponseForRequest(request, fullResponse) {
+  const range = request.headers.get('range');
+  if (!range) return fullResponse;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match) return fullResponse;
+  const buffer = await fullResponse.clone().arrayBuffer();
+  const total = buffer.byteLength;
+  let start;
+  let end;
+  if (match[1] === '' && match[2] !== '') {
+    const suffixLength = Number(match[2]);
+    start = Math.max(0, total - suffixLength);
+    end = total - 1;
+  } else {
+    start = Number(match[1] || 0);
+    end = match[2] === '' ? total - 1 : Math.min(Number(match[2]), total - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` },
+    });
+  }
+  const headers = new Headers(fullResponse.headers);
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+  headers.set('Content-Length', String(end - start + 1));
+  headers.set('Accept-Ranges', 'bytes');
+  return new Response(buffer.slice(start, end + 1), {
+    status: 206,
+    headers,
+  });
+}
+
+async function fetchAndCacheAudio(cache, key, event) {
+  // Range 없이 전체 파일을 받아 캐시한다(해설 파일은 수백 KB 수준).
+  const response = await fetch(key);
+  if (isCacheableAudioResponse(response)) {
+    event.waitUntil(putAudio(cache, key, response.clone()));
+  }
+  return response;
+}
+
+async function handleAudio(event, request) {
+  const cache = await caches.open(AUDIO_CACHE);
+  const key = audioCacheKey(request);
+  const cached = await cache.match(key, { ignoreVary: true });
+  if (cached) {
+    if (shouldRevalidateAudio(cached)) {
+      event.waitUntil(
+        fetchAndCacheAudio(cache, key, event).catch(() => undefined)
+      );
+    }
+    return audioResponseForRequest(request, cached);
+  }
+  const response = await fetchAndCacheAudio(cache, key, event);
+  if (response.ok) return audioResponseForRequest(request, response);
+  return response;
+}
+
 async function trimStaticCache(cache) {
   const keys = await cache.keys();
   if (keys.length <= MAX_STATIC_ENTRIES) return;
@@ -339,6 +469,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isAudioRequest(request, url)) {
+    event.respondWith(handleAudio(event, request));
+    return;
+  }
   if (isImageRequest(request, url)) {
     event.respondWith(handleImage(event, request));
     return;
@@ -346,7 +480,7 @@ self.addEventListener('fetch', (event) => {
   if (isStaticRequest(request, url)) {
     event.respondWith(handleStatic(event, request));
   }
-  // Supabase/Gemini API와 오디오는 캐시하지 않고 그대로 통과시킨다.
+  // Supabase/Gemini API는 캐시하지 않고 그대로 통과시킨다.
 });
 
 // --- 웹푸시 ---

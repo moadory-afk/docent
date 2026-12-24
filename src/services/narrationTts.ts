@@ -8,6 +8,7 @@ import {
 import { getPersonaScript, getPersonaWalk } from '@/data/courses';
 import { getDisplayScript, getDisplayWalk } from '@/i18n/content';
 import type { Language } from '@/i18n/types';
+import { encodeWavToMp3 } from './mp3Encode';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Orus';
 
@@ -183,7 +184,7 @@ export function getSpeechCacheKey(
   const { voiceName } = getPersonaVoiceAndStyle(persona, language);
   // 한국어는 기존 캐시 키를 유지하고, 외국어 음성만 언어 접미사로 분리한다.
   const suffix = language === 'ko' ? '' : `_${language}`;
-  return `docent_tts_v1_${cacheId}_${persona}_${voiceName}${suffix}.wav`;
+  return `docent_tts_v1_${cacheId}_${persona}_${voiceName}${suffix}.mp3`;
 }
 
 export function isGeminiSpeechCached(
@@ -372,7 +373,7 @@ export async function generateGeminiSpeech(params: {
   persona: DocentPersona;
   language?: Language;
   apiKey: string;
-}): Promise<{ uri: string; wavBytes: Uint8Array }> {
+}): Promise<{ uri: string; audioBytes: Uint8Array; contentType: string }> {
   const { cacheId, body, persona, language = 'ko', apiKey } = params;
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
@@ -386,7 +387,7 @@ export async function generateGeminiSpeech(params: {
   if (Platform.OS === 'web') {
     const cached = webAudioCache.get(cacheKey);
     if (cached) {
-      return { uri: cached, wavBytes: base64ToUint8Array(cached) };
+      return { uri: cached, audioBytes: base64ToUint8Array(cached), contentType: 'audio/mpeg' };
     }
   }
 
@@ -486,16 +487,22 @@ export async function generateGeminiSpeech(params: {
     wavBytes = wrapPcmWithWavHeader(rawBytes, sampleRate);
   }
 
+  // wav 원본은 egress가 커서 mp3로 바꿔 캐시·업로드한다.
+  // 변환 실패 시에만 wav 원본을 쓴다(재생 자체는 막지 않는다).
+  const mp3Bytes = await encodeWavToMp3(wavBytes);
+  const audioBytes = mp3Bytes ?? wavBytes;
+  const contentType = mp3Bytes ? 'audio/mpeg' : 'audio/wav';
+
   if (Platform.OS === 'web') {
-    const dataUri = `data:audio/wav;base64,${uint8ArrayToBase64(wavBytes)}`;
+    const dataUri = `data:${contentType};base64,${uint8ArrayToBase64(audioBytes)}`;
     webAudioCache.set(cacheKey, dataUri);
-    return { uri: dataUri, wavBytes };
+    return { uri: dataUri, audioBytes, contentType };
   }
 
   const targetFile = new File(Paths.cache, cacheKey);
   targetFile.create({ overwrite: true });
-  await targetFile.write(wavBytes);
-  return { uri: targetFile.uri, wavBytes };
+  await targetFile.write(audioBytes);
+  return { uri: targetFile.uri, audioBytes, contentType };
 }
 
 export async function getOrCreateGeminiSpeechUri(params: {

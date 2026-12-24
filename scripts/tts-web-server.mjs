@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { createClient } from '@supabase/supabase-js';
 import textToSpeech from '@google-cloud/text-to-speech';
+import lamejs from '@breezystack/lamejs';
 
 const PORT = 4321;
 const STORAGE_BUCKET = 'docent-media';
@@ -1792,6 +1793,53 @@ function wrapPcmWithWavHeader(pcmBuffer, sampleRate) {
   return Buffer.concat([header, pcmBuffer]);
 }
 
+// Gemini wav(무압축)를 mp3 64kbps로 바꿔 저장·전송 크기를 약 1/6로 줄인다.
+// 변환 실패 시 null을 돌려 호출 쪽이 wav 원본을 쓰게 한다.
+function encodeWavBufferToMp3(wavBuffer, kbps = 64) {
+  try {
+    if (wavBuffer.length < 44) return null;
+    if (wavBuffer.toString('ascii', 0, 4) !== 'RIFF') return null;
+    let channels = 0;
+    let sampleRate = 0;
+    let bitsPerSample = 0;
+    let pcm = null;
+    let offset = 12;
+    while (offset + 8 <= wavBuffer.length) {
+      const chunkId = wavBuffer.toString('ascii', offset, offset + 4);
+      const chunkSize = wavBuffer.readUInt32LE(offset + 4);
+      const chunkStart = offset + 8;
+      if (chunkId === 'fmt ') {
+        channels = wavBuffer.readUInt16LE(chunkStart + 2);
+        sampleRate = wavBuffer.readUInt32LE(chunkStart + 4);
+        bitsPerSample = wavBuffer.readUInt16LE(chunkStart + 14);
+      } else if (chunkId === 'data') {
+        pcm = wavBuffer.subarray(chunkStart, Math.min(wavBuffer.length, chunkStart + chunkSize));
+        break;
+      }
+      offset = chunkStart + chunkSize + (chunkSize % 2);
+    }
+    if (!pcm || !channels || !sampleRate || bitsPerSample !== 16) return null;
+    const frameCount = Math.floor(pcm.length / 2 / channels);
+    const left = new Int16Array(frameCount);
+    const right = channels > 1 ? new Int16Array(frameCount) : undefined;
+    for (let i = 0; i < frameCount; i += 1) {
+      left[i] = pcm.readInt16LE(i * channels * 2);
+      if (right) right[i] = pcm.readInt16LE(i * channels * 2 + 2);
+    }
+    const encoder = new lamejs.Mp3Encoder(channels, sampleRate, kbps);
+    const chunks = [];
+    for (let i = 0; i < frameCount; i += 1152) {
+      const encoded = encoder.encodeBuffer(left.subarray(i, i + 1152), right?.subarray(i, i + 1152));
+      if (encoded.length) chunks.push(Buffer.from(encoded));
+    }
+    const tail = encoder.flush();
+    if (tail.length) chunks.push(Buffer.from(tail));
+    return chunks.length ? Buffer.concat(chunks) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function synthesizeGeminiWav({ text, voiceName, speakingRate = 1.0, persona = 'story', language = 'ko' }) {
   if (!geminiApiKey) {
     const err = new Error('Gemini API 키가 없습니다. Vercel 환경변수 GEMINI_API_KEY(또는 EXPO_PUBLIC_GEMINI_API_KEY)를 설정해 주세요.');
@@ -1918,7 +1966,11 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
   if (name.startsWith('Gemini-')) {
     const wavBuffer = await synthesizeGeminiWav({ text, voiceName: name, speakingRate, persona, language });
     await recordTtsUsage(name, text.trim().length);
-    return { buffer: wavBuffer, ext: 'wav', contentType: 'audio/wav' };
+    const mp3Buffer = encodeWavBufferToMp3(wavBuffer);
+    if (mp3Buffer) {
+      return { buffer: mp3Buffer, ext: 'mp3', contentType: 'audio/mpeg', prefix: 'gemini_tts_v1' };
+    }
+    return { buffer: wavBuffer, ext: 'wav', contentType: 'audio/wav', prefix: 'gemini_tts_v1' };
   }
 
   const ttsClient = getTtsClient(); // 인증키 오류를 차단 오류보다 먼저 알린다
@@ -1965,7 +2017,7 @@ async function synthesizeAudio({ text, voiceName, speakingRate = 1.0, pitch = 0.
       throw new Error('Google Cloud TTS에서 오디오 데이터를 받지 못했습니다.');
     }
     await recordTtsUsage(name, text.trim().length);
-    return { buffer: Buffer.from(response.audioContent), ext: 'mp3', contentType: 'audio/mpeg' };
+    return { buffer: Buffer.from(response.audioContent), ext: 'mp3', contentType: 'audio/mpeg', prefix: 'gcp_tts_v1' };
   } finally {
     releaseQuotaReservation();
   }
@@ -6829,8 +6881,8 @@ function ttsModelLabel(voiceName, audioUrl) {
     if (name.includes('-Polyglot-')) return 'Polyglot · ' + name.replace(/^[a-z]{2,3}-[A-Z]{2}-/, '');
     return name;
   }
-  // 앱에서 생성한 음성은 파일명에 보이스명이 들어 있다 (docent_tts_v1_..._Charon.wav)
-  const match = String(audioUrl || '').match(/docent_tts_v1_[^/]*_([A-Za-z]+)\.wav/);
+  // 앱에서 생성한 음성은 파일명에 보이스명이 들어 있다 (docent_tts_v1_..._Charon.mp3)
+  const match = String(audioUrl || '').match(/docent_tts_v1_[^/]*_([A-Za-z]+)\.(?:mp3|wav)/);
   if (match) return 'Gemini TTS · ' + match[1];
   // 스튜디오 Gemini 생성분은 파일명 접두사로 모델만 알 수 있다.
   if (String(audioUrl || '').includes('gemini_tts_v1_')) return 'Gemini TTS';
@@ -12385,6 +12437,7 @@ export async function handleStudioRequest(req, res) {
 
       const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, buffer, {
         contentType: detectedMime,
+        cacheControl: '31536000',
         upsert: true,
       });
       if (upErr) throw new Error(`Storage 이미지 업로드 실패: ${upErr.message}`);
@@ -12561,11 +12614,12 @@ export async function handleStudioRequest(req, res) {
 
         const audio = await synthesizeAudio({ text: job.text, voiceName, speakingRate, persona, language: ttsLanguage });
         const safeCacheId = toSafeStorageSegment(job.cacheId, 'point');
-        const prefix = audio.ext === 'wav' ? 'gemini_tts_v1' : 'gcp_tts_v1';
+        const prefix = audio.prefix || (audio.ext === 'wav' ? 'gemini_tts_v1' : 'gcp_tts_v1');
         const storagePath = `audio/${safeCourseId}/${prefix}_${safeCacheId}_${safePersona}.${audio.ext}`;
 
         const { error: upErr } = await getSupabase().storage.from(STORAGE_BUCKET).upload(storagePath, audio.buffer, {
           contentType: audio.contentType,
+          cacheControl: '31536000',
           upsert: true,
         });
         if (upErr) throw new Error(`Storage 업로드 실패 (${storagePath}): ${upErr.message}`);

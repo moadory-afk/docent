@@ -2821,7 +2821,7 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
       if (task.existingUrl) continue;
 
       try {
-        const { wavBytes } = await generateGeminiSpeech({
+        const { audioBytes, contentType } = await generateGeminiSpeech({
           cacheId: task.cacheId,
           title: task.title,
           body: task.body,
@@ -2833,7 +2833,8 @@ export function DocentProvider({ children }: { children: React.ReactNode }) {
         const uploaded = await uploadNarrationAudioToStorage({
           courseId: workingBundle.course.id,
           fileName,
-          wavBytes,
+          audioBytes,
+          contentType,
         });
 
         if (!uploaded.ok || !uploaded.publicUrl) {
